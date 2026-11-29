@@ -15,9 +15,10 @@ import (
 
 // Server exposes the external HTTP+JSON & SSE ingress/egress protocol for any external adapter.
 // Endpoints:
-//   GET  /v1/health
-//   POST /v1/messages
-//   GET  /v1/events?channel=<channel>&chat_id=<optional>
+//
+//	GET  /v1/health
+//	POST /v1/messages
+//	GET  /v1/events?channel=<channel>&chat_id=<optional>
 type Server struct {
 	transport Transport
 	authToken string

@@ -277,7 +277,7 @@ func buildRegistry(cfg *config.HarnessConfig, useMock bool) *executor.Registry {
 	})
 	openaiMock := executor.NewMockAdapter("openai", codexMock.Handler)
 
-	orchestratorMockHandler := func(_ context.Context, req executor.Request) (*executor.Response, error) {
+	orchestratorMockHandler := func(_ context.Context, _ executor.Request) (*executor.Response, error) {
 		return &executor.Response{
 			Adapter:    "anthropic-api",
 			Structured: `{"action":"DISPATCH_TASKS","summary":"Prioritized user request into sequential steps","selected_node":"default","selected_skills":["design-feature-spec"],"tasks":[{"id":"T-1","title":"Inspect context & requirements","priority":1,"order":1,"status":"IN_PROGRESS"},{"id":"T-2","title":"Execute primary task","priority":2,"order":2,"status":"PENDING"}],"remaining_count":2,"next_task_id":"T-1"}`,
@@ -369,7 +369,7 @@ func cmdChat(args []string) error {
 	if err != nil {
 		return err
 	}
-	defer st.Close()
+	defer func() { _ = st.Close() }()
 
 	eng := core.NewEngine(cfg, st, reg, nil)
 	broker := wireBroker(eng)
@@ -424,7 +424,7 @@ func cmdSend(args []string) error {
 	if err != nil {
 		return err
 	}
-	defer st.Close()
+	defer func() { _ = st.Close() }()
 
 	eng := core.NewEngine(cfg, st, reg, nil)
 	if *syncExec {
@@ -473,7 +473,7 @@ func cmdServe(args []string) error {
 	if err != nil {
 		return err
 	}
-	defer st.Close()
+	defer func() { _ = st.Close() }()
 
 	listenAddr := cfg.Protocol.ListenAddr
 	if strings.TrimSpace(*addr) != "" {

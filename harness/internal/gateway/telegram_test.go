@@ -197,8 +197,7 @@ func TestTelegramAdapterOverHTTPProtocol(t *testing.T) {
 	var sentTexts []string
 	var delivered = make(chan string, 10)
 	tgAPI := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch r.URL.Path {
-		case "/sendMessage":
+		if r.URL.Path == "/sendMessage" {
 			var payload struct {
 				Text string `json:"text"`
 			}

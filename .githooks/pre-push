@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Full deterministic pre-push gate.
+# 1. Enforces PR workflow by blocking direct pushes to main (unless ALLOW_MAIN_PUSH=1).
+# 2. Runs the full Go mechanical gate (full lint + depguard + vet + -race tests + CLI smoke + skill validation).
+
+export PATH="/opt/homebrew/bin:/usr/local/bin:/usr/local/go/bin:${HOME}/go/bin:${PATH}"
+
+REPO_ROOT="$(git rev-parse --show-toplevel)"
+cd "${REPO_ROOT}"
+
+# Check pushed refs for direct push to main
+if [ "${ALLOW_MAIN_PUSH:-0}" != "1" ]; then
+  while read -r local_ref local_sha remote_ref remote_sha; do
+    if [ "${remote_ref}" = "refs/heads/main" ]; then
+      echo "[pre-push] BLOCKED: direct push to 'main' is disabled to enforce branch/PR workflow." >&2
+      echo "           Push a feature/fix branch and open a PR, or override once with: ALLOW_MAIN_PUSH=1 git push" >&2
+      exit 1
+    fi
+  done
+fi
+
+echo "[pre-push] running full mechanical verification gate..."
+bash scripts/verify-go.sh full

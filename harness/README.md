@@ -18,7 +18,7 @@
                                                      │  HandoffRequest / OrchestrationResult
                                                      ▼
                                [중앙 오케스트레이터: internal/orchestrator]
-                               Orchestrator (기본: claude / claude-haiku)
+                               Orchestrator (기본: anthropic-api / claude-haiku-5-5)
                                - 노드/프로젝트 & 스킬 카탈로그(SKILL.md frontmatter) 탐색
                                - 작업 분해·순차 실행 순서·우선순위·잔여 작업 계산·내부 지시
                                                      │
@@ -27,13 +27,23 @@
                                Stage 1~4 워크플로우 엔진 / No-AI CLI / AI Provider Adapters
 ```
 
-## 빌드 및 테스트
+## 빌드 및 기계적 검증 가드레일 (D-15)
 
 ```bash
-cd harness
-go vet ./...
-go test -race ./...
-go build -o ~/.dev-automation/bin/rd-harness ./cmd/rd-harness
+# 최초 1회: Git 훅 활성화 (.githooks/pre-commit, .githooks/pre-push)
+bash scripts/install-hooks.sh
+
+# Tier 1: AI 편집 직후 초고속 루프 (gofmt + 증분 golangci-lint + 단위 테스트)
+bash scripts/verify-go.sh fast
+
+# Tier 2: Stage 2 완료 / Stage 3 진입 전 전체 기계 관문 (전체 lint + depguard + vet + -race + CLI 스모크 + validate-skills)
+bash scripts/verify-go.sh full
+
+# Tier 3: 보안 취약점(govulncheck) + 데드코드(deadcode) + 커버리지 요약
+bash scripts/verify-go.sh audit
+
+# 바이너리 설치
+cd harness && go build -o ~/.dev-automation/bin/rd-harness ./cmd/rd-harness
 ```
 
 ## 빠른 시작

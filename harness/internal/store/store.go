@@ -588,28 +588,10 @@ func (s *Store) NextQueuedRunForRepoLock(ctx context.Context, repoLockKey string
 
 // RecoverOrphanedRuns moves any in-flight runs left behind by a daemon crash into WAITING_HUMAN safely.
 func (s *Store) RecoverOrphanedRuns(ctx context.Context) ([]Run, error) {
-	rows, err := s.db.QueryContext(ctx, `
-		SELECT id, project_id, title, state, retry_count, planner_session_id, current_error, created_at, updated_at
-		FROM runs
-		WHERE state IN (?, ?, ?, ?)
-	`, string(StateGate0Checking), string(StateImplementing), string(StateEvaluatingParallel), string(StateRemediating))
+	orphaned, err := s.listOrphanedRuns(ctx)
 	if err != nil {
 		return nil, err
 	}
-	var orphaned []Run
-	for rows.Next() {
-		var r Run
-		var state, created, updated string
-		if err := rows.Scan(&r.ID, &r.ProjectID, &r.Title, &state, &r.RetryCount, &r.PlannerSessionID, &r.CurrentError, &created, &updated); err != nil {
-			rows.Close()
-			return nil, err
-		}
-		r.State = RunState(state)
-		r.CreatedAt = parseTime(created)
-		r.UpdatedAt = parseTime(updated)
-		orphaned = append(orphaned, r)
-	}
-	rows.Close()
 
 	recovered := make([]Run, 0, len(orphaned))
 	for _, r := range orphaned {
@@ -622,4 +604,33 @@ func (s *Store) RecoverOrphanedRuns(ctx context.Context) ([]Run, error) {
 		recovered = append(recovered, r)
 	}
 	return recovered, nil
+}
+
+func (s *Store) listOrphanedRuns(ctx context.Context) ([]Run, error) {
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT id, project_id, title, state, retry_count, planner_session_id, current_error, created_at, updated_at
+		FROM runs
+		WHERE state IN (?, ?, ?, ?)
+	`, string(StateGate0Checking), string(StateImplementing), string(StateEvaluatingParallel), string(StateRemediating))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var orphaned []Run
+	for rows.Next() {
+		var r Run
+		var state, created, updated string
+		if err := rows.Scan(&r.ID, &r.ProjectID, &r.Title, &state, &r.RetryCount, &r.PlannerSessionID, &r.CurrentError, &created, &updated); err != nil {
+			return nil, err
+		}
+		r.State = RunState(state)
+		r.CreatedAt = parseTime(created)
+		r.UpdatedAt = parseTime(updated)
+		orphaned = append(orphaned, r)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return orphaned, nil
 }

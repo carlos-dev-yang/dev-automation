@@ -2,7 +2,7 @@
 
 이 문서는 **외부 프로젝트(및 해당 프로젝트의 AI 에이전트)**가 중앙 스킬 저장소 `dev-automation` (`rd-skills`)을 안전하게 연결하고, Stage 1~4 스킬 거버넌스를 바로 적용할 수 있도록 만든 표준 세팅 절차서입니다.
 
-> **AI 에이전트 필독**: 세팅을 시작하기 전에 반드시 [docs/DECISION_HISTORY.md](./DECISION_HISTORY.md) (D-01 ~ D-11)와 [SKILL_AUTHORING_GUIDE.md](../SKILL_AUTHORING_GUIDE.md)의 핵심 원칙을 먼저 확인하세요. 이미 기각된 구조(수동 `skills-index.yaml`, 물리 `drafts/` 폴더, 벤더별 `agents/openai.yaml` 일괄 생성, 골든셋 B 점수제)를 대상 프로젝트에 새로 만들지 않습니다.
+> **AI 에이전트 필독**: 세팅을 시작하기 전에 반드시 [docs/DECISION_HISTORY.md](./DECISION_HISTORY.md) (D-01 ~ D-15)와 [SKILL_AUTHORING_GUIDE.md](../SKILL_AUTHORING_GUIDE.md)의 핵심 원칙을 먼저 확인하세요. 이미 기각된 구조(수동 `skills-index.yaml`, 물리 `drafts/` 폴더, 벤더별 `agents/openai.yaml` 일괄 생성, 골든셋 B 점수제)를 대상 프로젝트에 새로 만들지 않습니다.
 
 ---
 

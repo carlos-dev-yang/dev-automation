@@ -76,6 +76,7 @@ func ExtractJSONObject(raw string) (string, error) {
 		depth := 0
 		inString := false
 		escaped := false
+	scanLoop:
 		for i := start; i < len(s); i++ {
 			ch := s[i]
 			if inString {
@@ -104,7 +105,7 @@ func ExtractJSONObject(raw string) (string, error) {
 					if json.Valid([]byte(candidate)) {
 						return candidate, nil
 					}
-					break
+					break scanLoop
 				}
 			}
 		}

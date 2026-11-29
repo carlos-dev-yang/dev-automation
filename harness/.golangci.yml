@@ -1,0 +1,148 @@
+version: "2"
+
+run:
+  timeout: 3m
+  tests: true
+
+formatters:
+  enable:
+    - gofmt
+
+linters:
+  default: none
+  enable:
+    # Correctness & error handling
+    - errcheck
+    - govet
+    - staticcheck
+    - unused
+    - ineffassign
+    - errorlint
+    # Resource, HTTP, SQL & context safety
+    - bodyclose
+    - sqlclosecheck
+    - rowserrcheck
+    # Security & bug-prone idioms
+    - gosec
+    - gocritic
+    # Complexity & AI-smell guardrails
+    - cyclop
+    - nestif
+    - unparam
+    # Architectural dependency boundaries (Archlint equivalent for Go)
+    - depguard
+
+  settings:
+    govet:
+      enable-all: true
+      disable:
+        - fieldalignment
+        - shadow
+    staticcheck:
+      checks:
+        - all
+        - -QF1012
+        - -ST1000
+    errcheck:
+      check-type-assertions: false
+      check-blank: false
+      exclude-functions:
+        - fmt.Fprint
+        - fmt.Fprintf
+        - fmt.Fprintln
+        - (io.Closer).Close
+        - (*os.File).Close
+        - (*database/sql.Tx).Rollback
+        - (*database/sql.Rows).Close
+        - os.RemoveAll
+    gosec:
+      excludes:
+        - G104 # Covered by errcheck
+        - G118 # Graceful http.Server.Shutdown intentionally creates a fresh timeout ctx after parent cancel
+        - G204 # Intentional subprocess execution in runner/executor (guarded by design)
+        - G301 # Non-secret project directories (.agents, .claude) intentionally use 0755
+        - G304 # Intentional dynamic file paths in local harness runtime
+        - G306 # Non-secret project scaffold files (rd-project.yaml) intentionally use 0644
+        - G703 # Local CLI config/env path reading is user-controlled by design
+        - G704 # Local HTTP protocol client connects to configured harness endpoint
+    cyclop:
+      max-complexity: 28
+    nestif:
+      min-complexity: 13
+    gocritic:
+      disabled-checks:
+        - ifElseChain
+    depguard:
+      rules:
+        protocol-isolation:
+          files:
+            - "**/internal/protocol/**/*.go"
+            - "!**/*_test.go"
+          deny:
+            - pkg: "github.com/carlos-dev-yang/dev-automation/harness/internal/core"
+              desc: "internal/protocol must remain decoupled from core.Engine"
+            - pkg: "github.com/carlos-dev-yang/dev-automation/harness/internal/store"
+              desc: "internal/protocol must remain decoupled from SQLite store"
+            - pkg: "github.com/carlos-dev-yang/dev-automation/harness/internal/gateway"
+              desc: "internal/protocol must remain decoupled from channel gateways"
+        gateway-isolation:
+          files:
+            - "**/internal/gateway/**/*.go"
+            - "!**/*_test.go"
+          deny:
+            - pkg: "github.com/carlos-dev-yang/dev-automation/harness/internal/core"
+              desc: "channel gateways must talk exclusively via protocol.Transport (D-14)"
+            - pkg: "github.com/carlos-dev-yang/dev-automation/harness/internal/store"
+              desc: "channel gateways must not access SQLite store directly"
+            - pkg: "github.com/carlos-dev-yang/dev-automation/harness/internal/executor"
+              desc: "channel gateways must not invoke AI executors directly"
+        orchestrator-isolation:
+          files:
+            - "**/internal/orchestrator/**/*.go"
+            - "!**/*_test.go"
+          deny:
+            - pkg: "github.com/carlos-dev-yang/dev-automation/harness/internal/gateway"
+              desc: "orchestrator must remain channel-agnostic"
+            - pkg: "github.com/carlos-dev-yang/dev-automation/harness/internal/protocol"
+              desc: "orchestrator must not depend on external transport protocol"
+        chat-isolation:
+          files:
+            - "**/internal/chat/**/*.go"
+            - "!**/*_test.go"
+          deny:
+            - pkg: "github.com/carlos-dev-yang/dev-automation/harness/internal/core"
+              desc: "frontline chat must stay decoupled from core workflow engine"
+            - pkg: "github.com/carlos-dev-yang/dev-automation/harness/internal/store"
+              desc: "frontline chat must not access store directly"
+            - pkg: "github.com/carlos-dev-yang/dev-automation/harness/internal/gateway"
+              desc: "frontline chat must remain channel-agnostic"
+        executor-isolation:
+          files:
+            - "**/internal/executor/**/*.go"
+            - "!**/*_test.go"
+          deny:
+            - pkg: "github.com/carlos-dev-yang/dev-automation/harness/internal/core"
+              desc: "executor adapters must not depend on core"
+            - pkg: "github.com/carlos-dev-yang/dev-automation/harness/internal/store"
+              desc: "executor adapters must not depend on store"
+            - pkg: "github.com/carlos-dev-yang/dev-automation/harness/internal/gateway"
+              desc: "executor adapters must not depend on gateway"
+
+  exclusions:
+    rules:
+      - path: _test\.go
+        linters:
+          - errcheck
+          - gosec
+          - cyclop
+          - nestif
+          - unparam
+          - bodyclose
+      - path: cmd/rd-harness/main\.go
+        linters:
+          - cyclop
+          - nestif
+
+issues:
+  max-issues-per-linter: 0
+  max-same-issues: 0

@@ -507,7 +507,8 @@ func runProcessGroup(ctx context.Context, workDir, binary string, args []string,
 	}
 
 	exitCode := -1
-	if ee, ok := waitErr.(*exec.ExitError); ok {
+	var ee *exec.ExitError
+	if errors.As(waitErr, &ee) {
 		exitCode = ee.ExitCode()
 	}
 	errMsg := strings.TrimSpace(stderr.String())

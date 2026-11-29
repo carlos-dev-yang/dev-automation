@@ -127,7 +127,9 @@ func TestFullPipelineHappyPathAndMediumAdvicePasses(t *testing.T) {
 	}
 
 	eng, st, _, _, _ := setupTestEnv(t, claude, gemini)
-	msg := func(txt string) IncomingMessage { return IncomingMessage{Channel: "local", ChatID: "c1", UserID: "u1", Text: txt} }
+	msg := func(txt string) IncomingMessage {
+		return IncomingMessage{Channel: "local", ChatID: "c1", UserID: "u1", Text: txt}
+	}
 
 	if _, err := eng.HandleMessage(ctx, msg("/bind sample-proj")); err != nil {
 		t.Fatal(err)
@@ -227,7 +229,9 @@ func TestParallelFanInAndSkillCorrectionFirstLock(t *testing.T) {
 	}
 
 	eng, st, _, _, _ := setupTestEnv(t, claude, gemini)
-	msg := func(txt string) IncomingMessage { return IncomingMessage{Channel: "local", ChatID: "c1", UserID: "u1", Text: txt} }
+	msg := func(txt string) IncomingMessage {
+		return IncomingMessage{Channel: "local", ChatID: "c1", UserID: "u1", Text: txt}
+	}
 	_, _ = eng.HandleMessage(ctx, msg("/bind sample-proj"))
 	_, _ = eng.HandleMessage(ctx, msg("/new Feature"))
 	_, _ = eng.HandleMessage(ctx, msg("/gate0"))
@@ -268,7 +272,9 @@ func TestReadOnlyGuardCatchesMutationInStage3(t *testing.T) {
 	}
 
 	eng, st, _, _, _ := setupTestEnv(t, claude, gemini)
-	msg := func(txt string) IncomingMessage { return IncomingMessage{Channel: "local", ChatID: "c1", UserID: "u1", Text: txt} }
+	msg := func(txt string) IncomingMessage {
+		return IncomingMessage{Channel: "local", ChatID: "c1", UserID: "u1", Text: txt}
+	}
 	_, _ = eng.HandleMessage(ctx, msg("/bind sample-proj"))
 	_, _ = eng.HandleMessage(ctx, msg("/new Feature"))
 	_, _ = eng.HandleMessage(ctx, msg("/gate0"))
@@ -314,7 +320,9 @@ func TestSkillEvolutionMetaHackingBlocked(t *testing.T) {
 	}
 
 	eng, st, _, _, _ := setupTestEnv(t, claude, gemini)
-	msg := func(txt string) IncomingMessage { return IncomingMessage{Channel: "local", ChatID: "c1", UserID: "u1", Text: txt} }
+	msg := func(txt string) IncomingMessage {
+		return IncomingMessage{Channel: "local", ChatID: "c1", UserID: "u1", Text: txt}
+	}
 	_, _ = eng.HandleMessage(ctx, msg("/bind sample-proj"))
 	_, _ = eng.HandleMessage(ctx, msg("/new Feature"))
 	_, _ = eng.HandleMessage(ctx, msg("/gate0"))

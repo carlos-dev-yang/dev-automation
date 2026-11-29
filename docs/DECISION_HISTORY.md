@@ -1,6 +1,6 @@
 # Architecture Decision History (의사결정 히스토리)
 
-> **목적**: 이 문서는 2026-11-15 ~ 2026-11-27 논의 과정에서 **어떤 대안들을 검토했고, 왜 현재 구조로 확정했는지**를 기록합니다.
+> **목적**: 이 문서는 2026-11-15 ~ 2026-11-29 논의 과정에서 **어떤 대안들을 검토했고, 왜 현재 구조로 확정했는지**를 기록합니다.
 > 이 저장소에 참여하는 모든 AI 에이전트(Gemini, Claude, Codex, Grok 등)는 아래 **확정된 결정(Settled Decisions)**을 존중해야 하며, 사용자가 명시적으로 재검토를 요청하지 않는 한 이미 기각된 대안을 반복 제안하지 않습니다.
 
 ---
@@ -23,6 +23,7 @@
 | **D-12** | 스킬 일원화·형제 배치·Git 링크 | 프로젝트별 별도 로컬 스킬 폴더, 비개발 스킬 물리 분리, 심볼릭 링크 `.gitignore` | **전 스킬(`core`/`stack:*`/`general`/`project:<repo>`) 단일 일원화** + **형제 디렉터리 고정(`../../dev-automation/skills`)** + **대상 프로젝트 Git(`120000`) 등록** |
 | **D-13** | Go 하네스 통합·역할 배치·Telegram | 별도 하네스 레포 분리, Webhook 서버, 벤더 강제 3분리만 허용 | **`dev-automation/harness/` 단일 레포 통합**(런타임은 `~/.dev-automation/` 격리) + **프로세스/세션 완전 분리 기반 `gemini`/`claude` 역할 배치** + **로컬 실행기 + Telegram Long-Polling** |
 | **D-14** | 외부 프로토콜·2계층 채팅/오케스트레이션·인증 격리 | 단일 채팅 모델(Gemini), Telegram 토큰 코어 `.env` 혼재, Claude 구독 CLI 봇 래핑, 로컬 Mac WIF 선도입 | **외부 송수신 프로토콜(`HTTP+JSON`+`SSE`) 1급 분리** + **앞단 채팅(`codex/gpt-6-luna`) ↔ 중앙 오케스트레이터(`anthropic-api/claude-haiku-5-5`) 2계층 분리** + **코어/어댑터 시크릿 분리** + **메인 비서(1)→오케스트레이터(1)→서브 스레드(N) & SQLite 영속 컨텍스트** |
+| **D-15** | AI 작업 라인 기계적 검증 가드레일·명세 기반 테스트 | 모든 검토를 스킬·AI 리뷰에 의존, 사후 해피패스 테스트, 별도 테스트 설계 스킬 분리 | **Stage 2 작업 라인 내 No-AI 2단 기계적 관문(초고속 린트/경계→전체 `-race`/스모크/감사) + Git 훅(`pre-commit`/`pre-push`, `main` 직접 push 차단)** 강제 + **기존 코어 스킬에 4축 검증 매트릭스(`VR-ID`) 통합 클린 재작성** + **스택별 셋업 스킬(`setup-go-guardrails`) 관리** |
 
 ---
 
@@ -160,3 +161,17 @@
   * **시크릿 격리**: 코어 전용 `~/.dev-automation/.env`(`ANTHROPIC_API_KEY`, 선택 `RD_PROTOCOL_TOKEN`)와 어댑터 전용 `~/.dev-automation/adapters/telegram.env`(`TELEGRAM_BOT_TOKEN`, `TELEGRAM_ALLOWED_USER_IDS`)를 물리·로더 레벨에서 완전 분리.
   * **멀티 프로젝트·서브 스레드 & SQLite 영속 컨텍스트 방향**: 봇 1개의 메인 AI 비서 창구 → 중앙 오케스트레이터(스레드 매니저) → 프로젝트별 독립 서브 스레드(`WorkThread`/`runs`, N개) 3층 구조로 발전시키며, 전체 대화 기록(`chat_messages`)과 오케스트레이터 백로그(`orchestrator_tasks`)는 SQLite를 단일 원본(SSoT)으로 영속화해 API 호출 시 필요한 컨텍스트(최근 N턴 + 스레드 요약 카드)만 슬라이싱 주입.
   * **구축 순서 유지**: 앞단 통신·2계층 채팅·오케스트레이터 영속/스레드 관리 환경이 안착된 뒤 Stage 2~4 하네스 핵심 보장 기능(동적 스킬 선택, Living Blueprint, Slice 분할 루프)을 순차 고도화.
+
+### D-15. Stage 2 작업 라인 No-AI 기계적 검증 관문 + 4축 검증 매트릭스 통합 + 스택별 셋업 스킬
+* **검토했던 대안**:
+  1. 모든 코드 품질·회귀 검증을 스킬 문구 보강과 AI 코드 리뷰(골든셋)에 의존
+  2. 테스트 설계를 기존 코어 스킬과 별도 스킬(`design-test-plan`)로 분리
+  3. 1인 운영 편의를 위해 Git 훅을 선택 사항으로 두거나 `main` 직접 push 허용
+* **기각 이유**:
+  * 기계적 결함(포맷·에러 무시·리소스 누수·아키텍처 의존 역전·레이스)을 AI 리뷰로 잡으면 느리고 비결정적이며, 사후 해피패스 테스트만으로는 UTF-8 깨짐·루프백 off-by-one·TOCTOU 락 경합 같은 결함이 그대로 통과함.
+  * 테스트 설계를 별도 스킬로 떼면 기존 Gate 0·Stage 2·Stage 3 스킬의 검증 고리가 끊겨 이전 문서를 보강할 기회를 잃음.
+  * 1인 개발이라도 `pre-commit`/`pre-push`와 PR 기반 머지를 강제해야 롤백과 브랜치 분리가 쉬움.
+* **최종 결정**:
+  * **기계적 검증 vs 스킬 역할 분리**: 문법·스타일·임포트·아키텍처 경계·리소스 누수·레이스·스모크는 AI 호출 없이 동작하는 **2단 기계적 관문(`fast` <2초 Inner Loop → `full` Exit Gate → `audit` 취약점/데드코드)**과 **필수 Git 훅(`.githooks/pre-commit`, `.githooks/pre-push`)**으로 Stage 3 진입 전에 강제 차단.
+  * **스킬 집중 영역**: 기존 코어 `official` 6종(`gate-blueprint-check`, `impl-autonomous-slice`, `eval-release-pr-gate`, `eval-senior-quality-gate`, `ops-remediation-director`, `ops-skill-evolution`)을 `v2.0`으로 클린 재작성해 **구현 전 4축 검증 매트릭스(`VR-ID`)**, **1문장 Slice + Blast Radius**, **Red→Green 회귀 규율**, **기계적 가드레일 우선 승격**을 통합.
+  * **Go 타겟 레퍼런스 셋업**: `dev-automation` 자체에 `harness/.golangci.yml`(v2 + `depguard`), `scripts/verify-go.sh`, `rd-project.yaml`, `.githooks/`를 먼저 적용(도그푸딩)하고, 타 Go 프로젝트에도 동일 적용할 수 있도록 `skills/setup-go-guardrails/SKILL.md`(`status: draft`)로 관리.

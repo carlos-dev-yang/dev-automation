@@ -7,7 +7,7 @@
 ## 핵심 문서
 
 - [ARCHITECTURE.md](./ARCHITECTURE.md) — Stage 1~4 파이프라인, 병렬 이중 골든셋, **스킬 선교정 → 작업 후교정** 피드백 루프, Go 하네스·CLI 계약, 디자인 시스템 지연 결정(Deferred ADR)
-- [docs/DECISION_HISTORY.md](./docs/DECISION_HISTORY.md) — 모든 핵심 의사결정(D-01 ~ D-13)과 기각된 대안·근거 기록 *(다른 AI 참여 시 필독)*
+- [docs/DECISION_HISTORY.md](./docs/DECISION_HISTORY.md) — 모든 핵심 의사결정(D-01 ~ D-15)과 기각된 대안·근거 기록 *(다른 AI 참여 시 필독)*
 - [docs/WORK_HISTORY.md](./docs/WORK_HISTORY.md) — 단계별 작업 히스토리, 검증 현황 및 다른 머신 이어하기 체크리스트
 - [docs/PROJECT_SETUP_GUIDE.md](./docs/PROJECT_SETUP_GUIDE.md) — 외부 프로젝트(및 외부 AI 스레드)에 중앙 스킬을 연결·이관·라우팅하는 표준 세팅 가이드
 - [harness/README.md](./harness/README.md) — Go 얇은 워크플로우 하네스(`rd-harness`) 빌드·로컬 테스트 실행기·Telegram Long-Polling 운영 가이드

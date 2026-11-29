@@ -103,7 +103,8 @@ func RunShell(ctx context.Context, workDir, key, cmdStr string, timeout time.Dur
 		return res
 	}
 	res.Status = "FAIL"
-	if exitErr, ok := waitErr.(*exec.ExitError); ok {
+	var exitErr *exec.ExitError
+	if errors.As(waitErr, &exitErr) {
 		res.ExitCode = exitErr.ExitCode()
 	} else {
 		res.ExitCode = -1

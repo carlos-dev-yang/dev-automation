@@ -1,7 +1,7 @@
 # Work History & Machine Handoff (작업 히스토리 및 이어하기 가이드)
 
 > **목적**: 다른 머신 또는 새 AI 스레드에서 이 저장소(`dev-automation`) 작업을 즉시 이어갈 수 있도록, 현재까지의 작업 내역·검증 상태·최근 논의 합의·남은 작업(Next Actions)을 시간순으로 기록합니다.
-> 아키텍처 확정 결정(D-01 ~ D-14)은 [docs/DECISION_HISTORY.md](./DECISION_HISTORY.md)를 우선 확인합니다.
+> 아키텍처 확정 결정(D-01 ~ D-15)은 [docs/DECISION_HISTORY.md](./DECISION_HISTORY.md)를 우선 확인합니다.
 
 ---
 
@@ -41,6 +41,34 @@
     * 시크릿 물리/로더 완전 분리 (`harness/internal/config/dotenv.go`):
       * 코어 전용: `~/.dev-automation/.env` (`0600`, 샘플 [harness/.env.example](../harness/.env.example)) — `ANTHROPIC_API_KEY` 등 코어 자격 증명만 로드
       * 어댑터 전용: `~/.dev-automation/adapters/telegram.env` (`0600`, 샘플 [harness/adapters/telegram.env.example](../harness/adapters/telegram.env.example)) — `LoadTelegramAdapterEnv`로 Telegram 어댑터만 로드 (`rd-harness telegram --init`)
+
+### Phase E — Stage 2 No-AI 기계적 검증 가드레일 · Go 린트/훅 기반 · 코어 스킬 v2.0 클린 재작성 (2026-11-29)
+* **D-15** 확정 및 구현 (AI 작업 결과의 사후 해피패스 편향·검증 누락 근본 해결):
+  * **Go 타겟 결정론적 기계 검증 기반 (`harness/`, `scripts/`, `.githooks/`, `rd-project.yaml`)**:
+    * [harness/.golangci.yml](../harness/.golangci.yml) (`golangci-lint` v2): `errcheck`, `govet`, `staticcheck`, `errorlint`, `bodyclose`, `sqlclosecheck`, `rowserrcheck`, `gosec`, `gocritic`, `cyclop`, `nestif`, `unparam` + **`depguard` 패키지 계층 경계 강제**(`protocol`/`gateway`/`orchestrator`/`chat`/`executor` 역전 차단)
+    * [scripts/verify-go.sh](../scripts/verify-go.sh): `fast`(Inner Loop <2초) / `static` / `test`(`-race -count=1`) / `smoke`(실빌드 바이너리 CLI·HTTP 왕복) / `full`(Stage 2 Exit Gate) / `audit`(`govulncheck` + `deadcode` + 커버리지)
+    * [rd-project.yaml](../rd-project.yaml) 루트 도그푸딩 + `.githooks/pre-commit`·`.githooks/pre-push` (`main` 직접 push 차단 + 전체 게이트) + [scripts/install-hooks.sh](../scripts/install-hooks.sh)
+    * 베이스라인 린트 실행 중 즉시 적발된 기계적 결함 3건 선수정(`guards.go` `SA4011` 비효율 `break`, `store.go` `rows.Err()`/`defer rows.Close()`, `adapters.go`/`runner.go` `errorlint`)
+  * **코어 스킬 `v2.0` 클린 재작성 + Go 셋업 스킬 추가**:
+    * `gate-blueprint-check`, `impl-autonomous-slice`, `eval-release-pr-gate`, `eval-senior-quality-gate`, `ops-remediation-director`, `ops-skill-evolution` 6종을 `v2.0`으로 통합 재작성(구현 전 4축 검증 매트릭스 `VR-ID`, Stage 2 2단 기계 관문, 테스트 품질 감사·Scope Creep 탐지, 기계적 가드레일 우선 승격)
+    * 신규 `skills/setup-go-guardrails/SKILL.md` (`status: draft`) + `references/go-guardrails-blueprint.md` 추가
+
+---
+
+## 1-1. 보존된 하네스 버그 백로그 (보강된 가드레일·Red→Green 규율로 순차 수정 대상)
+
+| ID | 심각도 | 위치 | 결함 요약 |
+| :--- | :---: | :--- | :--- |
+| **B-01** | High | `harness/internal/core/engine.go` | Stage 4 `IncrementRetryCount` 후 메모리 `run.RetryCount` 미갱신 → `07-remediation-0.json` 저장 vs Stage 2 `07-remediation-1.json` 탐색 (지시서 누락) |
+| **B-02** | High | `harness/internal/core/engine.go` | `/help` 명세와 달리 활성 Run 없을 때 `<plain text>`가 `/chat`으로 폴백되지 않고 `handlePlanningChat` 에러 반환 |
+| **B-03** | High | `harness/internal/gateway/telegram.go` | `splitMessage`가 바이트 인덱스로 절단 → 무개행 한국어 장문 분할 시 UTF-8 깨짐 (Go `Fuzz` 테스트로 고정 필요) |
+| **B-04** | High | `harness/internal/executor/guards.go`, `runner.go`, `adapters.go` | `VerifyReadOnlyUnchanged`의 dirty 파일 재변조 미탐지, `GitDiffSummary`의 untracked 신규 파일 누락, `ClaudeAdapter` ReadOnly `Bash` 미차단 |
+| **B-05** | High | `harness/internal/config/config.go` | D-14 Anthropic 소비자 OAuth 금지 정책과 Stage 2/3-A 기본값(`claude` CLI) 불일치 |
+| **B-06** | Med | `harness/internal/core/engine.go`, `store/store.go` | `HasActiveRunForRepoLock` 조회와 `StateImplementing` 전이가 별도 트랜잭션 (동시 승인 시 TOCTOU 경합) |
+| **B-07** | Med | `harness/cmd/rd-harness/main.go` | `rd-harness auth chatgpt`가 `ResolveCodexBinary()` 대신 `"codex"` 하드코딩 |
+| **B-08** | Med | `harness/internal/chat/responder.go`, `orchestrator.go`, `engine.go` | Intake/Presentation Codex 세션 공유 오염, `/chat`·`/ask` 세션 충돌, `computeBacklog` 부분 응답 시 기존 백로그 덮어쓰기·`DependsOn` 무시 |
+| **B-09** | Low | `main.go`, `adapters.go`, `engine.go` | `cmdSend --sync`의 `"local"` 하드코딩, `ClaudeAdapter` 대형 프롬프트 `-p` argv 전달, Stage 2/3-A `ExtraEnv` 누락 |
+| **B-10** | Low | `store/store.go`, `docs/` | `chat_bindings`의 `1:1` 제약과 D-14 `1:N 허브` 스키마 전환 정리 필요 |
 
 ---
 

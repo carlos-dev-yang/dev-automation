@@ -1,0 +1,51 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Fast deterministic pre-commit gate (<2s target).
+# Runs without AI: blocks commits that fail formatting, incremental lint/arch checks,
+# targeted package tests, or skill schema validation.
+
+export PATH="/opt/homebrew/bin:/usr/local/bin:/usr/local/go/bin:${HOME}/go/bin:${PATH}"
+
+REPO_ROOT="$(git rev-parse --show-toplevel)"
+cd "${REPO_ROOT}"
+
+STAGED="$(git diff --cached --name-only --diff-filter=ACMR)"
+if [ -z "${STAGED}" ]; then
+  exit 0
+fi
+
+# 1. Validate central skills whenever skills/ is touched
+if echo "${STAGED}" | grep -q '^skills/'; then
+  echo "[pre-commit] validating skills/..."
+  node scripts/validate-skills.mjs
+fi
+
+# 2. Fast Go gate whenever harness/ Go files or lint config are touched
+GO_STAGED="$(echo "${STAGED}" | grep -E '^harness/.*\.go$|^harness/go\.(mod|sum)$|^harness/\.golangci\.yml$' || true)"
+if [ -n "${GO_STAGED}" ]; then
+  echo "[pre-commit] running fast Go gate..."
+  # Check formatting on staged Go files specifically
+  GO_FILES="$(echo "${STAGED}" | grep -E '^harness/.*\.go$' || true)"
+  if [ -n "${GO_FILES}" ]; then
+    UNFMT="$(echo "${GO_FILES}" | xargs gofmt -l)"
+    if [ -n "${UNFMT}" ]; then
+      echo "[pre-commit] FAIL: unformatted Go files:" >&2
+      echo "${UNFMT}" >&2
+      echo "Run: gofmt -w harness/" >&2
+      exit 1
+    fi
+  fi
+
+  # Determine affected Go packages under harness/
+  PKGS=()
+  if echo "${GO_STAGED}" | grep -qE '^harness/(go\.(mod|sum)|\.golangci\.yml)$'; then
+    PKGS=("./...")
+  else
+    while IFS= read -r dir; do
+      [ -n "${dir}" ] && PKGS+=("./${dir}")
+    done < <(echo "${GO_FILES}" | sed 's|^harness/||' | xargs -n1 dirname | sort -u)
+  fi
+
+  bash scripts/verify-go.sh fast "${PKGS[@]}"
+fi
