@@ -14,6 +14,7 @@ import (
 	"sync"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/config"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/core"
@@ -297,4 +298,56 @@ func TestLocalCLIGatewayRunOne(t *testing.T) {
 	if !strings.Contains(out.String(), "/bind") || !strings.Contains(out.String(), "/ask") {
 		t.Fatalf("unexpected /help output: %s", out.String())
 	}
+}
+
+// Verifies B-03 (adversarial UTF-8): Long Korean + emoji text with NO newlines must never corrupt UTF-8 or exceed rune limit.
+func TestSplitMessageKoreanNoNewlinesUTF8Valid(t *testing.T) {
+	// 5,400 runes (>14,000 bytes), zero newlines
+	text := strings.Repeat("한글테스트🔥", 900)
+	chunks := splitMessage(text, telegramMaxMessageLen)
+	if len(chunks) < 2 {
+		t.Fatalf("expected >=2 chunks, got %d", len(chunks))
+	}
+	var rebuilt strings.Builder
+	for i, c := range chunks {
+		if !utf8.ValidString(c) {
+			t.Fatalf("B-03 violation: chunk %d contains corrupted UTF-8 bytes!", i)
+		}
+		if rc := utf8.RuneCountInString(c); rc > telegramMaxMessageLen {
+			t.Fatalf("B-03 violation: chunk %d exceeded rune limit %d (got %d)", i, telegramMaxMessageLen, rc)
+		}
+		rebuilt.WriteString(c)
+	}
+	if rebuilt.String() != text {
+		t.Fatalf("B-03 violation: reassembled chunks do not match original Korean text (orig=%d bytes, rebuilt=%d bytes)", len(text), rebuilt.Len())
+	}
+}
+
+// Verifies B-03 (Go native fuzzing): For any valid UTF-8 string and limit >= 1, every chunk must stay valid UTF-8 within limit.
+func FuzzSplitMessage(f *testing.F) {
+	f.Add(strings.Repeat("한글테스트🔥", 200), 100)
+	f.Add("hello\nworld\n안녕하세요", 5)
+	f.Add("", 10)
+	f.Add("가나다라마바사아자차카타파하", 1)
+
+	f.Fuzz(func(t *testing.T, text string, limit int) {
+		if !utf8.ValidString(text) {
+			return
+		}
+		if limit < 1 {
+			limit = 1
+		}
+		if limit > 4000 {
+			limit = 4000
+		}
+		chunks := splitMessage(text, limit)
+		for i, c := range chunks {
+			if !utf8.ValidString(c) {
+				t.Fatalf("chunk %d is invalid UTF-8 for limit=%d", i, limit)
+			}
+			if rc := utf8.RuneCountInString(c); rc > limit {
+				t.Fatalf("chunk %d rune count %d > limit %d", i, rc, limit)
+			}
+		}
+	})
 }

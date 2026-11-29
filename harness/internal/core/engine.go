@@ -215,7 +215,18 @@ func (e *Engine) HandleMessage(ctx context.Context, msg IncomingMessage) (Outgoi
 		}
 	}
 
-	return e.handlePlanningChat(ctx, msg, text)
+	return e.handlePlainText(ctx, msg, text)
+}
+
+// handlePlainText routes plain text to Stage 1 Planner ONLY when this chat has a bound project
+// with an active PLANNING Run; otherwise falls back to two-tier /chat (B-02).
+func (e *Engine) handlePlainText(ctx context.Context, msg IncomingMessage, text string) (OutgoingMessage, error) {
+	if proj, err := e.store.GetBoundProject(ctx, msg.Channel, msg.ChatID); err == nil {
+		if run, rErr := e.store.GetLatestRunForProject(ctx, proj.ID); rErr == nil && run.State == store.StatePlanning {
+			return e.handlePlanningChat(ctx, msg, text)
+		}
+	}
+	return e.handleTwoTierChat(ctx, msg, text)
 }
 
 func helpText() string {
@@ -938,12 +949,12 @@ func (e *Engine) ExecuteRun(parentCtx context.Context, runID string) error {
 		return err
 	}
 
-	// Enforce per-repo sequential execution (D-09, TC-07).
-	locked, err := e.store.HasActiveRunForRepoLock(parentCtx, proj.RepoLockKey, run.ID)
+	// Enforce per-repo sequential execution atomically inside one SQLite transaction (D-09, TC-07, B-06).
+	claimed, err := e.store.ClaimQueuedRunForRepoLock(parentCtx, run.ID, proj.RepoLockKey)
 	if err != nil {
 		return err
 	}
-	if locked {
+	if !claimed {
 		e.notifyProjectChannels(parentCtx, proj.ID, fmt.Sprintf("Run `%s` is `QUEUED` waiting on repo lock `%s`.", run.ID, proj.RepoLockKey), "", nil)
 		return nil
 	}
@@ -959,10 +970,6 @@ func (e *Engine) ExecuteRun(parentCtx context.Context, runID string) error {
 		e.mu.Unlock()
 		e.drainRepoLockQueue(context.Background(), proj.RepoLockKey)
 	}()
-
-	if err := e.store.TransitionRunState(ctx, run.ID, []store.RunState{store.StateQueued}, store.StateImplementing, "", "system", "stage2_started", nil); err != nil {
-		return err
-	}
 
 	for {
 		run, err = e.store.GetRun(ctx, runID)
@@ -1018,6 +1025,8 @@ func (e *Engine) ExecuteRun(parentCtx context.Context, runID string) error {
 		if err != nil {
 			return err
 		}
+		// Keep in-memory run.RetryCount synchronized with DB so Stage 4 writes and next Stage 2 reads the exact same remediation artifact (B-01).
+		run.RetryCount = retryCount
 		if retryCount > e.cfg.MaxRetries {
 			e.moveToWaitingHuman(ctx, proj.ID, run.ID, store.StateRemediating, fmt.Sprintf("Circuit Breaker: exceeded max remediation retries (%d). A=%s, B.CRITICAL=%d", e.cfg.MaxRetries, verdictA.Result, verdictB.CriticalCount), "")
 			return nil
@@ -1067,7 +1076,7 @@ func (e *Engine) runStage2Implement(ctx context.Context, proj *store.Project, ru
 	runDir := e.cfg.RunDir(run.ID)
 	blueprint, _ := os.ReadFile(filepath.Join(runDir, "01-blueprint.md"))
 	gate0, _ := os.ReadFile(filepath.Join(runDir, "02-gate0.json"))
-	remediation, _ := os.ReadFile(filepath.Join(runDir, fmt.Sprintf("07-remediation-%d.json", run.RetryCount)))
+	remediation, _ := os.ReadFile(remediationArtifactPath(runDir, run.RetryCount))
 
 	var prompt strings.Builder
 	prompt.WriteString(fmt.Sprintf("Project: %s\nRun ID: %s (%s)\nRetry Attempt: %d\n\n", proj.Name, run.ID, run.Title, run.RetryCount))
@@ -1142,8 +1151,9 @@ func (e *Engine) runStage3ParallelGates(ctx context.Context, proj *store.Project
 	_ = runner.WriteAtomicJSON(cliPath, cliReport)
 	cliJSON, _ := json.MarshalIndent(cliReport, "", "  ")
 
-	// Capture git status & diff snapshot AFTER No-AI checks so ReadOnly guard verifies neither AI mutates the repo (TC-05).
-	beforeStatus, gitErr := runner.GitStatusPorcelain(ctx, proj.RootPath)
+	// Capture content-sensitive working tree fingerprint AFTER No-AI checks so ReadOnly guard
+	// catches mutations to BOTH untracked files and already-dirty tracked files (TC-05, B-04).
+	beforeFP, gitErr := runner.GitWorkingTreeFingerprint(ctx, proj.RootPath)
 	diffSummary := runner.GitDiffSummary(ctx, proj.RootPath, 32000)
 	gate0Bytes, _ := os.ReadFile(filepath.Join(runDir, "02-gate0.json"))
 	implJSON, _ := json.MarshalIndent(impl, "", "  ")
@@ -1252,10 +1262,10 @@ func (e *Engine) runStage3ParallelGates(ctx context.Context, proj *store.Project
 		return nil, nil, err
 	}
 
-	// TC-05: Dual Read-Only verification — ensure git working tree was NOT mutated during Stage 3.
+	// TC-05 / B-04: Dual Read-Only verification — ensure working tree content fingerprint was NOT mutated during Stage 3.
 	if gitErr == nil {
-		if afterStatus, afterErr := runner.GitStatusPorcelain(ctx, proj.RootPath); afterErr == nil {
-			if roErr := executor.VerifyReadOnlyUnchanged(beforeStatus, afterStatus); roErr != nil {
+		if afterFP, afterErr := runner.GitWorkingTreeFingerprint(ctx, proj.RootPath); afterErr == nil {
+			if roErr := executor.VerifyReadOnlyUnchanged(beforeFP, afterFP); roErr != nil {
 				return &verdictA, &verdictB, roErr
 			}
 		}
@@ -1292,7 +1302,7 @@ func (e *Engine) runStage4Remediation(ctx context.Context, proj *store.Project, 
 	resp, rawJSON, err := e.runStructuredWithRetry(ctx, execAdapter, req, &verdict)
 	finished := time.Now().UTC()
 
-	artPath := filepath.Join(e.cfg.RunDir(run.ID), fmt.Sprintf("07-remediation-%d.json", run.RetryCount))
+	artPath := remediationArtifactPath(e.cfg.RunDir(run.ID), run.RetryCount)
 	if rawJSON != "" {
 		_ = runner.WriteAtomicBytes(artPath, []byte(rawJSON))
 	}
@@ -1475,6 +1485,10 @@ func (e *Engine) extraEnvForAdapter(name string) []string {
 		return []string{"GOOGLE_CLOUD_PROJECT=" + strings.TrimSpace(e.cfg.Models.GeminiCloudProject)}
 	}
 	return nil
+}
+
+func remediationArtifactPath(runDir string, retryCount int) string {
+	return filepath.Join(runDir, fmt.Sprintf("07-remediation-%d.json", retryCount))
 }
 
 func appendPlanningTurn(path, userText, replyText string) {

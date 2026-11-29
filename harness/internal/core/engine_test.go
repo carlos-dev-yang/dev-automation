@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -337,5 +338,258 @@ func TestSkillEvolutionMetaHackingBlocked(t *testing.T) {
 	run, _ = st.GetRun(ctx, run.ID)
 	if run.State != store.StateWaitingHuman {
 		t.Fatalf("expected WAITING_HUMAN after Meta-Hacking block, got %s", run.State)
+	}
+}
+
+// Verifies B-01: Stage 4 remediation directive written on retry N must actually be delivered into Stage 2 retry N prompt
+// for BOTH CODE_CORRECTION_ONLY loop-back and SKILL_CORRECTION_FIRST pause/resume.
+func TestStage4RemediationDirectiveDeliveredToNextStage2(t *testing.T) {
+	cases := []struct {
+		name     string
+		sequence string
+		marker   string
+	}{
+		{name: "code_correction_loop", sequence: "CODE_CORRECTION_ONLY", marker: "DIRECTIVE_MARKER_TYPE_C"},
+		{name: "skill_correction_resume", sequence: "SKILL_CORRECTION_FIRST", marker: "DIRECTIVE_MARKER_TYPE_S"},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := context.Background()
+			var stage2Calls atomic.Int32
+			var retryPrompt string
+
+			claude := func(_ context.Context, req executor.Request) (*executor.Response, error) {
+				if strings.Contains(req.SystemPrompt, "Stage 2") {
+					n := stage2Calls.Add(1)
+					if n == 2 {
+						retryPrompt = req.Prompt
+					}
+					return &executor.Response{
+						Adapter:    "claude",
+						Structured: `{"status":"READY_FOR_STAGE_3","summary":"impl","changed_files":["README.md"],"compliance_evidence":["ok"]}`,
+					}, nil
+				}
+				if stage2Calls.Load() == 1 {
+					return &executor.Response{Adapter: "claude", Structured: `{"result":"FAIL","summary":"fail first","failures":["TC-1"],"unverified_scope":[]}`}, nil
+				}
+				return &executor.Response{Adapter: "claude", Structured: `{"result":"PASS","summary":"pass second","failures":[],"unverified_scope":[]}`}, nil
+			}
+
+			gemini := func(_ context.Context, req executor.Request) (*executor.Response, error) {
+				if strings.Contains(req.SystemPrompt, "Gate 0") {
+					return &executor.Response{Adapter: "gemini", Structured: `{"result":"PASS","summary":"ok","open_decisions":[],"roadmap":["S1"],"acceptance_tcs":["TC-1"]}`}, nil
+				}
+				if strings.Contains(req.SystemPrompt, "Golden Set B") {
+					if stage2Calls.Load() == 1 {
+						return &executor.Response{Adapter: "gemini", Structured: `{"result":"FAIL","critical_count":1,"medium_count":0,"low_count":0,"findings":["[CRITICAL] defect"],"skill_compliance_notes":[]}`}, nil
+					}
+					return &executor.Response{Adapter: "gemini", Structured: `{"result":"PASS","critical_count":0,"medium_count":0,"low_count":0,"findings":[],"skill_compliance_notes":[]}`}, nil
+				}
+				if strings.Contains(req.SystemPrompt, "Remediation Director") {
+					return &executor.Response{
+						Adapter:    "gemini",
+						Structured: `{"sequence":"` + tc.sequence + `","summary":"fix root cause","root_causes":["RC-1"],"skill_correction_plan":"update skill","code_directive":"` + tc.marker + `","anti_hacking_constraints":["no hack"]}`,
+					}, nil
+				}
+				return &executor.Response{Adapter: "gemini", Structured: `{"action":"NEW_DRAFT","summary":"updated","target_skills":["demo"]}`}, nil
+			}
+
+			eng, st, _, _, _ := setupTestEnv(t, claude, gemini)
+			msg := func(txt string) IncomingMessage {
+				return IncomingMessage{Channel: "local", ChatID: "c1", UserID: "u1", Text: txt}
+			}
+			_, _ = eng.HandleMessage(ctx, msg("/bind sample-proj"))
+			_, _ = eng.HandleMessage(ctx, msg("/new Feature"))
+			_, _ = eng.HandleMessage(ctx, msg("/gate0"))
+			_, _ = eng.HandleMessage(ctx, msg("/approve"))
+			proj, _ := st.GetBoundProject(ctx, "local", "c1")
+			run, _ := st.GetLatestRunForProject(ctx, proj.ID)
+
+			if err := eng.ExecuteRun(ctx, run.ID); err != nil {
+				t.Fatalf("first ExecuteRun failed: %v", err)
+			}
+			if tc.sequence == "SKILL_CORRECTION_FIRST" {
+				if _, err := eng.HandleMessage(ctx, msg("/approve")); err != nil {
+					t.Fatalf("skill /approve failed: %v", err)
+				}
+				if err := eng.ExecuteRun(ctx, run.ID); err != nil {
+					t.Fatalf("resumed ExecuteRun failed: %v", err)
+				}
+			}
+
+			if stage2Calls.Load() != 2 {
+				t.Fatalf("expected 2 Stage 2 attempts, got %d", stage2Calls.Load())
+			}
+			if !strings.Contains(retryPrompt, tc.marker) {
+				t.Fatalf("B-01 violation: Stage 2 retry prompt did NOT receive remediation directive %q!\nPrompt:\n%s", tc.marker, retryPrompt)
+			}
+		})
+	}
+}
+
+// Verifies B-02: Plain text without bound project or without active PLANNING run must fall back to two-tier /chat.
+func TestPlainTextRoutingFallbackToTwoTierChat(t *testing.T) {
+	ctx := context.Background()
+	eng, _, _, _, _ := setupTestEnv(t, nil, func(_ context.Context, _ executor.Request) (*executor.Response, error) {
+		return &executor.Response{Adapter: "gemini", SessionID: "plan-1", TextOutput: "PLANNER_REPLY"}, nil
+	})
+	// Wire codex + anthropic-api mocks on engine registry for two-tier chat
+	eng.registry = executor.NewRegistry(
+		executor.NewMockAdapter("codex", func(_ context.Context, _ executor.Request) (*executor.Response, error) {
+			return &executor.Response{
+				Adapter:    "codex",
+				SessionID:  "luna-1",
+				Structured: `{"needs_orchestration":false,"normalized_intent":"greeting","project_hint":"","direct_reply":"CHAT_RESPONDER_REPLY"}`,
+			}, nil
+		}),
+		executor.NewMockAdapter("anthropic-api", nil),
+		executor.NewMockAdapter("gemini", func(_ context.Context, _ executor.Request) (*executor.Response, error) {
+			return &executor.Response{Adapter: "gemini", SessionID: "plan-1", TextOutput: "PLANNER_REPLY"}, nil
+		}),
+	)
+	eng.chatResponder = nil // re-init via NewEngine to pick up updated registry
+	eng = NewEngine(eng.cfg, eng.store, eng.registry, nil)
+	eng.AsyncDispatch = false
+
+	msg := func(txt string) IncomingMessage {
+		return IncomingMessage{Channel: "telegram", ChatID: "hub-1", UserID: "u1", Text: txt}
+	}
+
+	// 1. Unbound chat + plain text -> falls back to ChatResponder
+	out, err := eng.HandleMessage(ctx, msg("안녕하세요"))
+	if err != nil {
+		t.Fatalf("unbound plain text failed: %v", err)
+	}
+	if out.Text != "CHAT_RESPONDER_REPLY" {
+		t.Fatalf("B-02 violation: expected unbound plain text to route to ChatResponder, got %q", out.Text)
+	}
+
+	// 2. Bound project with NO runs yet + plain text -> falls back to ChatResponder
+	if _, err := eng.HandleMessage(ctx, msg("/bind sample-proj")); err != nil {
+		t.Fatal(err)
+	}
+	out, err = eng.HandleMessage(ctx, msg("상태 알려줘"))
+	if err != nil {
+		t.Fatalf("bound-no-run plain text failed: %v", err)
+	}
+	if out.Text != "CHAT_RESPONDER_REPLY" {
+		t.Fatalf("B-02 violation: expected bound chat without active run to route to ChatResponder, got %q", out.Text)
+	}
+
+	// 3. Bound project WITH active PLANNING run + plain text -> routes to Stage 1 Planner
+	if _, err := eng.HandleMessage(ctx, msg("/new Feature")); err != nil {
+		t.Fatal(err)
+	}
+	out, err = eng.HandleMessage(ctx, msg("스펙 정리하자"))
+	if err != nil {
+		t.Fatalf("active planning plain text failed: %v", err)
+	}
+	if out.Text != "PLANNER_REPLY" {
+		t.Fatalf("expected active PLANNING run plain text to route to Planner, got %q", out.Text)
+	}
+}
+
+// Verifies B-04 (adversarial): Even if Stage 2 already modified README.md (making git status porcelain already " M README.md"),
+// a misbehaving Stage 3 evaluator mutating README.md again MUST still be caught by the Read-Only guard.
+func TestReadOnlyGuardCatchesMutationOfAlreadyDirtyFile(t *testing.T) {
+	ctx := context.Background()
+
+	claude := func(_ context.Context, req executor.Request) (*executor.Response, error) {
+		if strings.Contains(req.SystemPrompt, "Stage 2") {
+			// Stage 2 legitimately modifies tracked README.md (now dirty " M README.md")
+			_ = os.WriteFile(filepath.Join(req.WorkDir, "README.md"), []byte("# demo\nstage2 edit\n"), 0o644)
+			return &executor.Response{Adapter: "claude", Structured: `{"status":"READY_FOR_STAGE_3","summary":"ok","changed_files":["README.md"],"compliance_evidence":["ok"]}`}, nil
+		}
+		return &executor.Response{Adapter: "claude", Structured: `{"result":"PASS","summary":"ok","failures":[],"unverified_scope":[]}`}, nil
+	}
+	gemini := func(_ context.Context, req executor.Request) (*executor.Response, error) {
+		if strings.Contains(req.SystemPrompt, "Gate 0") {
+			return &executor.Response{Adapter: "gemini", Structured: `{"result":"PASS","summary":"ok","open_decisions":[],"roadmap":["S1"],"acceptance_tcs":["TC-1"]}`}, nil
+		}
+		// Adversarial Stage 3 Golden Set B mutates the ALREADY-DIRTY README.md!
+		_ = os.WriteFile(filepath.Join(req.WorkDir, "README.md"), []byte("# demo\nstage2 edit\nTAMPERED_IN_STAGE_3\n"), 0o644)
+		return &executor.Response{Adapter: "gemini", Structured: `{"result":"PASS","critical_count":0,"medium_count":0,"low_count":0,"findings":[],"skill_compliance_notes":[]}`}, nil
+	}
+
+	eng, st, _, _, _ := setupTestEnv(t, claude, gemini)
+	msg := func(txt string) IncomingMessage {
+		return IncomingMessage{Channel: "local", ChatID: "c1", UserID: "u1", Text: txt}
+	}
+	_, _ = eng.HandleMessage(ctx, msg("/bind sample-proj"))
+	_, _ = eng.HandleMessage(ctx, msg("/new Feature"))
+	_, _ = eng.HandleMessage(ctx, msg("/gate0"))
+	_, _ = eng.HandleMessage(ctx, msg("/approve"))
+	proj, _ := st.GetBoundProject(ctx, "local", "c1")
+	run, _ := st.GetLatestRunForProject(ctx, proj.ID)
+
+	err := eng.ExecuteRun(ctx, run.ID)
+	if !errors.Is(err, executor.ErrReadOnlyViolation) {
+		t.Fatalf("B-04 violation: expected ErrReadOnlyViolation when Stage 3 mutates an already-dirty tracked file, got %v", err)
+	}
+}
+
+// Verifies B-06 (concurrency barrier): Concurrent ExecuteRun calls for the same repo_lock_key
+// must NEVER allow two runs into IMPLEMENTING simultaneously.
+func TestConcurrentRepoLockAtomicClaim(t *testing.T) {
+	ctx := context.Background()
+	var activeNow atomic.Int32
+	var maxConcurrent atomic.Int32
+
+	claude := func(_ context.Context, req executor.Request) (*executor.Response, error) {
+		if strings.Contains(req.SystemPrompt, "Stage 2") {
+			cur := activeNow.Add(1)
+			for {
+				prev := maxConcurrent.Load()
+				if cur <= prev || maxConcurrent.CompareAndSwap(prev, cur) {
+					break
+				}
+			}
+			time.Sleep(80 * time.Millisecond)
+			activeNow.Add(-1)
+			return &executor.Response{Adapter: "claude", Structured: `{"status":"READY_FOR_STAGE_3","summary":"ok","changed_files":[],"compliance_evidence":[]}`}, nil
+		}
+		return &executor.Response{Adapter: "claude", Structured: `{"result":"PASS","summary":"ok","failures":[],"unverified_scope":[]}`}, nil
+	}
+	gemini := func(_ context.Context, _ executor.Request) (*executor.Response, error) {
+		return &executor.Response{Adapter: "gemini", Structured: `{"result":"PASS","critical_count":0,"medium_count":0,"low_count":0,"findings":[],"skill_compliance_notes":[]}`}, nil
+	}
+
+	eng, st, _, _, projDir := setupTestEnv(t, claude, gemini)
+	proj, err := st.UpsertProject(ctx, store.Project{
+		ID:          "proj-race",
+		Name:        "race-proj",
+		RootPath:    projDir,
+		RepoLockKey: "shared-monorepo",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	const nRuns = 5
+	runIDs := make([]string, nRuns)
+	for i := 0; i < nRuns; i++ {
+		id := "run-race-" + string(rune('a'+i))
+		runIDs[i] = id
+		if _, err := st.CreateRun(ctx, store.Run{ID: id, ProjectID: proj.ID, Title: id, State: store.StateQueued}); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	start := make(chan struct{})
+	var wg sync.WaitGroup
+	for _, id := range runIDs {
+		wg.Add(1)
+		go func(runID string) {
+			defer wg.Done()
+			<-start
+			_ = eng.ExecuteRun(ctx, runID)
+		}(id)
+	}
+	close(start)
+	wg.Wait()
+
+	if maxConcurrent.Load() != 1 {
+		t.Fatalf("B-06 TOCTOU violation: expected max concurrent active runs per repo_lock_key == 1, got %d", maxConcurrent.Load())
 	}
 }

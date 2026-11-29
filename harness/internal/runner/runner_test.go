@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -100,5 +102,37 @@ func TestEnsureSkillLinksSiblingGuardAndConflict(t *testing.T) {
 		if st.Status != "OK" {
 			t.Fatalf("expected OK on re-run, got %+v", st)
 		}
+	}
+}
+
+// Verifies B-04 (untracked files in diff): Newly created untracked files in Stage 2 must appear in GitDiffSummary
+// so Golden Set A & B reviewers actually inspect new files.
+func TestGitDiffSummaryIncludesUntrackedFiles(t *testing.T) {
+	dir := t.TempDir()
+	runGit := func(args ...string) {
+		t.Helper()
+		cmd := exec.Command("git", args...)
+		cmd.Dir = dir
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v failed: %v\n%s", args, err, string(out))
+		}
+	}
+	runGit("init")
+	runGit("config", "user.email", "test@example.com")
+	runGit("config", "user.name", "Test")
+	if err := os.WriteFile(filepath.Join(dir, "README.md"), []byte("# init\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	runGit("add", ".")
+	runGit("commit", "-m", "init")
+
+	// Stage 2 creates a brand-new untracked Go file
+	if err := os.WriteFile(filepath.Join(dir, "new_feature.go"), []byte("package demo\nfunc BrandNewFeature() {}\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	summary := GitDiffSummary(context.Background(), dir, 16000)
+	if !strings.Contains(summary, "new_feature.go") || !strings.Contains(summary, "BrandNewFeature") {
+		t.Fatalf("B-04 violation: GitDiffSummary omitted newly created untracked file!\nSummary:\n%s", summary)
 	}
 }

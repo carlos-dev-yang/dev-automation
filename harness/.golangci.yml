@@ -29,8 +29,9 @@ linters:
     - cyclop
     - nestif
     - unparam
-    # Architectural dependency boundaries (Archlint equivalent for Go)
+    # Architectural dependency boundaries & forbidden direct bypasses
     - depguard
+    - forbidigo
 
   settings:
     govet:
@@ -72,6 +73,11 @@ linters:
     gocritic:
       disabled-checks:
         - ifElseChain
+    forbidigo:
+      analyze-types: true
+      forbid:
+        - pattern: '^exec\.Command(Context)?$'
+          msg: "Direct os/exec.Command calls are forbidden; use internal/runner subprocess wrappers (Setpgid cleanup, timeout, ResolveCodexBinary)."
     depguard:
       rules:
         protocol-isolation:
@@ -138,6 +144,10 @@ linters:
           - nestif
           - unparam
           - bodyclose
+          - forbidigo
+      - path: internal/runner/runner\.go
+        linters:
+          - forbidigo
       - path: cmd/rd-harness/main\.go
         linters:
           - cyclop

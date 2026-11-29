@@ -55,20 +55,20 @@
 
 ---
 
-## 1-1. 보존된 하네스 버그 백로그 (보강된 가드레일·Red→Green 규율로 순차 수정 대상)
+## 1-1. 보존된 하네스 버그 백로그 (Red→Green 구조적 수정 현황)
 
-| ID | 심각도 | 위치 | 결함 요약 |
-| :--- | :---: | :--- | :--- |
-| **B-01** | High | `harness/internal/core/engine.go` | Stage 4 `IncrementRetryCount` 후 메모리 `run.RetryCount` 미갱신 → `07-remediation-0.json` 저장 vs Stage 2 `07-remediation-1.json` 탐색 (지시서 누락) |
-| **B-02** | High | `harness/internal/core/engine.go` | `/help` 명세와 달리 활성 Run 없을 때 `<plain text>`가 `/chat`으로 폴백되지 않고 `handlePlanningChat` 에러 반환 |
-| **B-03** | High | `harness/internal/gateway/telegram.go` | `splitMessage`가 바이트 인덱스로 절단 → 무개행 한국어 장문 분할 시 UTF-8 깨짐 (Go `Fuzz` 테스트로 고정 필요) |
-| **B-04** | High | `harness/internal/executor/guards.go`, `runner.go`, `adapters.go` | `VerifyReadOnlyUnchanged`의 dirty 파일 재변조 미탐지, `GitDiffSummary`의 untracked 신규 파일 누락, `ClaudeAdapter` ReadOnly `Bash` 미차단 |
-| **B-05** | High | `harness/internal/config/config.go` | D-14 Anthropic 소비자 OAuth 금지 정책과 Stage 2/3-A 기본값(`claude` CLI) 불일치 |
-| **B-06** | Med | `harness/internal/core/engine.go`, `store/store.go` | `HasActiveRunForRepoLock` 조회와 `StateImplementing` 전이가 별도 트랜잭션 (동시 승인 시 TOCTOU 경합) |
-| **B-07** | Med | `harness/cmd/rd-harness/main.go` | `rd-harness auth chatgpt`가 `ResolveCodexBinary()` 대신 `"codex"` 하드코딩 |
-| **B-08** | Med | `harness/internal/chat/responder.go`, `orchestrator.go`, `engine.go` | Intake/Presentation Codex 세션 공유 오염, `/chat`·`/ask` 세션 충돌, `computeBacklog` 부분 응답 시 기존 백로그 덮어쓰기·`DependsOn` 무시 |
-| **B-09** | Low | `main.go`, `adapters.go`, `engine.go` | `cmdSend --sync`의 `"local"` 하드코딩, `ClaudeAdapter` 대형 프롬프트 `-p` argv 전달, Stage 2/3-A `ExtraEnv` 누락 |
-| **B-10** | Low | `store/store.go`, `docs/` | `chat_bindings`의 `1:1` 제약과 D-14 `1:N 허브` 스키마 전환 정리 필요 |
+| ID | 상태 | 심각도 | 위치 | 결함 요약 및 검증 장치 |
+| :--- | :---: | :---: | :--- | :--- |
+| **B-01** | ✅ 해결 | High | `harness/internal/core/engine.go` | `IncrementRetryCount` 후 `run.RetryCount` 동기화 + `remediationArtifactPath` 단일화 (`TestStage4RemediationDirectiveDeliveredToNextStage2` Red→Green) |
+| **B-02** | ✅ 해결 | High | `harness/internal/core/engine.go` | `handlePlainText` 도입으로 미바인딩/무활성 Run 시 `/chat` 폴백 (`TestPlainTextRoutingFallbackToTwoTierChat` + `verify-go.sh smoke` 일반 텍스트 검증) |
+| **B-03** | ✅ 해결 | High | `harness/internal/gateway/telegram.go` | `splitMessage` rune 단위 절단 재작성 (`TestSplitMessageKoreanNoNewlinesUTF8Valid` + `FuzzSplitMessage` 1s 스모크) |
+| **B-04** | ✅ 해결 | High | `harness/internal/runner/runner.go`, `adapters.go`, `engine.go` | `GitWorkingTreeFingerprint`(porcelain + diff SHA-256 + untracked SHA-256), `GitDiffSummary` untracked 신규 파일 포함, `ClaudeAdapter` ReadOnly `Bash` 차단 |
+| **B-05** | ⏳ 대기 | High | `harness/internal/config/config.go` | D-14 Anthropic 소비자 OAuth 금지 정책과 Stage 2/3-A 기본값(`claude` CLI) 불일치 — 정책 확정 필요 |
+| **B-06** | ✅ 해결 | Med | `harness/internal/store/store.go`, `engine.go` | 단일 SQLite 트랜잭션 `ClaimQueuedRunForRepoLock` 도입으로 TOCTOU 구조적 차단 (`TestConcurrentRepoLockAtomicClaim` 5고루틴 배리어 경합 + `-race`) |
+| **B-07** | ✅ 해결 | Med | `harness/cmd/rd-harness/main.go`, `runner/runner.go`, `.golangci.yml` | `internal/runner` 단일 서브프로세스 래퍼 통합 + `ResolveCodexBinary` 경유 + **`forbidigo`로 `exec.Command` 직접 호출 영구 차단** |
+| **B-08** | ⏳ 대기 | Med | `harness/internal/chat/responder.go`, `orchestrator.go`, `engine.go` | Intake/Presentation Codex 세션 분리, `/chat`·`/ask` 세션 분리, `computeBacklog` 병합·`DependsOn` 검증 (1순위 영속화와 함께 처리 예정) |
+| **B-09** | ⏳ 대기 | Low | `main.go`, `adapters.go`, `engine.go` | `cmdSend --sync`의 `"local"` 하드코딩, `ClaudeAdapter` 대형 프롬프트 stdin 전환, Stage 2/3-A `ExtraEnv` 전달 |
+| **B-10** | ⏳ 대기 | Low | `store/store.go` | `chat_bindings`의 `1:1` 제약과 D-14 `1:N 허브` 스키마 전환 (1~2순위 착수 전 확정) |
 
 ---
 

@@ -9,7 +9,7 @@
   - 정확성: `errcheck`, `govet` (`enable-all: true`, `fieldalignment` 제외), `staticcheck`, `unused`, `ineffassign`, `errorlint`, `nilerr`
   - 리소스·컨텍스트: `bodyclose`, `sqlclosecheck`, `rowserrcheck`, `noctx`
   - 보안·복잡도: `gosec`, `gocritic`, `cyclop`, `nestif`, `unparam`
-  - 아키텍처 경계: **`depguard`** — 각 계층 디렉터리(`internal/<layer>/**/*.go`, `!**/*_test.go`)마다 금지 import를 선언
+  - 아키텍처 경계 및 금지 우회: **`depguard`**(계층별 금지 import 선언) + **`forbidigo`**(전용 러너 패키지 외 `^exec\.Command(Context)?$` 직접 호출 금지)
 - 테스트 파일(`_test.go`)은 `errcheck`, `gosec`, `cyclop`, `nestif`, `unparam`, `bodyclose`, `noctx`를 완화해 테스트 작성 마찰을 줄이되, 프로덕션 코드는 엄격히 유지한다.
 - **`//nolint` 정책**: 무근거 `//nolint` 금지. 불가피한 예외는 린터명과 사유(`//nolint:gosec // reason`)를 반드시 명시하고 코드 리뷰/사람 승인을 거친다.
 
@@ -21,7 +21,7 @@
 | `static` | 정적·아키텍처 일괄 점검 | `gofmt -l` → `golangci-lint run ./...` → `go vet ./...` |
 | `test` | 동시성·회귀 검증 | `go test -race -count=1 ./...` |
 | `smoke` | 컴파일 바이너리 실실행 | 임시 홈/임시 포트에서 빌드 바이너리 기동 → 헬스체크 + 핵심 명령 1바퀴 → 정상 종료 |
-| `full` | Stage 2 Exit Gate / `pre-push` | `static` + `test` + `smoke` |
+| `full` | Stage 2 Exit Gate / `pre-push` | `static` + `test` + 핵심 `Fuzz` 1s 스모크 + `smoke` |
 | `audit` | PR 전·주기 감사 | `full` + `govulncheck ./...` + `deadcode ./cmd/<bin>` + 커버리지 요약 |
 
 ## 3. Git 훅 규약 (`.githooks/`)

@@ -4,15 +4,13 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync"
-	"syscall"
-	"time"
+
+	"github.com/carlos-dev-yang/dev-automation/harness/internal/runner"
 )
 
 // ClaudeAdapter invokes Claude Code CLI in headless (-p) mode.
@@ -34,7 +32,7 @@ func (a *ClaudeAdapter) Run(ctx context.Context, req Request) (*Response, error)
 
 	args := []string{"-p", prompt, "--output-format", "json"}
 	if req.Mode == ModeReadOnly {
-		args = append(args, "--permission-mode", "plan", "--disallowedTools", "Edit,Write,NotebookEdit")
+		args = append(args, "--permission-mode", "plan", "--disallowedTools", "Edit,Write,NotebookEdit,Bash")
 	} else {
 		args = append(args, "--permission-mode", "acceptEdits")
 	}
@@ -54,7 +52,7 @@ func (a *ClaudeAdapter) Run(ctx context.Context, req Request) (*Response, error)
 		args = append(args, "--add-dir", dir)
 	}
 
-	raw, exitCode, timedOut, dur, runErr := runProcessGroup(ctx, req.WorkDir, a.Binary, args, "", req.ExtraEnv, req.Timeout)
+	raw, exitCode, timedOut, dur, runErr := runner.RunProcessGroup(ctx, req.WorkDir, a.Binary, args, "", req.ExtraEnv, req.Timeout)
 	resp := &Response{
 		Adapter:   a.Name(),
 		RawOutput: raw,
@@ -138,7 +136,7 @@ func (a *GeminiAdapter) runOnce(ctx context.Context, req Request, prompt, sessio
 		args = append(args, "--include-directories", dir)
 	}
 
-	raw, exitCode, timedOut, dur, runErr := runProcessGroup(ctx, req.WorkDir, a.Binary, args, prompt, req.ExtraEnv, req.Timeout)
+	raw, exitCode, timedOut, dur, runErr := runner.RunProcessGroup(ctx, req.WorkDir, a.Binary, args, prompt, req.ExtraEnv, req.Timeout)
 	resp := &Response{
 		Adapter:   a.Name(),
 		RawOutput: raw,
@@ -292,7 +290,7 @@ func (a *CodexAdapter) runOnce(ctx context.Context, req Request, prompt, session
 		}
 	}
 
-	raw, exitCode, timedOut, dur, runErr := runProcessGroup(ctx, req.WorkDir, a.Binary, args, prompt, extraEnv, req.Timeout)
+	raw, exitCode, timedOut, dur, runErr := runner.RunProcessGroup(ctx, req.WorkDir, a.Binary, args, prompt, extraEnv, req.Timeout)
 	resp := &Response{
 		Adapter:   a.Name(),
 		RawOutput: raw,
@@ -457,69 +455,4 @@ func (m *MockAdapter) CallCount() int {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	return len(m.Calls)
-}
-
-func runProcessGroup(ctx context.Context, workDir, binary string, args []string, stdinText string, extraEnv []string, timeout time.Duration) (string, int, bool, time.Duration, error) {
-	start := time.Now()
-	runCtx := ctx
-	var cancel context.CancelFunc
-	if timeout > 0 {
-		runCtx, cancel = context.WithTimeout(ctx, timeout)
-		defer cancel()
-	}
-
-	cmd := exec.Command(binary, args...)
-	cmd.Dir = workDir
-	if len(extraEnv) > 0 {
-		cmd.Env = append(os.Environ(), extraEnv...)
-	}
-	if stdinText != "" {
-		cmd.Stdin = strings.NewReader(stdinText)
-	}
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-
-	var stdout, stderr bytes.Buffer
-	cmd.Stdout = &stdout
-	cmd.Stderr = &stderr
-
-	if err := cmd.Start(); err != nil {
-		return stderr.String(), -1, false, time.Since(start), fmt.Errorf("start %s: %w", binary, err)
-	}
-
-	done := make(chan error, 1)
-	go func() { done <- cmd.Wait() }()
-
-	var waitErr error
-	timedOut := false
-	select {
-	case waitErr = <-done:
-	case <-runCtx.Done():
-		timedOut = errors.Is(runCtx.Err(), context.DeadlineExceeded)
-		if cmd.Process != nil {
-			_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
-		}
-		waitErr = <-done
-	}
-
-	dur := time.Since(start)
-	if waitErr == nil && runCtx.Err() == nil {
-		return stdout.String(), 0, false, dur, nil
-	}
-
-	exitCode := -1
-	var ee *exec.ExitError
-	if errors.As(waitErr, &ee) {
-		exitCode = ee.ExitCode()
-	}
-	errMsg := strings.TrimSpace(stderr.String())
-	if errMsg == "" {
-		errMsg = strings.TrimSpace(stdout.String())
-	}
-	if timedOut {
-		return stdout.String(), exitCode, true, dur, fmt.Errorf("%s timed out after %s: %s", binary, timeout, errMsg)
-	}
-	if waitErr != nil {
-		return stdout.String(), exitCode, false, dur, fmt.Errorf("%s exited %d: %s", binary, exitCode, errMsg)
-	}
-	return stdout.String(), exitCode, false, dur, runCtx.Err()
 }

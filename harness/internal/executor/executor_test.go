@@ -2,6 +2,7 @@ package executor
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -207,4 +208,45 @@ fi
 	if _, err := pending.Run(context.Background(), Request{Model: "gpt-6-luna"}); err == nil || !strings.Contains(err.Error(), "not connected yet") {
 		t.Fatalf("expected not connected error from PendingProviderAdapter, got %v", err)
 	}
+}
+
+// Verifies B-04 (ReadOnly Bash block): ClaudeAdapter in ModeReadOnly must disallow Bash as well as Edit/Write/NotebookEdit.
+func TestClaudeAdapterReadOnlyDisallowsBash(t *testing.T) {
+	dir := t.TempDir()
+	argsLog := filepath.Join(dir, "claude-args.log")
+	stubPath := filepath.Join(dir, "fake-claude.sh")
+	script := "#!/bin/sh\necho \"$@\" > \"" + argsLog + "\"\necho '{\"session_id\":\"s1\",\"result\":\"ok\",\"is_error\":false}'\n"
+	if err := os.WriteFile(stubPath, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	adapter := &ClaudeAdapter{Binary: stubPath}
+	if _, err := adapter.Run(context.Background(), Request{
+		WorkDir: dir,
+		Prompt:  "review code",
+		Mode:    ModeReadOnly,
+		Timeout: 5 * time.Second,
+	}); err != nil {
+		t.Fatalf("ClaudeAdapter.Run failed: %v", err)
+	}
+
+	logged, _ := os.ReadFile(argsLog)
+	if !strings.Contains(string(logged), "Bash") {
+		t.Fatalf("B-04 violation: ClaudeAdapter ModeReadOnly did not disallow Bash! args: %s", string(logged))
+	}
+}
+
+// Property fuzz test: ExtractJSONObject must never panic and any non-error return must be valid JSON.
+func FuzzExtractJSONObject(f *testing.F) {
+	f.Add(`{"ok":true}`)
+	f.Add("prefix ```json\n{\"a\":\"}\"}\n``` suffix")
+	f.Add(`{not valid} {"valid": 1}`)
+	f.Add(`{{{{{`)
+
+	f.Fuzz(func(t *testing.T, raw string) {
+		got, err := ExtractJSONObject(raw)
+		if err == nil && !json.Valid([]byte(got)) {
+			t.Fatalf("ExtractJSONObject returned invalid JSON without error: %q (from %q)", got, raw)
+		}
+	})
 }

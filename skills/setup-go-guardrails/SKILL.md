@@ -23,8 +23,8 @@ Go 프로젝트에서 AI가 작업할 때마다 **AI 리뷰를 소환하지 않�
 
 1. **초고속 정적·아키텍처 린터 (`.golangci.yml`, `golangci-lint` v2)**
    - 단일 타입체킹 캐시 공유로 증분 실행(`--new-from-rev=HEAD`) 1~2초 내 완료.
-   - 필수 군: 정확성(`errcheck`, `govet`, `staticcheck`, `errorlint`, `nilerr`, `unused`, `ineffassign`), 리소스/SQL/HTTP(`bodyclose`, `sqlclosecheck`, `rowserrcheck`, `noctx`), 보안·복잡도(`gosec`, `gocritic`, `cyclop`, `nestif`, `unparam`), **아키텍처 계층 경계(`depguard`)**.
-   - 프로젝트 패키지 계층에 맞춰 `depguard`에 금지 의존 방향(예: `gateway ↛ core/store`, `protocol ↛ core`)을 명시해 계층 붕괴를 컴파일 전 단계에서 차단한다.
+   - 필수 군: 정확성(`errcheck`, `govet`, `staticcheck`, `errorlint`, `nilerr`, `unused`, `ineffassign`), 리소스/SQL/HTTP(`bodyclose`, `sqlclosecheck`, `rowserrcheck`), 보안·복잡도(`gosec`, `gocritic`, `cyclop`, `nestif`, `unparam`), **아키텍처 계층 경계(`depguard`)**, **금지 우회 호출 차단(`forbidigo`)**.
+   - 프로젝트 패키지 계층에 맞춰 `depguard`에 금지 의존 방향(예: `gateway ↛ core/store`, `protocol ↛ core`)을, **`forbidigo`에 직접 호출 금지 패턴(예: 전용 러너 파일 외 `exec.Command` 직접 호출 금지)**을 명시해 컴파일 전 단계에서 차단한다.
 2. **2단 속도 검증 스크립트 (`scripts/verify-go.sh`) + `rd-project.yaml`**
    - `fast` (Inner Loop, <2초): `gofmt -l` + `golangci-lint run --new-from-rev=HEAD` + 변경 패키지 `go test`
    - `full` (Stage 2 Exit Gate / `pre-push`): 전체 `golangci-lint` + `go vet` + `go test -race -count=1 ./...` + 빌드 및 **CLI/HTTP 실실행 스모크**

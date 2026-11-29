@@ -556,6 +556,55 @@ func (s *Store) ListStageAttempts(ctx context.Context, runID string) ([]StageAtt
 	return out, rows.Err()
 }
 
+// ClaimQueuedRunForRepoLock atomically checks that runID is QUEUED and no other run holds repoLockKey,
+// then transitions runID -> IMPLEMENTING inside a single SQLite transaction (eliminating TOCTOU races, B-06).
+// Returns (true, nil) if claimed, (false, nil) if another run holds repoLockKey, or (false, ErrInvalidTransition) if not QUEUED.
+func (s *Store) ClaimQueuedRunForRepoLock(ctx context.Context, runID, repoLockKey string) (bool, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return false, err
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	var curState string
+	if err := tx.QueryRowContext(ctx, `SELECT state FROM runs WHERE id = ?`, runID).Scan(&curState); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return false, ErrNotFound
+		}
+		return false, err
+	}
+	if RunState(curState) != StateQueued {
+		return false, fmt.Errorf("%w: ExecuteRun requires QUEUED state (Gate 0 approval), got %s", ErrInvalidTransition, curState)
+	}
+
+	var activeCount int
+	if err := tx.QueryRowContext(ctx, `
+		SELECT COUNT(1)
+		FROM runs r
+		JOIN projects p ON p.id = r.project_id
+		WHERE p.repo_lock_key = ?
+		  AND r.id != ?
+		  AND r.state IN (?, ?, ?)
+	`, repoLockKey, runID, string(StateImplementing), string(StateEvaluatingParallel), string(StateRemediating)).Scan(&activeCount); err != nil {
+		return false, err
+	}
+	if activeCount > 0 {
+		return false, nil
+	}
+
+	now := nowStr()
+	if _, err := tx.ExecContext(ctx, `UPDATE runs SET state = ?, current_error = '', updated_at = ? WHERE id = ?`, string(StateImplementing), now, runID); err != nil {
+		return false, err
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT INTO run_events(run_id, actor, event_type, payload_json, created_at) VALUES (?, ?, ?, ?, ?)`, runID, "system", "stage2_started", "{}", now); err != nil {
+		return false, err
+	}
+	if err := tx.Commit(); err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
 // HasActiveRunForRepoLock returns true if another run holding the same repo_lock_key is actively mutating/evaluating the repo.
 func (s *Store) HasActiveRunForRepoLock(ctx context.Context, repoLockKey, excludeRunID string) (bool, error) {
 	var count int

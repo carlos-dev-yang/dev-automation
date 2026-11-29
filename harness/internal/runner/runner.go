@@ -3,12 +3,15 @@ package runner
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"sort"
 	"strings"
 	"syscall"
 	"time"
@@ -44,6 +47,110 @@ type LinkStatus struct {
 
 var ErrLayoutViolation = errors.New("sibling directory layout violation")
 var ErrLinkConflict = errors.New("existing path conflict")
+
+// RunProcessGroup executes a subprocess inside its own OS process group (Setpgid=true)
+// so timeouts or cancellations terminate the entire child process tree cleanly.
+// This is the single authorized subprocess execution boundary (enforced by forbidigo).
+func RunProcessGroup(ctx context.Context, workDir, binary string, args []string, stdinText string, extraEnv []string, timeout time.Duration) (string, int, bool, time.Duration, error) {
+	start := time.Now()
+	runCtx := ctx
+	var cancel context.CancelFunc
+	if timeout > 0 {
+		runCtx, cancel = context.WithTimeout(ctx, timeout)
+		defer cancel()
+	}
+
+	cmd := exec.Command(binary, args...)
+	if workDir != "" {
+		cmd.Dir = workDir
+	}
+	if len(extraEnv) > 0 {
+		cmd.Env = append(os.Environ(), extraEnv...)
+	}
+	if stdinText != "" {
+		cmd.Stdin = strings.NewReader(stdinText)
+	}
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout = &stdout
+	cmd.Stderr = &stderr
+
+	if err := cmd.Start(); err != nil {
+		return stderr.String(), -1, false, time.Since(start), fmt.Errorf("start %s: %w", binary, err)
+	}
+
+	done := make(chan error, 1)
+	go func() { done <- cmd.Wait() }()
+
+	var waitErr error
+	timedOut := false
+	select {
+	case waitErr = <-done:
+	case <-runCtx.Done():
+		timedOut = errors.Is(runCtx.Err(), context.DeadlineExceeded)
+		if cmd.Process != nil {
+			_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+		}
+		waitErr = <-done
+	}
+
+	dur := time.Since(start)
+	if waitErr == nil && runCtx.Err() == nil {
+		return stdout.String(), 0, false, dur, nil
+	}
+
+	exitCode := -1
+	var ee *exec.ExitError
+	if errors.As(waitErr, &ee) {
+		exitCode = ee.ExitCode()
+	}
+	errMsg := strings.TrimSpace(stderr.String())
+	if errMsg == "" {
+		errMsg = strings.TrimSpace(stdout.String())
+	}
+	if timedOut {
+		return stdout.String(), exitCode, true, dur, fmt.Errorf("%s timed out after %s: %s", binary, timeout, errMsg)
+	}
+	if waitErr != nil {
+		return stdout.String(), exitCode, false, dur, fmt.Errorf("%s exited %d: %s", binary, exitCode, errMsg)
+	}
+	return stdout.String(), exitCode, false, dur, runCtx.Err()
+}
+
+// RunCommandCombined runs a short non-interactive binary command via the runner boundary and returns combined output.
+func RunCommandCombined(ctx context.Context, workDir, binary string, args, extraEnv []string, timeout time.Duration) (string, error) {
+	runCtx := ctx
+	var cancel context.CancelFunc
+	if timeout > 0 {
+		runCtx, cancel = context.WithTimeout(ctx, timeout)
+		defer cancel()
+	}
+	cmd := exec.CommandContext(runCtx, binary, args...)
+	if workDir != "" {
+		cmd.Dir = workDir
+	}
+	if len(extraEnv) > 0 {
+		cmd.Env = append(os.Environ(), extraEnv...)
+	}
+	out, err := cmd.CombinedOutput()
+	return string(out), err
+}
+
+// RunInteractive executes an interactive TTY command (such as OAuth login) through the runner boundary.
+func RunInteractive(ctx context.Context, workDir, binary string, args, extraEnv []string) error {
+	cmd := exec.CommandContext(ctx, binary, args...)
+	if workDir != "" {
+		cmd.Dir = workDir
+	}
+	if len(extraEnv) > 0 {
+		cmd.Env = append(os.Environ(), extraEnv...)
+	}
+	cmd.Stdin = os.Stdin
+	cmd.Stdout = os.Stdout
+	cmd.Stderr = os.Stderr
+	return cmd.Run()
+}
 
 // RunShell executes cmdStr in workDir inside its own process group so timeouts/cancels kill the entire tree.
 func RunShell(ctx context.Context, workDir, key, cmdStr string, timeout time.Duration) CommandResult {
@@ -306,7 +413,58 @@ func GitChangedPaths(porcelain string) []string {
 	return paths
 }
 
-// GitDiffSummary returns a bounded git diff for evaluation prompts.
+// GitWorkingTreeFingerprint computes a content-sensitive fingerprint of the working tree
+// combining porcelain status, SHA-256 of `git diff HEAD`, and SHA-256 hashes of all untracked files.
+// Unlike porcelain status alone, this detects mutations to already-dirty tracked files and untracked files.
+func GitWorkingTreeFingerprint(ctx context.Context, dir string) (string, error) {
+	porcelain, err := GitStatusPorcelain(ctx, dir)
+	if err != nil {
+		return "", err
+	}
+
+	diffCmd := exec.CommandContext(ctx, "git", "diff", "HEAD")
+	diffCmd.Dir = dir
+	diffOut, err := diffCmd.Output()
+	if err != nil {
+		return "", fmt.Errorf("git diff in %s: %w", dir, err)
+	}
+	diffHash := sha256.Sum256(diffOut)
+
+	untrackedCmd := exec.CommandContext(ctx, "git", "ls-files", "--others", "--exclude-standard")
+	untrackedCmd.Dir = dir
+	untrackedOut, err := untrackedCmd.Output()
+	if err != nil {
+		return "", fmt.Errorf("git ls-files untracked in %s: %w", dir, err)
+	}
+	var untrackedFiles []string
+	for _, line := range strings.Split(string(untrackedOut), "\n") {
+		if p := strings.TrimSpace(line); p != "" {
+			untrackedFiles = append(untrackedFiles, p)
+		}
+	}
+	sort.Strings(untrackedFiles)
+
+	var b strings.Builder
+	b.WriteString("porcelain:\n")
+	b.WriteString(strings.TrimSpace(porcelain))
+	b.WriteString("\ndiff_sha256:")
+	b.WriteString(hex.EncodeToString(diffHash[:]))
+	for _, rel := range untrackedFiles {
+		data, rErr := os.ReadFile(filepath.Join(dir, rel))
+		h := sha256.Sum256(data)
+		b.WriteString("\nuntracked:")
+		b.WriteString(filepath.ToSlash(rel))
+		b.WriteString("=")
+		if rErr != nil {
+			b.WriteString("err:" + rErr.Error())
+		} else {
+			b.WriteString(hex.EncodeToString(h[:]))
+		}
+	}
+	return b.String(), nil
+}
+
+// GitDiffSummary returns a bounded git diff (including newly created untracked files) for evaluation prompts.
 func GitDiffSummary(ctx context.Context, dir string, maxBytes int) string {
 	cmd := exec.CommandContext(ctx, "git", "diff", "--stat", "HEAD")
 	cmd.Dir = dir
@@ -316,7 +474,47 @@ func GitDiffSummary(ctx context.Context, dir string, maxBytes int) string {
 	cmd2.Dir = dir
 	diffOut, _ := cmd2.CombinedOutput()
 
-	combined := "=== git diff --stat ===\n" + string(statOut) + "\n=== git diff ===\n" + string(diffOut)
+	var b strings.Builder
+	b.WriteString("=== git diff --stat ===\n")
+	b.Write(statOut)
+	b.WriteString("\n=== git diff ===\n")
+	b.Write(diffOut)
+
+	// Include newly created untracked files so Golden Set A/B reviewers can inspect them.
+	untrackedCmd := exec.CommandContext(ctx, "git", "ls-files", "--others", "--exclude-standard")
+	untrackedCmd.Dir = dir
+	if untrackedOut, err := untrackedCmd.Output(); err == nil {
+		var untracked []string
+		for _, line := range strings.Split(string(untrackedOut), "\n") {
+			if p := strings.TrimSpace(line); p != "" {
+				untracked = append(untracked, p)
+			}
+		}
+		sort.Strings(untracked)
+		if len(untracked) > 0 {
+			b.WriteString("\n=== untracked new files ===\n")
+			for _, rel := range untracked {
+				b.WriteString("\n--- new file: " + filepath.ToSlash(rel) + " ---\n")
+				data, rErr := os.ReadFile(filepath.Join(dir, rel))
+				if rErr != nil {
+					b.WriteString(fmt.Sprintf("[unreadable: %v]\n", rErr))
+					continue
+				}
+				const maxPerFile = 8000
+				if len(data) > maxPerFile {
+					b.Write(data[:maxPerFile])
+					b.WriteString("\n... [file truncated]\n")
+				} else {
+					b.Write(data)
+					if len(data) > 0 && data[len(data)-1] != '\n' {
+						b.WriteByte('\n')
+					}
+				}
+			}
+		}
+	}
+
+	combined := b.String()
 	if maxBytes > 0 && len(combined) > maxBytes {
 		return combined[:maxBytes] + "\n... [diff truncated]"
 	}

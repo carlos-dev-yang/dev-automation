@@ -460,20 +460,36 @@ func (g *TelegramGateway) sendDocument(ctx context.Context, chatID, filePath str
 }
 
 func splitMessage(text string, limit int) []string {
-	if len(text) <= limit {
+	if limit <= 0 {
+		limit = telegramMaxMessageLen
+	}
+	runes := []rune(text)
+	if len(runes) <= limit {
 		return []string{text}
 	}
 	var chunks []string
-	for len(text) > limit {
-		cut := strings.LastIndex(text[:limit], "\n")
-		if cut <= 0 {
-			cut = limit
+	for len(runes) > limit {
+		cut := -1
+		for i := limit - 1; i > 0; i-- {
+			if runes[i] == '\n' {
+				cut = i
+				break
+			}
 		}
-		chunks = append(chunks, strings.TrimSpace(text[:cut]))
-		text = strings.TrimSpace(text[cut:])
+		if cut > 0 {
+			chunk := strings.TrimRight(string(runes[:cut]), " \t\r")
+			if chunk != "" {
+				chunks = append(chunks, chunk)
+			}
+			// Skip the newline separator itself
+			runes = runes[cut+1:]
+		} else {
+			chunks = append(chunks, string(runes[:limit]))
+			runes = runes[limit:]
+		}
 	}
-	if text != "" {
-		chunks = append(chunks, text)
+	if len(runes) > 0 {
+		chunks = append(chunks, string(runes))
 	}
 	return chunks
 }

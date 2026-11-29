@@ -8,11 +8,11 @@ import (
 	"fmt"
 	"log"
 	"os"
-	"os/exec"
 	"os/signal"
 	"path/filepath"
 	"strings"
 	"syscall"
+	"time"
 
 	"golang.org/x/sync/errgroup"
 
@@ -167,20 +167,20 @@ func cmdAuth(args []string) error {
 		return fmt.Errorf("create harness codex auth dir: %w", err)
 	}
 
+	codexBin := executor.ResolveCodexBinary(cfg.Models.CodexBinary)
+	ctx := context.Background()
+
 	if *statusOnly {
-		fmt.Printf("Harness internal auth dir: %s\n", authDir)
-		cmd := exec.Command("codex", "login", "status")
-		cmd.Env = append(os.Environ(), "CODEX_HOME="+authDir)
-		out, err := cmd.CombinedOutput()
+		fmt.Printf("Harness internal auth dir: %s (binary: %s)\n", authDir, codexBin)
+		out, err := runner.RunCommandCombined(ctx, "", codexBin, []string{"login", "status"}, []string{"CODEX_HOME=" + authDir}, 15*time.Second)
 		if err != nil {
-			fmt.Printf("  [harness-internal] not logged in (%s)\n", strings.TrimSpace(string(out)))
+			fmt.Printf("  [harness-internal] not logged in (%s)\n", strings.TrimSpace(out))
 		} else {
-			fmt.Printf("  [harness-internal] %s\n", strings.TrimSpace(string(out)))
+			fmt.Printf("  [harness-internal] %s\n", strings.TrimSpace(out))
 		}
 
-		globalCmd := exec.Command("codex", "login", "status")
-		if gout, gerr := globalCmd.CombinedOutput(); gerr == nil {
-			fmt.Printf("  [global ~/.codex]  %s\n", strings.TrimSpace(string(gout)))
+		if gout, gerr := runner.RunCommandCombined(ctx, "", codexBin, []string{"login", "status"}, nil, 15*time.Second); gerr == nil {
+			fmt.Printf("  [global ~/.codex]  %s\n", strings.TrimSpace(gout))
 		}
 		return nil
 	}
@@ -189,13 +189,8 @@ func cmdAuth(args []string) error {
 	if *deviceAuth {
 		loginArgs = append(loginArgs, "--device-auth")
 	}
-	fmt.Printf("Starting ChatGPT subscription login (storing credentials in %s)...\n", authDir)
-	cmd := exec.Command("codex", loginArgs...)
-	cmd.Env = append(os.Environ(), "CODEX_HOME="+authDir)
-	cmd.Stdin = os.Stdin
-	cmd.Stdout = os.Stdout
-	cmd.Stderr = os.Stderr
-	return cmd.Run()
+	fmt.Printf("Starting ChatGPT subscription login via %s (storing credentials in %s)...\n", codexBin, authDir)
+	return runner.RunInteractive(ctx, "", codexBin, loginArgs, []string{"CODEX_HOME=" + authDir})
 }
 
 func cmdInitProject(args []string) error {

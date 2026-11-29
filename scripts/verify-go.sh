@@ -96,12 +96,16 @@ run_smoke() {
     exit 1
   fi
 
-  local health ping_out chat_out tasks_out nodes_out
+  local health ping_out plain_out chat_out tasks_out nodes_out
   health="$(curl -fsS "${endpoint}/v1/health")"
   echo "${health}" | grep -q '"status":"ok"'
 
   ping_out="$(RD_HARNESS_HOME="${rt}" "${bin}" send --endpoint "${endpoint}" --channel http --chat-id smoke-1 "/ping")"
   echo "${ping_out}" | grep -q "pong"
+
+  # B-02 regression smoke: plain text without /bind or active run must fall back to two-tier /chat
+  plain_out="$(RD_HARNESS_HOME="${rt}" "${bin}" send --endpoint "${endpoint}" --channel http --chat-id smoke-1 "안녕하세요 우선순위 확인해줘")"
+  echo "${plain_out}" | grep -q "mock"
 
   chat_out="$(RD_HARNESS_HOME="${rt}" "${bin}" send --endpoint "${endpoint}" --channel http --chat-id smoke-1 "/chat 우선순위대로 정리해줘")"
   echo "${chat_out}" | grep -q "mock"
@@ -161,6 +165,14 @@ case "${MODE}" in
     echo "[verify-go:smoke] PASS"
     ;;
 
+  fuzz)
+    require_cmd go
+    echo "[verify-go:fuzz] Running Go native fuzz smoke (1s each)..."
+    (cd "${HARNESS_DIR}" && go test -run=^$ -fuzz=^FuzzSplitMessage$ -fuzztime=1s ./internal/gateway)
+    (cd "${HARNESS_DIR}" && go test -run=^$ -fuzz=^FuzzExtractJSONObject$ -fuzztime=1s ./internal/executor)
+    echo "[verify-go:fuzz] PASS"
+    ;;
+
   full)
     require_cmd go
     require_cmd golangci-lint
@@ -169,6 +181,8 @@ case "${MODE}" in
     (cd "${HARNESS_DIR}" && golangci-lint run ./...)
     (cd "${HARNESS_DIR}" && go vet ./...)
     (cd "${HARNESS_DIR}" && go test -race -count=1 ./...)
+    (cd "${HARNESS_DIR}" && go test -run=^$ -fuzz=^FuzzSplitMessage$ -fuzztime=1s ./internal/gateway)
+    (cd "${HARNESS_DIR}" && go test -run=^$ -fuzz=^FuzzExtractJSONObject$ -fuzztime=1s ./internal/executor)
     run_smoke
     validate_skills_if_available
     echo "[verify-go:full] ALL MECHANICAL GATES PASSED"
