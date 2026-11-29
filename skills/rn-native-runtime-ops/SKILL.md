@@ -85,3 +85,10 @@ RN Native Runtime Check: [PASS | PARTIAL | BLOCKED]
 - Android Runtime Evidence: [AVD·API / Metro 번들 로그 / 스크린샷 확인 결과]
 - Follow-up / Known Constraints: [서명 계정, UIScene 영구 플러그인, 런타임 불일치 등]
 ```
+
+## 7. Failure Cases & Evidence Index (필요 시에만 로드)
+
+평소 실행 시에는 본문 규칙만 따른다. 아래 상황에서만 [사례 인덱스](references/cases/README.md)를 열어 해당 유형의 단일 사례 파일을 조회하거나 갱신한다:
+- 에러 시그니처 대조가 필요한 네이티브 빌드·구동 장애 진단 시
+- `draft -> official` 승격/폐기 또는 SDK 업그레이드에 따른 규칙 만료 검토 시
+
