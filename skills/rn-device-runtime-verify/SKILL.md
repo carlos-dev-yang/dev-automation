@@ -1,79 +1,70 @@
 ---
 name: rn-device-runtime-verify
 description: >-
-  [DRAFT][Stage 3][RN] Run sequential real-runtime verification on React Native
-  and Expo apps: iOS Simulator first (boot, local debug build, launch, runtime
-  checks, clean shutdown), then Android Emulator second (boot, local Gradle
-  debug build, adb/uiautomator interaction, screenshot & logcat checks, clean
-  teardown). Use when verifying actual native/JS runtime behavior after
-  automated tests pass. Do NOT use for static code review, unit tests only,
-  visual preference critique, or metered cloud builds (`eas build`).
+  [DRAFT][Stage 2/3][RN] Run sequential real-runtime verification on React Native
+  and Expo apps BEFORE Stage 3 Golden Set sign-off: iOS Simulator first (boot,
+  local debug build, AXe screen-by-screen tap/swipe QA, clean shutdown), then
+  Android Emulator second (boot, local Gradle debug build, adb/uiautomator
+  screen-by-screen QA, logcat check, clean teardown). Use after automated tests
+  pass so runtime bugfixes land before independent Golden Set A/B review. Do NOT
+  use for static code review, unit tests only, or metered cloud builds (`eas build`).
 metadata:
   status: draft
-  version: "1.0"
-  stages: [stage-3-a, stage-3-b]
+  version: "1.1"
+  stages: [stage-2, stage-3-a]
   scopes: [stack:rn]
   roles: [implementer, reviewer-a, reviewer-b]
 ---
 
 # RN Device Runtime Verify (Sequential iOS -> Android)
 
-Verify React Native / Expo apps on real local runtimes **strictly sequentially** to avoid CPU/RAM contention and port collisions: complete all iOS Simulator checks and shut it down cleanly **before** booting the Android Emulator.
+Run this **at the end of Stage 2 (before Stage 3 Golden Set A/B sign-off)** for any RN UI, navigation, gesture, or native-bridge change so runtime defects are fixed and committed before independent review begins.
 
-Read `docs/rn-foundation-ui/README.md` (if present) and the target change's verification checklist before starting. Detailed CLI recipes and platform pitfalls live in [references/platform-commands.md](references/platform-commands.md).
+Execute **strictly sequentially** to avoid CPU/RAM contention and port collisions: finish Phase 1 (iOS) and shut it down cleanly **before** booting Phase 2 (Android). Detailed CLI recipes and pitfalls live in [references/platform-commands.md](references/platform-commands.md).
 
 ## Hard Rules
 
-1. **Sequential Execution Only**: Never run iOS Simulator and Android Emulator simultaneously. Complete Phase 1 (iOS) and run `xcrun simctl shutdown` before starting Phase 2 (Android).
-2. **Local Builds Only**: Never invoke `eas build` or any metered cloud build. Use `xcodebuild` (iOS Simulator) and `./gradlew :app:assembleDebug` (Android).
-3. **Never Strip iOS Entitlements**: Do NOT build iOS Simulator apps with `CODE_SIGNING_ALLOWED=NO` (it strips `.entitlements` such as App Groups and crashes Share Extension / native inbox modules on launch). Always ad-hoc sign with `CODE_SIGN_IDENTITY="-" CODE_SIGNING_REQUIRED=NO`.
-4. **No Auth/Security Bypass**: Never spoof sign-in tokens, inject fake credentials, or bypass access checks on simulators/emulators. Mark auth-gated flows `OPEN / UNVERIFIED` when no user session exists.
-5. **Honest Evidence Boundary**: Never count unit tests, typecheck, or launch-only screenshots as runtime PASS for interactive gestures, auth flows, or screen transitions. Separate observed PASS/FAIL from `OPEN / UNVERIFIED`.
-6. **Clean Teardown**: Shut down simulators, emulators, and Metro daemons before finishing, and verify `git status` remains clean (store screenshots/XML dumps in a scratch/artifact directory, never in tracked repo paths).
-
-## Prerequisites
-
-- macOS host with Xcode CLI (`xcrun simctl`, `xcodebuild`) and Android SDK (`emulator`, `adb`, `uiautomator`).
-- Verify `node`/`pnpm` PATH if running in a non-login shell (`PATH="/opt/homebrew/bin:$PATH"` on Apple Silicon Homebrew).
-- Confirm target app bundle/package ID, URL scheme, and Metro port (`8081`).
+1. **Sequential Execution Only**: Complete Phase 1 (iOS) and run `xcrun simctl shutdown` before booting Phase 2 (Android).
+2. **Local Builds Only**: Never run `eas build` or any metered cloud build. Use `xcodebuild` (iOS Simulator) and `./gradlew :app:assembleDebug` (Android).
+3. **Never Strip iOS Entitlements**: Do NOT use `CODE_SIGNING_ALLOWED=NO` (it strips App Group `.entitlements` and crashes Share Extensions / native inbox modules on launch). Always ad-hoc sign with `CODE_SIGN_IDENTITY="-" CODE_SIGNING_REQUIRED=NO`.
+4. **Install/Diagnose UI Drivers Instead of Skipping**: If an iOS UI driver (`axe`, `idb`, or `maestro`) is missing or fails, diagnose the exact root cause and install or recover it (e.g., prebuilt `axe` binary when Homebrew CLT rejects beta macOS). Only mark a step blocked when recovery genuinely fails, with exact error evidence.
+5. **No Auth/Security Bypass & Honest Evidence Boundary**: Never spoof sign-in tokens or bypass access checks. Separate observed screen-by-screen PASS/FAIL from auth-gated `OPEN / UNVERIFIED` cases.
+6. **Clean Teardown**: Shut down simulators, emulators, and Metro daemons before finishing, keep screenshots/dumps in a scratch directory, and verify `git status` is clean.
 
 ## Phase 1: iOS Simulator Verification (First)
 
-1. **Discover & Boot**: Pick an available iPhone simulator via `xcrun simctl list devices available`, boot with `xcrun simctl boot <UDID>`, and wait via `xcrun simctl bootstatus <UDID> -b`.
-2. **Start Metro Daemon**: Launch `expo start --port 8081 --clear` as a background daemon and confirm `http://localhost:8081/status` returns `packager-status:running`.
-3. **Build Local Simulator `.app`**: Run `xcodebuild` targeting `-sdk iphonesimulator` with `CODE_SIGN_IDENTITY="-" CODE_SIGNING_REQUIRED=NO` (avoid `expo run:ios --device <UDID>` when it misclassifies simulator UDIDs as physical devices).
-4. **Install, Launch & Observe**:
-   - Uninstall stale bundle if entitlements changed, then `xcrun simctl install` and `xcrun simctl launch`.
-   - Confirm Metro bundled JS with zero fatal errors and inspect `http://localhost:8081/json` for active Hermes runtime.
-   - Capture screenshots (`xcrun simctl io <UDID> screenshot`), inspect visually, test URL schemes (`xcrun simctl openurl`), and check unified logs (`xcrun simctl spawn <UDID> log show`) for crashes/exceptions.
-   - If no iOS UI automation driver (`idb`/`maestro`) is installed, record interactive iOS gestures as `OPEN / UNVERIFIED` instead of guessing.
-5. **Shutdown iOS Simulator**: Run `xcrun simctl shutdown <UDID>` and confirm state is `Shutdown` before Phase 2.
+1. **Driver Readiness**: Verify `axe` (`~/.local/bin/axe` or `PATH`) is installed and `axe doctor --udid <UDID>` reports `ready`.
+2. **Boot & Start Metro**: Boot an iPhone simulator (`xcrun simctl boot` + `bootstatus -b`) and start Metro (`expo start --port 8081 --clear`) as a background daemon.
+3. **Local Debug Build & Launch**: Build with `xcodebuild -sdk iphonesimulator ... CODE_SIGN_IDENTITY="-" CODE_SIGNING_REQUIRED=NO`, install, launch, and confirm Metro bundles JS with zero fatal errors.
+4. **Mandatory Screen-by-Screen UI Walk (`axe`)**:
+   - Inspect live accessibility tree (`axe describe-ui --udid <UDID>`) to read real element IDs/labels/frames.
+   - Dismiss onboarding/gates, navigate through **every accessible top-level tab and changed subscreen**, and test back/dismiss transitions.
+   - Exercise changed gestures (e.g., edge-tap no-op vs edge-swipe modal open/close, verifying post-close visual state has no stuck transform/layout drift).
+   - Test URL scheme deep links (`xcrun simctl openurl`), inspect screenshots visually, and check `xcrun simctl spawn <UDID> log show` for fatal/JS exceptions.
+5. **Clean iOS Shutdown**: Run `xcrun simctl shutdown <UDID>` and verify state is `Shutdown` before Phase 2.
 
 ## Phase 2: Android Emulator Verification (Second)
 
-1. **Boot AVD & Reverse Metro**: List AVDs (`emulator -list-avds`), start one headless (`-no-window -no-audio -no-boot-anim -gpu swiftshader_indirect` when GUI is unnecessary), wait until `adb shell getprop sys.boot_completed` prints `1`, and run `adb reverse tcp:8081 tcp:8081`.
-2. **Build Local Debug APK**: Run `./gradlew :app:assembleDebug` in `<app>/android`.
-3. **Install, Launch & Exercise Live UI**:
-   - Clear logs (`adb logcat -c`), install APK (`adb install -r`), and launch `.MainActivity`.
-   - Capture both screenshots (`adb exec-out screencap -p`) and accessibility hierarchy (`adb shell uiautomator dump`) so every tap/swipe uses real measured bounds, not guessed coordinates.
-   - Actively exercise changed screens and flows: dismiss onboarding, navigate tabs, test taps vs swipes (avoid Android's outer ~24dp right-edge System Back zone unless testing exclusion), trigger native intents (`ACTION_SEND`, deep links), and inspect post-interaction screenshots for layout/animation drift (e.g., stuck `Animated.Value` transforms after modal close).
-   - Scan `adb logcat -d -s ReactNativeJS:E AndroidRuntime:E` for uncaught JS or native exceptions.
-4. **Fix-and-Reverify Loop**: When a real runtime defect is observed, reproduce it in a focused unit/component test, fix it in an atomic commit, reload Metro / reinstall, and re-verify on the live emulator until both screenshot and UI hierarchy confirm the fix.
-5. **Shutdown Android & Metro**: Run `adb emu kill`, stop the Metro daemon, confirm `adb devices` is empty, and check `git status` is clean.
+1. **Boot AVD & Reverse Metro**: Boot an AVD headless (`-no-window -no-audio -no-boot-anim -gpu swiftshader_indirect`), wait for `sys.boot_completed == 1`, and run `adb reverse tcp:8081 tcp:8081`.
+2. **Local Debug Build & Launch**: Run `./gradlew :app:assembleDebug`, clear `adb logcat -c`, install (`adb install -r`), and launch `.MainActivity`.
+3. **Mandatory Screen-by-Screen UI Walk (`adb` + `uiautomator`)**:
+   - Capture screenshot + `uiautomator dump` so every `input tap` / `input swipe` uses measured bounds.
+   - Dismiss LogBox warnings if overlapping lower controls, walk every accessible tab/changed screen, test taps vs swipes (respecting Android's ~24dp right-edge System Back zone), test native intents (`ACTION_SEND`, deep links), and inspect post-close screenshots/bounds for drift.
+   - Check `adb logcat -d -s ReactNativeJS:E AndroidRuntime:E` for zero fatal crashes.
+4. **Fix-and-Reverify Before Stage 3**: When any runtime defect appears, reproduce it with a minimal focused test, commit atomically, reload/reinstall, and re-verify on the live runtime before handing off to Stage 3 Golden Set A/B.
+5. **Clean Teardown**: Run `adb emu kill`, stop Metro daemon, confirm `adb devices` is empty, and verify `git status` is clean.
 
 ## Output Report Format
 
-Return a concise, evidence-backed runtime report (compatible with `rn-foundation-quality-review`):
-
 ```text
 Result: RUNTIME ACCEPTED | NEEDS CORRECTION | PARTIAL (OPEN CASES REMAIN)
-iOS Simulator (<Device>, <iOS Version>, <Build>):
-  - Observed PASS: <scenario + screenshot/log evidence>
-  - Observed FAIL / Fixed: <defect + commit + re-verification evidence>
-  - OPEN / UNVERIFIED: <untested interactive or auth-gated scenarios>
-Android Emulator (<AVD>, <API>, <Build>):
-  - Observed PASS: <scenario + screenshot/XML/logcat evidence>
-  - Observed FAIL / Fixed: <defect + commit + re-verification evidence>
-  - OPEN / UNVERIFIED: <auth-gated or device-only scenarios>
+iOS Simulator (<Device>, <iOS Version>, <Driver>):
+  - Screen Walk & Gestures PASS: <screens/actions + screenshots/logs>
+  - Observed FAIL / Fixed: <defect + commit + re-verification>
+  - OPEN / UNVERIFIED: <auth-gated or physical-device-only cases>
+Android Emulator (<AVD>, <API>):
+  - Screen Walk & Gestures PASS: <screens/actions + screenshots/XML/logcat>
+  - Observed FAIL / Fixed: <defect + commit + re-verification>
+  - OPEN / UNVERIFIED: <auth-gated or physical-device-only cases>
 Cleanup: iOS Shutdown / Android Killed / Metro Stopped / git status clean
 ```
