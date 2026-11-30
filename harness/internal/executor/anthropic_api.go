@@ -95,19 +95,15 @@ func (a *AnthropicAPIAdapter) Run(ctx context.Context, req Request) (*Response, 
 		Text         string        `json:"text"`
 		CacheControl *cacheControl `json:"cache_control,omitempty"`
 	}
-	type message struct {
-		Role    string `json:"role"`
-		Content string `json:"content"`
-	}
 	bodyPayload := struct {
-		Model     string      `json:"model"`
-		MaxTokens int         `json:"max_tokens"`
-		System    []textBlock `json:"system,omitempty"`
-		Messages  []message   `json:"messages"`
+		Model     string             `json:"model"`
+		MaxTokens int                `json:"max_tokens"`
+		System    []textBlock        `json:"system,omitempty"`
+		Messages  []anthropicMessage `json:"messages"`
 	}{
 		Model:     model,
 		MaxTokens: maxTokens,
-		Messages:  []message{{Role: "user", Content: userText}},
+		Messages:  buildAnthropicMessages(req.History, userText),
 	}
 	if systemText != "" {
 		bodyPayload.System = []textBlock{{
@@ -230,6 +226,49 @@ func (a *AnthropicAPIAdapter) Run(ctx context.Context, req Request) (*Response, 
 		}
 	}
 	return resp, nil
+}
+
+type anthropicMessage struct {
+	Role    string `json:"role"`
+	Content string `json:"content"`
+}
+
+// buildAnthropicMessages converts sliding ChatTurn history + current userText into Anthropic-valid
+// alternating user/assistant messages starting and ending with a "user" turn.
+func buildAnthropicMessages(history []ChatTurn, userText string) []anthropicMessage {
+	var msgs []anthropicMessage
+	for _, turn := range history {
+		content := strings.TrimSpace(turn.Content)
+		if content == "" {
+			continue
+		}
+		role := strings.ToLower(strings.TrimSpace(turn.Role))
+		if role != "user" && role != "assistant" {
+			continue
+		}
+		// Anthropic Messages API requires the first message to be from "user".
+		if len(msgs) == 0 && role != "user" {
+			continue
+		}
+		if len(msgs) > 0 && msgs[len(msgs)-1].Role == role {
+			msgs[len(msgs)-1].Content += "\n\n" + content
+			continue
+		}
+		msgs = append(msgs, anthropicMessage{Role: role, Content: content})
+	}
+
+	finalUser := strings.TrimSpace(userText)
+	if finalUser != "" {
+		if len(msgs) > 0 && msgs[len(msgs)-1].Role == "user" {
+			msgs[len(msgs)-1].Content += "\n\n" + finalUser
+		} else {
+			msgs = append(msgs, anthropicMessage{Role: "user", Content: finalUser})
+		}
+	}
+	if len(msgs) == 0 {
+		msgs = []anthropicMessage{{Role: "user", Content: userText}}
+	}
+	return msgs
 }
 
 func buildAnthropicPrompts(req Request) (string, string, error) {

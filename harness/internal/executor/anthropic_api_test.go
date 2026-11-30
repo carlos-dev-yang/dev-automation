@@ -90,3 +90,63 @@ func TestAnthropicAPIAdapterRequestCachingUsageAndErrors(t *testing.T) {
 		t.Fatalf("expected ModeWorkspaceWrite to be rejected by anthropic-api adapter")
 	}
 }
+
+// Verifies VR-6: AnthropicAPIAdapter normalizes sliding History (drops leading assistant / empty turns,
+// coalesces consecutive same-role turns) while preserving ephemeral Prompt Caching on the system block.
+func TestAnthropicAPIAdapterMultiTurnSlidingHistoryAndCache(t *testing.T) {
+	var seenBody struct {
+		System []struct {
+			Type         string `json:"type"`
+			Text         string `json:"text"`
+			CacheControl *struct {
+				Type string `json:"type"`
+			} `json:"cache_control"`
+		} `json:"system"`
+		Messages []struct {
+			Role    string `json:"role"`
+			Content string `json:"content"`
+		} `json:"messages"`
+	}
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewDecoder(r.Body).Decode(&seenBody)
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"id":"msg_multi","type":"message","role":"assistant","content":[{"type":"text","text":"{\"action\":\"REPORT_STATUS\",\"summary\":\"ok\"}"}]}`))
+	}))
+	defer srv.Close()
+
+	adapter := NewAnthropicAPIAdapter("sk-ant-test", srv.URL)
+	_, err := adapter.Run(context.Background(), Request{
+		SystemPrompt: "Central Orchestrator System Prompt",
+		History: []ChatTurn{
+			{Role: "assistant", Content: "orphaned leading assistant turn (must be dropped)"},
+			{Role: "user", Content: "첫번째 질문"},
+			{Role: "user", Content: "이어서 추가 질문"},
+			{Role: "assistant", Content: "   "},
+			{Role: "assistant", Content: "우선순위 정리했습니다"},
+			{Role: "system", Content: "ignored role"},
+		},
+		Prompt:     "다음 작업 진행해줘",
+		Mode:       ModeReadOnly,
+		JSONSchema: `{"type":"object"}`,
+	})
+	if err != nil {
+		t.Fatalf("Run failed: %v", err)
+	}
+
+	if len(seenBody.System) != 1 || seenBody.System[0].CacheControl == nil || seenBody.System[0].CacheControl.Type != "ephemeral" {
+		t.Fatalf("VR-6 violation: ephemeral prompt cache missing on system block: %+v", seenBody.System)
+	}
+	if len(seenBody.Messages) != 3 {
+		t.Fatalf("VR-6 violation: expected 3 normalized alternating messages (user, assistant, user), got %d: %+v", len(seenBody.Messages), seenBody.Messages)
+	}
+	if seenBody.Messages[0].Role != "user" || !strings.Contains(seenBody.Messages[0].Content, "첫번째 질문") || !strings.Contains(seenBody.Messages[0].Content, "이어서 추가 질문") {
+		t.Fatalf("expected coalesced first user turn, got %+v", seenBody.Messages[0])
+	}
+	if seenBody.Messages[1].Role != "assistant" || seenBody.Messages[1].Content != "우선순위 정리했습니다" {
+		t.Fatalf("expected assistant turn, got %+v", seenBody.Messages[1])
+	}
+	if seenBody.Messages[2].Role != "user" || seenBody.Messages[2].Content != "다음 작업 진행해줘" {
+		t.Fatalf("expected final user prompt turn, got %+v", seenBody.Messages[2])
+	}
+}

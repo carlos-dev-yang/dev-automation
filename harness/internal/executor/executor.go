@@ -17,10 +17,17 @@ const (
 	ModeWorkspaceWrite PermissionMode = "workspace_write"
 )
 
+// ChatTurn represents a single prior conversational turn injected as sliding context.
+type ChatTurn struct {
+	Role    string `json:"role"` // "user" | "assistant"
+	Content string `json:"content"`
+}
+
 type Request struct {
 	WorkDir        string
 	Prompt         string
 	SystemPrompt   string
+	History        []ChatTurn
 	Mode           PermissionMode
 	SessionID      string
 	JSONSchema     string
@@ -110,6 +117,22 @@ func BuildPromptWithSkills(req Request) (string, error) {
 			b.WriteString(fmt.Sprintf("\n### Skill: %s\n", filepath.Base(filepath.Dir(sf))))
 			b.WriteString(string(data))
 			b.WriteString("\n")
+		}
+		b.WriteString("\n")
+	}
+
+	if len(req.History) > 0 {
+		b.WriteString("## Recent Conversation History\n")
+		for _, turn := range req.History {
+			content := strings.TrimSpace(turn.Content)
+			if content == "" {
+				continue
+			}
+			role := strings.ToLower(strings.TrimSpace(turn.Role))
+			if role != "user" && role != "assistant" {
+				continue
+			}
+			b.WriteString(fmt.Sprintf("[%s]: %s\n", role, content))
 		}
 		b.WriteString("\n")
 	}
