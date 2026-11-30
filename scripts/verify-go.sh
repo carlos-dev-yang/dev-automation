@@ -116,7 +116,34 @@ run_smoke() {
   nodes_out="$(RD_HARNESS_HOME="${rt}" "${bin}" send --endpoint "${endpoint}" --channel http --chat-id smoke-1 "/nodes")"
   echo "${nodes_out}" | grep -q "Indexed Skills"
 
-  echo "[verify-go] OK: CLI & HTTP protocol smoke test (${endpoint})"
+  # VR-1 E2E persistence check: restart rd-harness serve against the SAME SQLite runtime dir and verify /tasks survives
+  kill "${srv_pid}" 2>/dev/null || true
+  wait "${srv_pid}" 2>/dev/null || true
+  srv_pid=""
+
+  RD_HARNESS_HOME="${rt}" "${bin}" serve --protocol-only --mock --addr "${addr}" >"${tmp_dir}/serve-restart.log" 2>&1 &
+  srv_pid=$!
+
+  ready=0
+  for _ in $(seq 1 40); do
+    if curl -fsS "${endpoint}/v1/health" >/dev/null 2>&1; then
+      ready=1
+      break
+    fi
+    sleep 0.1
+  done
+  if [ "${ready}" -ne 1 ]; then
+    echo "[verify-go] FAIL: restarted protocol server did not become healthy at ${endpoint}" >&2
+    cat "${tmp_dir}/serve-restart.log" >&2 || true
+    exit 1
+  fi
+
+  local tasks_after_restart
+  tasks_after_restart="$(RD_HARNESS_HOME="${rt}" "${bin}" send --endpoint "${endpoint}" --channel http --chat-id smoke-1 "/tasks")"
+  echo "${tasks_after_restart}" | grep -q "Remaining: 2"
+  echo "${tasks_after_restart}" | grep -q "T-1"
+
+  echo "[verify-go] OK: CLI & HTTP protocol smoke test including restart persistence (${endpoint})"
 }
 
 case "${MODE}" in

@@ -1,6 +1,7 @@
 package chat
 
 import (
+	"github.com/carlos-dev-yang/dev-automation/harness/internal/executor"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/orchestrator"
 )
 
@@ -20,13 +21,15 @@ const ChatIntakeSchema = `{
 
 // ChatRequest is an incoming user utterance received by the frontline ChatResponder.
 type ChatRequest struct {
-	MessageID string
-	Channel   string
-	ChatID    string
-	UserID    string
-	Text      string
-	SessionID string
-	Metadata  map[string]string
+	MessageID           string
+	Channel             string
+	ChatID              string
+	UserID              string
+	Text                string
+	SessionID           string
+	History             []executor.ChatTurn
+	OrchestratorHistory []executor.ChatTurn
+	Metadata            map[string]string
 }
 
 // IntakeResult is the structured intake classification from ChatResponder before delegating to Orchestrator.

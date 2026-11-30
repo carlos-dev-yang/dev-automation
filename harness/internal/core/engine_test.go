@@ -593,3 +593,79 @@ func TestConcurrentRepoLockAtomicClaim(t *testing.T) {
 		t.Fatalf("B-06 TOCTOU violation: expected max concurrent active runs per repo_lock_key == 1, got %d", maxConcurrent.Load())
 	}
 }
+
+// Verifies VR-1, VR-3, VR-7 (B-08): Engine persists chat_messages in SQLite, injects sliding history into turn 2,
+// and keeps /chat and /ask sessions completely isolated in the same chat room.
+func TestEnginePersistsChatHistoryAndIsolatesChatVsAskSessions(t *testing.T) {
+	ctx := context.Background()
+	_, st, cfg, _, _ := setupTestEnv(t, nil, nil)
+	cfg.Conversation.ChatHistoryTurns = 10
+	cfg.Conversation.OrchestratorHistoryTurns = 4
+
+	var capturedChatSessions []string
+	var capturedChatHistLens []int
+	var capturedAskSessions []string
+
+	reg := executor.NewRegistry(
+		executor.NewMockAdapter("codex", func(_ context.Context, req executor.Request) (*executor.Response, error) {
+			if strings.Contains(req.SystemPrompt, "presenting an internal Orchestrator result") {
+				capturedChatSessions = append(capturedChatSessions, req.SessionID)
+				capturedChatHistLens = append(capturedChatHistLens, len(req.History))
+				return &executor.Response{Adapter: "codex", SessionID: "chat-pres-sess", TextOutput: "비서 응답 완료"}, nil
+			}
+			return &executor.Response{
+				Adapter:    "codex",
+				SessionID:  "intake-tmp",
+				Structured: `{"needs_orchestration":true,"normalized_intent":"plan work","project_hint":"","direct_reply":""}`,
+			}, nil
+		}),
+		executor.NewMockAdapter("anthropic-api", func(_ context.Context, _ executor.Request) (*executor.Response, error) {
+			return &executor.Response{
+				Adapter:    "anthropic-api",
+				Structured: `{"action":"DISPATCH_TASKS","summary":"ok","selected_node":"","selected_skills":[],"tasks":[{"id":"T-1","title":"첫 작업","priority":1,"order":1,"status":"PENDING"}],"remaining_count":1}`,
+			}, nil
+		}),
+		executor.NewMockAdapter("gemini", func(_ context.Context, req executor.Request) (*executor.Response, error) {
+			capturedAskSessions = append(capturedAskSessions, req.SessionID)
+			return &executor.Response{Adapter: "gemini", SessionID: "ask-gemini-sess", TextOutput: "Ask 응답"}, nil
+		}),
+	)
+	eng := NewEngine(cfg, st, reg, nil)
+	eng.AsyncDispatch = false
+
+	msg := func(txt string) IncomingMessage {
+		return IncomingMessage{Channel: "telegram", ChatID: "hub-1", UserID: "u1", Text: txt}
+	}
+
+	// 1. /chat turn 1
+	if _, err := eng.HandleMessage(ctx, msg("/chat 첫 번째 요청")); err != nil {
+		t.Fatal(err)
+	}
+	// 2. /ask turn in same room must NOT overwrite /chat session
+	if _, err := eng.HandleMessage(ctx, msg("/ask 직접 질문")); err != nil {
+		t.Fatal(err)
+	}
+	// 3. /chat turn 2 must still receive "chat-pres-sess" AND sliding history from turn 1 (user + assistant = 2 turns)
+	if _, err := eng.HandleMessage(ctx, msg("/chat 두 번째 요청")); err != nil {
+		t.Fatal(err)
+	}
+
+	if len(capturedChatSessions) != 2 || capturedChatSessions[0] != "" || capturedChatSessions[1] != "chat-pres-sess" {
+		t.Fatalf("VR-7 violation: /chat session was clobbered by /ask: %+v", capturedChatSessions)
+	}
+	if len(capturedChatHistLens) != 2 || capturedChatHistLens[0] != 0 || capturedChatHistLens[1] != 2 {
+		t.Fatalf("expected sliding history lengths [0, 2], got %+v", capturedChatHistLens)
+	}
+	if len(capturedAskSessions) != 1 || capturedAskSessions[0] != "" {
+		t.Fatalf("unexpected /ask session sequence: %+v", capturedAskSessions)
+	}
+
+	// Verify 4 messages persisted in SQLite chat_messages (2 turns x user+assistant)
+	stored, err := st.ListRecentChatMessages(ctx, "telegram", "hub-1", 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(stored) != 4 || stored[0].Content != "첫 번째 요청" || stored[3].Content != "비서 응답 완료" {
+		t.Fatalf("VR-1/VR-3 violation: unexpected persisted chat_messages: %+v", stored)
+	}
+}

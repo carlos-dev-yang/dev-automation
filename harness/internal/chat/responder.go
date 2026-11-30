@@ -55,7 +55,8 @@ func (r *Responder) HandleChat(ctx context.Context, req ChatRequest) (ChatRespon
 		workDir = r.cfg.CentralRepoDir
 	}
 
-	// Step 1: Frontline intake (classify & normalize user intent without performing orchestration itself)
+	// Step 1: Frontline intake (stateless classifier with sliding history so internal JSON schemas
+	// never pollute the user-facing presentation session, B-08).
 	intakeReq := executor.Request{
 		WorkDir: workDir,
 		SystemPrompt: strings.Join([]string{
@@ -67,9 +68,10 @@ func (r *Responder) HandleChat(ctx context.Context, req ChatRequest) (ChatRespon
 			"3. Only set needs_orchestration=false with direct_reply for simple greetings or chitchat.",
 			"Do NOT modify files.",
 		}, "\n"),
+		History:    req.History,
 		Prompt:     fmt.Sprintf("Channel: %s\nChatID: %s\nUserID: %s\nUser Message:\n%s", req.Channel, req.ChatID, req.UserID, req.Text),
 		Mode:       executor.ModeReadOnly,
-		SessionID:  req.SessionID,
+		SessionID:  "",
 		JSONSchema: ChatIntakeSchema,
 		Timeout:    r.cfg.StepTimeout(),
 		Model:      binding.Model,
@@ -92,7 +94,7 @@ func (r *Responder) HandleChat(ctx context.Context, req ChatRequest) (ChatRespon
 	if !intake.NeedsOrchestration && strings.TrimSpace(intake.DirectReply) != "" {
 		return ChatResponse{
 			Text:         strings.TrimSpace(intake.DirectReply),
-			SessionID:    intakeResp.SessionID,
+			SessionID:    req.SessionID,
 			ChatModel:    modelLabel,
 			Orchestrated: false,
 		}, nil
@@ -101,13 +103,17 @@ func (r *Responder) HandleChat(ctx context.Context, req ChatRequest) (ChatRespon
 	if r.orchestrator == nil {
 		return ChatResponse{
 			Text:         strings.TrimSpace(intake.DirectReply),
-			SessionID:    intakeResp.SessionID,
+			SessionID:    req.SessionID,
 			ChatModel:    modelLabel,
 			Orchestrated: false,
 		}, nil
 	}
 
-	// Step 2: Hand off normalized intent to Central Orchestrator (default: claude-haiku)
+	// Step 2: Hand off normalized intent + sliding orchestrator history to Central Orchestrator (default: claude-haiku-5-5)
+	orchHist := req.OrchestratorHistory
+	if len(orchHist) == 0 {
+		orchHist = req.History
+	}
 	handoff := orchestrator.HandoffRequest{
 		MessageID:        req.MessageID,
 		Channel:          req.Channel,
@@ -116,6 +122,7 @@ func (r *Responder) HandleChat(ctx context.Context, req ChatRequest) (ChatRespon
 		RawText:          req.Text,
 		NormalizedIntent: intake.NormalizedIntent,
 		ProjectHint:      intake.ProjectHint,
+		History:          orchHist,
 		Metadata:         req.Metadata,
 	}
 	orchRes, err := r.orchestrator.HandleHandoff(ctx, handoff)
@@ -123,12 +130,10 @@ func (r *Responder) HandleChat(ctx context.Context, req ChatRequest) (ChatRespon
 		return ChatResponse{}, err
 	}
 
-	// Step 3: Translate Orchestrator structured result back into a natural chat reply via ChatResponder.
-	sessionID := intakeResp.SessionID
-	if sessionID == "" {
-		sessionID = req.SessionID
-	}
-	presented, newSession, err := r.presentResult(ctx, execAdapter, binding.Model, workDir, sessionID, req.Text, orchRes)
+	// Step 3: Translate Orchestrator structured result back into a natural chat reply via ChatResponder
+	// using the dedicated presentation session + sliding history.
+	sessionID := req.SessionID
+	presented, newSession, err := r.presentResult(ctx, execAdapter, binding.Model, workDir, sessionID, req.History, req.Text, orchRes)
 	if err != nil {
 		// Fallback to deterministic concise summary if presentation call fails, so orchestration progress is never lost.
 		presented = fallbackSummary(orchRes)
@@ -166,7 +171,7 @@ func (r *Responder) RelayResult(ctx context.Context, orchRes orchestrator.Orches
 		workDir = r.cfg.CentralRepoDir
 	}
 
-	text, sess, err := r.presentResult(ctx, execAdapter, binding.Model, workDir, "", "(async background update)", orchRes)
+	text, sess, err := r.presentResult(ctx, execAdapter, binding.Model, workDir, "", nil, "(async background update)", orchRes)
 	if err != nil {
 		text = fallbackSummary(orchRes)
 	}
@@ -179,7 +184,7 @@ func (r *Responder) RelayResult(ctx context.Context, orchRes orchestrator.Orches
 	}, nil
 }
 
-func (r *Responder) presentResult(ctx context.Context, execAdapter executor.AgentExecutor, model, workDir, sessionID, userText string, res orchestrator.OrchestrationResult) (string, string, error) {
+func (r *Responder) presentResult(ctx context.Context, execAdapter executor.AgentExecutor, model, workDir, sessionID string, history []executor.ChatTurn, userText string, res orchestrator.OrchestrationResult) (string, string, error) {
 	payload, _ := json.MarshalIndent(res, "", "  ")
 	presReq := executor.Request{
 		WorkDir: workDir,
@@ -189,6 +194,7 @@ func (r *Responder) presentResult(ctx context.Context, execAdapter executor.Agen
 			"Always reflect the exact task order, remaining task count, and any question_for_user without inventing unverified facts.",
 			"Do NOT modify files.",
 		}, "\n"),
+		History:   history,
 		Prompt:    fmt.Sprintf("Original User Message:\n%s\n\nCentral Orchestrator Result (JSON):\n%s", userText, string(payload)),
 		Mode:      executor.ModeReadOnly,
 		SessionID: sessionID,

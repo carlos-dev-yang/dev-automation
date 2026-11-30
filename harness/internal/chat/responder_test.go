@@ -113,3 +113,73 @@ func TestResponderSeparatesChatModelAndOrchestratorModel(t *testing.T) {
 		}
 	}
 }
+
+// Verifies VR-7 (B-08): Intake runs stateless (SessionID=="") with sliding History so internal JSON schemas
+// never pollute the Presentation session, while Orchestrator receives its dedicated OrchestratorHistory slice.
+func TestResponderIsolatesIntakeSessionFromPresentationAndForwardsHistory(t *testing.T) {
+	root := t.TempDir()
+	cfg := config.DefaultHarnessConfig()
+	cfg.RuntimeDir = filepath.Join(root, "rt")
+
+	var intakeSession, presentationSession string
+	var intakeHistLen, orchHistLen, presHistLen int
+
+	codexMock := executor.NewMockAdapter("codex", func(_ context.Context, req executor.Request) (*executor.Response, error) {
+		if strings.Contains(req.SystemPrompt, "presenting an internal Orchestrator result") {
+			presentationSession = req.SessionID
+			presHistLen = len(req.History)
+			return &executor.Response{Adapter: "codex", SessionID: "pres-sess-2", TextOutput: "정리 완료"}, nil
+		}
+		intakeSession = req.SessionID
+		intakeHistLen = len(req.History)
+		return &executor.Response{
+			Adapter:    "codex",
+			SessionID:  "intake-ephemeral-99",
+			Structured: `{"needs_orchestration":true,"normalized_intent":"check backlog","project_hint":"","direct_reply":""}`,
+		}, nil
+	})
+	anthropicMock := executor.NewMockAdapter("anthropic-api", func(_ context.Context, req executor.Request) (*executor.Response, error) {
+		orchHistLen = len(req.History)
+		return &executor.Response{
+			Adapter:    "anthropic-api",
+			Structured: `{"action":"REPORT_STATUS","summary":"ok","selected_node":"","selected_skills":[],"tasks":[],"remaining_count":0}`,
+		}, nil
+	})
+
+	reg := executor.NewRegistry(codexMock, anthropicMock)
+	orch := orchestrator.NewService(cfg, reg, nil, nil)
+	responder := NewResponder(cfg, reg, orch)
+
+	resp, err := responder.HandleChat(context.Background(), ChatRequest{
+		Channel:   "telegram",
+		ChatID:    "hub-1",
+		UserID:    "u1",
+		Text:      "진행 상황 어때?",
+		SessionID: "pres-sess-1",
+		History: []executor.ChatTurn{
+			{Role: "user", Content: "m1"},
+			{Role: "assistant", Content: "r1"},
+			{Role: "user", Content: "m2"},
+			{Role: "assistant", Content: "r2"},
+		},
+		OrchestratorHistory: []executor.ChatTurn{
+			{Role: "user", Content: "m2"},
+			{Role: "assistant", Content: "r2"},
+		},
+	})
+	if err != nil {
+		t.Fatalf("HandleChat failed: %v", err)
+	}
+	if intakeSession != "" {
+		t.Fatalf("VR-7 violation: Intake must run stateless with empty SessionID, got %q", intakeSession)
+	}
+	if presentationSession != "pres-sess-1" {
+		t.Fatalf("VR-7 violation: Presentation must reuse prior presentation SessionID pres-sess-1, got %q", presentationSession)
+	}
+	if resp.SessionID != "pres-sess-2" {
+		t.Fatalf("expected updated presentation SessionID pres-sess-2, got %q", resp.SessionID)
+	}
+	if intakeHistLen != 4 || presHistLen != 4 || orchHistLen != 2 {
+		t.Fatalf("expected history lengths (intake=4, pres=4, orch=2), got (%d, %d, %d)", intakeHistLen, presHistLen, orchHistLen)
+	}
+}

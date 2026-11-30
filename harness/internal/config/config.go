@@ -17,11 +17,13 @@ type RoleModel struct {
 	Model   string `yaml:"model"`
 }
 
-// ConversationRoles separates the frontline user-facing chat model from the central orchestrator model.
-// Default: ChatResponder = gpt-6-luna (user dialogue & result presentation), Orchestrator = claude-haiku (context/skill routing, task ordering & remaining work calculation).
+// ConversationRoles separates the frontline user-facing chat model from the central orchestrator model
+// and configures sliding conversation history windows loaded from SQLite chat_messages.
 type ConversationRoles struct {
-	ChatResponder RoleModel `yaml:"chat_responder"`
-	Orchestrator  RoleModel `yaml:"orchestrator"`
+	ChatResponder            RoleModel `yaml:"chat_responder"`
+	Orchestrator             RoleModel `yaml:"orchestrator"`
+	ChatHistoryTurns         int       `yaml:"chat_history_turns,omitempty"`
+	OrchestratorHistoryTurns int       `yaml:"orchestrator_history_turns,omitempty"`
 }
 
 // RoleConfig maps workflow worker roles to AgentExecutor adapter names.
@@ -108,6 +110,8 @@ func DefaultHarnessConfig() *HarnessConfig {
 				Adapter: "anthropic-api",
 				Model:   "claude-haiku-5-5",
 			},
+			ChatHistoryTurns:         10,
+			OrchestratorHistoryTurns: 6,
 		},
 		Roles: RoleConfig{
 			Planner:      "gemini",
@@ -246,6 +250,12 @@ func applyConfigDefaults(cfg *HarnessConfig) {
 	}
 	if cfg.Conversation.Orchestrator.Model == "" {
 		cfg.Conversation.Orchestrator.Model = def.Conversation.Orchestrator.Model
+	}
+	if cfg.Conversation.ChatHistoryTurns <= 0 {
+		cfg.Conversation.ChatHistoryTurns = def.Conversation.ChatHistoryTurns
+	}
+	if cfg.Conversation.OrchestratorHistoryTurns <= 0 {
+		cfg.Conversation.OrchestratorHistoryTurns = def.Conversation.OrchestratorHistoryTurns
 	}
 	if cfg.Roles.Planner == "" {
 		cfg.Roles.Planner = def.Roles.Planner

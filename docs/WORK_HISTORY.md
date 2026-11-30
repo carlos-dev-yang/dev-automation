@@ -53,6 +53,13 @@
     * `gate-blueprint-check`, `impl-autonomous-slice`, `eval-release-pr-gate`, `eval-senior-quality-gate`, `ops-remediation-director`, `ops-skill-evolution` 6종을 `v2.0`으로 통합 재작성(구현 전 4축 검증 매트릭스 `VR-ID`, Stage 2 2단 기계 관문, 테스트 품질 감사·Scope Creep 탐지, 기계적 가드레일 우선 승격)
     * 신규 `skills/setup-go-guardrails/SKILL.md` (`status: draft`) + `references/go-guardrails-blueprint.md` 추가
 
+### Phase F — 채팅·오케스트레이션 SQLite 영속 큐 · 슬라이딩 컨텍스트 · B-08 해결 (2026-11-30)
+* MCP/CLI 딜리버리 트랙(`internal/skillset`, `internal/capability`, `internal/mcp`)과 직교하도록 채팅·오케스트레이션·큐 모듈을 분리해 구현:
+  * **SQLite 영속 계층 (`harness/internal/store/store_chat.go`)**: `chat_messages`(전체 대화 원문 + 최근 N턴 시간순 슬라이싱), `orchestrator_tasks`(원자적 Upsert 작업 큐), `scoped_chat_sessions`(`chat`/`ask` 세션 분리), `ListActiveRunSummaries`(활성 프로젝트 스레드 요약 카드) 추가
+  * **멀티턴 슬라이딩 히스토리 (`harness/internal/executor/executor.go`, `anthropic_api.go`)**: `ChatTurn` + `Request.History` 추가, `AnthropicAPIAdapter`의 `user`/`assistant` 교대 정규화 + 시스템 블록 `cache_control: ephemeral` 유지
+  * **영속 백로그 & 의존성 큐 (`harness/internal/orchestrator/`)**: 메모리 백로그를 SQLite `BacklogStore`로 전환, ID 기반 부분 응답 병합 + `DependsOn` 미완료/순환 의존성 게이팅 + 활성 스레드 요약 카드 주입
+  * **앞단 채팅/세션 격리 (`harness/internal/chat/`, `core/engine.go`, `config/config.go`)**: Intake stateless 분리(스키마 오염 차단), `/chat`↔`/ask` 세션 격리, `ChatHistoryTurns=10`/`OrchestratorHistoryTurns=6` 슬라이딩 주입, `verify-go.sh smoke`에 **프로세스 재시작 후 `/tasks` 영속 복원 검증** 추가
+
 ---
 
 ## 1-1. 보존된 하네스 버그 백로그 (Red→Green 구조적 수정 현황)
@@ -66,7 +73,7 @@
 | **B-05** | ⏳ 대기 | High | `harness/internal/config/config.go` | D-14 Anthropic 소비자 OAuth 금지 정책과 Stage 2/3-A 기본값(`claude` CLI) 불일치 — 정책 확정 필요 |
 | **B-06** | ✅ 해결 | Med | `harness/internal/store/store.go`, `engine.go` | 단일 SQLite 트랜잭션 `ClaimQueuedRunForRepoLock` 도입으로 TOCTOU 구조적 차단 (`TestConcurrentRepoLockAtomicClaim` 5고루틴 배리어 경합 + `-race`) |
 | **B-07** | ✅ 해결 | Med | `harness/cmd/rd-harness/main.go`, `runner/runner.go`, `.golangci.yml` | `internal/runner` 단일 서브프로세스 래퍼 통합 + `ResolveCodexBinary` 경유 + **`forbidigo`로 `exec.Command` 직접 호출 영구 차단** |
-| **B-08** | ⏳ 대기 | Med | `harness/internal/chat/responder.go`, `orchestrator.go`, `engine.go` | Intake/Presentation Codex 세션 분리, `/chat`·`/ask` 세션 분리, `computeBacklog` 병합·`DependsOn` 검증 (1순위 영속화와 함께 처리 예정) |
+| **B-08** | ✅ 해결 | Med | `harness/internal/chat/responder.go`, `orchestrator.go`, `engine.go`, `store_chat.go` | Intake stateless 분리, `scoped_chat_sessions`로 `/chat`·`/ask` 격리, `computeBacklog` ID 병합·`DependsOn` 게이팅·SQLite 영속화 (`VR-1..VR-7` 통과) |
 | **B-09** | ⏳ 대기 | Low | `main.go`, `adapters.go`, `engine.go` | `cmdSend --sync`의 `"local"` 하드코딩, `ClaudeAdapter` 대형 프롬프트 stdin 전환, Stage 2/3-A `ExtraEnv` 전달 |
 | **B-10** | ⏳ 대기 | Low | `store/store.go` | `chat_bindings`의 `1:1` 제약과 D-14 `1:N 허브` 스키마 전환 (1~2순위 착수 전 확정) |
 

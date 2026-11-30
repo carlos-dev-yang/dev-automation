@@ -257,19 +257,50 @@ func (e *Engine) handleTwoTierChat(ctx context.Context, msg IncomingMessage, tex
 		return OutgoingMessage{Channel: msg.Channel, ChatID: msg.ChatID, Text: "Usage: /chat <message>"}, nil
 	}
 	chatBind := e.cfg.Conversation.ChatResponder
-	sessionKey := "chat:" + chatBind.Adapter
+	chatWindow := e.cfg.Conversation.ChatHistoryTurns
+	if chatWindow <= 0 {
+		chatWindow = 10
+	}
+	orchWindow := e.cfg.Conversation.OrchestratorHistoryTurns
+	if orchWindow <= 0 {
+		orchWindow = 6
+	}
+
+	// Load sliding conversation history BEFORE appending the current user message.
+	var chatHistory []executor.ChatTurn
+	if recent, err := e.store.ListRecentChatMessages(ctx, msg.Channel, msg.ChatID, chatWindow); err == nil {
+		chatHistory = make([]executor.ChatTurn, 0, len(recent))
+		for _, m := range recent {
+			chatHistory = append(chatHistory, executor.ChatTurn{Role: m.Role, Content: m.Content})
+		}
+	}
+	orchHistory := chatHistory
+	if len(orchHistory) > orchWindow {
+		orchHistory = orchHistory[len(orchHistory)-orchWindow:]
+	}
 
 	var prevSession string
-	if prevAdapter, sid, err := e.store.GetChatSession(ctx, msg.Channel, msg.ChatID); err == nil && prevAdapter == sessionKey {
+	if prevAdapter, sid, err := e.store.GetScopedChatSession(ctx, msg.Channel, msg.ChatID, "chat"); err == nil && prevAdapter == chatBind.Adapter {
 		prevSession = sid
 	}
 
+	// Persist incoming user utterance in SQLite (SSoT).
+	_, _ = e.store.AppendChatMessage(ctx, store.ChatMessage{
+		Channel: msg.Channel,
+		ChatID:  msg.ChatID,
+		UserID:  msg.UserID,
+		Role:    "user",
+		Content: text,
+	})
+
 	resp, err := e.chatResponder.HandleChat(ctx, chat.ChatRequest{
-		Channel:   msg.Channel,
-		ChatID:    msg.ChatID,
-		UserID:    msg.UserID,
-		Text:      text,
-		SessionID: prevSession,
+		Channel:             msg.Channel,
+		ChatID:              msg.ChatID,
+		UserID:              msg.UserID,
+		Text:                text,
+		SessionID:           prevSession,
+		History:             chatHistory,
+		OrchestratorHistory: orchHistory,
 	})
 	if err != nil {
 		return OutgoingMessage{
@@ -279,7 +310,16 @@ func (e *Engine) handleTwoTierChat(ctx context.Context, msg IncomingMessage, tex
 		}, nil
 	}
 	if resp.SessionID != "" {
-		_ = e.store.UpsertChatSession(ctx, msg.Channel, msg.ChatID, sessionKey, resp.SessionID)
+		_ = e.store.UpsertScopedChatSession(ctx, msg.Channel, msg.ChatID, "chat", chatBind.Adapter, resp.SessionID)
+	}
+	if strings.TrimSpace(resp.Text) != "" {
+		_, _ = e.store.AppendChatMessage(ctx, store.ChatMessage{
+			Channel: msg.Channel,
+			ChatID:  msg.ChatID,
+			UserID:  resp.ChatModel,
+			Role:    "assistant",
+			Content: resp.Text,
+		})
 	}
 	return OutgoingMessage{
 		Channel: msg.Channel,
@@ -297,11 +337,18 @@ func (e *Engine) handleTasks(ctx context.Context, msg IncomingMessage) (Outgoing
 	var b strings.Builder
 	b.WriteString(fmt.Sprintf("[Orchestrator Backlog: %s]\n", bl.ScopeKey))
 	b.WriteString(fmt.Sprintf("- Remaining: %d | Completed: %d | Total: %d\n", bl.RemainingCount, bl.CompletedCount, bl.TotalCount))
+	if bl.NextTask != nil {
+		b.WriteString(fmt.Sprintf("- Next Runnable: %s (#%d [P%d] %s)\n", bl.NextTask.ID, bl.NextTask.Order, bl.NextTask.Priority, bl.NextTask.Title))
+	}
 	if len(bl.Tasks) == 0 {
 		b.WriteString("No tasks queued yet. Send `/chat <requirement>` to plan and prioritize work.")
 	} else {
 		for _, t := range bl.Tasks {
-			b.WriteString(fmt.Sprintf("%d. [P%d][%s] %s (id=%s)\n", t.Order, t.Priority, t.Status, t.Title, t.ID))
+			depNote := ""
+			if len(t.DependsOn) > 0 {
+				depNote = fmt.Sprintf(" deps=%s", strings.Join(t.DependsOn, ","))
+			}
+			b.WriteString(fmt.Sprintf("%d. [P%d][%s] %s (id=%s%s)\n", t.Order, t.Priority, t.Status, t.Title, t.ID, depNote))
 		}
 	}
 	return OutgoingMessage{Channel: msg.Channel, ChatID: msg.ChatID, Text: strings.TrimSpace(b.String())}, nil
@@ -351,7 +398,7 @@ func (e *Engine) handleAsk(ctx context.Context, msg IncomingMessage, prompt stri
 	}
 
 	var prevSession string
-	if prevAdapter, sid, err := e.store.GetChatSession(ctx, msg.Channel, msg.ChatID); err == nil && prevAdapter == execAdapter.Name() {
+	if prevAdapter, sid, err := e.store.GetScopedChatSession(ctx, msg.Channel, msg.ChatID, "ask"); err == nil && prevAdapter == execAdapter.Name() {
 		prevSession = sid
 	}
 
@@ -368,7 +415,7 @@ func (e *Engine) handleAsk(ctx context.Context, msg IncomingMessage, prompt stri
 
 	resp, runErr := execAdapter.Run(ctx, req)
 	if resp != nil && resp.SessionID != "" {
-		_ = e.store.UpsertChatSession(ctx, msg.Channel, msg.ChatID, execAdapter.Name(), resp.SessionID)
+		_ = e.store.UpsertScopedChatSession(ctx, msg.Channel, msg.ChatID, "ask", execAdapter.Name(), resp.SessionID)
 	}
 	if runErr != nil {
 		return OutgoingMessage{
@@ -390,7 +437,7 @@ func (e *Engine) handleAsk(ctx context.Context, msg IncomingMessage, prompt stri
 }
 
 func (e *Engine) handleResetChat(ctx context.Context, msg IncomingMessage) (OutgoingMessage, error) {
-	if err := e.store.DeleteChatSession(ctx, msg.Channel, msg.ChatID); err != nil {
+	if err := e.store.DeleteScopedChatSessions(ctx, msg.Channel, msg.ChatID); err != nil {
 		return OutgoingMessage{}, err
 	}
 	return OutgoingMessage{
