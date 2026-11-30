@@ -20,7 +20,7 @@ metadata:
 
 Run this **at the end of Stage 2 (before Stage 3 Golden Set A/B sign-off)** for any RN UI, navigation, gesture, or native-bridge change so runtime defects are fixed and committed before independent review begins.
 
-Execute **strictly sequentially** to avoid CPU/RAM contention and port collisions: finish Phase 1 (iOS) and shut it down cleanly **before** booting Phase 2 (Android). Detailed CLI recipes and pitfalls live in [references/platform-commands.md](references/platform-commands.md).
+Execute **strictly sequentially** to avoid CPU/RAM contention and port collisions: finish Phase 1 (iOS) and shut it down cleanly **before** booting Phase 2 (Android). Detailed CLI recipes live in [references/platform-commands.md](references/platform-commands.md); when boot, build, signing, Metro, or UI-driver failures occur, consult the `rn-emulator-recovery` skill for symptom-based recovery hints.
 
 ## Hard Rules
 
