@@ -12,11 +12,18 @@ import (
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/store"
 )
 
-// ContextRegistry provides node/project and skill discovery for the central Orchestrator.
+// ContextRegistry provides node/project, active thread, and skill discovery for the central Orchestrator.
 type ContextRegistry interface {
 	ListNodes(ctx context.Context) ([]NodeInfo, error)
 	ResolveBoundNode(ctx context.Context, channel, chatID string) (*NodeInfo, error)
+	ListActiveThreads(ctx context.Context) ([]ActiveThreadSummary, error)
 	ListSkills(ctx context.Context) ([]SkillSummary, error)
+}
+
+// BacklogStore persists orchestrator task queues across daemon restarts (optional capability implemented by LocalContextRegistry).
+type BacklogStore interface {
+	ListTasks(ctx context.Context, scopeKey string) ([]TaskItem, error)
+	SaveTasks(ctx context.Context, scopeKey string, tasks []TaskItem) error
 }
 
 // LocalContextRegistry discovers registered projects from SQLite and scans SKILL.md frontmatter directly (D-02 SSoT).
@@ -66,6 +73,74 @@ func (r *LocalContextRegistry) ResolveBoundNode(ctx context.Context, channel, ch
 		RootPath:    p.RootPath,
 		RepoLockKey: p.RepoLockKey,
 	}, nil
+}
+
+func (r *LocalContextRegistry) ListActiveThreads(ctx context.Context) ([]ActiveThreadSummary, error) {
+	if r.store == nil {
+		return nil, nil
+	}
+	runs, err := r.store.ListActiveRunSummaries(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]ActiveThreadSummary, 0, len(runs))
+	for _, run := range runs {
+		out = append(out, ActiveThreadSummary{
+			RunID:        run.RunID,
+			ProjectName:  run.ProjectName,
+			Title:        run.Title,
+			State:        string(run.State),
+			RetryCount:   run.RetryCount,
+			CurrentError: run.CurrentError,
+			UpdatedAt:    run.UpdatedAt,
+		})
+	}
+	return out, nil
+}
+
+func (r *LocalContextRegistry) ListTasks(ctx context.Context, scopeKey string) ([]TaskItem, error) {
+	if r.store == nil {
+		return nil, nil
+	}
+	persisted, err := r.store.ListOrchestratorTasks(ctx, scopeKey)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]TaskItem, 0, len(persisted))
+	for _, t := range persisted {
+		out = append(out, TaskItem{
+			ID:         t.TaskID,
+			Title:      t.Title,
+			Priority:   t.Priority,
+			Order:      t.Order,
+			Status:     t.Status,
+			TargetNode: t.TargetNode,
+			Skills:     t.Skills,
+			DependsOn:  t.DependsOn,
+		})
+	}
+	return out, nil
+}
+
+func (r *LocalContextRegistry) SaveTasks(ctx context.Context, scopeKey string, tasks []TaskItem) error {
+	if r.store == nil || len(tasks) == 0 {
+		return nil
+	}
+	toSave := make([]store.OrchestratorTask, 0, len(tasks))
+	for _, t := range tasks {
+		toSave = append(toSave, store.OrchestratorTask{
+			ScopeKey:   scopeKey,
+			TaskID:     t.ID,
+			Title:      t.Title,
+			Priority:   t.Priority,
+			Order:      t.Order,
+			Status:     t.Status,
+			TargetNode: t.TargetNode,
+			Skills:     t.Skills,
+			DependsOn:  t.DependsOn,
+		})
+	}
+	return r.store.UpsertOrchestratorTasks(ctx, scopeKey, toSave)
 }
 
 func (r *LocalContextRegistry) ListSkills(_ context.Context) ([]SkillSummary, error) {

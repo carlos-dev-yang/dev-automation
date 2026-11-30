@@ -1,6 +1,10 @@
 package orchestrator
 
-import "time"
+import (
+	"time"
+
+	"github.com/carlos-dev-yang/dev-automation/harness/internal/executor"
+)
 
 // OrchestratorDecisionSchema enforces structured output from the central orchestrator model (default: claude-haiku).
 const OrchestratorDecisionSchema = `{
@@ -36,14 +40,15 @@ const OrchestratorDecisionSchema = `{
 
 // HandoffRequest is the normalized payload passed from the frontline ChatResponder into the central Orchestrator.
 type HandoffRequest struct {
-	MessageID        string            `json:"message_id,omitempty"`
-	Channel          string            `json:"channel"`
-	ChatID           string            `json:"chat_id"`
-	UserID           string            `json:"user_id"`
-	RawText          string            `json:"raw_text"`
-	NormalizedIntent string            `json:"normalized_intent"`
-	ProjectHint      string            `json:"project_hint,omitempty"`
-	Metadata         map[string]string `json:"metadata,omitempty"`
+	MessageID        string              `json:"message_id,omitempty"`
+	Channel          string              `json:"channel"`
+	ChatID           string              `json:"chat_id"`
+	UserID           string              `json:"user_id"`
+	RawText          string              `json:"raw_text"`
+	NormalizedIntent string              `json:"normalized_intent"`
+	ProjectHint      string              `json:"project_hint,omitempty"`
+	History          []executor.ChatTurn `json:"history,omitempty"`
+	Metadata         map[string]string   `json:"metadata,omitempty"`
 }
 
 // TaskItem represents an ordered, prioritized unit of work managed by the central Orchestrator.
@@ -117,10 +122,22 @@ type SkillSummary struct {
 	Path        string   `json:"path"`
 }
 
+// ActiveThreadSummary is a compact card summarizing an active project Run for Orchestrator routing decisions.
+type ActiveThreadSummary struct {
+	RunID        string    `json:"run_id"`
+	ProjectName  string    `json:"project_name"`
+	Title        string    `json:"title"`
+	State        string    `json:"state"`
+	RetryCount   int       `json:"retry_count"`
+	CurrentError string    `json:"current_error,omitempty"`
+	UpdatedAt    time.Time `json:"updated_at"`
+}
+
 // ContextSnapshot is the context gathered from the node & skill registry before consulting the Orchestrator model.
 type ContextSnapshot struct {
-	BoundNode *NodeInfo       `json:"bound_node,omitempty"`
-	Nodes     []NodeInfo      `json:"nodes"`
-	Skills    []SkillSummary  `json:"skills"`
-	Backlog   BacklogSnapshot `json:"backlog"`
+	BoundNode     *NodeInfo             `json:"bound_node,omitempty"`
+	Nodes         []NodeInfo            `json:"nodes"`
+	ActiveThreads []ActiveThreadSummary `json:"active_threads,omitempty"`
+	Skills        []SkillSummary        `json:"skills"`
+	Backlog       BacklogSnapshot       `json:"backlog"`
 }

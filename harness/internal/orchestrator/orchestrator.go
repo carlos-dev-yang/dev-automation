@@ -38,14 +38,15 @@ func (PlanOnlyDispatcher) Dispatch(_ context.Context, _ HandoffRequest, node *No
 	}, nil
 }
 
-// Service is the central orchestration brain (default model: claude-haiku).
+// Service is the central orchestration brain (default model: claude-haiku-5-5).
 // It is decoupled from user-facing chat formatting and owns context/node/skill discovery,
-// task ordering, priority assignment, remaining-work calculation, and internal dispatching.
+// persistent SQLite task queueing, dependency-aware ordering, remaining-work calculation, and internal dispatching.
 type Service struct {
-	cfg        *config.HarnessConfig
-	execReg    *executor.Registry
-	ctxReg     ContextRegistry
-	dispatcher TaskDispatcher
+	cfg          *config.HarnessConfig
+	execReg      *executor.Registry
+	ctxReg       ContextRegistry
+	backlogStore BacklogStore
+	dispatcher   TaskDispatcher
 
 	mu       sync.RWMutex
 	backlogs map[string]BacklogSnapshot
@@ -55,12 +56,17 @@ func NewService(cfg *config.HarnessConfig, execReg *executor.Registry, ctxReg Co
 	if dispatcher == nil {
 		dispatcher = PlanOnlyDispatcher{}
 	}
+	var bs BacklogStore
+	if candidate, ok := ctxReg.(BacklogStore); ok {
+		bs = candidate
+	}
 	return &Service{
-		cfg:        cfg,
-		execReg:    execReg,
-		ctxReg:     ctxReg,
-		dispatcher: dispatcher,
-		backlogs:   make(map[string]BacklogSnapshot),
+		cfg:          cfg,
+		execReg:      execReg,
+		ctxReg:       ctxReg,
+		backlogStore: bs,
+		dispatcher:   dispatcher,
+		backlogs:     make(map[string]BacklogSnapshot),
 	}
 }
 
@@ -69,10 +75,11 @@ func (s *Service) ModelBinding() config.RoleModel {
 	return s.cfg.Conversation.Orchestrator
 }
 
-// SnapshotContext gathers discoverable nodes, skills, and current task backlog for a chat scope.
+// SnapshotContext gathers discoverable nodes, active project threads, skills, and persisted task backlog for a chat scope.
 func (s *Service) SnapshotContext(ctx context.Context, channel, chatID string) (ContextSnapshot, error) {
 	var bound *NodeInfo
 	var nodes []NodeInfo
+	var threads []ActiveThreadSummary
 	var skills []SkillSummary
 
 	if s.ctxReg != nil {
@@ -80,19 +87,37 @@ func (s *Service) SnapshotContext(ctx context.Context, channel, chatID string) (
 		if n, err := s.ctxReg.ListNodes(ctx); err == nil {
 			nodes = n
 		}
+		if th, err := s.ctxReg.ListActiveThreads(ctx); err == nil {
+			threads = th
+		}
 		if sk, err := s.ctxReg.ListSkills(ctx); err == nil {
 			skills = sk
 		}
 	}
 
 	scopeKey := scopeKeyFor(channel, chatID, bound)
-	backlog := s.GetBacklog(scopeKey)
+	backlog := s.GetBacklogContext(ctx, scopeKey)
 	return ContextSnapshot{
-		BoundNode: bound,
-		Nodes:     nodes,
-		Skills:    skills,
-		Backlog:   backlog,
+		BoundNode:     bound,
+		Nodes:         nodes,
+		ActiveThreads: threads,
+		Skills:        skills,
+		Backlog:       backlog,
 	}, nil
+}
+
+// GetBacklogContext loads the prioritized task backlog from SQLite (if attached) or in-memory cache.
+func (s *Service) GetBacklogContext(ctx context.Context, scopeKey string) BacklogSnapshot {
+	if s.backlogStore != nil {
+		if persisted, err := s.backlogStore.ListTasks(ctx, scopeKey); err == nil && len(persisted) > 0 {
+			snap := computeBacklog(scopeKey, nil, persisted)
+			s.mu.Lock()
+			s.backlogs[scopeKey] = snap
+			s.mu.Unlock()
+			return snap
+		}
+	}
+	return s.GetBacklog(scopeKey)
 }
 
 // GetBacklog returns the latest prioritized task backlog and remaining count for scopeKey.
@@ -136,12 +161,13 @@ func (s *Service) HandleHandoff(ctx context.Context, req HandoffRequest) (Orches
 			"You are the Central Orchestrator inside rd-harness.",
 			"You do NOT talk directly to the end user; a separate ChatResponder translates your structured result into chat.",
 			"Your responsibilities:",
-			"1. Inspect the registered project/context nodes and central skill catalog.",
-			"2. Decompose the incoming request into sequential tasks with clear execution order (order=1..N) and priority (priority=1 highest .. 5 lowest).",
-			"3. Calculate remaining_count accurately (count of tasks whose status is not DONE) and select next_task_id.",
+			"1. Inspect the registered project/context nodes, active project threads, and central skill catalog.",
+			"2. Decompose or update the persisted task queue with clear execution order (order=1..N), priority (priority=1 highest .. 5 lowest), and depends_on IDs when tasks must wait.",
+			"3. Calculate remaining_count accurately (count of tasks whose status is not DONE) and select next_task_id from runnable tasks.",
 			"4. Choose action=DISPATCH_TASKS when tasks can be queued/dispatched, ASK_USER when critical input is missing, or REPORT_STATUS for status queries.",
 			"Do NOT modify files.",
 		}, "\n"),
+		History:    req.History,
 		Prompt:     fmt.Sprintf("=== Handoff From ChatResponder ===\n%s\n\n=== Registry & Current Backlog Context ===\n%s", string(handoffPayload), string(ctxPayload)),
 		Mode:       executor.ModeReadOnly,
 		JSONSchema: OrchestratorDecisionSchema,
@@ -167,15 +193,23 @@ func (s *Service) HandleHandoff(ctx context.Context, req HandoffRequest) (Orches
 		return OrchestrationResult{}, fmt.Errorf("unmarshal orchestrator decision: %w", err)
 	}
 
-	// Deterministic normalization: sort by (order, priority) and recompute exact remaining work count.
+	// Deterministic normalization: merge by ID with persisted queue, sort by (order, priority),
+	// enforce DependsOn gating for NextTask, and recompute exact remaining work count (B-08).
 	scopeKey := scopeKeyFor(req.Channel, req.ChatID, snap.BoundNode)
 	updatedBacklog := computeBacklog(scopeKey, decision.Tasks, snap.Backlog.Tasks)
 	decision.Tasks = updatedBacklog.Tasks
 	decision.RemainingCount = updatedBacklog.RemainingCount
-	if updatedBacklog.NextTask != nil && decision.NextTaskID == "" {
+	if updatedBacklog.NextTask != nil {
 		decision.NextTaskID = updatedBacklog.NextTask.ID
+	} else {
+		decision.NextTaskID = ""
 	}
 
+	if s.backlogStore != nil {
+		if err := s.backlogStore.SaveTasks(ctx, scopeKey, updatedBacklog.Tasks); err != nil {
+			return OrchestrationResult{}, fmt.Errorf("persist orchestrator backlog: %w", err)
+		}
+	}
 	s.mu.Lock()
 	s.backlogs[scopeKey] = updatedBacklog
 	s.mu.Unlock()
@@ -211,24 +245,63 @@ func scopeKeyFor(channel, chatID string, bound *NodeInfo) string {
 	return fmt.Sprintf("chat:%s:%s", channel, chatID)
 }
 
+// computeBacklog merges incoming task updates by ID onto previous persisted tasks (never silently wiping prior work),
+// sorts deterministically by (Order, Priority, ID), and selects the first runnable NextTask whose DependsOn are all DONE (B-08).
 func computeBacklog(scopeKey string, incoming, previous []TaskItem) BacklogSnapshot {
-	tasks := incoming
-	if len(tasks) == 0 {
-		tasks = previous
+	mergedByID := make(map[string]TaskItem, len(previous)+len(incoming))
+	orderKeys := make([]string, 0, len(previous)+len(incoming))
+
+	insertOrMerge := func(t TaskItem) {
+		id := strings.TrimSpace(t.ID)
+		if id == "" {
+			id = fmt.Sprintf("T-%d", len(mergedByID)+1)
+			t.ID = id
+		}
+		if existing, ok := mergedByID[id]; ok {
+			if strings.TrimSpace(t.Title) == "" {
+				t.Title = existing.Title
+			}
+			if t.TargetNode == "" {
+				t.TargetNode = existing.TargetNode
+			}
+			if len(t.Skills) == 0 {
+				t.Skills = existing.Skills
+			}
+			if len(t.DependsOn) == 0 {
+				t.DependsOn = existing.DependsOn
+			}
+			mergedByID[id] = t
+			return
+		}
+		mergedByID[id] = t
+		orderKeys = append(orderKeys, id)
 	}
-	normalized := make([]TaskItem, len(tasks))
-	copy(normalized, tasks)
+
+	for _, t := range previous {
+		insertOrMerge(t)
+	}
+	for _, t := range incoming {
+		insertOrMerge(t)
+	}
+
+	normalized := make([]TaskItem, 0, len(orderKeys))
+	for _, id := range orderKeys {
+		normalized = append(normalized, mergedByID[id])
+	}
 
 	sort.SliceStable(normalized, func(i, j int) bool {
 		if normalized[i].Order != normalized[j].Order {
 			return normalized[i].Order < normalized[j].Order
 		}
-		return normalized[i].Priority < normalized[j].Priority
+		if normalized[i].Priority != normalized[j].Priority {
+			return normalized[i].Priority < normalized[j].Priority
+		}
+		return normalized[i].ID < normalized[j].ID
 	})
 
+	doneSet := make(map[string]struct{}, len(normalized))
 	completed := 0
 	remaining := 0
-	var nextTask *TaskItem
 	for i := range normalized {
 		if normalized[i].Status == "" {
 			normalized[i].Status = "PENDING"
@@ -241,13 +314,24 @@ func computeBacklog(scopeKey string, incoming, previous []TaskItem) BacklogSnaps
 		}
 		if normalized[i].Status == "DONE" {
 			completed++
+			doneSet[normalized[i].ID] = struct{}{}
 		} else {
 			remaining++
-			if nextTask == nil && (normalized[i].Status == "PENDING" || normalized[i].Status == "IN_PROGRESS") {
-				tCopy := normalized[i]
-				nextTask = &tCopy
-			}
 		}
+	}
+
+	var nextTask *TaskItem
+	for i := range normalized {
+		t := normalized[i]
+		if t.Status != "PENDING" && t.Status != "IN_PROGRESS" {
+			continue
+		}
+		if !allDependenciesDone(t.DependsOn, doneSet) {
+			continue
+		}
+		tCopy := t
+		nextTask = &tCopy
+		break
 	}
 
 	return BacklogSnapshot{
@@ -259,6 +343,19 @@ func computeBacklog(scopeKey string, incoming, previous []TaskItem) BacklogSnaps
 		NextTask:       nextTask,
 		UpdatedAt:      time.Now().UTC(),
 	}
+}
+
+func allDependenciesDone(deps []string, doneSet map[string]struct{}) bool {
+	for _, dep := range deps {
+		dep = strings.TrimSpace(dep)
+		if dep == "" {
+			continue
+		}
+		if _, ok := doneSet[dep]; !ok {
+			return false
+		}
+	}
+	return true
 }
 
 func findNode(nodes []NodeInfo, selectedName string, bound *NodeInfo) *NodeInfo {
