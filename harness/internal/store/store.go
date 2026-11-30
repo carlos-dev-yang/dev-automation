@@ -201,7 +201,7 @@ CREATE TABLE IF NOT EXISTS chat_sessions (
 	if _, err := s.db.Exec(schema); err != nil {
 		return fmt.Errorf("migrate sqlite schema: %w", err)
 	}
-	return nil
+	return s.migrateChatAndQueue()
 }
 
 func nowStr() string {
