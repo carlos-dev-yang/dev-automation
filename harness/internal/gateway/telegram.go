@@ -39,7 +39,7 @@ type TelegramGateway struct {
 
 func NewTelegramGateway(cfg *config.HarnessConfig, transport protocol.Transport, logger *log.Logger) (*TelegramGateway, error) {
 	if strings.TrimSpace(cfg.Telegram.BotToken) == "" {
-		return nil, errors.New("telegram bot_token is empty (set in ~/.dev-automation/config.yaml or TELEGRAM_BOT_TOKEN)")
+		return nil, errors.New("telegram bot_token is empty (set in ~/.dev-automation/adapters/telegram.env or TELEGRAM_BOT_TOKEN)")
 	}
 	if transport == nil {
 		return nil, errors.New("telegram gateway requires a protocol.Transport")

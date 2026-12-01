@@ -29,19 +29,21 @@ type ConversationRoles struct {
 // RoleConfig maps workflow worker roles to AgentExecutor adapter names.
 // Default mapping follows D-13: gemini for planning/review/remediation, claude for implementation/golden-a (separate OS process).
 type RoleConfig struct {
-	Planner      string `yaml:"planner"`
-	Implementer  string `yaml:"implementer"`
-	GoldenA      string `yaml:"golden_a"`
-	GoldenB      string `yaml:"golden_b"`
-	Remediation  string `yaml:"remediation"`
-	SkillCurator string `yaml:"skill_curator"`
+	Planner      string `yaml:"planner,omitempty"`
+	Implementer  string `yaml:"implementer,omitempty"`
+	GoldenA      string `yaml:"golden_a,omitempty"`
+	GoldenB      string `yaml:"golden_b,omitempty"`
+	Remediation  string `yaml:"remediation,omitempty"`
+	SkillCurator string `yaml:"skill_curator,omitempty"`
 }
 
 // TelegramConfig holds Telegram Long-Polling gateway configuration.
+// Secrets (BotToken, AllowedUserIDs) are intentionally excluded from config.yaml (yaml:"-")
+// and loaded exclusively from ~/.dev-automation/adapters/telegram.env or process env (D-14).
 type TelegramConfig struct {
-	BotToken           string  `yaml:"bot_token"`
-	AllowedUserIDs     []int64 `yaml:"allowed_user_ids"`
-	PollTimeoutSeconds int     `yaml:"poll_timeout_seconds"`
+	BotToken           string  `yaml:"-"`
+	AllowedUserIDs     []int64 `yaml:"-"`
+	PollTimeoutSeconds int     `yaml:"poll_timeout_seconds,omitempty"`
 }
 
 // AdapterModels holds optional model, binary, auth project, and budget overrides per CLI adapter.
@@ -55,34 +57,43 @@ type AdapterModels struct {
 
 // ProtocolConfig holds settings for the external channel-agnostic HTTP/JSON + SSE ingress/egress protocol.
 type ProtocolConfig struct {
-	ListenAddr string `yaml:"listen_addr"`
-	AuthToken  string `yaml:"auth_token,omitempty"`
+	ListenAddr   string `yaml:"listen_addr"`
+	AuthToken    string `yaml:"-"`
+	SkillChannel string `yaml:"skill_channel,omitempty"` // dev (default, includes draft) | prod (official only)
 }
 
 // APIConfig holds direct HTTP API provider credentials loaded primarily from ~/.dev-automation/.env or process env.
 type APIConfig struct {
-	AnthropicAPIKey  string `yaml:"anthropic_api_key,omitempty"`
+	AnthropicAPIKey  string `yaml:"-"`
 	AnthropicBaseURL string `yaml:"anthropic_base_url,omitempty"`
 }
 
 // HarnessConfig is the runtime configuration stored outside the repo (default ~/.dev-automation/config.yaml).
 type HarnessConfig struct {
-	RuntimeDir         string            `yaml:"runtime_dir"`
+	RuntimeDir         string            `yaml:"runtime_dir,omitempty"`
 	CentralRepoDir     string            `yaml:"central_repo_dir"`
-	MaxRetries         int               `yaml:"max_retries"`
-	StepTimeoutSeconds int               `yaml:"step_timeout_seconds"`
+	MaxRetries         int               `yaml:"max_retries,omitempty"`
+	StepTimeoutSeconds int               `yaml:"step_timeout_seconds,omitempty"`
 	Conversation       ConversationRoles `yaml:"conversation"`
-	Roles              RoleConfig        `yaml:"roles"`
-	Models             AdapterModels     `yaml:"models"`
+	Roles              RoleConfig        `yaml:"roles,omitempty"`
+	Models             AdapterModels     `yaml:"models,omitempty"`
 	APIs               APIConfig         `yaml:"apis,omitempty"`
 	Protocol           ProtocolConfig    `yaml:"protocol"`
-	Telegram           TelegramConfig    `yaml:"telegram"`
+	Telegram           TelegramConfig    `yaml:"telegram,omitempty"`
+}
+
+// ProjectProfile declares optional project stack/service metadata for automatic skill delivery branching.
+type ProjectProfile struct {
+	Channel     string   `yaml:"channel,omitempty"`      // dev | prod
+	ServiceType string   `yaml:"service_type,omitempty"` // mobile-app | web-app | backend-api | cli | library
+	Stacks      []string `yaml:"stacks,omitempty"`
 }
 
 // ProjectConfig defines the CLI-Operable contract in <project-root>/rd-project.yaml.
 type ProjectConfig struct {
 	ProjectID      string            `yaml:"project_id"`
 	RepoLockKey    string            `yaml:"repo_lock_key"`
+	Profile        ProjectProfile    `yaml:"profile,omitempty"`
 	Commands       map[string]string `yaml:"commands"`
 	ProtectedPaths []string          `yaml:"protected_paths,omitempty"`
 }
@@ -122,7 +133,8 @@ func DefaultHarnessConfig() *HarnessConfig {
 			SkillCurator: "gemini",
 		},
 		Protocol: ProtocolConfig{
-			ListenAddr: "127.0.0.1:8787",
+			ListenAddr:   "127.0.0.1:8787",
+			SkillChannel: "dev",
 		},
 		Telegram: TelegramConfig{
 			PollTimeoutSeconds: 30,
@@ -181,6 +193,9 @@ func LoadHarnessConfig(path string) (*HarnessConfig, error) {
 	}
 	if v := getCoreEnv("RD_PROTOCOL_TOKEN"); v != "" {
 		cfg.Protocol.AuthToken = v
+	}
+	if v := getCoreEnv("RD_SKILL_CHANNEL"); v != "" {
+		cfg.Protocol.SkillChannel = v
 	}
 	if v := getCoreEnv("CODEX_BINARY"); v != "" {
 		cfg.Models.CodexBinary = v
@@ -278,17 +293,44 @@ func applyConfigDefaults(cfg *HarnessConfig) {
 	if cfg.Protocol.ListenAddr == "" {
 		cfg.Protocol.ListenAddr = def.Protocol.ListenAddr
 	}
+	if cfg.Protocol.SkillChannel == "" {
+		cfg.Protocol.SkillChannel = def.Protocol.SkillChannel
+	}
 	if cfg.Telegram.PollTimeoutSeconds <= 0 {
 		cfg.Telegram.PollTimeoutSeconds = def.Telegram.PollTimeoutSeconds
 	}
 }
 
-// WriteConfig writes config YAML with restrictive permissions (0600) to protect tokens.
+// WriteConfig writes a minimal, secret-free config YAML (0600), omitting fields that match code defaults.
+// Secrets live exclusively in ~/.dev-automation/.env (core) and ~/.dev-automation/adapters/*.env (channels).
 func WriteConfig(path string, cfg *HarnessConfig) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return fmt.Errorf("create config dir: %w", err)
 	}
-	data, err := yaml.Marshal(cfg)
+	def := DefaultHarnessConfig()
+	out := *cfg
+	if out.RuntimeDir == def.RuntimeDir {
+		out.RuntimeDir = ""
+	}
+	if out.MaxRetries == def.MaxRetries {
+		out.MaxRetries = 0
+	}
+	if out.StepTimeoutSeconds == def.StepTimeoutSeconds {
+		out.StepTimeoutSeconds = 0
+	}
+	if out.Conversation.ChatHistoryTurns == def.Conversation.ChatHistoryTurns {
+		out.Conversation.ChatHistoryTurns = 0
+	}
+	if out.Conversation.OrchestratorHistoryTurns == def.Conversation.OrchestratorHistoryTurns {
+		out.Conversation.OrchestratorHistoryTurns = 0
+	}
+	if out.Roles == def.Roles {
+		out.Roles = RoleConfig{}
+	}
+	if out.Telegram.PollTimeoutSeconds == def.Telegram.PollTimeoutSeconds {
+		out.Telegram.PollTimeoutSeconds = 0
+	}
+	data, err := yaml.Marshal(&out)
 	if err != nil {
 		return fmt.Errorf("marshal harness config: %w", err)
 	}

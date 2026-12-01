@@ -3,6 +3,7 @@ package config
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -44,13 +45,16 @@ func TestWriteAndLoadHarnessConfig(t *testing.T) {
 	tmp := t.TempDir()
 	t.Setenv("RD_HARNESS_HOME", "")
 	t.Setenv("TELEGRAM_BOT_TOKEN", "")
+	t.Setenv("ANTHROPIC_API_KEY", "")
 
 	cfgPath := filepath.Join(tmp, "config.yaml")
 	in := DefaultHarnessConfig()
-	in.RuntimeDir = tmp
 	in.CentralRepoDir = "/tmp/dev-automation"
-	in.Telegram.BotToken = "file-token"
+	// Even if secrets are populated in memory, WriteConfig must NEVER persist them into config.yaml (D-14).
+	in.Telegram.BotToken = "secret-tg-token"
 	in.Telegram.AllowedUserIDs = []int64{1001, 2002}
+	in.APIs.AnthropicAPIKey = "sk-ant-secret"
+	in.Protocol.AuthToken = "bearer-secret"
 
 	if err := WriteConfig(cfgPath, in); err != nil {
 		t.Fatalf("WriteConfig failed: %v", err)
@@ -63,15 +67,29 @@ func TestWriteAndLoadHarnessConfig(t *testing.T) {
 		t.Fatalf("expected 0600 permissions on config file, got %o", info.Mode().Perm())
 	}
 
+	rawBytes, err := os.ReadFile(cfgPath)
+	if err != nil {
+		t.Fatalf("read config: %v", err)
+	}
+	raw := string(rawBytes)
+	for _, forbidden := range []string{"secret-tg-token", "sk-ant-secret", "bearer-secret", "bot_token", "allowed_user_ids", "models:"} {
+		if strings.Contains(raw, forbidden) {
+			t.Fatalf("config.yaml must stay minimal and secret-free, but contained %q:\n%s", forbidden, raw)
+		}
+	}
+
 	out, err := LoadHarnessConfig(cfgPath)
 	if err != nil {
 		t.Fatalf("LoadHarnessConfig failed: %v", err)
 	}
-	if !out.IsUserAllowed(1001) || out.IsUserAllowed(3003) {
-		t.Fatalf("whitelist check mismatch")
+	if out.CentralRepoDir != "/tmp/dev-automation" {
+		t.Fatalf("expected central_repo_dir /tmp/dev-automation, got %q", out.CentralRepoDir)
 	}
-	if out.Telegram.BotToken != "file-token" {
-		t.Fatalf("expected file-token, got %q", out.Telegram.BotToken)
+	if out.Telegram.BotToken != "" || out.APIs.AnthropicAPIKey != "" || out.Protocol.AuthToken != "" {
+		t.Fatalf("secrets must not be loaded from config.yaml")
+	}
+	if out.MaxRetries != 2 || out.StepTimeoutSeconds != 600 || out.Telegram.PollTimeoutSeconds != 30 {
+		t.Fatalf("omitted defaults must be restored on load: %+v", out)
 	}
 }
 
