@@ -11,7 +11,7 @@ const OrchestratorDecisionSchema = `{
   "type": "object",
   "required": ["action", "summary", "selected_node", "selected_skills", "tasks", "remaining_count"],
   "properties": {
-    "action": {"type": "string", "enum": ["DISPATCH_TASKS", "ASK_USER", "REPORT_STATUS", "NOOP"]},
+    "action": {"type": "string", "enum": ["DISPATCH_TASKS", "EXECUTE_TASK", "ASK_USER", "REPORT_STATUS", "NOOP"]},
     "summary": {"type": "string"},
     "selected_node": {"type": "string"},
     "selected_skills": {"type": "array", "items": {"type": "string"}},

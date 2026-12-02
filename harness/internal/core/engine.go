@@ -54,11 +54,15 @@ type Engine struct {
 	chatResponder *chat.Responder
 	notify        Notifier
 
-	mu           sync.Mutex
-	activeCancel map[string]context.CancelFunc
+	mu             sync.Mutex
+	activeCancel   map[string]context.CancelFunc
+	queueRepoLocks map[string]*sync.Mutex
 
-	// AsyncDispatch controls whether /approve launches the autonomous loop in a background goroutine (true in daemon mode)
-	// or leaves execution to explicit ExecuteRun calls (useful in deterministic tests).
+	// HarnessBinary optionally overrides the rd-harness CLI binary path used by QueueWorker (useful in tests).
+	HarnessBinary string
+
+	// AsyncDispatch controls whether /approve and /run launch background goroutines (true in daemon mode)
+	// or execute synchronously (useful in deterministic tests).
 	AsyncDispatch bool
 }
 
@@ -66,19 +70,21 @@ func NewEngine(cfg *config.HarnessConfig, st *store.Store, reg *executor.Registr
 	if notify == nil {
 		notify = func(context.Context, OutgoingMessage) {}
 	}
-	ctxReg := orchestrator.NewLocalContextRegistry(st, cfg.SkillsDir())
-	orch := orchestrator.NewService(cfg, reg, ctxReg, nil)
-	responder := chat.NewResponder(cfg, reg, orch)
-	return &Engine{
-		cfg:           cfg,
-		store:         st,
-		registry:      reg,
-		orchestrator:  orch,
-		chatResponder: responder,
-		notify:        notify,
-		activeCancel:  make(map[string]context.CancelFunc),
-		AsyncDispatch: true,
+	eng := &Engine{
+		cfg:            cfg,
+		store:          st,
+		registry:       reg,
+		notify:         notify,
+		activeCancel:   make(map[string]context.CancelFunc),
+		queueRepoLocks: make(map[string]*sync.Mutex),
+		AsyncDispatch:  true,
 	}
+	ctxReg := orchestrator.NewLocalContextRegistry(st, cfg.SkillsDir())
+	orch := orchestrator.NewService(cfg, reg, ctxReg, NewQueueWorkerDispatcher(eng))
+	responder := chat.NewResponder(cfg, reg, orch)
+	eng.orchestrator = orch
+	eng.chatResponder = responder
+	return eng
 }
 
 // SetNotifier replaces the async notification sink (e.g. wiring to protocol.Broker.Publish).
@@ -184,6 +190,10 @@ func (e *Engine) HandleMessage(ctx context.Context, msg IncomingMessage) (Outgoi
 			return e.handleTwoTierChat(ctx, msg, arg)
 		case "/tasks":
 			return e.handleTasks(ctx, msg)
+		case "/run":
+			return e.handleRunTask(ctx, msg, arg)
+		case "/cli-errors":
+			return e.handleCLIErrors(ctx, msg)
 		case "/nodes":
 			return e.handleNodes(ctx, msg)
 		case "/ask":
@@ -235,6 +245,8 @@ func helpText() string {
 		"  /ping                      Verify external ingress/egress protocol round-trip (No-AI)",
 		"  /chat <message>            Two-tier chat: ChatResponder (gpt-6-luna) -> Central Orchestrator (claude-haiku)",
 		"  /tasks                     Show Orchestrator prioritized task queue & remaining count",
+		"  /run [task-id]             Execute next runnable (or specified) queue task via CLI-guided worker",
+		"  /cli-errors                Show recent rd-harness CLI errors logged for cross-thread fixing",
 		"  /nodes                     Show Context Registry nodes & discovered skills count",
 		"  /ask <message>             Direct single-model test turn with Planner adapter",
 		"  /reset                     Reset chat session for this chat room",
@@ -256,6 +268,7 @@ func (e *Engine) handleTwoTierChat(ctx context.Context, msg IncomingMessage, tex
 	if strings.TrimSpace(text) == "" {
 		return OutgoingMessage{Channel: msg.Channel, ChatID: msg.ChatID, Text: "Usage: /chat <message>"}, nil
 	}
+	_ = e.SyncWorkspaceNodes(ctx)
 	chatBind := e.cfg.Conversation.ChatResponder
 	chatWindow := e.cfg.Conversation.ChatHistoryTurns
 	if chatWindow <= 0 {
@@ -321,10 +334,19 @@ func (e *Engine) handleTwoTierChat(ctx context.Context, msg IncomingMessage, tex
 			Content: resp.Text,
 		})
 	}
+	var actions []ActionButton
+	if resp.Orchestrated && resp.Orchestration != nil && resp.Orchestration.Decision.Action == "DISPATCH_TASKS" && resp.Orchestration.Backlog.NextTask != nil {
+		next := resp.Orchestration.Backlog.NextTask
+		actions = append(actions, ActionButton{
+			Label: fmt.Sprintf("Run %s", next.ID),
+			Data:  "/run " + next.ID,
+		})
+	}
 	return OutgoingMessage{
 		Channel: msg.Channel,
 		ChatID:  msg.ChatID,
 		Text:    resp.Text,
+		Actions: actions,
 	}, nil
 }
 
@@ -355,6 +377,7 @@ func (e *Engine) handleTasks(ctx context.Context, msg IncomingMessage) (Outgoing
 }
 
 func (e *Engine) handleNodes(ctx context.Context, msg IncomingMessage) (OutgoingMessage, error) {
+	_ = e.SyncWorkspaceNodes(ctx)
 	snap, err := e.orchestrator.SnapshotContext(ctx, msg.Channel, msg.ChatID)
 	if err != nil {
 		return OutgoingMessage{}, err

@@ -164,7 +164,7 @@ func (s *Service) HandleHandoff(ctx context.Context, req HandoffRequest) (Orches
 			"1. Inspect the registered project/context nodes, active project threads, and central skill catalog.",
 			"2. Decompose or update the persisted task queue with clear execution order (order=1..N), priority (priority=1 highest .. 5 lowest), and depends_on IDs when tasks must wait.",
 			"3. Calculate remaining_count accurately (count of tasks whose status is not DONE) and select next_task_id from runnable tasks.",
-			"4. Choose action=DISPATCH_TASKS when tasks can be queued/dispatched, ASK_USER when critical input is missing, or REPORT_STATUS for status queries.",
+			"4. Choose action=DISPATCH_TASKS to register/plan/reorder tasks in the queue without running a worker yet, EXECUTE_TASK when the user explicitly asks to execute/run/implement/fix a task now, ASK_USER when critical input is missing, or REPORT_STATUS for status queries.",
 			"Do NOT modify files.",
 		}, "\n"),
 		History:    req.History,
@@ -215,9 +215,18 @@ func (s *Service) HandleHandoff(ctx context.Context, req HandoffRequest) (Orches
 	s.mu.Unlock()
 
 	var dispatches []DispatchOutcome
-	if decision.Action == "DISPATCH_TASKS" && updatedBacklog.NextTask != nil && s.dispatcher != nil {
+	if (decision.Action == "DISPATCH_TASKS" || decision.Action == "EXECUTE_TASK") && updatedBacklog.NextTask != nil && s.dispatcher != nil {
 		targetNode := findNode(snap.Nodes, decision.SelectedNode, snap.BoundNode)
-		if outcome, dErr := s.dispatcher.Dispatch(ctx, req, targetNode, *updatedBacklog.NextTask); dErr == nil {
+		dispatchReq := req
+		metaCopy := make(map[string]string, len(req.Metadata)+2)
+		for k, v := range req.Metadata {
+			metaCopy[k] = v
+		}
+		metaCopy["orchestrator_action"] = decision.Action
+		metaCopy["scope_key"] = scopeKey
+		dispatchReq.Metadata = metaCopy
+
+		if outcome, dErr := s.dispatcher.Dispatch(ctx, dispatchReq, targetNode, *updatedBacklog.NextTask); dErr == nil {
 			dispatches = append(dispatches, outcome)
 		} else {
 			dispatches = append(dispatches, DispatchOutcome{

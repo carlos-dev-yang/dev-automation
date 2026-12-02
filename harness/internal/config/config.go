@@ -17,11 +17,12 @@ type RoleModel struct {
 	Model   string `yaml:"model"`
 }
 
-// ConversationRoles separates the frontline user-facing chat model from the central orchestrator model
-// and configures sliding conversation history windows loaded from SQLite chat_messages.
+// ConversationRoles separates the frontline user-facing chat model, central orchestrator model,
+// and background queue execution worker, and configures sliding history windows from SQLite.
 type ConversationRoles struct {
 	ChatResponder            RoleModel `yaml:"chat_responder"`
 	Orchestrator             RoleModel `yaml:"orchestrator"`
+	Worker                   RoleModel `yaml:"worker,omitempty"`
 	ChatHistoryTurns         int       `yaml:"chat_history_turns,omitempty"`
 	OrchestratorHistoryTurns int       `yaml:"orchestrator_history_turns,omitempty"`
 }
@@ -120,6 +121,10 @@ func DefaultHarnessConfig() *HarnessConfig {
 			Orchestrator: RoleModel{
 				Adapter: "anthropic-api",
 				Model:   "claude-haiku-5-5",
+			},
+			Worker: RoleModel{
+				Adapter: "codex",
+				Model:   "gpt-6-luna",
 			},
 			ChatHistoryTurns:         10,
 			OrchestratorHistoryTurns: 6,
@@ -266,6 +271,12 @@ func applyConfigDefaults(cfg *HarnessConfig) {
 	if cfg.Conversation.Orchestrator.Model == "" {
 		cfg.Conversation.Orchestrator.Model = def.Conversation.Orchestrator.Model
 	}
+	if cfg.Conversation.Worker.Adapter == "" {
+		cfg.Conversation.Worker.Adapter = def.Conversation.Worker.Adapter
+	}
+	if cfg.Conversation.Worker.Model == "" {
+		cfg.Conversation.Worker.Model = def.Conversation.Worker.Model
+	}
 	if cfg.Conversation.ChatHistoryTurns <= 0 {
 		cfg.Conversation.ChatHistoryTurns = def.Conversation.ChatHistoryTurns
 	}
@@ -324,6 +335,9 @@ func WriteConfig(path string, cfg *HarnessConfig) error {
 	if out.Conversation.OrchestratorHistoryTurns == def.Conversation.OrchestratorHistoryTurns {
 		out.Conversation.OrchestratorHistoryTurns = 0
 	}
+	if out.Conversation.Worker == def.Conversation.Worker {
+		out.Conversation.Worker = RoleModel{}
+	}
 	if out.Roles == def.Roles {
 		out.Roles = RoleConfig{}
 	}
@@ -355,6 +369,12 @@ func (c *HarnessConfig) TelegramEnvPath() string {
 
 func (c *HarnessConfig) RunsDir() string {
 	return filepath.Join(c.RuntimeDir, "runs")
+}
+
+// CLIErrorLogPath returns the runtime-external JSONL file where rd-harness CLI failures are recorded
+// for cross-thread triage and fixing without dirtying the git repository (AGENTS.md rule 6).
+func (c *HarnessConfig) CLIErrorLogPath() string {
+	return filepath.Join(c.RuntimeDir, "cli-errors.jsonl")
 }
 
 func (c *HarnessConfig) RunDir(runID string) string {
