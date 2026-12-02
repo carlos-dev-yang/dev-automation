@@ -45,6 +45,11 @@ type OutgoingMessage struct {
 
 type Notifier func(ctx context.Context, msg OutgoingMessage)
 
+type activeQueueEntry struct {
+	token  string
+	cancel context.CancelFunc
+}
+
 // Engine implements the platform-agnostic Chat Core and Stage 1-4 Workflow State Machine (D-09, D-10).
 type Engine struct {
 	cfg           *config.HarnessConfig
@@ -54,9 +59,10 @@ type Engine struct {
 	chatResponder *chat.Responder
 	notify        Notifier
 
-	mu             sync.Mutex
-	activeCancel   map[string]context.CancelFunc
-	queueRepoLocks map[string]*sync.Mutex
+	mu                sync.Mutex
+	activeCancel      map[string]context.CancelFunc
+	activeQueueCancel map[string]activeQueueEntry
+	queueRepoLocks    map[string]chan struct{}
 
 	// HarnessBinary optionally overrides the rd-harness CLI binary path used by QueueWorker (useful in tests).
 	HarnessBinary string
@@ -71,13 +77,14 @@ func NewEngine(cfg *config.HarnessConfig, st *store.Store, reg *executor.Registr
 		notify = func(context.Context, OutgoingMessage) {}
 	}
 	eng := &Engine{
-		cfg:            cfg,
-		store:          st,
-		registry:       reg,
-		notify:         notify,
-		activeCancel:   make(map[string]context.CancelFunc),
-		queueRepoLocks: make(map[string]*sync.Mutex),
-		AsyncDispatch:  true,
+		cfg:               cfg,
+		store:             st,
+		registry:          reg,
+		notify:            notify,
+		activeCancel:      make(map[string]context.CancelFunc),
+		activeQueueCancel: make(map[string]activeQueueEntry),
+		queueRepoLocks:    make(map[string]chan struct{}),
+		AsyncDispatch:     true,
 	}
 	ctxReg := orchestrator.NewLocalContextRegistry(st, cfg.SkillsDir())
 	orch := orchestrator.NewService(cfg, reg, ctxReg, NewQueueWorkerDispatcher(eng))
@@ -149,7 +156,8 @@ func ToProtocolEgress(msg OutgoingMessage, replyTo string) protocol.EgressMessag
 	}
 }
 
-// RecoverOnStartup moves orphaned in-flight runs to WAITING_HUMAN safely (TC-09).
+// RecoverOnStartup moves orphaned in-flight runs to WAITING_HUMAN (TC-09)
+// and resets orphaned IN_PROGRESS queue tasks to BLOCKED (VR-4).
 func (e *Engine) RecoverOnStartup(ctx context.Context) ([]store.Run, error) {
 	recovered, err := e.store.RecoverOrphanedRuns(ctx)
 	if err != nil {
@@ -157,6 +165,26 @@ func (e *Engine) RecoverOnStartup(ctx context.Context) ([]store.Run, error) {
 	}
 	for _, r := range recovered {
 		e.notifyProjectChannels(ctx, r.ProjectID, fmt.Sprintf("[Recovery] Run %s (%s) was interrupted by daemon restart and moved to WAITING_HUMAN.\nReason: %s", r.ID, r.Title, r.CurrentError), "", nil)
+	}
+	if orphanedTasks, qErr := e.store.RecoverOrphanedQueueTasks(ctx); qErr == nil {
+		e.mu.Lock()
+		notify := e.notify
+		e.mu.Unlock()
+		for _, t := range orphanedTasks {
+			noticeText := fmt.Sprintf("[Recovery] Queue task `%s` (%s) was interrupted by daemon restart and moved to `BLOCKED`. Send `/run %s` to retry.", t.TaskID, t.Title, t.TaskID)
+			if parts := strings.SplitN(t.ScopeKey, ":", 3); len(parts) == 3 && parts[0] == "chat" {
+				notify(ctx, OutgoingMessage{
+					Channel: parts[1],
+					ChatID:  parts[2],
+					Text:    noticeText,
+				})
+			} else if strings.HasPrefix(t.ScopeKey, "project:") {
+				projName := strings.TrimPrefix(t.ScopeKey, "project:")
+				if proj, pErr := e.store.GetProjectByName(ctx, projName); pErr == nil {
+					e.notifyProjectChannels(ctx, proj.ID, noticeText, "", nil)
+				}
+			}
+		}
 	}
 	return recovered, nil
 }
@@ -192,6 +220,8 @@ func (e *Engine) HandleMessage(ctx context.Context, msg IncomingMessage) (Outgoi
 			return e.handleTasks(ctx, msg)
 		case "/run":
 			return e.handleRunTask(ctx, msg, arg)
+		case "/cancel":
+			return e.handleCancelTask(ctx, msg, arg)
 		case "/cli-errors":
 			return e.handleCLIErrors(ctx, msg)
 		case "/nodes":
@@ -219,7 +249,7 @@ func (e *Engine) HandleMessage(ctx context.Context, msg IncomingMessage) (Outgoi
 		case "/retry":
 			return e.handleRetry(ctx, msg)
 		case "/abort":
-			return e.handleAbort(ctx, msg)
+			return e.handleAbort(ctx, msg, arg)
 		default:
 			return OutgoingMessage{Channel: msg.Channel, ChatID: msg.ChatID, Text: fmt.Sprintf("Unknown command %q. Send /help for available commands.", cmd)}, nil
 		}
@@ -241,15 +271,16 @@ func (e *Engine) handlePlainText(ctx context.Context, msg IncomingMessage, text 
 
 func helpText() string {
 	return strings.Join([]string{
-		"rd-harness commands (1 Chat = 1 Project):",
+		"rd-harness commands (1:N Main Hub / optional /bind for 1:1 Project):",
 		"  /ping                      Verify external ingress/egress protocol round-trip (No-AI)",
 		"  /chat <message>            Two-tier chat: ChatResponder (gpt-6-luna) -> Central Orchestrator (claude-haiku)",
 		"  /tasks                     Show Orchestrator prioritized task queue & remaining count",
 		"  /run [task-id]             Execute next runnable (or specified) queue task via CLI-guided worker",
+		"  /cancel <task-id|all>      Cancel a queued task (or all pending/blocked tasks) in this room",
 		"  /cli-errors                Show recent rd-harness CLI errors logged for cross-thread fixing",
 		"  /nodes                     Show Context Registry nodes & discovered skills count",
 		"  /ask <message>             Direct single-model test turn with Planner adapter",
-		"  /reset                     Reset chat session for this chat room",
+		"  /reset                     Reset chat session & sliding context for this room (audit log preserved)",
 		"  /bind <project-name|path>  Bind this chat to a sibling project & check symlinks",
 		"  /new <task title>          Start a new Run in Stage 1 (PLANNING)",
 		"  <plain text>               Discuss blueprint with Stage 1 Planner (or /chat if no active Run)",
@@ -260,7 +291,7 @@ func helpText() string {
 		"  /status                    Show bound project & latest Run status",
 		"  /logs                      Show artifact directory & recent stage attempts",
 		"  /retry                     Resume a WAITING_HUMAN Run into Stage 2",
-		"  /abort                     Cancel in-flight Run and kill active subprocesses",
+		"  /abort [task-id]           Cancel active queue worker(s) and/or in-flight Run",
 	}, "\n")
 }
 
@@ -968,16 +999,68 @@ func (e *Engine) handleRetry(ctx context.Context, msg IncomingMessage) (Outgoing
 	return OutgoingMessage{Channel: msg.Channel, ChatID: msg.ChatID, Text: fmt.Sprintf("Run `%s` re-queued for Stage 2 execution.", run.ID)}, nil
 }
 
-func (e *Engine) handleAbort(ctx context.Context, msg IncomingMessage) (OutgoingMessage, error) {
-	proj, errReply, err := e.requireBoundProject(ctx, msg)
-	if err != nil || errReply != nil {
-		if errReply != nil {
-			return *errReply, nil
+func (e *Engine) handleAbort(ctx context.Context, msg IncomingMessage, arg string) (OutgoingMessage, error) {
+	snap, _ := e.orchestrator.SnapshotContext(ctx, msg.Channel, msg.ChatID)
+	scopeKey := snap.Backlog.ScopeKey
+	if scopeKey == "" {
+		scopeKey = fmt.Sprintf("chat:%s:%s", msg.Channel, msg.ChatID)
+	}
+	targetTaskID := strings.TrimSpace(arg)
+
+	var abortedTasks []string
+	e.mu.Lock()
+	if targetTaskID != "" {
+		ckey := queueCancelKey(scopeKey, targetTaskID)
+		if entry, ok := e.activeQueueCancel[ckey]; ok {
+			entry.cancel()
+			abortedTasks = append(abortedTasks, targetTaskID)
+		} else if norm := orchestrator.NormalizeTaskID(targetTaskID); norm != "" && norm != targetTaskID {
+			if entry, ok := e.activeQueueCancel[queueCancelKey(scopeKey, norm)]; ok {
+				entry.cancel()
+				abortedTasks = append(abortedTasks, norm)
+			}
+		}
+	} else {
+		prefix := scopeKey + "::"
+		for k, entry := range e.activeQueueCancel {
+			if strings.HasPrefix(k, prefix) {
+				entry.cancel()
+				abortedTasks = append(abortedTasks, strings.TrimPrefix(k, prefix))
+			}
+		}
+	}
+	e.mu.Unlock()
+	// Note: active workers own their own IN_PROGRESS -> BLOCKED transition on context cancellation,
+	// preventing double-execution / cancel-handle races while Worker 1 is still shutting down (Golden Set B #1).
+
+	proj, err := e.store.GetBoundProject(ctx, msg.Channel, msg.ChatID)
+	if err != nil {
+		if len(abortedTasks) > 0 {
+			return OutgoingMessage{
+				Channel: msg.Channel,
+				ChatID:  msg.ChatID,
+				Text:    fmt.Sprintf("Aborted active queue worker(s): `%s`.", strings.Join(abortedTasks, "`, `")),
+			}, nil
+		}
+		if errors.Is(err, store.ErrNotFound) {
+			return OutgoingMessage{
+				Channel: msg.Channel,
+				ChatID:  msg.ChatID,
+				Text:    "No active queue worker or Run to abort in this chat.",
+			}, nil
 		}
 		return OutgoingMessage{}, err
 	}
-	run, err := e.store.GetLatestRunForProject(ctx, proj.ID)
-	if err != nil {
+
+	run, rErr := e.store.GetLatestRunForProject(ctx, proj.ID)
+	if rErr != nil {
+		if len(abortedTasks) > 0 {
+			return OutgoingMessage{
+				Channel: msg.Channel,
+				ChatID:  msg.ChatID,
+				Text:    fmt.Sprintf("Aborted active queue worker(s): `%s`.", strings.Join(abortedTasks, "`, `")),
+			}, nil
+		}
 		return OutgoingMessage{Channel: msg.Channel, ChatID: msg.ChatID, Text: "No active Run to abort."}, nil
 	}
 
@@ -990,6 +1073,13 @@ func (e *Engine) handleAbort(ctx context.Context, msg IncomingMessage) (Outgoing
 
 	if err := e.store.TransitionRunState(ctx, run.ID, nil, store.StateCancelled, "aborted by user", msg.UserID, "user_aborted", nil); err != nil {
 		return OutgoingMessage{}, err
+	}
+	if len(abortedTasks) > 0 {
+		return OutgoingMessage{
+			Channel: msg.Channel,
+			ChatID:  msg.ChatID,
+			Text:    fmt.Sprintf("Run `%s` cancelled and queue worker(s) `%s` aborted.", run.ID, strings.Join(abortedTasks, "`, `")),
+		}, nil
 	}
 	return OutgoingMessage{Channel: msg.Channel, ChatID: msg.ChatID, Text: fmt.Sprintf("Run `%s` cancelled and active subprocesses terminated.", run.ID)}, nil
 }

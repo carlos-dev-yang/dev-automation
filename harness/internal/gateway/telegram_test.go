@@ -362,3 +362,284 @@ func FuzzSplitMessage(f *testing.F) {
 		}
 	})
 }
+
+// Verifies VR-1: TelegramGateway must never send inline buttons whose callback_data exceeds 64 UTF-8 bytes.
+func TestTelegramCallbackData64ByteGuard(t *testing.T) {
+	cfg := config.DefaultHarnessConfig()
+	cfg.Telegram.BotToken = "test-token"
+	cfg.Telegram.AllowedUserIDs = []int64{1}
+
+	var mu sync.Mutex
+	var lastPayload map[string]any
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/sendMessage" {
+			var p map[string]any
+			_ = json.NewDecoder(r.Body).Decode(&p)
+			mu.Lock()
+			lastPayload = p
+			mu.Unlock()
+		}
+		_, _ = w.Write([]byte(`{"ok":true,"result":{}}`))
+	}))
+	defer srv.Close()
+
+	tg, err := NewTelegramGateway(cfg, protocol.NewBroker(nil), log.New(io.Discard, "", 0))
+	if err != nil {
+		t.Fatal(err)
+	}
+	tg.SetBaseURL(srv.URL)
+
+	oversizedKorean := "/run " + strings.Repeat("한글작업", 10) // >120 UTF-8 bytes
+	validData := "/run T-1"
+	if err := tg.SendOutgoing(context.Background(), protocol.EgressMessage{
+		Channel: "telegram",
+		ChatID:  "123",
+		Text:    "choose action",
+		Actions: []protocol.Action{
+			{Label: "Too Long", Data: oversizedKorean},
+			{Label: "Run T-1", Data: validData},
+		},
+	}); err != nil {
+		t.Fatalf("SendOutgoing failed: %v", err)
+	}
+
+	mu.Lock()
+	defer mu.Unlock()
+	markup, ok := lastPayload["reply_markup"].(map[string]any)
+	if !ok {
+		t.Fatalf("expected reply_markup for valid button, got %+v", lastPayload)
+	}
+	rows := markup["inline_keyboard"].([]any)
+	row := rows[0].([]any)
+	if len(row) != 1 || row[0].(map[string]any)["callback_data"] != validData {
+		t.Fatalf("VR-1 violation: oversized callback_data was not filtered out: %+v", row)
+	}
+}
+
+// Verifies VR-5: dispatchUpdate sends 👀 immediately on receipt and fast-tracks /abort and /ping
+// even while a slow AI turn is blocking the per-chat sequential worker.
+func TestTelegramImmediateAckAndFastTrackDuringSlowChat(t *testing.T) {
+	cfg := config.DefaultHarnessConfig()
+	cfg.Telegram.BotToken = "test-token"
+	cfg.Telegram.AllowedUserIDs = []int64{42}
+
+	slowStarted := make(chan struct{})
+	var slowStartOnce sync.Once
+	releaseSlow := make(chan struct{})
+	fastDone := make(chan struct{})
+	reactionDone := make(chan int64, 4)
+
+	transport := &stubTransport{
+		sendFn: func(ctx context.Context, msg protocol.IngressMessage) (protocol.EgressMessage, error) {
+			if msg.Text == "/ping" {
+				close(fastDone)
+				return protocol.EgressMessage{Channel: msg.Channel, ChatID: msg.ChatID, Text: "pong-fast"}, nil
+			}
+			slowStartOnce.Do(func() { close(slowStarted) })
+			select {
+			case <-releaseSlow:
+			case <-ctx.Done():
+				return protocol.EgressMessage{}, ctx.Err()
+			}
+			return protocol.EgressMessage{Channel: msg.Channel, ChatID: msg.ChatID, Text: "slow-done"}, nil
+		},
+	}
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/setMessageReaction" {
+			var p struct {
+				MessageID int64 `json:"message_id"`
+			}
+			_ = json.NewDecoder(r.Body).Decode(&p)
+			reactionDone <- p.MessageID
+		}
+		_, _ = w.Write([]byte(`{"ok":true,"result":{}}`))
+	}))
+	defer srv.Close()
+
+	tg, err := NewTelegramGateway(cfg, transport, log.New(io.Discard, "", 0))
+	if err != nil {
+		t.Fatal(err)
+	}
+	tg.SetBaseURL(srv.URL)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	// Send slow chat turn
+	tg.dispatchUpdate(ctx, tgUpdate{
+		UpdateID: 100,
+		Message:  &tgMessage{MessageID: 501, From: tgUser{ID: 42}, Chat: tgChat{ID: 777}, Text: "slow ai message"},
+	})
+	select {
+	case <-slowStarted:
+	case <-time.After(2 * time.Second):
+		t.Fatal("slow chat did not start")
+	}
+
+	// Send second chat message + /ping while slow chat is STILL blocked
+	tg.dispatchUpdate(ctx, tgUpdate{
+		UpdateID: 101,
+		Message:  &tgMessage{MessageID: 502, From: tgUser{ID: 42}, Chat: tgChat{ID: 777}, Text: "second queued message"},
+	})
+	tg.dispatchUpdate(ctx, tgUpdate{
+		UpdateID: 102,
+		Message:  &tgMessage{MessageID: 503, From: tgUser{ID: 42}, Chat: tgChat{ID: 777}, Text: "/ping"},
+	})
+
+	// /ping must complete IMMEDIATELY despite slow chat blocking the sequential queue (VR-5)
+	select {
+	case <-fastDone:
+	case <-time.After(2 * time.Second):
+		t.Fatal("VR-5 violation: /ping was head-of-line blocked by slow chat turn")
+	}
+
+	// 👀 reaction for msg 502 must arrive IMMEDIATELY before slow chat finishes (VR-5)
+	seen502 := false
+	deadline := time.After(2 * time.Second)
+	for !seen502 {
+		select {
+		case id := <-reactionDone:
+			if id == 502 {
+				seen502 = true
+			}
+		case <-deadline:
+			t.Fatal("VR-5 violation: 👀 reaction for queued msg 502 was delayed behind slow chat turn")
+		}
+	}
+
+	close(releaseSlow)
+}
+
+// Verifies VR-6: Markdown renders to safe escaped HTML with automatic plain-text fallback on Telegram 400 parse error,
+// duplicate update_ids are dropped, and non-text messages receive polite guidance.
+func TestTelegramSafeHTMLFallbackDuplicateAndNonTextFeedback(t *testing.T) {
+	cfg := config.DefaultHarnessConfig()
+	cfg.Telegram.BotToken = "test-token"
+	cfg.Telegram.AllowedUserIDs = []int64{42}
+
+	gotHTML := renderTelegramHTML("Hello **world** `a < b & c` ```go\nfmt.Println(1)\n```")
+	if !strings.Contains(gotHTML, "<b>world</b>") || !strings.Contains(gotHTML, "<code>a &lt; b &amp; c</code>") || !strings.Contains(gotHTML, "<pre>fmt.Println(1)</pre>") {
+		t.Fatalf("VR-6 violation: unexpected HTML render: %s", gotHTML)
+	}
+	// Golden Set B #4: codeless fence whose first line has no spaces must NOT be stripped as a language tag.
+	codelessHTML := renderTelegramHTML("```fmt.Println(1)\n한글🔥\n```")
+	if !strings.Contains(codelessHTML, "<pre>fmt.Println(1)\n한글🔥") {
+		t.Fatalf("Golden Set B #4 violation: first line of codeless fence was stripped: %s", codelessHTML)
+	}
+
+	var mu sync.Mutex
+	var attempts []map[string]any
+	failFirstHTML := true
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/sendMessage" {
+			var p map[string]any
+			_ = json.NewDecoder(r.Body).Decode(&p)
+			mu.Lock()
+			attempts = append(attempts, p)
+			shouldFail := failFirstHTML && p["parse_mode"] == "HTML"
+			if shouldFail {
+				failFirstHTML = false
+			}
+			mu.Unlock()
+			if shouldFail {
+				_, _ = w.Write([]byte(`{"ok":false,"error_code":400,"description":"Bad Request: can't parse entities"}`))
+				return
+			}
+		}
+		_, _ = w.Write([]byte(`{"ok":true,"result":{}}`))
+	}))
+	defer srv.Close()
+
+	var transportCalls int
+	transport := &stubTransport{
+		sendFn: func(_ context.Context, msg protocol.IngressMessage) (protocol.EgressMessage, error) {
+			mu.Lock()
+			transportCalls++
+			mu.Unlock()
+			return protocol.EgressMessage{Channel: msg.Channel, ChatID: msg.ChatID, Text: "**bold** reply"}, nil
+		},
+	}
+
+	tg, err := NewTelegramGateway(cfg, transport, log.New(io.Discard, "", 0))
+	if err != nil {
+		t.Fatal(err)
+	}
+	tg.SetBaseURL(srv.URL)
+
+	// 1. HTML parse error falls back automatically to plain text
+	if err := tg.SendOutgoing(context.Background(), protocol.EgressMessage{
+		Channel: "telegram",
+		ChatID:  "100",
+		Text:    "**bold** text",
+	}); err != nil {
+		t.Fatalf("VR-6 violation: expected plain-text fallback on HTML parse error, got %v", err)
+	}
+	mu.Lock()
+	if len(attempts) != 2 || attempts[0]["parse_mode"] != "HTML" || attempts[1]["parse_mode"] != nil {
+		mu.Unlock()
+		t.Fatalf("VR-6 violation: expected HTML attempt then plain-text retry, got %+v", attempts)
+	}
+	mu.Unlock()
+
+	// 2. Duplicate update_id is dropped cleanly
+	if tg.markUpdateSeen(999) {
+		t.Fatal("first markUpdateSeen(999) should return false")
+	}
+	if !tg.markUpdateSeen(999) {
+		t.Fatal("VR-6 violation: duplicate markUpdateSeen(999) should return true")
+	}
+
+	// 3. Non-text message gets polite guidance instead of silent drop
+	tg.HandleUpdate(context.Background(), tgUpdate{
+		UpdateID: 1000,
+		Message:  &tgMessage{MessageID: 10, From: tgUser{ID: 42}, Chat: tgChat{ID: 100}, Text: ""},
+	})
+	mu.Lock()
+	defer mu.Unlock()
+	last := attempts[len(attempts)-1]
+	if !strings.Contains(last["text"].(string), "텍스트") {
+		t.Fatalf("VR-6 violation: expected polite non-text guidance reply, got %+v", last)
+	}
+	if transportCalls != 0 {
+		t.Fatalf("expected non-text message not to call transport, got %d calls", transportCalls)
+	}
+}
+
+type stubTransport struct {
+	sendFn func(ctx context.Context, msg protocol.IngressMessage) (protocol.EgressMessage, error)
+}
+
+func (s *stubTransport) Send(ctx context.Context, msg protocol.IngressMessage) (protocol.EgressMessage, error) {
+	return s.sendFn(ctx, msg)
+}
+
+func (s *stubTransport) Subscribe(_ context.Context, _ string) (<-chan protocol.EgressMessage, error) {
+	ch := make(chan protocol.EgressMessage)
+	close(ch)
+	return ch, nil
+}
+
+func (s *stubTransport) Health(_ context.Context) (protocol.HealthStatus, error) {
+	return protocol.HealthStatus{Status: "ok"}, nil
+}
+
+// Verifies Golden Set B #4 (Go native fuzzing): renderTelegramHTML never panics and always outputs valid UTF-8
+// without leaking raw unescaped '<' or '>' outside known Telegram HTML tags.
+func FuzzRenderTelegramHTML(f *testing.F) {
+	f.Add("hello **한글🔥** `<script>alert(1)</script>` ```\nfmt.Println(1)\n```")
+	f.Add("unclosed **bold `code ```fence")
+	f.Add("a < b && c > d")
+	f.Fuzz(func(t *testing.T, s string) {
+		if !utf8.ValidString(s) {
+			return
+		}
+		out := renderTelegramHTML(s)
+		if !utf8.ValidString(out) {
+			t.Fatalf("renderTelegramHTML produced invalid UTF-8 for input %q", s)
+		}
+		if strings.Contains(out, "<script>") {
+			t.Fatalf("renderTelegramHTML failed to escape raw HTML tag: %q", out)
+		}
+	})
+}

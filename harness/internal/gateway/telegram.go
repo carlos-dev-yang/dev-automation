@@ -21,7 +21,11 @@ import (
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/protocol"
 )
 
-const telegramMaxMessageLen = 4000
+const (
+	telegramMaxMessageLen        = 4000
+	telegramMaxCallbackDataBytes = 64
+	maxSeenTelegramUpdates       = 512
+)
 
 // TelegramGateway is an external channel adapter that bridges Telegram Long-Polling
 // to the harness exclusively through the channel-agnostic protocol.Transport.
@@ -35,6 +39,10 @@ type TelegramGateway struct {
 
 	workersMu sync.Mutex
 	workers   map[int64]chan tgUpdate
+
+	seenMu      sync.Mutex
+	seenUpdates map[int64]struct{}
+	seenOrder   []int64
 }
 
 func NewTelegramGateway(cfg *config.HarnessConfig, transport protocol.Transport, logger *log.Logger) (*TelegramGateway, error) {
@@ -58,8 +66,9 @@ func NewTelegramGateway(cfg *config.HarnessConfig, transport protocol.Transport,
 		client: &http.Client{
 			Timeout: time.Duration(pollSec+15) * time.Second,
 		},
-		logger:  logger,
-		workers: make(map[int64]chan tgUpdate),
+		logger:      logger,
+		workers:     make(map[int64]chan tgUpdate),
+		seenUpdates: make(map[int64]struct{}, maxSeenTelegramUpdates),
 	}, nil
 }
 
@@ -152,18 +161,55 @@ func (g *TelegramGateway) Run(ctx context.Context) error {
 	}
 }
 
-// dispatchUpdate queues updates per chat_id so slow AI turns in one chat do not block polling or other chats.
+// dispatchUpdate deduplicates update_id, acknowledges receipt immediately with 👀 before queueing,
+// fast-tracks control commands (/abort, /status, /tasks, etc.) so they never block behind slow AI turns,
+// and queues normal chat updates per chat_id (VR-5, VR-6).
 func (g *TelegramGateway) dispatchUpdate(ctx context.Context, u tgUpdate) {
+	if g.markUpdateSeen(u.UpdateID) {
+		return
+	}
 	chatID := extractChatID(u)
 	if chatID == 0 {
 		return
 	}
+	senderID := extractSenderID(u)
+	if !g.cfg.IsUserAllowed(senderID) {
+		g.logger.Printf("[telegram] SECURITY: ignored message from unauthorized user_id=%d chat_id=%d", senderID, chatID)
+		return
+	}
+
+	text := extractUpdateText(u)
+	if u.Message != nil && u.Message.MessageID > 0 && text != "" {
+		u.ackSent = true
+		chatIDStr := strconv.FormatInt(chatID, 10)
+		msgID := u.Message.MessageID
+		go func() {
+			ackCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+			defer cancel()
+			if err := g.setMessageReaction(ackCtx, chatIDStr, msgID, "👀"); err != nil {
+				g.logger.Printf("[telegram] reaction warning (chat=%d msg=%d): %v", chatID, msgID, err)
+			}
+		}()
+	}
+
+	if isFastTrackControlCommand(text) {
+		go g.HandleUpdate(ctx, u)
+		return
+	}
+
 	g.workersMu.Lock()
 	ch, ok := g.workers[chatID]
 	if !ok {
 		ch = make(chan tgUpdate, 32)
 		g.workers[chatID] = ch
-		go func(queue <-chan tgUpdate) {
+		go func(id int64, queue chan tgUpdate) {
+			defer func() {
+				g.workersMu.Lock()
+				if g.workers[id] == queue {
+					delete(g.workers, id)
+				}
+				g.workersMu.Unlock()
+			}()
 			for {
 				select {
 				case <-ctx.Done():
@@ -172,7 +218,7 @@ func (g *TelegramGateway) dispatchUpdate(ctx context.Context, u tgUpdate) {
 					g.HandleUpdate(ctx, upd)
 				}
 			}
-		}(ch)
+		}(chatID, ch)
 	}
 	g.workersMu.Unlock()
 
@@ -180,6 +226,68 @@ func (g *TelegramGateway) dispatchUpdate(ctx context.Context, u tgUpdate) {
 	case ch <- u:
 	default:
 		g.logger.Printf("[telegram] chat=%d worker queue full; dropping update_id=%d", chatID, u.UpdateID)
+	}
+}
+
+func (g *TelegramGateway) markUpdateSeen(updateID int64) bool {
+	if updateID <= 0 {
+		return false
+	}
+	g.seenMu.Lock()
+	defer g.seenMu.Unlock()
+	if g.seenUpdates == nil {
+		g.seenUpdates = make(map[int64]struct{}, maxSeenTelegramUpdates)
+	}
+	if _, dup := g.seenUpdates[updateID]; dup {
+		return true
+	}
+	g.seenUpdates[updateID] = struct{}{}
+	g.seenOrder = append(g.seenOrder, updateID)
+	if len(g.seenOrder) > maxSeenTelegramUpdates {
+		evict := g.seenOrder[0]
+		g.seenOrder = g.seenOrder[1:]
+		delete(g.seenUpdates, evict)
+	}
+	return false
+}
+
+func extractSenderID(u tgUpdate) int64 {
+	if u.CallbackQuery != nil {
+		return u.CallbackQuery.From.ID
+	}
+	if u.Message != nil {
+		return u.Message.From.ID
+	}
+	return 0
+}
+
+func extractUpdateText(u tgUpdate) string {
+	if u.CallbackQuery != nil {
+		return strings.TrimSpace(u.CallbackQuery.Data)
+	}
+	if u.Message != nil {
+		if t := strings.TrimSpace(u.Message.Text); t != "" {
+			return t
+		}
+		return strings.TrimSpace(u.Message.Caption)
+	}
+	return ""
+}
+
+func isFastTrackControlCommand(text string) bool {
+	if !strings.HasPrefix(text, "/") {
+		return false
+	}
+	fields := strings.Fields(text)
+	if len(fields) == 0 {
+		return false
+	}
+	cmd := strings.ToLower(strings.Split(fields[0], "@")[0])
+	switch cmd {
+	case "/ping", "/status", "/tasks", "/nodes", "/cli-errors", "/abort", "/cancel", "/help", "/start":
+		return true
+	default:
+		return false
 	}
 }
 
@@ -197,6 +305,7 @@ type tgUpdate struct {
 	UpdateID      int64            `json:"update_id"`
 	Message       *tgMessage       `json:"message"`
 	CallbackQuery *tgCallbackQuery `json:"callback_query"`
+	ackSent       bool
 }
 
 type tgUser struct {
@@ -215,6 +324,7 @@ type tgMessage struct {
 	From      tgUser `json:"from"`
 	Chat      tgChat `json:"chat"`
 	Text      string `json:"text"`
+	Caption   string `json:"caption"`
 }
 
 type tgCallbackQuery struct {
@@ -259,6 +369,9 @@ func (g *TelegramGateway) HandleUpdate(ctx context.Context, u tgUpdate) {
 		chatID = u.Message.Chat.ID
 		chatTitle = u.Message.Chat.Title
 		text = strings.TrimSpace(u.Message.Text)
+		if text == "" {
+			text = strings.TrimSpace(u.Message.Caption)
+		}
 		tgMsgID = u.Message.MessageID
 		msgID = fmt.Sprintf("tg-%d-%d", chatID, u.Message.MessageID)
 	} else {
@@ -273,21 +386,32 @@ func (g *TelegramGateway) HandleUpdate(ctx context.Context, u tgUpdate) {
 	if callbackID != "" {
 		_ = g.answerCallbackQuery(ctx, callbackID)
 	}
+	chatIDStr := strconv.FormatInt(chatID, 10)
 	if text == "" {
+		if u.Message != nil {
+			_ = g.SendOutgoing(ctx, protocol.EgressMessage{
+				ProtocolVersion: protocol.Version,
+				Channel:         "telegram",
+				ChatID:          chatIDStr,
+				Text:            "현재는 텍스트 메시지와 슬래시 명령어만 지원합니다. 텍스트로 요청해 주세요. (/help)",
+			})
+		}
 		return
 	}
 
-	chatIDStr := strconv.FormatInt(chatID, 10)
-	// Immediately acknowledge receipt with 👀 reaction on incoming user messages (best-effort).
-	if tgMsgID > 0 {
+	// Immediately acknowledge receipt with 👀 reaction on incoming user messages if not already sent by dispatchUpdate (best-effort).
+	if tgMsgID > 0 && !u.ackSent {
 		if err := g.setMessageReaction(ctx, chatIDStr, tgMsgID, "👀"); err != nil {
 			g.logger.Printf("[telegram] reaction warning (chat=%d msg=%d): %v", chatID, tgMsgID, err)
 		}
 	}
 
 	// Keep "typing" indicator alive while waiting on multi-tier AI responses (>5s).
-	stopTyping := g.startTypingLoop(ctx, chatIDStr)
-	defer stopTyping()
+	// Skip typing loop for instant fast-track control commands so /abort or /ping never waits on Telegram API (Golden Set B #4).
+	if !isFastTrackControlCommand(text) {
+		stopTyping := g.startTypingLoop(ctx, chatIDStr)
+		defer stopTyping()
+	}
 
 	meta := map[string]string{
 		"telegram_update_id": strconv.FormatInt(u.UpdateID, 10),
@@ -339,27 +463,51 @@ func (g *TelegramGateway) getUpdates(ctx context.Context) ([]tgUpdate, time.Dura
 	return updates, 0, nil
 }
 
-// SendOutgoing splits messages >4000 chars, attaches inline action buttons to the last chunk, and uploads optional artifact files.
+// SendOutgoing splits messages >4000 chars, renders basic Markdown to Telegram-safe HTML (with plain-text fallback),
+// attaches inline action buttons (enforcing Telegram's 64-byte callback_data limit) to the last chunk, and uploads optional artifact files.
 func (g *TelegramGateway) SendOutgoing(ctx context.Context, msg protocol.EgressMessage) error {
 	chunks := splitMessage(msg.Text, telegramMaxMessageLen)
 	for i, chunk := range chunks {
+		htmlText := renderTelegramHTML(chunk)
 		payload := map[string]any{
-			"chat_id": msg.ChatID,
-			"text":    chunk,
+			"chat_id":    msg.ChatID,
+			"text":       htmlText,
+			"parse_mode": "HTML",
 		}
+		var replyMarkup map[string]any
 		if i == len(chunks)-1 && len(msg.Actions) > 0 {
 			var row []map[string]string
 			for _, a := range msg.Actions {
+				if len(a.Data) == 0 || len(a.Data) > telegramMaxCallbackDataBytes {
+					g.logger.Printf("[telegram] skipping inline action %q: callback_data length %d exceeds %d bytes", a.Label, len(a.Data), telegramMaxCallbackDataBytes)
+					continue
+				}
 				row = append(row, map[string]string{
 					"text":          a.Label,
 					"callback_data": a.Data,
 				})
 			}
-			payload["reply_markup"] = map[string]any{
-				"inline_keyboard": [][]map[string]string{row},
+			if len(row) > 0 {
+				replyMarkup = map[string]any{
+					"inline_keyboard": [][]map[string]string{row},
+				}
+				payload["reply_markup"] = replyMarkup
 			}
 		}
 		if _, _, err := g.callJSON(ctx, "sendMessage", payload); err != nil {
+			if isTelegramParseError(err) {
+				fallback := map[string]any{
+					"chat_id": msg.ChatID,
+					"text":    chunk,
+				}
+				if replyMarkup != nil {
+					fallback["reply_markup"] = replyMarkup
+				}
+				if _, _, fbErr := g.callJSON(ctx, "sendMessage", fallback); fbErr != nil {
+					return fbErr
+				}
+				continue
+			}
 			return err
 		}
 	}
@@ -372,6 +520,80 @@ func (g *TelegramGateway) SendOutgoing(ctx context.Context, msg protocol.EgressM
 		}
 	}
 	return nil
+}
+
+func isTelegramParseError(err error) bool {
+	if err == nil {
+		return false
+	}
+	lower := strings.ToLower(err.Error())
+	return strings.Contains(lower, "parse") || strings.Contains(lower, "entities")
+}
+
+// renderTelegramHTML escapes HTML metacharacters first, then converts fenced code blocks (```),
+// inline code (`...`), and bold (**...**) into Telegram-safe HTML tags (VR-6).
+func renderTelegramHTML(input string) string {
+	escaped := strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;").Replace(input)
+	var out strings.Builder
+	out.Grow(len(escaped) + 32)
+
+	i := 0
+	for i < len(escaped) {
+		// Fenced code block ```...```
+		if strings.HasPrefix(escaped[i:], "```") {
+			rest := escaped[i+3:]
+			if end := strings.Index(rest, "```"); end >= 0 {
+				code := rest[:end]
+				// Strip optional language tag only when the opening line is a valid language identifier (Golden Set B #4).
+				if nl := strings.IndexByte(code, '\n'); nl >= 0 && isValidFenceLang(strings.TrimSpace(code[:nl])) {
+					code = code[nl+1:]
+				}
+				out.WriteString("<pre>")
+				out.WriteString(strings.TrimRight(code, "\n"))
+				out.WriteString("</pre>")
+				i += 3 + end + 3
+				continue
+			}
+		}
+		// Inline code `...` (single line)
+		if escaped[i] == '`' {
+			rest := escaped[i+1:]
+			if end := strings.IndexByte(rest, '`'); end > 0 && !strings.ContainsRune(rest[:end], '\n') {
+				out.WriteString("<code>")
+				out.WriteString(rest[:end])
+				out.WriteString("</code>")
+				i += 1 + end + 1
+				continue
+			}
+		}
+		// Bold **...** (single line)
+		if strings.HasPrefix(escaped[i:], "**") {
+			rest := escaped[i+2:]
+			if end := strings.Index(rest, "**"); end > 0 && !strings.ContainsRune(rest[:end], '\n') {
+				out.WriteString("<b>")
+				out.WriteString(rest[:end])
+				out.WriteString("</b>")
+				i += 2 + end + 2
+				continue
+			}
+		}
+		out.WriteByte(escaped[i])
+		i++
+	}
+	return out.String()
+}
+
+func isValidFenceLang(s string) bool {
+	if s == "" || len(s) > 20 {
+		return false
+	}
+	for _, r := range s {
+		if (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') || r == '_' || r == '-' || r == '+' || r == '#' {
+			continue
+		}
+		return false
+	}
+	return true
 }
 
 func (g *TelegramGateway) setMessageReaction(ctx context.Context, chatID string, messageID int64, emoji string) error {
@@ -389,11 +611,16 @@ func (g *TelegramGateway) setMessageReaction(ctx context.Context, chatID string,
 }
 
 func (g *TelegramGateway) startTypingLoop(parent context.Context, chatID string) func() {
-	_ = g.sendChatAction(parent, chatID, "typing")
 	typingCtx, cancel := context.WithCancel(parent)
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
+		sendOnce := func() {
+			reqCtx, reqCancel := context.WithTimeout(typingCtx, 4*time.Second)
+			defer reqCancel()
+			_ = g.sendChatAction(reqCtx, chatID, "typing")
+		}
+		sendOnce()
 		ticker := time.NewTicker(4 * time.Second)
 		defer ticker.Stop()
 		for {
@@ -401,7 +628,7 @@ func (g *TelegramGateway) startTypingLoop(parent context.Context, chatID string)
 			case <-typingCtx.Done():
 				return
 			case <-ticker.C:
-				_ = g.sendChatAction(typingCtx, chatID, "typing")
+				sendOnce()
 			}
 		}
 	}()

@@ -25,7 +25,7 @@ const OrchestratorDecisionSchema = `{
           "title": {"type": "string"},
           "priority": {"type": "integer", "minimum": 1, "maximum": 5},
           "order": {"type": "integer", "minimum": 1},
-          "status": {"type": "string", "enum": ["PENDING", "IN_PROGRESS", "BLOCKED", "DONE"]},
+          "status": {"type": "string", "enum": ["PENDING", "IN_PROGRESS", "BLOCKED", "DONE", "CANCELLED"]},
           "target_node": {"type": "string"},
           "skills": {"type": "array", "items": {"type": "string"}},
           "depends_on": {"type": "array", "items": {"type": "string"}}
@@ -57,7 +57,7 @@ type TaskItem struct {
 	Title      string   `json:"title"`
 	Priority   int      `json:"priority"` // 1 (highest) .. 5 (lowest)
 	Order      int      `json:"order"`    // Sequential execution order
-	Status     string   `json:"status"`   // PENDING | IN_PROGRESS | BLOCKED | DONE
+	Status     string   `json:"status"`   // PENDING | IN_PROGRESS | BLOCKED | DONE | CANCELLED
 	TargetNode string   `json:"target_node,omitempty"`
 	Skills     []string `json:"skills,omitempty"`
 	DependsOn  []string `json:"depends_on,omitempty"`
@@ -76,7 +76,7 @@ type BacklogSnapshot struct {
 
 // OrchestrationDecision is the structured plan returned by the central Orchestrator model.
 type OrchestrationDecision struct {
-	Action          string     `json:"action"` // DISPATCH_TASKS | ASK_USER | REPORT_STATUS | NOOP
+	Action          string     `json:"action"` // DISPATCH_TASKS | EXECUTE_TASK | ASK_USER | REPORT_STATUS | NOOP
 	Summary         string     `json:"summary"`
 	SelectedNode    string     `json:"selected_node"`
 	SelectedSkills  []string   `json:"selected_skills"`

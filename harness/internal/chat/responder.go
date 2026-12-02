@@ -186,6 +186,11 @@ func (r *Responder) RelayResult(ctx context.Context, orchRes orchestrator.Orches
 
 func (r *Responder) presentResult(ctx context.Context, execAdapter executor.AgentExecutor, model, workDir, sessionID string, history []executor.ChatTurn, userText string, res orchestrator.OrchestrationResult) (string, string, error) {
 	payload, _ := json.MarshalIndent(res, "", "  ")
+	// Avoid double-injecting sliding history when resuming an active Codex presentation session (VR-8).
+	effectiveHistory := history
+	if strings.TrimSpace(sessionID) != "" {
+		effectiveHistory = nil
+	}
 	presReq := executor.Request{
 		WorkDir: workDir,
 		SystemPrompt: strings.Join([]string{
@@ -194,7 +199,7 @@ func (r *Responder) presentResult(ctx context.Context, execAdapter executor.Agen
 			"Always reflect the exact task order, remaining task count, and any question_for_user without inventing unverified facts.",
 			"Do NOT modify files.",
 		}, "\n"),
-		History:   history,
+		History:   effectiveHistory,
 		Prompt:    fmt.Sprintf("Original User Message:\n%s\n\nCentral Orchestrator Result (JSON):\n%s", userText, string(payload)),
 		Mode:      executor.ModeReadOnly,
 		SessionID: sessionID,

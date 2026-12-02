@@ -179,7 +179,26 @@ func TestResponderIsolatesIntakeSessionFromPresentationAndForwardsHistory(t *tes
 	if resp.SessionID != "pres-sess-2" {
 		t.Fatalf("expected updated presentation SessionID pres-sess-2, got %q", resp.SessionID)
 	}
-	if intakeHistLen != 4 || presHistLen != 4 || orchHistLen != 2 {
-		t.Fatalf("expected history lengths (intake=4, pres=4, orch=2), got (%d, %d, %d)", intakeHistLen, presHistLen, orchHistLen)
+	if intakeHistLen != 4 || presHistLen != 0 || orchHistLen != 2 {
+		t.Fatalf("VR-8 violation: expected history lengths (intake=4, resumed-pres=0, orch=2), got (%d, %d, %d)", intakeHistLen, presHistLen, orchHistLen)
+	}
+
+	// Fresh presentation session (SessionID=="") MUST receive the full sliding history (VR-8).
+	_, err = responder.HandleChat(context.Background(), ChatRequest{
+		Channel:   "telegram",
+		ChatID:    "hub-1",
+		UserID:    "u1",
+		Text:      "새 세션 테스트",
+		SessionID: "",
+		History: []executor.ChatTurn{
+			{Role: "user", Content: "m1"},
+			{Role: "assistant", Content: "r1"},
+		},
+	})
+	if err != nil {
+		t.Fatalf("fresh HandleChat failed: %v", err)
+	}
+	if presHistLen != 2 {
+		t.Fatalf("VR-8 violation: fresh presentation session should receive sliding history (len=2), got %d", presHistLen)
 	}
 }

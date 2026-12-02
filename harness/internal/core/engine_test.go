@@ -604,6 +604,7 @@ func TestEnginePersistsChatHistoryAndIsolatesChatVsAskSessions(t *testing.T) {
 
 	var capturedChatSessions []string
 	var capturedChatHistLens []int
+	var capturedIntakeHistLens []int
 	var capturedAskSessions []string
 
 	reg := executor.NewRegistry(
@@ -613,6 +614,7 @@ func TestEnginePersistsChatHistoryAndIsolatesChatVsAskSessions(t *testing.T) {
 				capturedChatHistLens = append(capturedChatHistLens, len(req.History))
 				return &executor.Response{Adapter: "codex", SessionID: "chat-pres-sess", TextOutput: "비서 응답 완료"}, nil
 			}
+			capturedIntakeHistLens = append(capturedIntakeHistLens, len(req.History))
 			return &executor.Response{
 				Adapter:    "codex",
 				SessionID:  "intake-tmp",
@@ -653,8 +655,11 @@ func TestEnginePersistsChatHistoryAndIsolatesChatVsAskSessions(t *testing.T) {
 	if len(capturedChatSessions) != 2 || capturedChatSessions[0] != "" || capturedChatSessions[1] != "chat-pres-sess" {
 		t.Fatalf("VR-7 violation: /chat session was clobbered by /ask: %+v", capturedChatSessions)
 	}
-	if len(capturedChatHistLens) != 2 || capturedChatHistLens[0] != 0 || capturedChatHistLens[1] != 2 {
-		t.Fatalf("expected sliding history lengths [0, 2], got %+v", capturedChatHistLens)
+	if len(capturedIntakeHistLens) != 2 || capturedIntakeHistLens[0] != 0 || capturedIntakeHistLens[1] != 2 {
+		t.Fatalf("expected intake sliding history lengths [0, 2], got %+v", capturedIntakeHistLens)
+	}
+	if len(capturedChatHistLens) != 2 || capturedChatHistLens[0] != 0 || capturedChatHistLens[1] != 0 {
+		t.Fatalf("VR-8 violation: resumed presentation session must not double-inject history [0, 0], got %+v", capturedChatHistLens)
 	}
 	if len(capturedAskSessions) != 1 || capturedAskSessions[0] != "" {
 		t.Fatalf("unexpected /ask session sequence: %+v", capturedAskSessions)
@@ -667,5 +672,20 @@ func TestEnginePersistsChatHistoryAndIsolatesChatVsAskSessions(t *testing.T) {
 	}
 	if len(stored) != 4 || stored[0].Content != "첫 번째 요청" || stored[3].Content != "비서 응답 완료" {
 		t.Fatalf("VR-1/VR-3 violation: unexpected persisted chat_messages: %+v", stored)
+	}
+
+	// 4. /reset advances sliding cursor so turn 3 starts fresh while preserving prior audit log (VR-9)
+	if _, err := eng.HandleMessage(ctx, msg("/reset")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := eng.HandleMessage(ctx, msg("/chat 리셋 후 새 요청")); err != nil {
+		t.Fatal(err)
+	}
+	if len(capturedIntakeHistLens) != 3 || capturedIntakeHistLens[2] != 0 {
+		t.Fatalf("VR-9 violation: expected empty sliding history after /reset, got %+v", capturedIntakeHistLens)
+	}
+	totalAudit, err := st.CountAllChatMessages(ctx, "telegram", "hub-1")
+	if err != nil || totalAudit != 6 {
+		t.Fatalf("VR-9 violation: expected 6 total audit rows preserved, got %d err=%v", totalAudit, err)
 	}
 }

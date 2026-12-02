@@ -2,6 +2,8 @@ package orchestrator
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"sort"
@@ -12,6 +14,8 @@ import (
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/config"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/executor"
 )
+
+const maxNormalizedTaskIDBytes = 32
 
 // TaskDispatcher bridges Orchestrator task decisions to internal execution subsystems
 // (e.g. Stage 1-4 Engine, No-AI Runner, or specialized sub-agents).
@@ -152,9 +156,28 @@ func (s *Service) HandleHandoff(ctx context.Context, req HandoffRequest) (Orches
 		workDir = s.cfg.RuntimeDir
 	}
 
-	ctxPayload, _ := json.MarshalIndent(snap, "", "  ")
+	staticCatalogPayload, _ := json.MarshalIndent(struct {
+		BoundNode *NodeInfo      `json:"bound_node,omitempty"`
+		Nodes     []NodeInfo     `json:"nodes"`
+		Skills    []SkillSummary `json:"skills"`
+	}{
+		BoundNode: snap.BoundNode,
+		Nodes:     snap.Nodes,
+		Skills:    snap.Skills,
+	}, "", "  ")
+
+	dynamicStatePayload, _ := json.MarshalIndent(struct {
+		ActiveThreads []ActiveThreadSummary `json:"active_threads,omitempty"`
+		Backlog       BacklogSnapshot       `json:"backlog"`
+	}{
+		ActiveThreads: snap.ActiveThreads,
+		Backlog:       snap.Backlog,
+	}, "", "  ")
+
 	handoffPayload, _ := json.MarshalIndent(req, "", "  ")
 
+	// Place semi-static rules + project nodes + skill catalog in SystemPrompt so Anthropic Prompt Caching
+	// (cache_control: ephemeral) caches them across turns while keeping volatile handoff/backlog in Prompt (VR-8).
 	execReq := executor.Request{
 		WorkDir: workDir,
 		SystemPrompt: strings.Join([]string{
@@ -162,13 +185,16 @@ func (s *Service) HandleHandoff(ctx context.Context, req HandoffRequest) (Orches
 			"You do NOT talk directly to the end user; a separate ChatResponder translates your structured result into chat.",
 			"Your responsibilities:",
 			"1. Inspect the registered project/context nodes, active project threads, and central skill catalog.",
-			"2. Decompose or update the persisted task queue with clear execution order (order=1..N), priority (priority=1 highest .. 5 lowest), and depends_on IDs when tasks must wait.",
-			"3. Calculate remaining_count accurately (count of tasks whose status is not DONE) and select next_task_id from runnable tasks.",
+			"2. Decompose or update the persisted task queue with clear execution order (order=1..N), priority (priority=1 highest .. 5 lowest), short ASCII task IDs (<=32 chars), and depends_on IDs when tasks must wait.",
+			"3. Calculate remaining_count accurately (count of tasks whose status is neither DONE nor CANCELLED) and select next_task_id from runnable tasks.",
 			"4. Choose action=DISPATCH_TASKS to register/plan/reorder tasks in the queue without running a worker yet, EXECUTE_TASK when the user explicitly asks to execute/run/implement/fix a task now, ASK_USER when critical input is missing, or REPORT_STATUS for status queries.",
 			"Do NOT modify files.",
+			"",
+			"=== Registered Nodes & Skill Catalog (Cacheable Context) ===",
+			string(staticCatalogPayload),
 		}, "\n"),
 		History:    req.History,
-		Prompt:     fmt.Sprintf("=== Handoff From ChatResponder ===\n%s\n\n=== Registry & Current Backlog Context ===\n%s", string(handoffPayload), string(ctxPayload)),
+		Prompt:     fmt.Sprintf("=== Handoff From ChatResponder ===\n%s\n\n=== Active Threads & Current Backlog ===\n%s", string(handoffPayload), string(dynamicStatePayload)),
 		Mode:       executor.ModeReadOnly,
 		JSONSchema: OrchestratorDecisionSchema,
 		Timeout:    s.cfg.StepTimeout(),
@@ -193,10 +219,25 @@ func (s *Service) HandleHandoff(ctx context.Context, req HandoffRequest) (Orches
 		return OrchestrationResult{}, fmt.Errorf("unmarshal orchestrator decision: %w", err)
 	}
 
-	// Deterministic normalization: merge by ID with persisted queue, sort by (order, priority),
-	// enforce DependsOn gating for NextTask, and recompute exact remaining work count (B-08).
+	// Deterministic normalization: re-read latest persisted tasks AFTER the LLM call so concurrent worker
+	// completions (DONE/BLOCKED/IN_PROGRESS) or fast-track /cancel (CANCELLED) are never clobbered (Golden Set B #2).
 	scopeKey := scopeKeyFor(req.Channel, req.ChatID, snap.BoundNode)
-	updatedBacklog := computeBacklog(scopeKey, decision.Tasks, snap.Backlog.Tasks)
+	latestPrevious := snap.Backlog.Tasks
+	if s.backlogStore != nil {
+		if fresh, lErr := s.backlogStore.ListTasks(ctx, scopeKey); lErr == nil {
+			latestPrevious = fresh
+		}
+	}
+	updatedBacklog := computeBacklog(scopeKey, decision.Tasks, latestPrevious)
+	if s.backlogStore != nil {
+		if err := s.backlogStore.SaveTasks(ctx, scopeKey, updatedBacklog.Tasks); err != nil {
+			return OrchestrationResult{}, fmt.Errorf("persist orchestrator backlog: %w", err)
+		}
+		// Re-read authoritative persisted state after protected ON CONFLICT upsert.
+		if authoritative, lErr := s.backlogStore.ListTasks(ctx, scopeKey); lErr == nil && len(authoritative) > 0 {
+			updatedBacklog = computeBacklog(scopeKey, nil, authoritative)
+		}
+	}
 	decision.Tasks = updatedBacklog.Tasks
 	decision.RemainingCount = updatedBacklog.RemainingCount
 	if updatedBacklog.NextTask != nil {
@@ -205,11 +246,6 @@ func (s *Service) HandleHandoff(ctx context.Context, req HandoffRequest) (Orches
 		decision.NextTaskID = ""
 	}
 
-	if s.backlogStore != nil {
-		if err := s.backlogStore.SaveTasks(ctx, scopeKey, updatedBacklog.Tasks); err != nil {
-			return OrchestrationResult{}, fmt.Errorf("persist orchestrator backlog: %w", err)
-		}
-	}
 	s.mu.Lock()
 	s.backlogs[scopeKey] = updatedBacklog
 	s.mu.Unlock()
@@ -254,43 +290,29 @@ func scopeKeyFor(channel, chatID string, bound *NodeInfo) string {
 	return fmt.Sprintf("chat:%s:%s", channel, chatID)
 }
 
-// computeBacklog merges incoming task updates by ID onto previous persisted tasks (never silently wiping prior work),
-// sorts deterministically by (Order, Priority, ID), and selects the first runnable NextTask whose DependsOn are all DONE (B-08).
+// computeBacklog merges incoming task updates by ID onto previous persisted tasks (never silently wiping prior work
+// or downgrading active IN_PROGRESS / terminal DONE / CANCELLED statuses), sorts deterministically by (Order, Priority, ID),
+// and selects the first runnable PENDING NextTask whose DependsOn are all DONE or CANCELLED (B-08, Golden Set B #2/#3).
 func computeBacklog(scopeKey string, incoming, previous []TaskItem) BacklogSnapshot {
+	reservedIDs, maxOrder := scanExplicitTasks(previous, incoming)
 	mergedByID := make(map[string]TaskItem, len(previous)+len(incoming))
 	orderKeys := make([]string, 0, len(previous)+len(incoming))
 
-	insertOrMerge := func(t TaskItem) {
-		id := strings.TrimSpace(t.ID)
-		if id == "" {
-			id = fmt.Sprintf("T-%d", len(mergedByID)+1)
-			t.ID = id
-		}
-		if existing, ok := mergedByID[id]; ok {
-			if strings.TrimSpace(t.Title) == "" {
-				t.Title = existing.Title
-			}
-			if t.TargetNode == "" {
-				t.TargetNode = existing.TargetNode
-			}
-			if len(t.Skills) == 0 {
-				t.Skills = existing.Skills
-			}
-			if len(t.DependsOn) == 0 {
-				t.DependsOn = existing.DependsOn
-			}
-			mergedByID[id] = t
+	applyTask := func(raw TaskItem, fromIncoming bool) {
+		t := normalizeTaskFields(raw, reservedIDs, &maxOrder)
+		if existing, ok := mergedByID[t.ID]; ok {
+			mergedByID[t.ID] = mergeTaskItem(existing, t, fromIncoming)
 			return
 		}
-		mergedByID[id] = t
-		orderKeys = append(orderKeys, id)
+		mergedByID[t.ID] = t
+		orderKeys = append(orderKeys, t.ID)
 	}
 
 	for _, t := range previous {
-		insertOrMerge(t)
+		applyTask(t, false)
 	}
 	for _, t := range incoming {
-		insertOrMerge(t)
+		applyTask(t, true)
 	}
 
 	normalized := make([]TaskItem, 0, len(orderKeys))
@@ -308,40 +330,8 @@ func computeBacklog(scopeKey string, incoming, previous []TaskItem) BacklogSnaps
 		return normalized[i].ID < normalized[j].ID
 	})
 
-	doneSet := make(map[string]struct{}, len(normalized))
-	completed := 0
-	remaining := 0
-	for i := range normalized {
-		if normalized[i].Status == "" {
-			normalized[i].Status = "PENDING"
-		}
-		if normalized[i].Priority <= 0 {
-			normalized[i].Priority = 3
-		}
-		if normalized[i].Order <= 0 {
-			normalized[i].Order = i + 1
-		}
-		if normalized[i].Status == "DONE" {
-			completed++
-			doneSet[normalized[i].ID] = struct{}{}
-		} else {
-			remaining++
-		}
-	}
-
-	var nextTask *TaskItem
-	for i := range normalized {
-		t := normalized[i]
-		if t.Status != "PENDING" && t.Status != "IN_PROGRESS" {
-			continue
-		}
-		if !allDependenciesDone(t.DependsOn, doneSet) {
-			continue
-		}
-		tCopy := t
-		nextTask = &tCopy
-		break
-	}
+	resolvedSet, completed, remaining := tallyBacklogStatuses(normalized)
+	nextTask := selectNextPendingTask(normalized, resolvedSet)
 
 	return BacklogSnapshot{
 		ScopeKey:       scopeKey,
@@ -352,6 +342,114 @@ func computeBacklog(scopeKey string, incoming, previous []TaskItem) BacklogSnaps
 		NextTask:       nextTask,
 		UpdatedAt:      time.Now().UTC(),
 	}
+}
+
+func scanExplicitTasks(groups ...[]TaskItem) (map[string]struct{}, int) {
+	reserved := make(map[string]struct{})
+	maxOrder := 0
+	for _, group := range groups {
+		for _, t := range group {
+			if id := NormalizeTaskID(t.ID); id != "" {
+				reserved[id] = struct{}{}
+			}
+			if t.Order > maxOrder {
+				maxOrder = t.Order
+			}
+		}
+	}
+	return reserved, maxOrder
+}
+
+func normalizeTaskFields(t TaskItem, reserved map[string]struct{}, maxOrder *int) TaskItem {
+	id := NormalizeTaskID(t.ID)
+	if id == "" {
+		for seq := 1; ; seq++ {
+			cand := fmt.Sprintf("T-%d", seq)
+			if _, exists := reserved[cand]; !exists {
+				id = cand
+				reserved[id] = struct{}{}
+				break
+			}
+		}
+	}
+	t.ID = id
+	if len(t.DependsOn) > 0 {
+		normDeps := make([]string, 0, len(t.DependsOn))
+		for _, dep := range t.DependsOn {
+			if nd := NormalizeTaskID(dep); nd != "" {
+				normDeps = append(normDeps, nd)
+			}
+		}
+		t.DependsOn = normDeps
+	}
+	if t.Status == "" {
+		t.Status = "PENDING"
+	}
+	if t.Priority <= 0 {
+		t.Priority = 3
+	}
+	if t.Order <= 0 {
+		*maxOrder++
+		t.Order = *maxOrder
+	}
+	return t
+}
+
+func mergeTaskItem(existing, incoming TaskItem, fromIncoming bool) TaskItem {
+	if strings.TrimSpace(incoming.Title) == "" {
+		incoming.Title = existing.Title
+	}
+	if incoming.TargetNode == "" {
+		incoming.TargetNode = existing.TargetNode
+	}
+	if len(incoming.Skills) == 0 {
+		incoming.Skills = existing.Skills
+	}
+	if len(incoming.DependsOn) == 0 {
+		incoming.DependsOn = existing.DependsOn
+	}
+	// Never allow a stale LLM snapshot to overwrite an active worker (IN_PROGRESS) or terminal (DONE/CANCELLED) state.
+	if fromIncoming && isProtectedTaskStatus(existing.Status) {
+		incoming.Status = existing.Status
+	}
+	return incoming
+}
+
+func tallyBacklogStatuses(tasks []TaskItem) (map[string]struct{}, int, int) {
+	resolvedSet := make(map[string]struct{}, len(tasks))
+	completed := 0
+	remaining := 0
+	for _, t := range tasks {
+		switch t.Status {
+		case "DONE":
+			completed++
+			resolvedSet[t.ID] = struct{}{}
+		case "CANCELLED":
+			resolvedSet[t.ID] = struct{}{}
+		default:
+			remaining++
+		}
+	}
+	return resolvedSet, completed, remaining
+}
+
+func selectNextPendingTask(tasks []TaskItem, resolvedSet map[string]struct{}) *TaskItem {
+	for i := range tasks {
+		t := tasks[i]
+		if t.Status != "PENDING" {
+			continue
+		}
+		if !allDependenciesDone(t.DependsOn, resolvedSet) {
+			continue
+		}
+		tCopy := t
+		return &tCopy
+	}
+	return nil
+}
+
+func isProtectedTaskStatus(status string) bool {
+	return status == "IN_PROGRESS" || status == "DONE" || status == "CANCELLED"
 }
 
 func allDependenciesDone(deps []string, doneSet map[string]struct{}) bool {
@@ -376,4 +474,45 @@ func findNode(nodes []NodeInfo, selectedName string, bound *NodeInfo) *NodeInfo 
 		}
 	}
 	return bound
+}
+
+// NormalizeTaskID enforces deterministic compact ASCII task IDs (<=32 bytes) so Telegram
+// callback_data ("/run " + id) never hits Telegram's hard 64-byte UTF-8 limit (VR-1).
+func NormalizeTaskID(raw string) string {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return ""
+	}
+	var slug strings.Builder
+	prevDash := false
+	isPureCleanASCII := true
+	for _, r := range trimmed {
+		if (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') || r == '-' || r == '_' {
+			slug.WriteRune(r)
+			prevDash = (r == '-')
+		} else {
+			isPureCleanASCII = false
+			if !prevDash && slug.Len() > 0 {
+				slug.WriteByte('-')
+				prevDash = true
+			}
+		}
+	}
+	clean := strings.Trim(slug.String(), "-_")
+	if isPureCleanASCII && len(trimmed) <= maxNormalizedTaskIDBytes {
+		return trimmed
+	}
+	sum := sha256.Sum256([]byte(trimmed))
+	hashSuffix := hex.EncodeToString(sum[:4]) // 8 hex chars
+	if clean == "" {
+		return "t-" + hashSuffix
+	}
+	maxPrefix := maxNormalizedTaskIDBytes - 1 - len(hashSuffix) // 23 bytes
+	if len(clean) > maxPrefix {
+		clean = strings.TrimRight(clean[:maxPrefix], "-_")
+	}
+	if clean == "" {
+		return "t-" + hashSuffix
+	}
+	return clean + "-" + hashSuffix
 }

@@ -73,6 +73,9 @@ type QueueTaskOutcome struct {
 	ErrorDetail   string             `json:"error_detail,omitempty"`
 }
 
+// ErrQueueTaskAlreadyRunning is returned when a queue task is already IN_PROGRESS or terminal (VR-2).
+var ErrQueueTaskAlreadyRunning = errors.New("queue task is already running or completed")
+
 var cliErrLogMu sync.Mutex
 
 // RecordCLIError appends one structured CLI error line to path (0600, thread-safe).
@@ -182,7 +185,21 @@ func (d *QueueWorkerDispatcher) Dispatch(ctx context.Context, req orchestrator.H
 		scopeKey = fmt.Sprintf("chat:%s:%s", req.Channel, req.ChatID)
 	}
 	if d.engine.AsyncDispatch {
-		d.engine.LaunchQueueTask(req.Channel, req.ChatID, scopeKey, task.ID)
+		started, err := d.engine.claimAndLaunchQueueTask(ctx, req.Channel, req.ChatID, scopeKey, task.ID)
+		if err != nil {
+			return orchestrator.DispatchOutcome{
+				TaskID:  task.ID,
+				Status:  "FAILED",
+				Summary: err.Error(),
+			}, err
+		}
+		if !started {
+			return orchestrator.DispatchOutcome{
+				TaskID:  task.ID,
+				Status:  "ALREADY_RUNNING",
+				Summary: fmt.Sprintf("Task %s is already running or finished.", task.ID),
+			}, nil
+		}
 		return orchestrator.DispatchOutcome{
 			TaskID:  task.ID,
 			Status:  "STARTED",
@@ -264,19 +281,59 @@ func isProjectDirectory(dir string) bool {
 	return false
 }
 
-// LaunchQueueTask runs ExecuteQueueTask asynchronously in a background goroutine.
-func (e *Engine) LaunchQueueTask(channel, chatID, scopeKey, taskID string) {
+func queueCancelKey(scopeKey, taskID string) string {
+	return scopeKey + "::" + taskID
+}
+
+func (e *Engine) registerActiveQueueCancel(scopeKey, taskID string, parentCtx context.Context) (context.Context, func()) {
+	runCtx, cancel := context.WithCancel(parentCtx)
+	token := uuid.NewString()
+	ckey := queueCancelKey(scopeKey, taskID)
+
+	e.mu.Lock()
+	if e.activeQueueCancel == nil {
+		e.activeQueueCancel = make(map[string]activeQueueEntry)
+	}
+	e.activeQueueCancel[ckey] = activeQueueEntry{token: token, cancel: cancel}
+	e.mu.Unlock()
+
+	cleanup := func() {
+		cancel()
+		e.mu.Lock()
+		if cur, ok := e.activeQueueCancel[ckey]; ok && cur.token == token {
+			delete(e.activeQueueCancel, ckey)
+		}
+		e.mu.Unlock()
+	}
+	return runCtx, cleanup
+}
+
+// claimAndLaunchQueueTask atomically claims the task AND registers its cancel handle BEFORE spawning the worker
+// goroutine, eliminating the Claim <-> Cancel registration gap (Golden Set B #1).
+func (e *Engine) claimAndLaunchQueueTask(ctx context.Context, channel, chatID, scopeKey, taskID string) (bool, error) {
+	claimed, err := e.store.ClaimOrchestratorTask(ctx, scopeKey, taskID)
+	if err != nil || !claimed {
+		return claimed, err
+	}
+	runCtx, cleanup := e.registerActiveQueueCancel(scopeKey, taskID, context.Background())
 	go func() {
-		_, _ = e.ExecuteQueueTask(context.Background(), channel, chatID, scopeKey, taskID)
+		defer cleanup()
+		_, _ = e.executeClaimedQueueTask(runCtx, channel, chatID, scopeKey, taskID)
 	}()
+	return true, nil
+}
+
+// LaunchQueueTask claims and runs ExecuteQueueTask asynchronously in a background goroutine.
+func (e *Engine) LaunchQueueTask(channel, chatID, scopeKey, taskID string) {
+	_, _ = e.claimAndLaunchQueueTask(context.Background(), channel, chatID, scopeKey, taskID)
 }
 
 // ExecuteQueueTask executes one SQLite queue task using the rd-harness CLI guidelines:
-//  1. Claims task (IN_PROGRESS) under a per-repo lock.
-//  2. Runs `rd-harness deliver --domain dev ... --json` to load authoritative skill instructions.
+//  1. Atomically claims task (PENDING|BLOCKED -> IN_PROGRESS) and registers a tokenized cancel handle (/abort).
+//  2. Acquires a context-cancellable per-repo lock and runs `rd-harness deliver --domain dev ... --json`.
 //  3. Invokes the configured worker adapter (default codex/gpt-6-luna) with CLI guidelines.
 //  4. Runs `rd-harness verify --mode fast --no-bundle --json` as the deterministic exit check.
-//  5. Records any rd-harness CLI errors to ~/.dev-automation/cli-errors.jsonl, updates SQLite status, and notifies chat.
+//  5. Atomically transitions IN_PROGRESS -> DONE|BLOCKED (preserving CANCELLED), logs CLI errors, and notifies chat.
 func (e *Engine) ExecuteQueueTask(ctx context.Context, channel, chatID, scopeKey, taskID string) (QueueTaskOutcome, error) {
 	_ = e.SyncWorkspaceNodes(ctx)
 	snap, err := e.orchestrator.SnapshotContext(ctx, channel, chatID)
@@ -286,21 +343,78 @@ func (e *Engine) ExecuteQueueTask(ctx context.Context, channel, chatID, scopeKey
 	if scopeKey == "" {
 		scopeKey = snap.Backlog.ScopeKey
 	}
-
 	task, err := selectQueueTask(snap.Backlog, taskID)
 	if err != nil {
 		return QueueTaskOutcome{}, err
 	}
-
-	proj, err := e.resolveQueueProject(ctx, task.TargetNode, snap.BoundNode)
+	claimed, err := e.store.ClaimOrchestratorTask(ctx, scopeKey, task.ID)
 	if err != nil {
 		return QueueTaskOutcome{}, err
 	}
+	if !claimed {
+		return QueueTaskOutcome{}, fmt.Errorf("%w: %s (status=%s)", ErrQueueTaskAlreadyRunning, task.ID, task.Status)
+	}
+	runCtx, cleanup := e.registerActiveQueueCancel(scopeKey, task.ID, ctx)
+	defer cleanup()
+	return e.executeClaimedQueueTask(runCtx, channel, chatID, scopeKey, task.ID)
+}
 
-	unlock := e.acquireQueueRepoLock(proj.RepoLockKey)
+func (e *Engine) failClaimedEarly(channel, chatID, scopeKey, taskID string, err error) (QueueTaskOutcome, error) {
+	outcome := QueueTaskOutcome{
+		TaskID:      taskID,
+		ScopeKey:    scopeKey,
+		FinalStatus: "BLOCKED",
+		ErrorDetail: err.Error(),
+		FinishedAt:  time.Now().UTC(),
+	}
+	if errors.Is(err, context.Canceled) {
+		outcome.ErrorDetail = "aborted by user"
+	}
+	updated, _ := e.store.TransitionOrchestratorTaskStatus(context.Background(), scopeKey, taskID, []string{"IN_PROGRESS"}, "BLOCKED")
+	if !updated {
+		outcome.FinalStatus = "CANCELLED"
+	}
+	e.notifyQueueOutcome(context.Background(), channel, chatID, outcome)
+	return outcome, err
+}
+
+func (e *Engine) executeClaimedQueueTask(ctx context.Context, channel, chatID, scopeKey, taskID string) (QueueTaskOutcome, error) {
+	if ctx.Err() != nil {
+		return e.failClaimedEarly(channel, chatID, scopeKey, taskID, ctx.Err())
+	}
+	_ = e.SyncWorkspaceNodes(ctx)
+	snap, err := e.orchestrator.SnapshotContext(ctx, channel, chatID)
+	if err != nil {
+		return e.failClaimedEarly(channel, chatID, scopeKey, taskID, err)
+	}
+	if scopeKey == "" {
+		scopeKey = snap.Backlog.ScopeKey
+	}
+
+	task, err := selectQueueTask(snap.Backlog, taskID)
+	if err != nil {
+		return e.failClaimedEarly(channel, chatID, scopeKey, taskID, err)
+	}
+	// Early guard: if /cancel already transitioned this task out of IN_PROGRESS before worker started, exit immediately without running AI (Golden Set B LOW #1).
+	if task.Status != "IN_PROGRESS" {
+		return QueueTaskOutcome{
+			TaskID:      task.ID,
+			ScopeKey:    scopeKey,
+			FinalStatus: task.Status,
+			FinishedAt:  time.Now().UTC(),
+		}, nil
+	}
+
+	proj, err := e.resolveQueueProject(ctx, task.TargetNode, snap.BoundNode)
+	if err != nil {
+		return e.failClaimedEarly(channel, chatID, scopeKey, task.ID, err)
+	}
+
+	unlock, lockErr := e.acquireQueueRepoLock(ctx, proj.RepoLockKey)
+	if lockErr != nil {
+		return e.failClaimedEarly(channel, chatID, scopeKey, task.ID, lockErr)
+	}
 	defer unlock()
-
-	_ = e.store.UpdateOrchestratorTaskStatus(ctx, scopeKey, task.ID, "IN_PROGRESS")
 
 	outcome := QueueTaskOutcome{
 		TaskID:      task.ID,
@@ -308,6 +422,10 @@ func (e *Engine) ExecuteQueueTask(ctx context.Context, channel, chatID, scopeKey
 		ProjectName: proj.Name,
 		ProjectRoot: proj.RootPath,
 		FinalStatus: "BLOCKED",
+	}
+
+	if ctx.Err() != nil {
+		return e.failClaimedEarly(channel, chatID, scopeKey, task.ID, ctx.Err())
 	}
 
 	bin := e.resolveHarnessBinary()
@@ -334,14 +452,25 @@ func (e *Engine) ExecuteQueueTask(ctx context.Context, channel, chatID, scopeKey
 		outcome.CLIErrors = append(outcome.CLIErrors, rec)
 	}
 
-	verifyOK, verifySummary, verifyErrRec := e.invokeCLIVerify(ctx, bin, proj, task)
-	outcome.VerifyPassed = verifyOK
-	outcome.VerifySummary = verifySummary
-	if verifyErrRec != nil {
-		outcome.CLIErrors = append(outcome.CLIErrors, *verifyErrRec)
+	var verifyOK bool
+	var verifySummary string
+	var verifyErrRec *CLIErrorRecord
+	if ctx.Err() == nil {
+		verifyOK, verifySummary, verifyErrRec = e.invokeCLIVerify(ctx, bin, proj, task)
+		outcome.VerifyPassed = verifyOK
+		outcome.VerifySummary = verifySummary
+		if verifyErrRec != nil {
+			outcome.CLIErrors = append(outcome.CLIErrors, *verifyErrRec)
+		}
 	}
 
-	if workerErr != nil {
+	if ctx.Err() != nil {
+		outcome.ErrorDetail = "aborted by user"
+		outcome.FinalStatus = "BLOCKED"
+		if workerErr == nil {
+			workerErr = ctx.Err()
+		}
+	} else if workerErr != nil {
 		outcome.ErrorDetail = workerErr.Error()
 		outcome.FinalStatus = "BLOCKED"
 	} else if verdict.Status == "DONE" && verifyOK {
@@ -351,30 +480,56 @@ func (e *Engine) ExecuteQueueTask(ctx context.Context, channel, chatID, scopeKey
 	}
 	outcome.FinishedAt = time.Now().UTC()
 
+	// Only transition IN_PROGRESS -> FinalStatus so a concurrent /cancel (CANCELLED) is NEVER overwritten back to BLOCKED (Golden Set B #1).
+	updated, _ := e.store.TransitionOrchestratorTaskStatus(context.Background(), scopeKey, task.ID, []string{"IN_PROGRESS"}, outcome.FinalStatus)
+	if !updated {
+		outcome.FinalStatus = "CANCELLED"
+	}
+
 	artPath := filepath.Join(e.cfg.RunsDir(), fmt.Sprintf("queue-%s-%s.json", sanitizeFileToken(task.ID), time.Now().UTC().Format("20060102-150405")))
 	if wErr := runner.WriteAtomicJSON(artPath, outcome); wErr == nil {
 		outcome.ArtifactPath = artPath
 	}
 
-	_ = e.store.UpdateOrchestratorTaskStatus(ctx, scopeKey, task.ID, outcome.FinalStatus)
-	e.notifyQueueOutcome(ctx, channel, chatID, outcome)
-
+	e.notifyQueueOutcome(context.Background(), channel, chatID, outcome)
 	return outcome, workerErr
 }
 
 func selectQueueTask(bl orchestrator.BacklogSnapshot, taskID string) (orchestrator.TaskItem, error) {
-	if strings.TrimSpace(taskID) != "" {
+	if trimmed := strings.TrimSpace(taskID); trimmed != "" {
+		norm := orchestrator.NormalizeTaskID(trimmed)
 		for _, t := range bl.Tasks {
-			if t.ID == taskID {
+			if t.ID == trimmed || (norm != "" && t.ID == norm) {
 				return t, nil
 			}
 		}
-		return orchestrator.TaskItem{}, fmt.Errorf("task %q not found in backlog %s", taskID, bl.ScopeKey)
+		return orchestrator.TaskItem{}, fmt.Errorf("task %q not found in backlog %s", trimmed, bl.ScopeKey)
 	}
-	if bl.NextTask != nil {
+	if bl.NextTask != nil && bl.NextTask.Status == "PENDING" {
 		return *bl.NextTask, nil
 	}
-	return orchestrator.TaskItem{}, errors.New("no runnable task in queue (all done or blocked by dependencies)")
+	resolvedSet := make(map[string]struct{}, len(bl.Tasks))
+	for _, t := range bl.Tasks {
+		if t.Status == "DONE" || t.Status == "CANCELLED" {
+			resolvedSet[t.ID] = struct{}{}
+		}
+	}
+	for _, t := range bl.Tasks {
+		if t.Status != "PENDING" {
+			continue
+		}
+		allDone := true
+		for _, dep := range t.DependsOn {
+			if _, ok := resolvedSet[strings.TrimSpace(dep)]; !ok {
+				allDone = false
+				break
+			}
+		}
+		if allDone {
+			return t, nil
+		}
+	}
+	return orchestrator.TaskItem{}, errors.New("no runnable PENDING task in queue (all done, running, or blocked by dependencies)")
 }
 
 func (e *Engine) resolveQueueProject(ctx context.Context, targetNode string, bound *orchestrator.NodeInfo) (*store.Project, error) {
@@ -403,23 +558,27 @@ func (e *Engine) resolveQueueProject(ctx context.Context, targetNode string, bou
 	return nil, errors.New("no target project registered or configured (set central_repo_dir or /bind a project)")
 }
 
-func (e *Engine) acquireQueueRepoLock(repoLockKey string) func() {
+func (e *Engine) acquireQueueRepoLock(ctx context.Context, repoLockKey string) (func(), error) {
 	if repoLockKey == "" {
 		repoLockKey = "default"
 	}
 	e.mu.Lock()
 	if e.queueRepoLocks == nil {
-		e.queueRepoLocks = make(map[string]*sync.Mutex)
+		e.queueRepoLocks = make(map[string]chan struct{})
 	}
-	rm, ok := e.queueRepoLocks[repoLockKey]
+	sem, ok := e.queueRepoLocks[repoLockKey]
 	if !ok {
-		rm = &sync.Mutex{}
-		e.queueRepoLocks[repoLockKey] = rm
+		sem = make(chan struct{}, 1)
+		e.queueRepoLocks[repoLockKey] = sem
 	}
 	e.mu.Unlock()
 
-	rm.Lock()
-	return rm.Unlock
+	select {
+	case sem <- struct{}{}:
+		return func() { <-sem }, nil
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
 }
 
 func (e *Engine) resolveHarnessBinary() string {
@@ -609,13 +768,32 @@ func (e *Engine) notifyQueueOutcome(ctx context.Context, channel, chatID string,
 		b.WriteString("- Error: " + outcome.ErrorDetail + "\n")
 	}
 
+	text := strings.TrimSpace(b.String())
+	if e.store != nil && text != "" {
+		metaBytes, _ := json.Marshal(map[string]any{
+			"source":        "queue_worker",
+			"task_id":       outcome.TaskID,
+			"project":       outcome.ProjectName,
+			"final_status":  outcome.FinalStatus,
+			"verify_passed": outcome.VerifyPassed,
+		})
+		_, _ = e.store.AppendChatMessage(ctx, store.ChatMessage{
+			Channel:      channel,
+			ChatID:       chatID,
+			UserID:       "queue-worker",
+			Role:         "assistant",
+			Content:      text,
+			MetadataJSON: string(metaBytes),
+		})
+	}
+
 	e.mu.Lock()
 	notify := e.notify
 	e.mu.Unlock()
 	notify(ctx, OutgoingMessage{
 		Channel:    channel,
 		ChatID:     chatID,
-		Text:       strings.TrimSpace(b.String()),
+		Text:       text,
 		Attachment: outcome.ArtifactPath,
 	})
 }
@@ -633,7 +811,17 @@ func (e *Engine) handleRunTask(ctx context.Context, msg IncomingMessage, arg str
 	}
 
 	if e.AsyncDispatch {
-		e.LaunchQueueTask(msg.Channel, msg.ChatID, snap.Backlog.ScopeKey, task.ID)
+		started, cErr := e.claimAndLaunchQueueTask(ctx, msg.Channel, msg.ChatID, snap.Backlog.ScopeKey, task.ID)
+		if cErr != nil {
+			return OutgoingMessage{}, cErr
+		}
+		if !started {
+			return OutgoingMessage{
+				Channel: msg.Channel,
+				ChatID:  msg.ChatID,
+				Text:    fmt.Sprintf("Task `%s` is already running or completed (status=%s).", task.ID, task.Status),
+			}, nil
+		}
 		return OutgoingMessage{
 			Channel: msg.Channel,
 			ChatID:  msg.ChatID,
@@ -643,6 +831,13 @@ func (e *Engine) handleRunTask(ctx context.Context, msg IncomingMessage, arg str
 
 	outcome, runErr := e.ExecuteQueueTask(ctx, msg.Channel, msg.ChatID, snap.Backlog.ScopeKey, task.ID)
 	if runErr != nil {
+		if errors.Is(runErr, ErrQueueTaskAlreadyRunning) {
+			return OutgoingMessage{
+				Channel: msg.Channel,
+				ChatID:  msg.ChatID,
+				Text:    fmt.Sprintf("Task `%s` is already running or completed (status=%s).", task.ID, task.Status),
+			}, nil
+		}
 		return OutgoingMessage{
 			Channel: msg.Channel,
 			ChatID:  msg.ChatID,
@@ -654,6 +849,67 @@ func (e *Engine) handleRunTask(ctx context.Context, msg IncomingMessage, arg str
 		ChatID:     msg.ChatID,
 		Text:       fmt.Sprintf("Queue task `%s` finished with status `%s`: %s", outcome.TaskID, outcome.FinalStatus, outcome.WorkerVerdict.Summary),
 		Attachment: outcome.ArtifactPath,
+	}, nil
+}
+
+func (e *Engine) handleCancelTask(ctx context.Context, msg IncomingMessage, arg string) (OutgoingMessage, error) {
+	target := strings.TrimSpace(arg)
+	if target == "" {
+		return OutgoingMessage{
+			Channel: msg.Channel,
+			ChatID:  msg.ChatID,
+			Text:    "Usage: `/cancel <task-id>` or `/cancel all`",
+		}, nil
+	}
+	snap, err := e.orchestrator.SnapshotContext(ctx, msg.Channel, msg.ChatID)
+	if err != nil {
+		return OutgoingMessage{}, err
+	}
+	scopeKey := snap.Backlog.ScopeKey
+	if scopeKey == "" {
+		scopeKey = fmt.Sprintf("chat:%s:%s", msg.Channel, msg.ChatID)
+	}
+
+	if strings.EqualFold(target, "all") {
+		count, cErr := e.store.CancelRemainingOrchestratorTasks(ctx, scopeKey)
+		if cErr != nil {
+			return OutgoingMessage{}, cErr
+		}
+		return OutgoingMessage{
+			Channel: msg.Channel,
+			ChatID:  msg.ChatID,
+			Text:    fmt.Sprintf("Cancelled %d pending/blocked task(s) in `%s`.", count, scopeKey),
+		}, nil
+	}
+
+	// Resolve raw or normalized task ID before updating DB and signalling active worker.
+	resolvedID := target
+	if matched, mErr := selectQueueTask(snap.Backlog, target); mErr == nil {
+		resolvedID = matched.ID
+	}
+
+	// Mark DB CANCELLED first so any cancelling worker sees CANCELLED and cannot overwrite it to BLOCKED (Golden Set B #1).
+	if err := e.store.UpdateOrchestratorTaskStatus(ctx, scopeKey, resolvedID, "CANCELLED"); err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			return OutgoingMessage{
+				Channel: msg.Channel,
+				ChatID:  msg.ChatID,
+				Text:    fmt.Sprintf("Task `%s` not found in `%s`.", target, scopeKey),
+			}, nil
+		}
+		return OutgoingMessage{}, err
+	}
+
+	e.mu.Lock()
+	if entry, ok := e.activeQueueCancel[queueCancelKey(scopeKey, resolvedID)]; ok {
+		entry.cancel()
+	}
+	e.mu.Unlock()
+
+	return OutgoingMessage{
+		Channel: msg.Channel,
+		ChatID:  msg.ChatID,
+		Text:    fmt.Sprintf("Cancelled task `%s` in `%s`.", resolvedID, scopeKey),
 	}, nil
 }
 

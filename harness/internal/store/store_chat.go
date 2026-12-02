@@ -29,7 +29,7 @@ type OrchestratorTask struct {
 	Title      string
 	Priority   int
 	Order      int
-	Status     string // PENDING | IN_PROGRESS | BLOCKED | DONE
+	Status     string // PENDING | IN_PROGRESS | BLOCKED | DONE | CANCELLED
 	TargetNode string
 	Skills     []string
 	DependsOn  []string
@@ -88,6 +88,14 @@ CREATE TABLE IF NOT EXISTS scoped_chat_sessions (
 	updated_at TEXT NOT NULL,
 	PRIMARY KEY (channel, chat_id, scope)
 );
+
+CREATE TABLE IF NOT EXISTS chat_room_cursors (
+	channel TEXT NOT NULL,
+	chat_id TEXT NOT NULL,
+	reset_after_id INTEGER NOT NULL DEFAULT 0,
+	updated_at TEXT NOT NULL,
+	PRIMARY KEY (channel, chat_id)
+);
 `
 	if _, err := s.db.Exec(schema); err != nil {
 		return fmt.Errorf("migrate chat/queue schema: %w", err)
@@ -115,7 +123,8 @@ func (s *Store) AppendChatMessage(ctx context.Context, msg ChatMessage) (int64, 
 	return id, nil
 }
 
-// ListRecentChatMessages returns up to limit most-recent messages for (channel, chatID) in chronological order (oldest -> newest).
+// ListRecentChatMessages returns up to limit most-recent messages for (channel, chatID)
+// after the room's /reset cursor (VR-9) in chronological order (oldest -> newest).
 func (s *Store) ListRecentChatMessages(ctx context.Context, channel, chatID string, limit int) ([]ChatMessage, error) {
 	if limit <= 0 {
 		return nil, nil
@@ -124,9 +133,10 @@ func (s *Store) ListRecentChatMessages(ctx context.Context, channel, chatID stri
 		SELECT id, channel, chat_id, user_id, role, content, metadata_json, created_at
 		FROM chat_messages
 		WHERE channel = ? AND chat_id = ?
+		  AND id > COALESCE((SELECT reset_after_id FROM chat_room_cursors WHERE channel = ? AND chat_id = ?), 0)
 		ORDER BY id DESC
 		LIMIT ?
-	`, channel, chatID, limit)
+	`, channel, chatID, channel, chatID, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -181,7 +191,10 @@ func (s *Store) UpsertOrchestratorTasks(ctx context.Context, scopeKey string, ta
 				title = excluded.title,
 				priority = excluded.priority,
 				ord = excluded.ord,
-				status = excluded.status,
+				status = CASE
+					WHEN orchestrator_tasks.status IN ('IN_PROGRESS', 'DONE', 'CANCELLED') THEN orchestrator_tasks.status
+					ELSE excluded.status
+				END,
 				target_node = excluded.target_node,
 				skills_json = excluded.skills_json,
 				depends_on_json = excluded.depends_on_json,
@@ -241,6 +254,103 @@ func (s *Store) UpdateOrchestratorTaskStatus(ctx context.Context, scopeKey, task
 		return ErrNotFound
 	}
 	return nil
+}
+
+// TransitionOrchestratorTaskStatus atomically transitions a task to toStatus ONLY if its current status
+// is in fromStatuses, preventing dying workers from overwriting CANCELLED back to BLOCKED (Golden Set B #1).
+func (s *Store) TransitionOrchestratorTaskStatus(ctx context.Context, scopeKey, taskID string, fromStatuses []string, toStatus string) (bool, error) {
+	if len(fromStatuses) == 0 {
+		err := s.UpdateOrchestratorTaskStatus(ctx, scopeKey, taskID, toStatus)
+		if errors.Is(err, ErrNotFound) {
+			return false, nil
+		}
+		return err == nil, err
+	}
+	var f0, f1, f2, f3 string
+	if len(fromStatuses) > 0 {
+		f0 = fromStatuses[0]
+	}
+	if len(fromStatuses) > 1 {
+		f1 = fromStatuses[1]
+	}
+	if len(fromStatuses) > 2 {
+		f2 = fromStatuses[2]
+	}
+	if len(fromStatuses) > 3 {
+		f3 = fromStatuses[3]
+	}
+	res, err := s.db.ExecContext(ctx, `
+		UPDATE orchestrator_tasks
+		SET status = ?, updated_at = ?
+		WHERE scope_key = ? AND task_id = ? AND status IN (?, ?, ?, ?)
+	`, toStatus, nowStr(), scopeKey, taskID, f0, f1, f2, f3)
+	if err != nil {
+		return false, err
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return false, err
+	}
+	return n == 1, nil
+}
+
+// ClaimOrchestratorTask atomically transitions a task from PENDING or BLOCKED to IN_PROGRESS
+// inside a single SQLite statement, preventing concurrent double execution (VR-2).
+func (s *Store) ClaimOrchestratorTask(ctx context.Context, scopeKey, taskID string) (bool, error) {
+	return s.TransitionOrchestratorTaskStatus(ctx, scopeKey, taskID, []string{"PENDING", "BLOCKED"}, "IN_PROGRESS")
+}
+
+// RecoverOrphanedQueueTasks resets any IN_PROGRESS queue tasks left behind by a crash/restart to BLOCKED (VR-4).
+func (s *Store) RecoverOrphanedQueueTasks(ctx context.Context) ([]OrchestratorTask, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	var orphaned []OrchestratorTask
+	if err := func() error {
+		rows, qErr := tx.QueryContext(ctx, `
+			SELECT scope_key, task_id, title, priority, ord, status, target_node, skills_json, depends_on_json, updated_at
+			FROM orchestrator_tasks
+			WHERE status = 'IN_PROGRESS'
+			ORDER BY scope_key ASC, ord ASC, task_id ASC
+		`)
+		if qErr != nil {
+			return qErr
+		}
+		defer rows.Close()
+
+		for rows.Next() {
+			var t OrchestratorTask
+			var skillsJSON, depsJSON, updated string
+			if scanErr := rows.Scan(&t.ScopeKey, &t.TaskID, &t.Title, &t.Priority, &t.Order, &t.Status, &t.TargetNode, &skillsJSON, &depsJSON, &updated); scanErr != nil {
+				return scanErr
+			}
+			_ = json.Unmarshal([]byte(skillsJSON), &t.Skills)
+			_ = json.Unmarshal([]byte(depsJSON), &t.DependsOn)
+			t.UpdatedAt = parseTime(updated)
+			t.Status = "BLOCKED"
+			orphaned = append(orphaned, t)
+		}
+		return rows.Err()
+	}(); err != nil {
+		return nil, err
+	}
+
+	if len(orphaned) > 0 {
+		if _, err := tx.ExecContext(ctx, `
+			UPDATE orchestrator_tasks
+			SET status = 'BLOCKED', updated_at = ?
+			WHERE status = 'IN_PROGRESS'
+		`, nowStr()); err != nil {
+			return nil, err
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, err
+	}
+	return orphaned, nil
 }
 
 // ListActiveRunSummaries returns compact summary cards for all non-terminal runs across projects.
@@ -303,7 +413,30 @@ func (s *Store) UpsertScopedChatSession(ctx context.Context, channel, chatID, sc
 	return err
 }
 
-// DeleteScopedChatSessions clears all scoped sessions (plus legacy chat_sessions) for a chat room on /reset.
+// CancelRemainingOrchestratorTasks marks all PENDING or BLOCKED tasks in scopeKey as CANCELLED (VR-10).
+func (s *Store) CancelRemainingOrchestratorTasks(ctx context.Context, scopeKey string) (int64, error) {
+	res, err := s.db.ExecContext(ctx, `
+		UPDATE orchestrator_tasks
+		SET status = 'CANCELLED', updated_at = ?
+		WHERE scope_key = ? AND status IN ('PENDING', 'BLOCKED')
+	`, nowStr(), scopeKey)
+	if err != nil {
+		return 0, err
+	}
+	return res.RowsAffected()
+}
+
+// CountAllChatMessages returns total append-only chat_messages rows for a room (including pre-reset audit history).
+func (s *Store) CountAllChatMessages(ctx context.Context, channel, chatID string) (int, error) {
+	var n int
+	err := s.db.QueryRowContext(ctx, `
+		SELECT COUNT(*) FROM chat_messages WHERE channel = ? AND chat_id = ?
+	`, channel, chatID).Scan(&n)
+	return n, err
+}
+
+// DeleteScopedChatSessions clears all scoped sessions (plus legacy chat_sessions) for a chat room on /reset,
+// and advances chat_room_cursors.reset_after_id so sliding context starts clean while preserving audit logs (VR-9).
 func (s *Store) DeleteScopedChatSessions(ctx context.Context, channel, chatID string) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -315,6 +448,19 @@ func (s *Store) DeleteScopedChatSessions(ctx context.Context, channel, chatID st
 		return err
 	}
 	if _, err := tx.ExecContext(ctx, `DELETE FROM chat_sessions WHERE channel = ? AND chat_id = ?`, channel, chatID); err != nil {
+		return err
+	}
+	var maxID int64
+	if err := tx.QueryRowContext(ctx, `SELECT COALESCE(MAX(id), 0) FROM chat_messages WHERE channel = ? AND chat_id = ?`, channel, chatID).Scan(&maxID); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `
+		INSERT INTO chat_room_cursors(channel, chat_id, reset_after_id, updated_at)
+		VALUES (?, ?, ?, ?)
+		ON CONFLICT(channel, chat_id) DO UPDATE SET
+			reset_after_id = excluded.reset_after_id,
+			updated_at = excluded.updated_at
+	`, channel, chatID, maxID, nowStr()); err != nil {
 		return err
 	}
 	return tx.Commit()

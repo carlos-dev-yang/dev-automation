@@ -196,3 +196,111 @@ func TestScopedChatSessionsIsolationAndActiveRunSummaries(t *testing.T) {
 		t.Fatalf("unexpected active run summaries: %+v", summaries)
 	}
 }
+
+// Verifies VR-2 & VR-4: Atomic ClaimOrchestratorTask permits exactly 1 winner under 5-goroutine contention,
+// and RecoverOrphanedQueueTasks moves IN_PROGRESS tasks back to BLOCKED on daemon restart.
+func TestConcurrentQueueTaskAtomicClaimAndOrphanRecovery(t *testing.T) {
+	ctx := context.Background()
+	s, err := Open(filepath.Join(t.TempDir(), "claim.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+
+	if err := s.UpsertOrchestratorTasks(ctx, "chat:telegram:room-1", []OrchestratorTask{
+		{TaskID: "T-RACE", Title: "Contended task", Priority: 1, Order: 1, Status: "PENDING"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	const contenders = 5
+	start := make(chan struct{})
+	var mu sync.Mutex
+	winners := 0
+	var wg sync.WaitGroup
+	for i := 0; i < contenders; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			<-start
+			ok, err := s.ClaimOrchestratorTask(ctx, "chat:telegram:room-1", "T-RACE")
+			if err != nil {
+				t.Errorf("ClaimOrchestratorTask error: %v", err)
+				return
+			}
+			if ok {
+				mu.Lock()
+				winners++
+				mu.Unlock()
+			}
+		}()
+	}
+	close(start)
+	wg.Wait()
+
+	if winners != 1 {
+		t.Fatalf("VR-2 violation: expected exactly 1 atomic claim winner, got %d", winners)
+	}
+
+	// Simulate crash recovery on daemon restart (VR-4)
+	recovered, err := s.RecoverOrphanedQueueTasks(ctx)
+	if err != nil {
+		t.Fatalf("RecoverOrphanedQueueTasks failed: %v", err)
+	}
+	if len(recovered) != 1 || recovered[0].TaskID != "T-RACE" || recovered[0].Status != "BLOCKED" {
+		t.Fatalf("VR-4 violation: expected T-RACE recovered to BLOCKED, got %+v", recovered)
+	}
+
+	tasks, err := s.ListOrchestratorTasks(ctx, "chat:telegram:room-1")
+	if err != nil || len(tasks) != 1 || tasks[0].Status != "BLOCKED" {
+		t.Fatalf("VR-4 violation: DB status not updated to BLOCKED: %+v err=%v", tasks, err)
+	}
+
+	// Recovered BLOCKED task can be claimed again on retry
+	reclaimed, err := s.ClaimOrchestratorTask(ctx, "chat:telegram:room-1", "T-RACE")
+	if err != nil || !reclaimed {
+		t.Fatalf("expected BLOCKED task to be re-claimable on /run retry, got reclaimed=%v err=%v", reclaimed, err)
+	}
+}
+
+// Verifies VR-9: DeleteScopedChatSessions (/reset) advances the sliding cursor so ListRecentChatMessages
+// starts fresh while preserving all historical chat_messages rows in the append-only audit log.
+func TestResetAdvancesSlidingCursorWhilePreservingAuditLog(t *testing.T) {
+	ctx := context.Background()
+	s, err := Open(filepath.Join(t.TempDir(), "reset-cursor.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+
+	_, _ = s.AppendChatMessage(ctx, ChatMessage{Channel: "telegram", ChatID: "room-r", UserID: "u1", Role: "user", Content: "old-1"})
+	_, _ = s.AppendChatMessage(ctx, ChatMessage{Channel: "telegram", ChatID: "room-r", UserID: "bot", Role: "assistant", Content: "old-2"})
+
+	if err := s.DeleteScopedChatSessions(ctx, "telegram", "room-r"); err != nil {
+		t.Fatalf("DeleteScopedChatSessions failed: %v", err)
+	}
+
+	recentAfterReset, err := s.ListRecentChatMessages(ctx, "telegram", "room-r", 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(recentAfterReset) != 0 {
+		t.Fatalf("VR-9 violation: expected 0 sliding messages immediately after /reset, got %+v", recentAfterReset)
+	}
+
+	// Audit log must still hold the 2 old rows.
+	totalCount, err := s.CountAllChatMessages(ctx, "telegram", "room-r")
+	if err != nil || totalCount != 2 {
+		t.Fatalf("VR-9 violation: expected 2 preserved audit rows, got count=%d err=%v", totalCount, err)
+	}
+
+	// New messages after /reset appear cleanly in sliding window.
+	_, _ = s.AppendChatMessage(ctx, ChatMessage{Channel: "telegram", ChatID: "room-r", UserID: "u1", Role: "user", Content: "fresh-1"})
+	recentFresh, err := s.ListRecentChatMessages(ctx, "telegram", "room-r", 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(recentFresh) != 1 || recentFresh[0].Content != "fresh-1" {
+		t.Fatalf("VR-9 violation: expected only fresh-1 after reset, got %+v", recentFresh)
+	}
+}

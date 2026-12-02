@@ -90,8 +90,8 @@ metadata:
 	if capturedReq.Model != "claude-haiku-5-5" {
 		t.Fatalf("expected orchestrator model claude-haiku-5-5, got %q", capturedReq.Model)
 	}
-	if !strings.Contains(capturedReq.Prompt, "design-feature-spec") || !strings.Contains(capturedReq.Prompt, "app-factory") {
-		t.Fatalf("expected prompt to include discovered skill and node context, got:\n%s", capturedReq.Prompt)
+	if !strings.Contains(capturedReq.SystemPrompt, "design-feature-spec") || !strings.Contains(capturedReq.SystemPrompt, "app-factory") {
+		t.Fatalf("expected cacheable SystemPrompt to include discovered skill and node context, got:\n%s", capturedReq.SystemPrompt)
 	}
 	if res.AvailableNodes != 1 || res.AvailableSkills != 1 {
 		t.Fatalf("expected 1 node and 1 skill discovered, got nodes=%d skills=%d", res.AvailableNodes, res.AvailableSkills)
@@ -228,5 +228,197 @@ func TestOrchestratorDependsOnGatingAndCircularSafety(t *testing.T) {
 	}, nil)
 	if blCycle.NextTask != nil || blCycle.RemainingCount != 2 {
 		t.Fatalf("VR-4 violation: circular dependency should yield nil NextTask & RemainingCount=2, got %+v", blCycle)
+	}
+}
+
+// Verifies VR-1: Overly long ASCII and Korean task IDs are deterministically normalized to <=32-byte ASCII slugs
+// (preserving dependency links) so Telegram callback_data ("/run " + id) never exceeds 64 UTF-8 bytes.
+func TestComputeBacklogNormalizesLongKoreanTaskIDs(t *testing.T) {
+	longASCII := "dev-automation-very-long-readonly-rd-harness-verification-task-identifier-001"
+	koreanID := "한글-작업-식별자-매우긴이름-테스트-002"
+
+	bl := computeBacklog("chat:telegram:1", []TaskItem{
+		{ID: longASCII, Title: "First task", Priority: 1, Order: 1, Status: "DONE"},
+		{ID: koreanID, Title: "Second task", Priority: 2, Order: 2, Status: "PENDING", DependsOn: []string{longASCII}},
+		{ID: "T-short_1", Title: "Short ID preserved", Priority: 3, Order: 3, Status: "PENDING"},
+	}, nil)
+
+	if len(bl.Tasks) != 3 {
+		t.Fatalf("expected 3 tasks, got %d", len(bl.Tasks))
+	}
+	for _, task := range bl.Tasks {
+		if len(task.ID) == 0 || len(task.ID) > maxNormalizedTaskIDBytes {
+			t.Fatalf("VR-1 violation: task ID %q has %d bytes (> %d)", task.ID, len(task.ID), maxNormalizedTaskIDBytes)
+		}
+		if len("/run "+task.ID) > 64 {
+			t.Fatalf("VR-1 violation: callback_data '/run %s' exceeds 64 bytes", task.ID)
+		}
+	}
+	if bl.Tasks[2].ID != "T-short_1" {
+		t.Fatalf("expected short ASCII ID preserved unchanged, got %q", bl.Tasks[2].ID)
+	}
+	// Dependency on longASCII must still resolve to DONE so koreanID becomes NextTask.
+	if bl.NextTask == nil || bl.NextTask.Title != "Second task" {
+		t.Fatalf("VR-1 violation: normalized dependency failed to unlock Second task, NextTask=%+v", bl.NextTask)
+	}
+}
+
+// Verifies VR-8 & VR-10:
+//  1. Semi-static node/skill catalog is placed in SystemPrompt (cacheable), while volatile backlog stays in Prompt.
+//  2. CANCELLED tasks are terminal and excluded from RemainingCount and NextTask.
+func TestOrchestratorPromptCacheSplitAndCancelledStatus(t *testing.T) {
+	cfg := config.DefaultHarnessConfig()
+	cfg.RuntimeDir = t.TempDir()
+
+	var capturedSys, capturedPrompt string
+	reg := executor.NewRegistry(
+		executor.NewMockAdapter("anthropic-api", func(_ context.Context, req executor.Request) (*executor.Response, error) {
+			capturedSys = req.SystemPrompt
+			capturedPrompt = req.Prompt
+			return &executor.Response{
+				Adapter: "anthropic-api",
+				Structured: `{
+					"action": "DISPATCH_TASKS",
+					"summary": "Cancelled T-1 and kept T-2",
+					"selected_node": "dev-automation",
+					"selected_skills": ["eval-senior-quality-gate"],
+					"tasks": [
+						{"id": "T-1", "title": "Drop me", "priority": 1, "order": 1, "status": "CANCELLED"},
+						{"id": "T-2", "title": "Keep me", "priority": 2, "order": 2, "status": "PENDING"}
+					],
+					"remaining_count": 1,
+					"next_task_id": "T-2"
+				}`,
+			}, nil
+		}),
+	)
+
+	ctxReg := &stubContextRegistry{
+		nodes:  []NodeInfo{{ID: "n1", Name: "dev-automation", RootPath: "/tmp/dev-automation"}},
+		skills: []SkillSummary{{Name: "eval-senior-quality-gate", Description: "Golden Set B reviewer"}},
+	}
+	svc := NewService(cfg, reg, ctxReg, nil)
+	res, err := svc.HandleHandoff(context.Background(), HandoffRequest{
+		Channel:          "telegram",
+		ChatID:           "hub-1",
+		UserID:           "tg:1",
+		RawText:          "T-1 취소하고 T-2 남겨줘",
+		NormalizedIntent: "cancel T-1",
+	})
+	if err != nil {
+		t.Fatalf("HandleHandoff failed: %v", err)
+	}
+	if !strings.Contains(capturedSys, "eval-senior-quality-gate") || !strings.Contains(capturedSys, "dev-automation") {
+		t.Fatalf("VR-8 violation: static skill/node catalog missing from SystemPrompt:\n%s", capturedSys)
+	}
+	if strings.Contains(capturedPrompt, "eval-senior-quality-gate") {
+		t.Fatalf("VR-8 violation: static skill catalog leaked into volatile Prompt:\n%s", capturedPrompt)
+	}
+	if res.Backlog.RemainingCount != 1 || res.Backlog.CompletedCount != 0 || res.Backlog.NextTask == nil || res.Backlog.NextTask.ID != "T-2" {
+		t.Fatalf("VR-10 violation: CANCELLED task should be excluded from RemainingCount and NextTask: %+v", res.Backlog)
+	}
+}
+
+type stubContextRegistry struct {
+	nodes  []NodeInfo
+	skills []SkillSummary
+}
+
+func (s *stubContextRegistry) ListNodes(_ context.Context) ([]NodeInfo, error) { return s.nodes, nil }
+func (s *stubContextRegistry) ResolveBoundNode(_ context.Context, _, _ string) (*NodeInfo, error) {
+	return nil, nil
+}
+func (s *stubContextRegistry) ListActiveThreads(_ context.Context) ([]ActiveThreadSummary, error) {
+	return nil, nil
+}
+func (s *stubContextRegistry) ListSkills(_ context.Context) ([]SkillSummary, error) {
+	return s.skills, nil
+}
+
+// Verifies Golden Set B #2 (CRITICAL): Concurrent DB transitions (DONE, CANCELLED, IN_PROGRESS) that happen
+// while Haiku is thinking MUST NOT be overwritten back to PENDING by a stale Orchestrator snapshot.
+func TestOrchestratorConcurrentStatusTransitionNotClobberedByStaleLLM(t *testing.T) {
+	root := t.TempDir()
+	cfg := config.DefaultHarnessConfig()
+	cfg.RuntimeDir = filepath.Join(root, "rt")
+
+	st, err := store.Open(cfg.DBPath())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+
+	ctx := context.Background()
+	scopeKey := "chat:telegram:race-orch"
+	if err := st.UpsertOrchestratorTasks(ctx, scopeKey, []store.OrchestratorTask{
+		{TaskID: "T-1", Title: "Will finish", Priority: 1, Order: 1, Status: "PENDING"},
+		{TaskID: "T-2", Title: "Will cancel", Priority: 2, Order: 2, Status: "PENDING"},
+		{TaskID: "T-3", Title: "Will start", Priority: 3, Order: 3, Status: "PENDING"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	mock := executor.NewMockAdapter("anthropic-api", func(_ context.Context, _ executor.Request) (*executor.Response, error) {
+		// Simulate concurrent worker completion, fast-track /cancel, and atomic /run claim mid-LLM call
+		_ = st.UpdateOrchestratorTaskStatus(ctx, scopeKey, "T-1", "DONE")
+		_ = st.UpdateOrchestratorTaskStatus(ctx, scopeKey, "T-2", "CANCELLED")
+		_, _ = st.ClaimOrchestratorTask(ctx, scopeKey, "T-3")
+
+		// Stale LLM response returns all 3 as PENDING plus a new T-4
+		return &executor.Response{
+			Adapter: "anthropic-api",
+			Structured: `{
+				"action": "DISPATCH_TASKS",
+				"summary": "Added T-4",
+				"selected_node": "dev-automation",
+				"selected_skills": [],
+				"tasks": [
+					{"id": "T-1", "title": "Will finish", "priority": 1, "order": 1, "status": "PENDING"},
+					{"id": "T-2", "title": "Will cancel", "priority": 2, "order": 2, "status": "PENDING"},
+					{"id": "T-3", "title": "Will start", "priority": 3, "order": 3, "status": "PENDING"},
+					{"id": "T-4", "title": "Fresh task", "priority": 4, "order": 4, "status": "PENDING"}
+				],
+				"remaining_count": 4
+			}`,
+		}, nil
+	})
+
+	svc := NewService(cfg, executor.NewRegistry(mock), NewLocalContextRegistry(st, ""), nil)
+	res, err := svc.HandleHandoff(ctx, HandoffRequest{
+		Channel: "telegram", ChatID: "race-orch", UserID: "u1", RawText: "T-4 추가해줘", NormalizedIntent: "add T-4",
+	})
+	if err != nil {
+		t.Fatalf("HandleHandoff failed: %v", err)
+	}
+
+	byID := map[string]string{}
+	for _, tk := range res.Backlog.Tasks {
+		byID[tk.ID] = tk.Status
+	}
+	if byID["T-1"] != "DONE" || byID["T-2"] != "CANCELLED" || byID["T-3"] != "IN_PROGRESS" || byID["T-4"] != "PENDING" {
+		t.Fatalf("Golden Set B #2 violation: stale LLM overwrote concurrent statuses: %+v", byID)
+	}
+	if res.Backlog.NextTask == nil || res.Backlog.NextTask.ID != "T-4" {
+		t.Fatalf("Golden Set B #3 violation: NextTask should skip IN_PROGRESS T-3 and select PENDING T-4, got %+v", res.Backlog.NextTask)
+	}
+}
+
+// Verifies Golden Set B #3 (MEDIUM): CANCELLED predecessor unblocks downstream task, Order=0 defaults after existing
+// orders (not before Order=1), and auto-IDs never collide with existing IDs.
+func TestComputeBacklogEdgeCasesCancelledDepsAndOrdering(t *testing.T) {
+	bl := computeBacklog("scope-edge", []TaskItem{
+		{ID: "", Title: "Auto ID task", Priority: 0, Order: 0, Status: ""},
+		{ID: "T-2", Title: "Downstream task", Priority: 2, Order: 2, Status: "PENDING", DependsOn: []string{"T-1"}},
+		{ID: "T-1", Title: "Cancelled upstream", Priority: 1, Order: 1, Status: "CANCELLED"},
+	}, nil)
+
+	if len(bl.Tasks) != 3 {
+		t.Fatalf("expected 3 unique tasks without ID collision, got %d: %+v", len(bl.Tasks), bl.Tasks)
+	}
+	if bl.Tasks[0].ID != "T-1" || bl.Tasks[1].ID != "T-2" {
+		t.Fatalf("Golden Set B #3 violation: Order=0 task jumped ahead of Order=1/2: %+v", bl.Tasks)
+	}
+	if bl.NextTask == nil || bl.NextTask.ID != "T-2" {
+		t.Fatalf("Golden Set B #3 violation: CANCELLED dependency T-1 should unblock T-2, got NextTask=%+v", bl.NextTask)
 	}
 }
