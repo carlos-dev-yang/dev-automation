@@ -243,6 +243,7 @@ func (g *TelegramGateway) HandleUpdate(ctx context.Context, u tgUpdate) {
 	var text string
 	var callbackID string
 	var msgID string
+	var tgMsgID int64
 
 	if u.CallbackQuery != nil && u.CallbackQuery.Message != nil {
 		senderID = u.CallbackQuery.From.ID
@@ -258,6 +259,7 @@ func (g *TelegramGateway) HandleUpdate(ctx context.Context, u tgUpdate) {
 		chatID = u.Message.Chat.ID
 		chatTitle = u.Message.Chat.Title
 		text = strings.TrimSpace(u.Message.Text)
+		tgMsgID = u.Message.MessageID
 		msgID = fmt.Sprintf("tg-%d-%d", chatID, u.Message.MessageID)
 	} else {
 		return
@@ -276,7 +278,16 @@ func (g *TelegramGateway) HandleUpdate(ctx context.Context, u tgUpdate) {
 	}
 
 	chatIDStr := strconv.FormatInt(chatID, 10)
-	_ = g.sendChatAction(ctx, chatIDStr, "typing")
+	// Immediately acknowledge receipt with 👀 reaction on incoming user messages (best-effort).
+	if tgMsgID > 0 {
+		if err := g.setMessageReaction(ctx, chatIDStr, tgMsgID, "👀"); err != nil {
+			g.logger.Printf("[telegram] reaction warning (chat=%d msg=%d): %v", chatID, tgMsgID, err)
+		}
+	}
+
+	// Keep "typing" indicator alive while waiting on multi-tier AI responses (>5s).
+	stopTyping := g.startTypingLoop(ctx, chatIDStr)
+	defer stopTyping()
 
 	meta := map[string]string{
 		"telegram_update_id": strconv.FormatInt(u.UpdateID, 10),
@@ -361,6 +372,43 @@ func (g *TelegramGateway) SendOutgoing(ctx context.Context, msg protocol.EgressM
 		}
 	}
 	return nil
+}
+
+func (g *TelegramGateway) setMessageReaction(ctx context.Context, chatID string, messageID int64, emoji string) error {
+	_, _, err := g.callJSON(ctx, "setMessageReaction", map[string]any{
+		"chat_id":    chatID,
+		"message_id": messageID,
+		"reaction": []map[string]string{
+			{
+				"type":  "emoji",
+				"emoji": emoji,
+			},
+		},
+	})
+	return err
+}
+
+func (g *TelegramGateway) startTypingLoop(parent context.Context, chatID string) func() {
+	_ = g.sendChatAction(parent, chatID, "typing")
+	typingCtx, cancel := context.WithCancel(parent)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		ticker := time.NewTicker(4 * time.Second)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-typingCtx.Done():
+				return
+			case <-ticker.C:
+				_ = g.sendChatAction(typingCtx, chatID, "typing")
+			}
+		}
+	}()
+	return func() {
+		cancel()
+		<-done
+	}
 }
 
 func (g *TelegramGateway) sendChatAction(ctx context.Context, chatID, action string) error {

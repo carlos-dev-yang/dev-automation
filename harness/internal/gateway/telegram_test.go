@@ -63,6 +63,7 @@ func TestTelegramGatewayWhitelistAndFlow(t *testing.T) {
 
 	var mu sync.Mutex
 	var sentMessages []map[string]any
+	var sentReactions []map[string]any
 	var sentDocs int
 	var answeredCallbacks int
 	var chatActions int
@@ -75,6 +76,10 @@ func TestTelegramGatewayWhitelistAndFlow(t *testing.T) {
 			var payload map[string]any
 			_ = json.NewDecoder(r.Body).Decode(&payload)
 			sentMessages = append(sentMessages, payload)
+		case "/setMessageReaction":
+			var payload map[string]any
+			_ = json.NewDecoder(r.Body).Decode(&payload)
+			sentReactions = append(sentReactions, payload)
 		case "/sendDocument":
 			sentDocs++
 		case "/answerCallbackQuery":
@@ -113,11 +118,11 @@ func TestTelegramGatewayWhitelistAndFlow(t *testing.T) {
 	// Authorized user binds project, creates run, and clicks Gate 0 inline button
 	tg.HandleUpdate(ctx, tgUpdate{
 		UpdateID: 2,
-		Message:  &tgMessage{From: tgUser{ID: 4242}, Chat: tgChat{ID: -1001}, Text: "/bind demo-app"},
+		Message:  &tgMessage{MessageID: 101, From: tgUser{ID: 4242}, Chat: tgChat{ID: -1001}, Text: "/bind demo-app"},
 	})
 	tg.HandleUpdate(ctx, tgUpdate{
 		UpdateID: 3,
-		Message:  &tgMessage{From: tgUser{ID: 4242}, Chat: tgChat{ID: -1001}, Text: "/new Build feature"},
+		Message:  &tgMessage{MessageID: 102, From: tgUser{ID: 4242}, Chat: tgChat{ID: -1001}, Text: "/new Build feature"},
 	})
 	tg.HandleUpdate(ctx, tgUpdate{
 		UpdateID: 4,
@@ -131,6 +136,12 @@ func TestTelegramGatewayWhitelistAndFlow(t *testing.T) {
 
 	mu.Lock()
 	defer mu.Unlock()
+	if len(sentReactions) != 2 {
+		t.Fatalf("expected 2 👀 ack reactions for 2 user messages, got %d: %+v", len(sentReactions), sentReactions)
+	}
+	if rx, ok := sentReactions[0]["reaction"].([]any); !ok || len(rx) != 1 || rx[0].(map[string]any)["emoji"] != "👀" {
+		t.Fatalf("expected 👀 emoji reaction, got %+v", sentReactions[0])
+	}
 	if answeredCallbacks != 1 {
 		t.Fatalf("expected 1 callback answered, got %d", answeredCallbacks)
 	}
