@@ -1,5 +1,9 @@
 project_id: dev-automation
 repo_lock_key: dev-automation
+profile:
+  channel: dev
+  service_type: cli
+  stacks: [go]
 commands:
   status: "git status -sb"
   lint_fast: "bash scripts/verify-go.sh fast"

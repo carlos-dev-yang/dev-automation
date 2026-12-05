@@ -43,7 +43,9 @@ func TestLoadHarnessConfigDefaultsAndEnv(t *testing.T) {
 
 func TestWriteAndLoadHarnessConfig(t *testing.T) {
 	tmp := t.TempDir()
-	t.Setenv("RD_HARNESS_HOME", "")
+	t.Setenv("RD_HARNESS_HOME", tmp)
+	t.Setenv("RD_ENV_FILE", filepath.Join(tmp, ".env"))
+	t.Setenv("RD_PROTOCOL_TOKEN", "")
 	t.Setenv("TELEGRAM_BOT_TOKEN", "")
 	t.Setenv("ANTHROPIC_API_KEY", "")
 

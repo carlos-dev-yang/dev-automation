@@ -11,6 +11,8 @@ import (
 	"net/http"
 	"strings"
 	"time"
+
+	"github.com/carlos-dev-yang/dev-automation/harness/internal/capability"
 )
 
 // Server exposes the external HTTP+JSON & SSE ingress/egress protocol for any external adapter.
@@ -19,11 +21,18 @@ import (
 //	GET  /v1/health
 //	POST /v1/messages
 //	GET  /v1/events?channel=<channel>&chat_id=<optional>
+//	GET  /v1/capabilities/catalog
+//	POST /v1/capabilities/deliver
+//	POST /v1/capabilities/reference
+//	POST /v1/capabilities/verify
+//	POST /v1/capabilities/evolve
+//	GET  /v1/capabilities/evolve
 type Server struct {
-	transport Transport
-	authToken string
-	logger    *log.Logger
-	mux       *http.ServeMux
+	transport    Transport
+	capabilities capability.Service
+	authToken    string
+	logger       *log.Logger
+	mux          *http.ServeMux
 }
 
 func NewServer(transport Transport, authToken string, logger *log.Logger) *Server {
@@ -39,7 +48,26 @@ func NewServer(transport Transport, authToken string, logger *log.Logger) *Serve
 	s.mux.HandleFunc("GET /v1/health", s.handleHealth)
 	s.mux.HandleFunc("POST /v1/messages", s.handleMessages)
 	s.mux.HandleFunc("GET /v1/events", s.handleEvents)
+	s.registerCapabilityRoutes()
 	return s
+}
+
+// SetCapabilities attaches the black-box capability Service for /v1/capabilities/* endpoints.
+func (s *Server) SetCapabilities(svc capability.Service) {
+	s.capabilities = svc
+}
+
+// MountHandler mounts an additional authorized HTTP handler (e.g. Streamable HTTP MCP at "/mcp").
+func (s *Server) MountHandler(pattern string, h http.Handler) {
+	if h == nil {
+		return
+	}
+	s.mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
+		if !s.authorize(w, r) {
+			return
+		}
+		h.ServeHTTP(w, r)
+	})
 }
 
 func (s *Server) Handler() http.Handler {

@@ -143,7 +143,26 @@ run_smoke() {
   echo "${tasks_after_restart}" | grep -q "Remaining: 2"
   echo "${tasks_after_restart}" | grep -q "T-1"
 
-  echo "[verify-go] OK: CLI & HTTP protocol smoke test including restart persistence (${endpoint})"
+  # VR-10 narrow 5-door CLI/HTTP round-trip smoke: guide, submit, report, read, report triage, /reports
+  local guide_out submit_out report_out read_rep_out chat_reports_out
+  guide_out="$(RD_HARNESS_HOME="${rt}" "${bin}" guide --endpoint "${endpoint}" --stack go --json "Go 린터 구현")"
+  echo "${guide_out}" | grep -q '"routed_domain": "dev"'
+  echo "${guide_out}" | grep -q '"setup-go-guardrails"'
+
+  submit_out="$(RD_HARNESS_HOME="${rt}" "${bin}" submit --endpoint "${endpoint}" --project smoke-proj --title "Queue smoke task" --json "Run smoke automation")"
+  echo "${submit_out}" | grep -q '"routed_pipeline": "orchestrator-queue"'
+
+  report_out="$(RD_HARNESS_HOME="${rt}" "${bin}" report --endpoint "${endpoint}" --project smoke-proj --cmd "rd-harness guide" --json "rd-harness guide 옵션이 헷갈리고 불편함")"
+  echo "${report_out}" | grep -q '"target": "cli"'
+  echo "${report_out}" | grep -q '"status": "RECEIVED"'
+
+  read_rep_out="$(RD_HARNESS_HOME="${rt}" "${bin}" read --endpoint "${endpoint}" --kind report --target cli --status open --json)"
+  echo "${read_rep_out}" | grep -q "rd-harness guide"
+
+  chat_reports_out="$(RD_HARNESS_HOME="${rt}" "${bin}" send --endpoint "${endpoint}" --channel http --chat-id smoke-1 "/reports")"
+  echo "${chat_reports_out}" | grep -q "External Reports"
+
+  echo "[verify-go] OK: CLI & HTTP protocol + 5-door capability smoke test including restart persistence (${endpoint})"
 }
 
 case "${MODE}" in

@@ -100,3 +100,35 @@ rd-harness telegram --endpoint http://127.0.0.1:8787
 2. `/chat <메시지>` — 앞단 채팅(`gpt-6-luna`) ↔ 중앙 오케스트레이터(`claude-haiku`) 2계층 대화 확인
 3. `/tasks` / `/nodes` — 오케스트레이터 백로그(잔여 작업·우선순위) 및 컨텍스트/스킬 레지스트리 확인
 4. `/bind <sibling-project>` → `/new <title>` → 기획 대화 → `/gate0` → 인라인 버튼 승인
+
+### 5. 외부 프로젝트용 5개 좁은 출입구 (CLI · MCP · HTTP) 및 주기적 제보 트리아지 (`D-16`)
+`rd-harness serve`는 기존 채팅 프로토콜과 함께 **5개 좁은 HTTP 출입구(`/v1/{guide,check,submit,read,report}`)** 및 **Streamable HTTP MCP(`/mcp`)**를 같은 주소(`http://127.0.0.1:8787`)에 자동으로 엽니다. 외부는 5개 문만 호출하고, 단계·스택·오토메이션 분기는 하네스 내부 라우터가 담당합니다. (기본 스킬 채널은 테스트 기간 `dev` = `draft` 포함; 정식 출시 시 `RD_SKILL_CHANNEL=prod`로 `official` 전용 전환)
+
+```bash
+# 1) guide — 의도만 넘기면 내부 라우터가 design/dev/verify/evolve + 스택 자동 분기
+rd-harness guide --endpoint http://127.0.0.1:8787 --project-path ../app-automation "리스트 캐싱 구현"
+rd-harness guide --endpoint http://127.0.0.1:8787 --project-path ../app-automation --mode gate0 --detail full "DB 스키마 설계"
+
+# 2) check — No-AI 프로젝트 규격/린트/테스트 실행 + Stage 3 검증 번들 (실패 시 내부 인테이크 기록)
+rd-harness check --endpoint http://127.0.0.1:8787 --project-path ../app-automation --mode fast
+
+# 3) submit — 외부 작업/결과/교정 요청 투입 → 내부 분류 후 오케스트레이터 큐(intake:global) 자동 적재
+rd-harness submit --endpoint http://127.0.0.1:8787 --project app-automation --title "오프라인 재시도 백오프 추가" "모바일 동기화 큐 작업"
+
+# 4) read — 온디맨드 레퍼런스 / 카탈로그 / 인테이크 / 제보 목록 단일 조회
+rd-harness read --endpoint http://127.0.0.1:8787 --kind reference --skill gate-blueprint-check --file references/vr-matrix.md
+rd-harness read --endpoint http://127.0.0.1:8787 --kind catalog
+rd-harness read --endpoint http://127.0.0.1:8787 --kind report --target cli --status open
+
+# 5) report — CLI/MCP/스킬 버그·사용성 불편·개선 제안 전용 통로 (자동 분류 + SQLite 누적, skills/ 직접 수정 0)
+rd-harness report --endpoint http://127.0.0.1:8787 --project app-automation --cmd "rd-harness guide" "플래그 이름이 헷갈림"
+
+# 6) 중앙 내부 주기적 제보 파악 (CLI 또는 챗 `/reports` 명령으로 수용/드랍)
+rd-harness report list --endpoint http://127.0.0.1:8787 --status open
+rd-harness report triage --endpoint http://127.0.0.1:8787 --id <fb_...> --decision accept --note "다음 배치에 반영"
+rd-harness report triage --endpoint http://127.0.0.1:8787 --id <fb_...> --decision drop --note "의도된 동작"
+
+# 7) MCP 연결 (공식 Go MCP SDK, 5개 좁은 툴: rd_guide, rd_check, rd_submit, rd_read, rd_report)
+# - Streamable HTTP: http://127.0.0.1:8787/mcp
+# - stdio 브릿지:    rd-harness mcp --endpoint http://127.0.0.1:8787  (또는 --standalone --channel dev)
+```

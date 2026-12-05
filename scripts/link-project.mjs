@@ -11,6 +11,7 @@ function parseArgs(argv) {
   let projectDir = null
   let dryRun = false
   let allowNonSibling = false
+  let unlink = false
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i]
     if (arg === "--project" && argv[i + 1]) {
@@ -20,17 +21,20 @@ function parseArgs(argv) {
       dryRun = true
     } else if (arg === "--allow-non-sibling") {
       allowNonSibling = true
+    } else if (arg === "--unlink") {
+      unlink = true
     } else if (arg === "--help" || arg === "-h") {
       console.log(
-        "Usage: node scripts/link-project.mjs --project <absolute-or-relative-path> [--dry-run] [--allow-non-sibling]",
+        "Usage: node scripts/link-project.mjs --project <path> [--unlink] [--dry-run] [--allow-non-sibling]\n" +
+          "Note (D-16): MCP/CLI delivery via 'rd-harness init-project' is now the default; use --unlink to remove legacy symlinks.",
       )
       process.exit(0)
     }
   }
-  return { projectDir, dryRun, allowNonSibling }
+  return { projectDir, dryRun, allowNonSibling, unlink }
 }
 
-const { projectDir, dryRun, allowNonSibling } = parseArgs(process.argv.slice(2))
+const { projectDir, dryRun, allowNonSibling, unlink } = parseArgs(process.argv.slice(2))
 
 if (!projectDir) {
   console.error("Missing required argument: --project <path>")
@@ -41,6 +45,38 @@ if (!fs.existsSync(projectDir)) {
   console.error(`Project directory does not exist: ${projectDir}`)
   process.exit(1)
 }
+
+const targets = [
+  path.join(projectDir, ".agents", "skills"),
+  path.join(projectDir, ".claude", "skills"),
+]
+
+if (unlink) {
+  for (const linkPath of targets) {
+    const stat = fs.lstatSync(linkPath, { throwIfNoEntry: false })
+    if (!stat) {
+      console.log(`[SKIP] Not found: ${linkPath}`)
+      continue
+    }
+    if (!stat.isSymbolicLink()) {
+      console.log(`[KEEP] Real directory/file (not a symlink, untouched): ${linkPath}`)
+      continue
+    }
+    const target = fs.readlinkSync(linkPath)
+    if (dryRun) {
+      console.log(`[DRY-RUN] Would unlink: ${linkPath} -> ${target}`)
+    } else {
+      fs.unlinkSync(linkPath)
+      console.log(`[UNLINKED] ${linkPath} -> ${target}`)
+    }
+  }
+  console.log("\nDone. Run 'rd-harness init-project --project <dir>' to finish MCP/CLI setup.")
+  process.exit(0)
+}
+
+console.warn(
+  "[DEPRECATION NOTICE] D-16: Symlink distribution is legacy. Prefer 'rd-harness init-project --project <dir>' (MCP/CLI).",
+)
 
 const expectedRepoName = "dev-automation"
 const isSameParent = path.dirname(projectDir) === path.dirname(repoRoot)
@@ -53,11 +89,6 @@ if ((!isSameParent || !isStandardRepoName) && !allowNonSibling) {
   console.error("Move/clone them as sibling directories, or pass --allow-non-sibling to override.")
   process.exit(1)
 }
-
-const targets = [
-  path.join(projectDir, ".agents", "skills"),
-  path.join(projectDir, ".claude", "skills"),
-]
 
 let hasBlocker = false
 

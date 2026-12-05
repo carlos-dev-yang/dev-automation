@@ -224,6 +224,8 @@ func (e *Engine) HandleMessage(ctx context.Context, msg IncomingMessage) (Outgoi
 			return e.handleCancelTask(ctx, msg, arg)
 		case "/cli-errors":
 			return e.handleCLIErrors(ctx, msg)
+		case "/reports":
+			return e.handleReports(ctx, msg, arg)
 		case "/nodes":
 			return e.handleNodes(ctx, msg)
 		case "/ask":
@@ -278,6 +280,7 @@ func helpText() string {
 		"  /run [task-id]             Execute next runnable (or specified) queue task via CLI-guided worker",
 		"  /cancel <task-id|all>      Cancel a queued task (or all pending/blocked tasks) in this room",
 		"  /cli-errors                Show recent rd-harness CLI errors logged for cross-thread fixing",
+		"  /reports [accept|drop]     Review accumulated external CLI/MCP/skill reports (accept into /tasks or drop)",
 		"  /nodes                     Show Context Registry nodes & discovered skills count",
 		"  /ask <message>             Direct single-model test turn with Planner adapter",
 		"  /reset                     Reset chat session & sliding context for this room (audit log preserved)",

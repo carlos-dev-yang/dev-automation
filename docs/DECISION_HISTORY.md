@@ -24,6 +24,7 @@
 | **D-13** | Go 하네스 통합·역할 배치·Telegram | 별도 하네스 레포 분리, Webhook 서버, 벤더 강제 3분리만 허용 | **`dev-automation/harness/` 단일 레포 통합**(런타임은 `~/.dev-automation/` 격리) + **프로세스/세션 완전 분리 기반 `gemini`/`claude` 역할 배치** + **로컬 실행기 + Telegram Long-Polling** |
 | **D-14** | 외부 프로토콜·2계층 채팅/오케스트레이션·인증 격리 | 단일 채팅 모델(Gemini), Telegram 토큰 코어 `.env` 혼재, Claude 구독 CLI 봇 래핑, 로컬 Mac WIF 선도입 | **외부 송수신 프로토콜(`HTTP+JSON`+`SSE`) 1급 분리** + **앞단 채팅(`codex/gpt-6-luna`) ↔ 중앙 오케스트레이터(`anthropic-api/claude-haiku-5-5`) 2계층 분리** + **코어/어댑터 시크릿 분리** + **메인 비서(1)→오케스트레이터(1)→서브 스레드(N) & SQLite 영속 컨텍스트** |
 | **D-15** | AI 작업 라인 기계적 검증 가드레일·명세 기반 테스트 | 모든 검토를 스킬·AI 리뷰에 의존, 사후 해피패스 테스트, 별도 테스트 설계 스킬 분리 | **Stage 2 작업 라인 내 No-AI 2단 기계적 관문(초고속 린트/경계→전체 `-race`/스모크/감사) + Git 훅(`pre-commit`/`pre-push`, `main` 직접 push 차단)** 강제 + **기존 코어 스킬에 4축 검증 매트릭스(`VR-ID`) 통합 클린 재작성** + **스택별 셋업 스킬(`setup-go-guardrails`) 관리** |
+| **D-16** | 외부 프로젝트 제공 인터페이스(CLI·MCP)·내부 스킬 딜리버리·피드백 격리 | 심볼릭 링크 단독 배포, 벡터 RAG 선도입, 스킬별 MCP 난립, 외부 직접 스킬 수정, MCP 프로토콜 수작업 구현 | **2-Track 격리(내부 `skills/` SSoT 유지 ↔ 외부 Black-Box Capability v1)** + **RAG 없는 4단계 결정론적 스킬 탐색·조합·Progressive Disclosure(`internal/skillset`, `dev`/`prod` 채널 분리, 기본 `dev`)** + **CLI 1급 인터페이스 + 공식 Go MCP SDK(`modelcontextprotocol/go-sdk`, `internal/mcp` 격리, 5개 도메인 툴, `stdio` & `/mcp`)** + **단방향 `evolve` 인박스(외부 쓰기 0)** |
 
 ---
 
@@ -175,3 +176,23 @@
   * **기계적 검증 vs 스킬 역할 분리**: 문법·스타일·임포트·아키텍처 경계·리소스 누수·레이스·스모크는 AI 호출 없이 동작하는 **2단 기계적 관문(`fast` <2초 Inner Loop → `full` Exit Gate → `audit` 취약점/데드코드)**과 **필수 Git 훅(`.githooks/pre-commit`, `.githooks/pre-push`)**으로 Stage 3 진입 전에 강제 차단.
   * **스킬 집중 영역**: 기존 코어 `official` 6종(`gate-blueprint-check`, `impl-autonomous-slice`, `eval-release-pr-gate`, `eval-senior-quality-gate`, `ops-remediation-director`, `ops-skill-evolution`)을 `v2.0`으로 클린 재작성해 **구현 전 4축 검증 매트릭스(`VR-ID`)**, **1문장 Slice + Blast Radius**, **Red→Green 회귀 규율**, **기계적 가드레일 우선 승격**을 통합.
   * **Go 타겟 레퍼런스 셋업**: `dev-automation` 자체에 `harness/.golangci.yml`(v2 + `depguard`), `scripts/verify-go.sh`, `rd-project.yaml`, `.githooks/`를 먼저 적용(도그푸딩)하고, 타 Go 프로젝트에도 동일 적용할 수 있도록 `skills/setup-go-guardrails/SKILL.md`(`status: draft`)로 관리.
+
+### D-16. 2-Track 격리 + No-RAG 결정론적 스킬 딜리버리 + CLI/MCP 듀얼 어댑터 + 단방향 `evolve` 인박스
+* **배경 및 문제 인식**:
+  * 다중 프로젝트에 `../../dev-automation/skills` 심볼릭 링크만으로 배포하면 프로젝트별 분기·관측성·강제력·피드백 수집에 한계가 있으며, 스킬 문서만 제공해서는 AI가 규칙을 그대로 이행하지 않음.
+  * 동시에 내부 `skills/` 작성 규범(`D-02`, `D-04`)과 내부 하네스 강화 트랙은 외부 호출과 격리된 상태로 계속 진화해야 함.
+* **검토했던 대안**:
+  1. 스킬별 1:1 MCP 서버 난립 또는 언어별 물리 MCP 서버 분리
+  2. 벡터 임베딩 기반 RAG 스킬 검색 도입
+  3. Go 표준 라이브러리로 MCP JSON-RPC/Streamable HTTP 프로토콜을 직접 구현
+  4. 외부 프로젝트가 `dev-automation` 스킬 파일을 직접 수정·커밋
+* **기각 이유**:
+  * 스킬/언어별 MCP 난립은 설정 피로와 매 턴 Tool Bloat(토큰 낭비 + 툴 선택 정확도 하락)를 유발함.
+  * 소규모·규범형 스킬(20~수백 개)에 벡터 RAG를 쓰면 필수 코어 규칙 누락, 타 스택 오염, 비결정적 결과 등 품질 저하가 큼.
+  * MCP 스펙(버전 협상, Streamable HTTP 세션, 클라이언트별 호환성)을 수작업 대응하는 것은 개발 범위·토큰·유지보수 면에서 비효율적임.
+  * 외부 프로젝트의 직접 수정은 Meta Reward Hacking(`AGENTS.md` 규칙 6)과 거버넌스 오염을 초래함.
+* **최종 결정**:
+  * **No-RAG 결정론적 스킬 엔진(`internal/skillset`)**: 수동 인덱스 없이 `SKILL.md` frontmatter를 mtime 핫리로드 캐싱하고, `channel(dev|prod)`(테스트 기간 기본 `dev` = `draft` 포함, 정식 출시 시 `prod` = `official` 전용 전환) + `project`/`stack`/`service_type` 하드 필터 + 코어/스택/키워드 랭킹 + `compact`/`full` 계층 조합 + `references/` 온디맨드(Progressive Disclosure, 경로 탈출 차단)로 서빙.
+  * **단일 블랙박스 코어 + 5개 좁은 외부 출입구(`internal/capability`)**: 외부 출입구는 행동 성격별 5개(`guide` 읽기·내부 의도 분기, `check` 기계검증·리뷰, `submit` 작업/결과/교정 인테이크, `read` 레퍼런스/카탈로그/상태 조회, `report` CLI·MCP·스킬 버그/사용성 개선 전용 제보)로 영구 고정하고, 모든 단계·스택·오토메이션 분기는 하네스 내부 라우터(`router.go`)가 담당. (`rd-project.yaml`의 `profile` 자동 반영)
+  * **듀얼 외부 인터페이스 + 오토메이션/챗 합류**: 동일 블랙박스를 **HTTP(`/v1/{guide,check,submit,read,report}`) + CLI(`rd-harness guide|check|submit|read|report`)**와 **공식 Go MCP SDK(`github.com/modelcontextprotocol/go-sdk`, `depguard`로 `internal/mcp`에만 엄격 격리, 5개 툴 `rd_guide`/`rd_check`/`rd_submit`/`rd_read`/`rd_report`, `stdio` 및 `POST /mcp` Streamable HTTP 동시 지원)**로 노출.
+  * **단방향 `report` 피드백 루프 & 주기적 트리아지**: 외부 프로젝트·CLI·챗 워커가 제기한 버그/불편/개선 제안은 `cli`/`mcp`/`skill`/`harness`로 자동 분류되어 SQLite `feedback_reports`에 누적(외부 쓰기 권한 0)되고, 중앙에서 CLI(`report list`/`report triage --decision accept|drop`) 또는 챗 명령(`/reports [accept|drop]`)으로 주기적 검토 후 개선 백로그(`orchestrator_tasks`)에 적재하거나 드랍.

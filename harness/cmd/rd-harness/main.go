@@ -20,6 +20,7 @@ import (
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/core"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/executor"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/gateway"
+	rdmcp "github.com/carlos-dev-yang/dev-automation/harness/internal/mcp"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/protocol"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/runner"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/store"
@@ -50,6 +51,29 @@ func main() {
 		err = cmdServe(args)
 	case "telegram":
 		err = cmdTelegram(args)
+	case "guide":
+		err = cmdGuide(args)
+	case "check":
+		err = cmdVerify(args)
+	case "submit":
+		err = cmdSubmit(args)
+	case "read":
+		err = cmdRead(args)
+	case "report":
+		err = cmdReport(args)
+	case "mcp":
+		err = cmdMCP(args)
+	// Legacy compatibility aliases (kept for internal QueueWorker & existing scripts)
+	case "catalog":
+		err = cmdCatalog(args)
+	case "deliver":
+		err = cmdDeliver(args)
+	case "ref":
+		err = cmdRef(args)
+	case "verify":
+		err = cmdVerify(args)
+	case "evolve":
+		err = cmdEvolve(args)
 	case "-h", "--help", "help":
 		printUsage()
 		return
@@ -70,12 +94,22 @@ func printUsage() {
 
 Usage:
   rd-harness init-config [--config <path>] [--central <dev-automation-dir>]
-  rd-harness init-project --project <sibling-dir> [--dry-run] [--config <path>]
+  rd-harness init-project --project <dir> [--stacks <csv>] [--service-type <type>] [--channel dev|prod] [--clean-links] [--legacy-symlink] [--dry-run] [--config <path>]
   rd-harness auth chatgpt [--device-auth] [--status] [--config <path>]
   rd-harness serve [--protocol-only] [--addr <host:port>] [--mock] [--config <path>]
   rd-harness telegram [--endpoint http://127.0.0.1:8787] [--token <auth>] [--config <path>]
   rd-harness chat [--endpoint <url>] [--chat-id <id>] [--mock] [--config <path>]
-  rd-harness send [--endpoint <url>] [--channel <ch>] [--chat-id <id>] [--json] [--mock] [--config <path>] "<message>"`)
+  rd-harness send [--endpoint <url>] [--channel <ch>] [--chat-id <id>] [--json] [--mock] [--config <path>] "<message>"
+
+Narrow External Doors (identical to MCP tools: rd_guide, rd_check, rd_submit, rd_read, rd_report):
+  rd-harness guide [--project <name> | --project-path <dir>] [--stage auto|design|dev|verify|evolve] [--stack <csv>] [--detail compact|full] [--endpoint <url>] [--json] "<intent>"
+  rd-harness check [--project <name> | --project-path <dir>] [--mode fast|full|compliance|golden-a|golden-b|review] [--endpoint <url>] [--json]
+  rd-harness submit [--kind auto|task|result|remediation|report] [--project <name>] [--title "<title>"] [--endpoint <url>] [--json] "<body>"
+  rd-harness read --kind <reference|catalog|intake|report> [--skill <name> --file <references/...>] [--target cli|mcp|skill|harness] [--status open|all] [--endpoint <url>] [--json]
+  rd-harness report [--target auto|cli|mcp|skill|harness] [--cmd "<cmd/tool>"] [--project <name>] [--proposal "..."] [--endpoint <url>] [--json] "<message>"
+  rd-harness report list [--status open|RECEIVED|ACCEPTED|DROPPED|all] [--target cli|mcp|skill|harness] [--endpoint <url>] [--json]
+  rd-harness report triage --id <id> --decision <accept|drop|triaging|issue|pr|merged> [--note "..."] [--url "..."] [--endpoint <url>] [--json]
+  rd-harness mcp [--endpoint http://127.0.0.1:8787] [--standalone] [--channel dev|prod]`)
 }
 
 func detectCentralRepo() string {
@@ -196,8 +230,13 @@ func cmdAuth(args []string) error {
 func cmdInitProject(args []string) error {
 	fs := flag.NewFlagSet("init-project", flag.ExitOnError)
 	cfgPath := fs.String("config", "", "config file path")
-	projectDir := fs.String("project", "", "target sibling project directory")
-	dryRun := fs.Bool("dry-run", false, "check layout and conflicts without creating links")
+	projectDir := fs.String("project", "", "target project directory")
+	stacks := fs.String("stacks", "", "comma-separated stacks for rd-project.yaml profile (e.g. go,rn,supabase)")
+	serviceType := fs.String("service-type", "", "service type (mobile-app|web-app|backend-api|cli|library)")
+	channel := fs.String("channel", "dev", "default skill channel (dev|prod)")
+	cleanLinks := fs.Bool("clean-links", false, "remove legacy .agents/skills and .claude/skills symlinks pointing to dev-automation/skills")
+	legacySymlink := fs.Bool("legacy-symlink", false, "create legacy sibling symlinks instead of MCP/CLI-only onboarding")
+	dryRun := fs.Bool("dry-run", false, "preview changes without modifying files")
 	_ = fs.Parse(args)
 
 	if *projectDir == "" {
@@ -214,35 +253,84 @@ func cmdInitProject(args []string) error {
 		return errors.New("central_repo_dir not set (run from dev-automation or set in config.yaml)")
 	}
 
-	statuses, linkErr := runner.EnsureSkillLinks(cfg.CentralRepoDir, *projectDir, *dryRun)
-	for _, st := range statuses {
-		fmt.Printf("[%s] %s -> %s (%s)\n", st.Status, st.LinkPath, st.Target, st.Message)
-	}
-	if linkErr != nil {
-		return linkErr
-	}
-
 	absProj, err := filepath.Abs(*projectDir)
 	if err != nil {
 		return err
 	}
+
+	if *legacySymlink {
+		statuses, linkErr := runner.EnsureSkillLinks(cfg.CentralRepoDir, absProj, *dryRun)
+		for _, st := range statuses {
+			fmt.Printf("[%s] %s -> %s (%s)\n", st.Status, st.LinkPath, st.Target, st.Message)
+		}
+		if linkErr != nil {
+			return linkErr
+		}
+	} else {
+		for _, rel := range []string{filepath.Join(".agents", "skills"), filepath.Join(".claude", "skills")} {
+			linkPath := filepath.Join(absProj, rel)
+			fi, lerr := os.Lstat(linkPath)
+			if lerr != nil {
+				continue
+			}
+			if fi.Mode()&os.ModeSymlink == 0 {
+				fmt.Printf("[INFO] %s is a real directory (untouched)\n", linkPath)
+				continue
+			}
+			target, _ := os.Readlink(linkPath)
+			if *cleanLinks {
+				if *dryRun {
+					fmt.Printf("[DRY_RUN] Would remove legacy symlink %s -> %s\n", linkPath, target)
+				} else if rmErr := os.Remove(linkPath); rmErr != nil {
+					return fmt.Errorf("remove legacy symlink %s: %w", linkPath, rmErr)
+				} else {
+					fmt.Printf("[REMOVED] legacy symlink %s -> %s\n", linkPath, target)
+				}
+			} else {
+				fmt.Printf("[LEGACY_LINK] %s -> %s (re-run with --clean-links to remove for pure MCP/CLI mode)\n", linkPath, target)
+			}
+		}
+	}
+
 	pc, exists, err := config.LoadProjectConfig(absProj)
 	if err != nil {
 		return err
 	}
 	if !exists {
+		stackList := splitCSV(*stacks)
+		stackYAML := "[]"
+		if len(stackList) > 0 {
+			stackYAML = "[" + strings.Join(stackList, ", ") + "]"
+		}
+		svcType := strings.TrimSpace(*serviceType)
+		if svcType == "" {
+			svcType = "cli"
+		}
+		ch := strings.TrimSpace(*channel)
+		if ch == "" {
+			ch = "dev"
+		}
+		sample := fmt.Sprintf("project_id: %s\nrepo_lock_key: %s\nprofile:\n  channel: %s\n  service_type: %s\n  stacks: %s\ncommands:\n  status: \"git status -sb\"\n  static_check: \"\"\n  test: \"\"\n  build_check: \"\"\n",
+			pc.ProjectID, pc.RepoLockKey, ch, svcType, stackYAML)
 		if *dryRun {
 			fmt.Printf("[DRY_RUN] Would scaffold %s/rd-project.yaml\n", absProj)
 		} else {
-			sample := fmt.Sprintf("project_id: %s\nrepo_lock_key: %s\ncommands:\n  status: \"git status -sb\"\n  static_check: \"\"\n  test: \"\"\n  build_check: \"\"\n", pc.ProjectID, pc.RepoLockKey)
 			if err := os.WriteFile(filepath.Join(absProj, "rd-project.yaml"), []byte(sample), 0o644); err != nil {
 				return err
 			}
-			fmt.Printf("[CREATED] %s/rd-project.yaml (fill in project CLI commands)\n", absProj)
+			fmt.Printf("[CREATED] %s/rd-project.yaml (fill in stacks & project CLI commands)\n", absProj)
 		}
 	} else {
-		fmt.Printf("[OK] rd-project.yaml found (project_id=%s, repo_lock_key=%s)\n", pc.ProjectID, pc.RepoLockKey)
+		fmt.Printf("[OK] rd-project.yaml found (project_id=%s, stacks=%v, channel=%s)\n", pc.ProjectID, pc.Profile.Stacks, pc.Profile.Channel)
 	}
+
+	endpoint := "http://" + cfg.Protocol.ListenAddr
+	fmt.Println("\nMCP / CLI Quick Connect (5 Narrow Doors: guide, check, submit, read, report):")
+	fmt.Printf("  - Streamable HTTP MCP: %s/mcp\n", endpoint)
+	fmt.Printf("  - stdio MCP:           rd-harness mcp --endpoint %s\n", endpoint)
+	fmt.Printf("  - CLI guide test:      rd-harness guide --endpoint %s --project-path %s \"구현 가이드\"\n", endpoint, absProj)
+	fmt.Printf("  - CLI check test:      rd-harness check --endpoint %s --project-path %s --mode fast\n", endpoint, absProj)
+	fmt.Printf("  - CLI bug/UX report:   rd-harness report --endpoint %s --project %s \"<불편/버그 내용>\"\n", endpoint, pc.ProjectID)
 	return nil
 }
 
@@ -479,6 +567,9 @@ func cmdServe(args []string) error {
 	eng := core.NewEngine(cfg, st, reg, nil)
 	broker := wireBroker(eng)
 	protoSrv := protocol.NewServer(broker, cfg.Protocol.AuthToken, logger)
+	capSvc := buildLocalCapabilityService(cfg, st)
+	protoSrv.SetCapabilities(capSvc)
+	protoSrv.MountHandler("/mcp", rdmcp.NewHTTPHandler(capSvc))
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
