@@ -77,109 +77,9 @@ linters:
       analyze-types: true
       forbid:
         - pattern: '^exec\.Command(Context)?$'
-          msg: "Direct os/exec.Command calls are forbidden; use internal/runner subprocess wrappers (Setpgid cleanup, timeout, ResolveCodexBinary)."
+          msg: "Direct os/exec.Command calls are forbidden; use the reviewed internal/runner subprocess boundary."
     depguard:
       rules:
-        protocol-isolation:
-          files:
-            - "**/internal/protocol/**/*.go"
-            - "!**/*_test.go"
-          deny:
-            - pkg: "github.com/carlos-dev-yang/dev-automation/harness/internal/core"
-              desc: "internal/protocol must remain decoupled from core.Engine"
-            - pkg: "github.com/carlos-dev-yang/dev-automation/harness/internal/store"
-              desc: "internal/protocol must remain decoupled from SQLite store"
-            - pkg: "github.com/carlos-dev-yang/dev-automation/harness/internal/gateway"
-              desc: "internal/protocol must remain decoupled from channel gateways"
-        gateway-isolation:
-          files:
-            - "**/internal/gateway/**/*.go"
-            - "!**/*_test.go"
-          deny:
-            - pkg: "github.com/carlos-dev-yang/dev-automation/harness/internal/core"
-              desc: "channel gateways must talk exclusively via protocol.Transport (D-14)"
-            - pkg: "github.com/carlos-dev-yang/dev-automation/harness/internal/store"
-              desc: "channel gateways must not access SQLite store directly"
-            - pkg: "github.com/carlos-dev-yang/dev-automation/harness/internal/executor"
-              desc: "channel gateways must not invoke AI executors directly"
-        orchestrator-isolation:
-          files:
-            - "**/internal/orchestrator/**/*.go"
-            - "!**/*_test.go"
-          deny:
-            - pkg: "github.com/carlos-dev-yang/dev-automation/harness/internal/gateway"
-              desc: "orchestrator must remain channel-agnostic"
-            - pkg: "github.com/carlos-dev-yang/dev-automation/harness/internal/protocol"
-              desc: "orchestrator must not depend on external transport protocol"
-        chat-isolation:
-          files:
-            - "**/internal/chat/**/*.go"
-            - "!**/*_test.go"
-          deny:
-            - pkg: "github.com/carlos-dev-yang/dev-automation/harness/internal/core"
-              desc: "frontline chat must stay decoupled from core workflow engine"
-            - pkg: "github.com/carlos-dev-yang/dev-automation/harness/internal/store"
-              desc: "frontline chat must not access store directly"
-            - pkg: "github.com/carlos-dev-yang/dev-automation/harness/internal/gateway"
-              desc: "frontline chat must remain channel-agnostic"
-        executor-isolation:
-          files:
-            - "**/internal/executor/**/*.go"
-            - "!**/*_test.go"
-          deny:
-            - pkg: "github.com/carlos-dev-yang/dev-automation/harness/internal/core"
-              desc: "executor adapters must not depend on core"
-            - pkg: "github.com/carlos-dev-yang/dev-automation/harness/internal/store"
-              desc: "executor adapters must not depend on store"
-            - pkg: "github.com/carlos-dev-yang/dev-automation/harness/internal/gateway"
-              desc: "executor adapters must not depend on gateway"
-        skillset-isolation:
-          files:
-            - "**/internal/skillset/**/*.go"
-            - "!**/*_test.go"
-          deny:
-            - pkg: "github.com/carlos-dev-yang/dev-automation/harness/internal/core"
-              desc: "internal/skillset must remain a pure deterministic skill resolution package"
-            - pkg: "github.com/carlos-dev-yang/dev-automation/harness/internal/store"
-              desc: "internal/skillset must not depend on SQLite store"
-            - pkg: "github.com/carlos-dev-yang/dev-automation/harness/internal/protocol"
-              desc: "internal/skillset must not depend on transport protocol"
-            - pkg: "github.com/carlos-dev-yang/dev-automation/harness/internal/gateway"
-              desc: "internal/skillset must not depend on channel gateways"
-            - pkg: "github.com/carlos-dev-yang/dev-automation/harness/internal/executor"
-              desc: "internal/skillset must not invoke AI executors"
-            - pkg: "github.com/carlos-dev-yang/dev-automation/harness/internal/mcp"
-              desc: "internal/skillset must remain decoupled from MCP adapter"
-            - pkg: "github.com/carlos-dev-yang/dev-automation/harness/internal/capability"
-              desc: "internal/skillset must not depend on capability facade"
-        capability-isolation:
-          files:
-            - "**/internal/capability/**/*.go"
-            - "!**/*_test.go"
-          deny:
-            - pkg: "github.com/carlos-dev-yang/dev-automation/harness/internal/gateway"
-              desc: "capability black-box core must remain channel-agnostic"
-            - pkg: "github.com/carlos-dev-yang/dev-automation/harness/internal/protocol"
-              desc: "capability black-box core must not depend on HTTP transport protocol"
-            - pkg: "github.com/carlos-dev-yang/dev-automation/harness/internal/mcp"
-              desc: "capability black-box core must not depend on MCP adapter"
-            - pkg: "github.com/modelcontextprotocol/go-sdk/mcp"
-              desc: "MCP SDK must stay strictly isolated inside internal/mcp"
-        mcp-isolation:
-          files:
-            - "**/internal/mcp/**/*.go"
-            - "!**/*_test.go"
-          deny:
-            - pkg: "github.com/carlos-dev-yang/dev-automation/harness/internal/core"
-              desc: "MCP adapter must talk only through capability.Service"
-            - pkg: "github.com/carlos-dev-yang/dev-automation/harness/internal/store"
-              desc: "MCP adapter must not access SQLite store directly"
-            - pkg: "github.com/carlos-dev-yang/dev-automation/harness/internal/gateway"
-              desc: "MCP adapter must remain decoupled from chat gateways"
-            - pkg: "github.com/carlos-dev-yang/dev-automation/harness/internal/executor"
-              desc: "MCP adapter must not invoke AI executors directly"
-            - pkg: "github.com/carlos-dev-yang/dev-automation/harness/internal/skillset"
-              desc: "MCP adapter must delegate skill delivery through capability.Service"
         mcp-sdk-boundary:
           files:
             - "**/*.go"
@@ -203,10 +103,6 @@ linters:
       - path: internal/runner/runner\.go
         linters:
           - forbidigo
-      - path: cmd/rd-harness/main\.go
-        linters:
-          - cyclop
-          - nestif
 
 issues:
   max-issues-per-linter: 0

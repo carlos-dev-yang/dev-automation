@@ -1,5 +1,7 @@
 # Work History & Machine Handoff (작업 히스토리 및 이어하기 가이드)
 
+> 현재 상태(2026-12-06): 사용자 요청으로 구버전 하네스 구현·전용 테스트를 전체 제거했습니다. 아래 운영·검증·다음 작업 기록은 당시 상태이며 현재 실행 가능성을 뜻하지 않습니다. 전체 보존 커밋은 `03e7be3`입니다. [재구축 기준](../harness/README.md)을 참고하세요.
+
 > **목적**: 다른 머신 또는 새 AI 스레드에서 이 저장소(`dev-automation`) 작업을 즉시 이어갈 수 있도록, 현재까지의 작업 내역·검증 상태·최근 논의 합의·남은 작업(Next Actions)을 시간순으로 기록합니다.
 > 아키텍처 확정 결정(D-01 ~ D-15)은 [docs/DECISION_HISTORY.md](./DECISION_HISTORY.md)를 우선 확인합니다.
 
@@ -39,8 +41,8 @@
     * `AnthropicAPIAdapter` (`harness/internal/executor/anthropic_api.go`): Anthropic HTTP Messages API 직접 호출, 시스템 블록 `cache_control: ephemeral` Prompt Caching 적용, `TokenUsage` 파싱, 추후 클라우드 WIF(OIDC) 전환용 `AnthropicAuthProvider` 인터페이스 분리
     * `GeminiAdapter` 실측 교정: `gemini 0.22.5`의 유효 플래그 `--approval-mode default` 수정, `GOOGLE_CLOUD_PROJECT` 전달, 구조화 에러 파싱, 세션 폴백
     * 시크릿 물리/로더 완전 분리 (`harness/internal/config/dotenv.go`):
-      * 코어 전용: `~/.dev-automation/.env` (`0600`, 샘플 [harness/.env.example](../harness/.env.example)) — `ANTHROPIC_API_KEY` 등 코어 자격 증명만 로드
-      * 어댑터 전용: `~/.dev-automation/adapters/telegram.env` (`0600`, 샘플 [harness/adapters/telegram.env.example](../harness/adapters/telegram.env.example)) — `LoadTelegramAdapterEnv`로 Telegram 어댑터만 로드 (`rd-harness telegram --init`)
+      * 코어 전용: `~/.dev-automation/.env` (`0600`, 샘플 [harness/.env.example](https://github.com/carlos-dev-yang/dev-automation/blob/e73e542923809ede5ec9fb545e2250670a7ab092/harness/.env.example)) — `ANTHROPIC_API_KEY` 등 코어 자격 증명만 로드
+      * 어댑터 전용: `~/.dev-automation/adapters/telegram.env` (`0600`, 샘플 [harness/adapters/telegram.env.example](https://github.com/carlos-dev-yang/dev-automation/blob/e73e542923809ede5ec9fb545e2250670a7ab092/harness/adapters/telegram.env.example)) — `LoadTelegramAdapterEnv`로 Telegram 어댑터만 로드 (`rd-harness telegram --init`)
 
 ### Phase E — Stage 2 No-AI 기계적 검증 가드레일 · Go 린트/훅 기반 · 코어 스킬 v2.0 클린 재작성 (2026-11-29)
 * **D-15** 확정 및 구현 (AI 작업 결과의 사후 해피패스 편향·검증 누락 근본 해결):

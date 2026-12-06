@@ -5,6 +5,7 @@ profile:
   service_type: cli
   stacks: [go]
 commands:
+  # test/build_check/e2e fail explicitly until the v2 implementation and smoke exist.
   status: "git status -sb"
   lint_fast: "bash scripts/verify-go.sh fast"
   static_check: "bash scripts/verify-go.sh static"

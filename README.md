@@ -1,76 +1,44 @@
 # rd-skills
 
-멀티 AI(Antigravity/Gemini, OpenAI Codex, Claude Code, Grok 등)가 R&D 프로젝트 전반에서 공통으로 사용하는 **중앙 스킬 저장소 + Go 워크플로우 하네스(CLI · MCP)**입니다.
+여러 개발 프로젝트가 공유하는 중앙 AI 스킬 저장소이며, Go 기반 개발 하네스 v2를 준비하고 있습니다.
 
-모든 스킬은 Agent Skills 오픈 스탠다드(`skills/<skill-name>/SKILL.md`)를 따르는 **단일 플랫 폴더(SSoT)**로 중앙에서 관리하며, 개별 프로젝트는 심볼릭 링크 대신 **로컬 중앙 하네스(`rd-harness`)의 CLI 및 공식 MCP 인터페이스(`D-16`)**로 프로젝트 프로필에 맞게 조합된 스킬과 검증 관문을 받아 사용합니다.
+**현재 상태(2026-12-06): 구버전 하네스 구현을 전체 제거했습니다.** CLI, MCP, HTTP 서버, Telegram, 스킬 조회 서비스도 제공하지 않습니다. 임시 실행기나 호환 서버는 두지 않으며, 새 커널 계약부터 구현합니다.
 
-## 핵심 문서
+스킬은 계속 `skills/<name>/SKILL.md` 단일 플랫 구조로 관리합니다. Frontmatter가 탐색 메타데이터와 상태의 단일 원본입니다.
 
-- [ARCHITECTURE.md](./ARCHITECTURE.md) — Stage 1~4 파이프라인, 병렬 이중 골든셋, **스킬 선교정 → 작업 후교정** 피드백 루프, Go 하네스·CLI 계약, 디자인 시스템 지연 결정(Deferred ADR)
-- [docs/DECISION_HISTORY.md](./docs/DECISION_HISTORY.md) — 모든 핵심 의사결정(D-01 ~ D-16)과 기각된 대안·근거 기록 *(다른 AI 참여 시 필독)*
-- [docs/WORK_HISTORY.md](./docs/WORK_HISTORY.md) — 단계별 작업 히스토리, 검증 현황 및 다른 머신 이어하기 체크리스트
-- [docs/PROJECT_SETUP_GUIDE.md](./docs/PROJECT_SETUP_GUIDE.md) — 외부 프로젝트에 CLI · MCP를 연결하고 레거시 심볼릭 링크를 전환하는 표준 가이드
-- [harness/README.md](./harness/README.md) — Go 얇은 워크플로우 하네스(`rd-harness`) 빌드·로컬 서버·CLI/MCP 딜리버리·Telegram Long-Polling 운영 가이드
-- [SKILL_AUTHORING_GUIDE.md](./SKILL_AUTHORING_GUIDE.md) — `SKILL.md` 표준 Frontmatter 규격, `draft` → `official` 승격 규칙, 클린 재작성(Rewrite) 원칙
-- [AGENTS.md](./AGENTS.md) — 이 저장소 자체를 수정·관리하는 AI 에이전트 지침
-- [templates/PROJECT_AGENTS_ROUTING.md](./templates/PROJECT_AGENTS_ROUTING.md) — 개별 프로젝트의 `AGENTS.md` / `CLAUDE.md`에 붙여 넣는 단계별 MCP/CLI 라우팅 템플릿
+## 설계와 보존 기준
 
-## 디렉터리 구조
+- [v2 설계안](docs/HARNESS_V2_DESIGN.md)과 [통합 반영안](docs/HARNESS_V2_ADOPTION_PLAN.md): 구현 전 검토할 합의 후보. 모든 제안이 승인된 것은 아닙니다.
+- [의사결정 이력](docs/DECISION_HISTORY.md): 기존 결정과 기각된 대안. 구현 제거가 원칙 폐기를 뜻하지 않습니다.
+- [하네스 재구축 기준](harness/README.md): 제거 범위, 보존 자산, 이식할 인수 사례와 검증 상태.
+- [스킬 작성 가이드](SKILL_AUTHORING_GUIDE.md), [에이전트 지침](AGENTS.md): 스킬 작성·개정·승인 규칙.
+- [기존 아키텍처](ARCHITECTURE.md), [작업 이력](docs/WORK_HISTORY.md): 구버전의 설계·운영 기록.
+- [프로젝트 연결 안내](docs/PROJECT_SETUP_GUIDE.md), [라우팅 템플릿 상태](templates/PROJECT_AGENTS_ROUTING.md): 재구축 기간의 연결 제한.
+
+제거 직전 전체 스냅샷은 `03e7be3aad9c7b19617c488947050a5571d0e7fb`입니다. 구버전 코드와 전용 테스트는 이 커밋에서 확인할 수 있습니다.
+
+## 남아 있는 개발 기반
 
 ```text
-rd-skills/
-├── README.md
-├── AGENTS.md
-├── ARCHITECTURE.md
-├── SKILL_AUTHORING_GUIDE.md
-├── docs/
-│   ├── DECISION_HISTORY.md
-│   ├── PROJECT_SETUP_GUIDE.md
-│   └── WORK_HISTORY.md
-├── harness/                      # Go 얇은 워크플로우 하네스 + 로컬 실행기 + Telegram Gateway
-├── templates/
-│   └── PROJECT_AGENTS_ROUTING.md
-├── scripts/
-│   ├── validate-skills.mjs       # Frontmatter·메타데이터·링크 정합성 검증
-│   ├── verify-go.sh              # Go 하네스 기계적 검증 관문 (fast/full/audit)
-│   └── link-project.mjs          # 레거시 심볼릭 링크 해제(--unlink) 및 호환 스크립트
-└── skills/                       # 단일 플랫 구조 — core, stack:*, general, project:* 전부 일원화
-    ├── design-data-model/        # (official 코어 10종 + status:draft 이관·실험 스킬)
-    ├── design-feature-spec/
-    ├── design-system-arch/
-    ├── design-ui-ux/
-    ├── eval-release-pr-gate/
-    ├── eval-senior-quality-gate/
-    ├── gate-blueprint-check/
-    ├── impl-autonomous-slice/
-    ├── ops-remediation-director/
-    ├── ops-skill-evolution/
-    └── ...                       # 각 스킬 SKILL.md frontmatter가 유일한 인덱스(SSoT)
+skills/                  중앙 스킬과 참조 자료
+harness/go.mod           Go 모듈 정체성·언어 버전 (의존성 없음)
+harness/.golangci.yml     정적 검사·MCP SDK 경계·프로세스 실행 규칙
+harness/README.md         재구축 기준과 인수 사례
+scripts/                 스킬 검증·개발 검증·훅 설치·스킬 링크 도구
+.githooks/               커밋 검증과 main 직접 push 차단
+rd-project.yaml          저장소의 검증 명령 계약
+docs/                    의사결정·설계·검토·작업 이력
 ```
 
-## 빠른 시작
-
-### 1. 스킬 정합성 검증
+## 현재 가능한 검증
 
 ```bash
 node scripts/validate-skills.mjs
+bash scripts/verify-go.sh full
 ```
 
-### 2. 중앙 하네스 빌드·실행 및 개별 프로젝트 MCP/CLI 연결 (`D-16`)
+Go 소스가 없는 동안 `full`은 스킬·스크립트·Go 모듈·린트 설정을 검증하고 `SCAFFOLD ONLY`를 표시합니다. Go 빌드·테스트·race·fuzz·런타임 스모크가 통과했다는 의미가 아닙니다. `build`, `test`, `smoke`, `fuzz`를 직접 요청하면 미구현 오류로 종료합니다.
 
-상세 온보딩·심볼릭 링크 전환 절차는 [docs/PROJECT_SETUP_GUIDE.md](./docs/PROJECT_SETUP_GUIDE.md)와 [harness/README.md](./harness/README.md)를 참고하세요.
+Go 소스가 추가되면 린트·vet·race 테스트·빌드가 자동으로 다시 적용됩니다. 실행 패키지가 추가되면 `scripts/smoke-harness.sh`도 작성해야 `full`을 통과할 수 있습니다.
 
-```bash
-# 1) Go 하네스 빌드 및 로컬 중앙 서버 실행 (HTTP + /v1/capabilities/* + /mcp)
-cd harness && go build -o ~/.dev-automation/bin/rd-harness ./cmd/rd-harness
-rd-harness serve --protocol-only
-
-# 2) 대상 프로젝트 초기화 (rd-project.yaml 프로필 스캐폴딩 + 레거시 심볼릭 링크 정리)
-rd-harness init-project --project ../<target-project> --stacks rn,supabase --service-type mobile-app --clean-links
-
-# 3) CLI 즉시 사용 또는 MCP 연결 (5개 좁은 출입구: guide, check, submit, read, report)
-rd-harness guide --endpoint http://127.0.0.1:8787 --project-path ../<target-project> "리스트 캐싱 구현"
-rd-harness report --endpoint http://127.0.0.1:8787 --project <target-project> "<CLI/MCP/스킬 버그 또는 개선 제안>"
-```
-
-> 개별 프로젝트는 루트 `AGENTS.md`(및 필요 시 `CLAUDE.md`)에 [templates/PROJECT_AGENTS_ROUTING.md](./templates/PROJECT_AGENTS_ROUTING.md)의 5개 좁은 출입구 라우팅 표를 배치해 각 AI가 `rd_guide`, `rd_check`, `rd_submit`, `rd_read`, `rd_report`를 호출하게 하고, 단계·스택·오토메이션 분기는 하네스 내부가 처리합니다.
+기존 `~/.dev-automation/`의 바이너리·DB·증거·인증 정보는 이번 소스 정리의 대상이 아닙니다. 데이터 이전과 운영 전환은 별도 작업입니다.

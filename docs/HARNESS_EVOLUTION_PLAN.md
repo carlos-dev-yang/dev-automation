@@ -30,7 +30,7 @@
 
 모델 교체, 스킬 교정, 재계획, 체크포인트 재작업은 같은 목표를 수행하는 동안 같은 Run에 기록한다. 추가 사용자 지시는 이벤트와 계획 revision으로 남긴다. 독립적인 새 목표나 별도 개선 작업만 새 Run으로 만들고 원본 Run과 관계를 기록한다.
 
-현재 근거: [Run 모델과 저장](../harness/internal/store/store.go), [Run 생성·실행·재시도](../harness/internal/core/engine.go), [오케스트레이터 큐](../harness/internal/store/store_chat.go), [접수 레코드](../harness/internal/store/capabilities.go).
+현재 근거: [Run 모델과 저장](https://github.com/carlos-dev-yang/dev-automation/blob/e73e542923809ede5ec9fb545e2250670a7ab092/harness/internal/store/store.go), [Run 생성·실행·재시도](https://github.com/carlos-dev-yang/dev-automation/blob/e73e542923809ede5ec9fb545e2250670a7ab092/harness/internal/core/engine.go), [오케스트레이터 큐](https://github.com/carlos-dev-yang/dev-automation/blob/e73e542923809ede5ec9fb545e2250670a7ab092/harness/internal/store/store_chat.go), [접수 레코드](https://github.com/carlos-dev-yang/dev-automation/blob/e73e542923809ede5ec9fb545e2250670a7ab092/harness/internal/store/capabilities.go).
 
 ## 2. 체크포인트와 실패 규칙 확인
 

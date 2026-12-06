@@ -77,7 +77,7 @@
 
 특히 민감 파일 접근이나 외부 쓰기를 사후 diff로만 보호하면 충분하지 않다. 사전 통제가 없는 경우 되돌릴 수 없는 동작은 배정하지 않거나 해당 도구를 차단해야 한다. 저위험 로컬 편집의 사후 수락 검증과 같은 수준으로 취급하지 않는다.
 
-원본 리뷰의 “구독 CLI는 계측할 수 없다”는 일반화는 현재 코드와도 다르다. Codex 어댑터에는 JSONL에서 토큰 사용량을 추출하는 코드가 있고, Anthropic API도 usage를 반환한다. Claude·Gemini 어댑터의 현재 파서에는 같은 계측이 확인되지 않는다. 이것은 코드상 지원 차이이며, 구독 사용량을 실제 금액으로 환산하거나 누적 비용을 강제한다는 뜻은 아니다. [실행기 응답 모델](../harness/internal/executor/executor.go), [CLI 어댑터](../harness/internal/executor/adapters.go), [API 어댑터](../harness/internal/executor/anthropic_api.go).
+원본 리뷰의 “구독 CLI는 계측할 수 없다”는 일반화는 현재 코드와도 다르다. Codex 어댑터에는 JSONL에서 토큰 사용량을 추출하는 코드가 있고, Anthropic API도 usage를 반환한다. Claude·Gemini 어댑터의 현재 파서에는 같은 계측이 확인되지 않는다. 이것은 코드상 지원 차이이며, 구독 사용량을 실제 금액으로 환산하거나 누적 비용을 강제한다는 뜻은 아니다. [실행기 응답 모델](https://github.com/carlos-dev-yang/dev-automation/blob/e73e542923809ede5ec9fb545e2250670a7ab092/harness/internal/executor/executor.go), [CLI 어댑터](https://github.com/carlos-dev-yang/dev-automation/blob/e73e542923809ede5ec9fb545e2250670a7ab092/harness/internal/executor/adapters.go), [API 어댑터](https://github.com/carlos-dev-yang/dev-automation/blob/e73e542923809ede5ec9fb545e2250670a7ab092/harness/internal/executor/anthropic_api.go).
 
 ### F-03 — 다중 프로젝트와 다중 저장소 Run을 분리한다
 

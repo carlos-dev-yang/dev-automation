@@ -3,7 +3,7 @@ set -euo pipefail
 
 # Full deterministic pre-push gate.
 # 1. Enforces PR workflow by blocking direct pushes to main (unless ALLOW_MAIN_PUSH=1).
-# 2. Runs the full Go mechanical gate (full lint + depguard + vet + -race tests + CLI smoke + skill validation).
+# 2. Runs the full repository gate (scaffold checks while empty; Go checks when source exists).
 
 export PATH="/opt/homebrew/bin:/usr/local/bin:/usr/local/go/bin:${HOME}/go/bin:${PATH}"
 
