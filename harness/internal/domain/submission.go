@@ -73,13 +73,14 @@ type CollectedResult struct {
 	ExitCode           KnownInt64
 }
 type Decision struct {
-	ResumePurpose  string
-	ID             string
-	RunID          RunID
-	StepID         StepID
-	AttemptID      AttemptID
-	PlanRevision   int64
-	Details        DecisionDetails
-	ProgressRef    string
-	Answer, Status string
+	VerificationBatchID string
+	ResumePurpose       string
+	ID                  string
+	RunID               RunID
+	StepID              StepID
+	AttemptID           AttemptID
+	PlanRevision        int64
+	Details             DecisionDetails
+	ProgressRef         string
+	Answer, Status      string
 }

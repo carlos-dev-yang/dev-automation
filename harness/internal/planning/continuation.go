@@ -4,7 +4,6 @@ import (
 	"context"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/contextassembly"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/domain"
-	"strings"
 )
 
 type continuation struct {
@@ -97,13 +96,13 @@ func (c *Compiler) verificationSummary(ctx context.Context, b domain.EvaluationB
 
 func (c *Compiler) failedContinuation(ctx context.Context, scope domain.InputScope) (*verificationSummary, error) {
 	d, b := scope.Decision, scope.PreviousBatch
-	if !strings.HasPrefix(d.ProgressRef, "batch:") {
+	if d.VerificationBatchID == "" {
 		if b != nil {
 			return nil, domain.ErrConflict
 		}
 		return nil, nil
 	}
-	if b == nil || b.ID != scope.Step.CurrentBatchID || d.ProgressRef != "batch:"+b.ID || b.RunID != scope.Run.ID || b.StepID != scope.Step.ID || b.PlanRevision != scope.Run.PlanRevision || b.Generation != scope.Generation || b.ContractHash != scope.Plan.ContractHash || b.Status != "finished" || !b.Result.Result.Valid() || b.Result.Result == domain.Pass {
+	if b == nil || b.ID != scope.Step.CurrentBatchID || d.VerificationBatchID != b.ID || b.RunID != scope.Run.ID || b.StepID != scope.Step.ID || b.PlanRevision != scope.Run.PlanRevision || b.Generation != scope.Generation || b.ContractHash != scope.Plan.ContractHash || b.Status != "finished" || !b.Result.Result.Valid() || b.Result.Result == domain.Pass {
 		return nil, domain.ErrConflict
 	}
 	return c.verificationSummary(ctx, *b)

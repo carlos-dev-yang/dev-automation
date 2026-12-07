@@ -11,18 +11,22 @@ type Attachment struct {
 	Hash string `json:"hash"`
 }
 type IntakeRequest struct {
-	Actor       string         `json:"actor"`
-	Source      string         `json:"source"`
-	ExternalKey string         `json:"external_key"`
-	ProjectID   string         `json:"project_id"`
-	RepoID      string         `json:"repo_id"`
-	Text        string         `json:"text"`
-	Payload     string         `json:"payload"`
-	Attachments []Attachment   `json:"attachments"`
-	Goal        CompletionGoal `json:"goal"`
+	Routing     *RoutingRequest `json:"routing,omitempty"`
+	Actor       string          `json:"actor"`
+	Source      string          `json:"source"`
+	ExternalKey string          `json:"external_key"`
+	ProjectID   string          `json:"project_id"`
+	RepoID      string          `json:"repo_id"`
+	Text        string          `json:"text"`
+	Payload     string          `json:"payload"`
+	Attachments []Attachment    `json:"attachments"`
+	Goal        CompletionGoal  `json:"goal"`
 }
 
 func (r IntakeRequest) Validate() error {
+	if r.Routing != nil && !r.Routing.Valid() {
+		return ErrInvalidRequest
+	}
 	if r.Actor == "" || r.Source == "" || r.ExternalKey == "" || r.ProjectID == "" || r.RepoID == "" || r.Text == "" || !r.Goal.Valid() {
 		return ErrInvalidRequest
 	}

@@ -148,3 +148,11 @@ G2 완료는 실제 첫 어댑터 기준이다. 나머지 모델을 동시에 �
 현재 미지원 변경 목표는 조회로 축소하지 않고 unsupported_workflow 대기를 기록한다. 이후 변경 workflow/모호한 분류를 연결할 때 이 Router capability를 확장하며 별도 queue/직접 모델 호출을 만들지 않는다. 완료 조회는 read(resource_type=result)에서 인수한 후보의 실제 증거·답변·출처를 반환한다.
 
 초기 inquiry는 추가 Checks가 있는 설정을 지원하지 않는다. 승인 설정에 있는 검사를 제거하지 않고 실행 전에 unsupported로 대기한다. 첫 Attempt 발급 전 스킬 또는 최종 prompt의 bytes 한도 초과도 비재시도 계약 오류로 기록한다. Waiting(budget)에는 bundle_budget_exceeded code를 붙여 호출 예산 소진과 구별하며, 미실행·안전한 공유 view의 예약은 반환한다. 같은 불변 입력을 매 dispatcher 주기마다 다시 컴파일하지 않는다.
+
+### 명시적 접수 분류와 변경 공간 준비
+
+초기 구조화된 요청은 optional `routing: {assessment, grade, risk_reviewed}`를 원문과 함께 저장한다. Assessment는 intent/requirements_clear/single_slice/non_normative_confirmed/paths/risk_flags이며 이것은 요청자의 제안이다. runtime Router가 고정 registry의 eligibility, 기본 governance 경계(AGENTS.md/SKILL.md/skills/.github/.githooks), 등록 프로젝트별 추가 보호 경로를 적용한다. 보호 경로는 literal 상대 경로/디렉터리 경계로 비교하고 후보 결과의 승인 범위 검사는 별도로 유지한다. 임의 regex/DSL이나 worker가 설정을 덮어쓰는 통로를 만들지 않는다.
+
+등급은 routing.grade가 있으면 승인된 동일 workflow/grade 설정을, 없으면 runtime 기본값을 사용한다. 지원 설정 부재를 더 낮은 등급으로 대체하지 않는다. 코드의 A/B·필수 검사 하한은 등급과 독립적이다. 위험 검토가 없거나 요구가 모호한 자연어 변경 요청은 아직 quick 적격으로 추정하지 않으며 유한 bootstrap planning이 조립되기 전 unsupported 대기로 남긴다.
+
+변경은 등록 stable ref의 OID를 base로 Run branch/worktree 준비 의도에 고정한다. 준비 완료 후 동일 workspace로 Plan을 컴파일한다. 재시작·stable 전진으로 이미 고정된 base를 갱신하지 않는다. 조회의 재사용 stable view와 변경 worktree의 별도 identity/공통 reservation 계약을 유지한다. host는 실제 변경 검증 capability를 조립한 뒤 WithQuickWorkflows를 켠다.

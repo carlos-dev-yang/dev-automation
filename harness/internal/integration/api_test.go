@@ -13,7 +13,7 @@ func TestManagedAPIPreservesIntakeAndKeepsUserAuthorityOutOfWorkerScope(t *testi
 	ctx := context.Background()
 	wakes := 0
 	service := api.NewManaged(svc, func() { wakes++ })
-	request := api.Request{SchemaVersion: "v2", CommandID: "request-one", ProjectID: "p", Payload: []byte(`{"source":"chat","external_key":"external-42","repo_id":"r","text":"original text","payload":"{\"nested\":true}","attachments":[{"ref":"attachment","hash":"hash"}],"goal":"answer"}`)}
+	request := api.Request{SchemaVersion: "v2", CommandID: "request-one", ProjectID: "p", Payload: []byte(`{"source":"chat","external_key":"external-42","repo_id":"r","text":"original text","payload":"{\"nested\":true}","attachments":[{"ref":"attachment","hash":"hash"}],"goal":"answer","routing":{"grade":"lean","risk_reviewed":true,"assessment":{"intent":"inquiry","requirements_clear":true,"single_slice":false,"non_normative_confirmed":false,"paths":[],"risk_flags":[]}}}`)}
 	first, err := service.Invoke(ctx, "submit", request, api.Principal{Actor: "owner"})
 	if err != nil {
 		t.Fatal(err)
@@ -27,7 +27,7 @@ func TestManagedAPIPreservesIntakeAndKeepsUserAuthorityOutOfWorkerScope(t *testi
 		t.Fatal("retry duplicated intake", err)
 	}
 	saved, err := state.ReadRun(ctx, accepted.RunID)
-	if err != nil || saved.Request.Text != "original text" || saved.Request.Payload != `{"nested":true}` || saved.Request.ExternalKey != "external-42" || len(saved.Request.Attachments) != 1 || saved.Request.Actor != "owner" {
+	if err != nil || saved.Request.Text != "original text" || saved.Request.Payload != `{"nested":true}` || saved.Request.ExternalKey != "external-42" || len(saved.Request.Attachments) != 1 || saved.Request.Actor != "owner" || saved.Request.Routing == nil || saved.Request.Routing.Grade != "lean" {
 		t.Fatalf("lost intake: %+v %v", saved, err)
 	}
 	if _, err := service.Invoke(ctx, "submit", request, api.Principal{Actor: "intruder"}); !errors.Is(err, domain.ErrUnauthorized) {

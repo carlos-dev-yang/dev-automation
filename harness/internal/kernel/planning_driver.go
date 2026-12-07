@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/domain"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/ports"
+	"path/filepath"
 )
 
 type PlanningDriver struct {
@@ -31,6 +32,9 @@ func (d *PlanningDriver) Advance(ctx context.Context, id domain.RunID) error {
 	}
 	if d.resolver == nil {
 		return domain.ErrUnsupported
+	}
+	if run.Request.Goal != domain.GoalAnswer {
+		return d.advanceWorktree(ctx, run)
 	}
 	key := fmt.Sprintf("prepare-stable:%s:%d", run.ID, run.PlanRevision)
 	var effect domain.Effect
@@ -75,6 +79,45 @@ func (d *PlanningDriver) Advance(ctx context.Context, id domain.RunID) error {
 	}
 	spec := domain.StableViewSpec{ProjectID: project.ID, RepoID: project.RepoID, RepoPath: project.RepoPath, CommonDir: project.CommonDir, Path: domain.StableViewPath(project.WorkspaceRoot, project.ID), StableRef: project.StableRef, OID: oid, OwnerToken: owner}
 	_, err = d.service.PrepareStableView(ctx, run.ID, run.Request.Actor, spec)
+	return err
+}
+
+func (d *PlanningDriver) advanceWorktree(ctx context.Context, run domain.Run) error {
+	resource, err := d.service.store.ReadResource(ctx, "workspace:"+string(run.ID))
+	if err == nil {
+		if resource.OwnerRunID != run.ID || resource.Kind != "worktree" {
+			return domain.ErrConflict
+		}
+		switch resource.State {
+		case "present":
+			plan, err := d.builder.ProposePlan(ctx, run, resource.WorkspaceID, domain.SourceBinding{})
+			if reason := planningWaitReason(err); reason != "" {
+				return d.service.suspendUnstarted(ctx, run, reason, planningWaitCode(err))
+			}
+			if err != nil {
+				return err
+			}
+			_, err = d.service.SetPlan(ctx, run.ID, run.Request.Actor, run.Version, plan)
+			return err
+		case "planned", "creating", "unknown":
+			return nil
+		default:
+			return domain.ErrConflict
+		}
+	}
+	if !errors.Is(err, domain.ErrNotFound) {
+		return err
+	}
+	project, err := d.service.store.ReadProject(ctx, run.Request.ProjectID)
+	if err != nil {
+		return err
+	}
+	oid, err := d.resolver.ResolveStableCommit(ctx, project)
+	if err != nil {
+		return err
+	}
+	spec := domain.WorktreeSpec{RepoPath: project.RepoPath, CommonDir: project.CommonDir, Path: filepath.Join(project.WorkspaceRoot, "trees", string(run.ID)), BaseOID: oid, Branch: "refs/heads/codex/" + string(run.ID), OwnerToken: rand.Text()}
+	_, err = d.service.PrepareWorktree(ctx, run.ID, run.Request.Actor, spec)
 	return err
 }
 func (d *PlanningDriver) activate(ctx context.Context, run domain.Run) error {

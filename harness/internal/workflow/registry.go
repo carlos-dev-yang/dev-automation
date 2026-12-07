@@ -12,14 +12,8 @@ import (
 // Assessment is an explicit planning decision, not permission to write paths.
 // Unknown risk/requirements must be resolved before a quick workflow is selected.
 // Observed output scope must also be checked; these declarations are not a sandbox.
-type Assessment struct {
-	Intent                string   `json:"intent"`
-	RequirementsClear     bool     `json:"requirements_clear"`
-	SingleSlice           bool     `json:"single_slice"`
-	NonNormativeConfirmed bool     `json:"non_normative_confirmed"`
-	Paths                 []string `json:"paths"`
-	RiskFlags             []string `json:"risk_flags"`
-}
+type Assessment = domain.TaskAssessment
+
 type Definition struct {
 	ID, Version    string
 	Mutable        bool

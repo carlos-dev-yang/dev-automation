@@ -165,3 +165,5 @@ VerificationDriver는 발급된 check effect를 순서대로 실행/회수하고
 새 worker 입력에는 PreviousBatch의 ID/version/target과 실패 검사·평가 증거를 포함한다. 현재 실행 binding의 BatchID와 과거 실패 문맥을 분리한다. 후속 입력 bytes 또는 호출 한도가 부족하면 같은 불변 입력을 반복 조립하지 않고 Waiting(budget)으로 남기며 이미 생성된 작업 공간/증거를 보존한다. 예산 변경/재계획 권한은 별도 명시적 명령의 책임이다.
 
 검사 복구는 CheckSpec 배열 순서보다 우선한다. 아직 pending인 앞 검사 때문에 뒤의 executing 검사를 회수하지 못해서는 안 된다. Run 취소/미지원 workflow에서도 이미 발급된 검사 회수는 수행하며, 새 pending 실행은 원래 활성 batch 권한을 요구한다.
+
+실패 재개 식별은 커널 전용 Decision.VerificationBatchID에 저장한다. worker가 제공한 progress_ref는 자유 형식 진행 자료이며 접두사/내용으로 내부 분기나 권한을 선택하지 않는다. 과거 결정의 스키마 보강도 커널 이벤트의 명시적 결정→batch 연결로만 수행한다.

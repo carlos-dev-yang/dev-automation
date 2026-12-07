@@ -7,13 +7,14 @@ import (
 )
 
 type UserGoal struct {
-	Source      string                `json:"source"`
-	ExternalKey string                `json:"external_key"`
-	RepoID      string                `json:"repo_id"`
-	Text        string                `json:"text"`
-	Payload     string                `json:"payload"`
-	Attachments []domain.Attachment   `json:"attachments"`
-	Goal        domain.CompletionGoal `json:"goal"`
+	Routing     *domain.RoutingRequest `json:"routing,omitempty"`
+	Source      string                 `json:"source"`
+	ExternalKey string                 `json:"external_key"`
+	RepoID      string                 `json:"repo_id"`
+	Text        string                 `json:"text"`
+	Payload     string                 `json:"payload"`
+	Attachments []domain.Attachment    `json:"attachments"`
+	Goal        domain.CompletionGoal  `json:"goal"`
 }
 type RunReceipt struct {
 	RunID   domain.RunID     `json:"run_id"`
@@ -70,7 +71,7 @@ func (s *Service) invokeManaged(ctx context.Context, command string, req Request
 		if err := domain.DecodeStrict(req.Payload, &body); err != nil {
 			return nil, err
 		}
-		run, err := s.kernel.Submit(ctx, domain.IntakeRequest{Actor: p.Actor, ProjectID: req.ProjectID, RepoID: body.RepoID, Source: body.Source, ExternalKey: body.ExternalKey, Text: body.Text, Payload: body.Payload, Attachments: body.Attachments, Goal: body.Goal})
+		run, err := s.kernel.Submit(ctx, domain.IntakeRequest{Routing: body.Routing, Actor: p.Actor, ProjectID: req.ProjectID, RepoID: body.RepoID, Source: body.Source, ExternalKey: body.ExternalKey, Text: body.Text, Payload: body.Payload, Attachments: body.Attachments, Goal: body.Goal})
 		if err != nil {
 			return nil, err
 		}

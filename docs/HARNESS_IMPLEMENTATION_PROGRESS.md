@@ -562,3 +562,11 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - 후속 input에 해당 failed batch·검사 결과/참조·실패 출력·평가 보고를 포함한다. 별도 PreviousBatch authority로 연결해 새 worker가 과거 evaluator BatchID를 물려받지 않는다. 입력 한도는 그대로 적용하며 증거를 잘라 성공시키지 않는다. 호출 예산/입력 준비가 부족하면 quiescent 상태에서 Waiting 이유를 기록해 같은 입력을 계속 생성하지 않는다.
 - 독립 리뷰 `5d6f22b..1d3c63c`의 복구 우선순위 지적을 수용했다. 앞 pending A, 뒤 executing B 상태가 기존 BeginCheck API상 가능했고 coordinator가 A만 시도했다. 활성/취소 두 반례를 Red로 재현 후 전체 batch에서 executing 회수를 먼저 선택하게 교정했다. RunDriver도 이미 발급된 check 회수를 먼저 수행한다.
 - 영향 integration/planning race 및 전체 lint 통과. 실패 결과 override/자동 무한 교정은 없으며 예산 확장·재계획의 공개 운영 API는 후속 단위다.
+
+### 명시적 변경 분류·등급과 worktree 준비
+
+- 접수 원문에 optional RoutingRequest(Assessment·grade·risk_reviewed)를 보존하고 멱등 input hash에 포함한다. caller 제안은 실행 권한이 아니며 중앙 registry·승인 settings·runtime 보호 경로 하한을 통과해야 한다. 요청 등급에 맞는 설정이 없으면 다른 등급으로 낮추지 않는다.
+- Red→Green: 명확한 단일 범위/위험 검토가 있는 코드만 quick-code A/B 계약으로 계획하고, 미확인 위험·불명확 요구·governance/설정 보호 경로·미지원 원격 goal은 경량 경로로 내리지 않는다. 별도 분류 AI를 호출하지 않는다. 자연어만 있는 변경 요청의 bootstrap 분류는 후속이며 현재 unsupported 대기로 남긴다.
+- PlanningDriver는 변경 목표에 Run worktree 준비 의도를 먼저 저장한다. 준비된 base OID를 다음 stable branch 전진으로 교체하지 않고 동일 공간으로 Plan을 활성화한다. inquiry와 달리 shared stable view를 만들지 않는다. 이 경로는 아직 explicit WithQuickWorkflows를 제공한 host에만 열리며 daemon은 후속 실제 검사/후처리 조립까지 조회-only다.
+- `1d3c63c..d8a18a3` 독립 리뷰 지적을 수용: worker progress_ref의 batch: 접두사를 내부 제어값으로 오인했다. 일반 질문 재개 Red를 확인하고 Decision.VerificationBatchID 저장 필드로 분리했다. migration 018은 커널 verification.decision 이벤트와 같은 Run/Step batch 연결로만 과거 결정을 복원하며 자유 문자열은 분류 근거로 쓰지 않는다. 실제 이전 schema 복원→재오픈 migration에서 두 경우가 구분됨을 검증했다.
+- 영향 API/계획/재개/마이그레이션 race 및 lint 통과. 변경 작업의 실제 HTTP→OS provider→checks→A/B→완료 수직 조립은 다음 단위다.

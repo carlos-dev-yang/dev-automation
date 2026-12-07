@@ -385,7 +385,7 @@ func TestExecutionBindingAndDecisionAnswerSurviveFreshInput(t *testing.T) {
 	}
 	scope.Purpose = "decision_resume"
 	scope.Previous = &domain.Attempt{ID: "previous", RunID: run.ID, StepID: "step", PlanRevision: 1, Status: domain.AttemptExited, CleanupComplete: true, OutputRef: "previous-report"}
-	scope.Decision = &domain.Decision{ID: "decision", RunID: run.ID, StepID: "step", PlanRevision: 1, AttemptID: "previous", Status: "answered", Details: domain.DecisionDetails{Question: "Which behavior?", Options: []string{"A", "B"}, Impact: "API response changes"}, Answer: "Use B", ProgressRef: "progress-1"}
+	scope.Decision = &domain.Decision{ID: "decision", RunID: run.ID, StepID: "step", PlanRevision: 1, AttemptID: "previous", Status: "answered", Details: domain.DecisionDetails{Question: "Which behavior?", Options: []string{"A", "B"}, Impact: "API response changes"}, Answer: "Use B", ProgressRef: "batch:analysis-1"}
 	resumed, err := compiler.Prepare(ctx, scope)
 	if err != nil {
 		t.Fatal(err)
@@ -394,7 +394,7 @@ func TestExecutionBindingAndDecisionAnswerSurviveFreshInput(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if resumed == ref || loaded.Manifest.SummaryKind != "decision" || loaded.Manifest.Binding.Purpose != "decision_resume" || !strings.Contains(string(loaded.Prompt), "Use B") || !strings.Contains(string(loaded.Prompt), "progress-1") {
+	if resumed == ref || loaded.Manifest.SummaryKind != "decision" || loaded.Manifest.Binding.Purpose != "decision_resume" || !strings.Contains(string(loaded.Prompt), "Use B") || !strings.Contains(string(loaded.Prompt), "batch:analysis-1") {
 		t.Fatal("fresh input lost decision continuation")
 	}
 	scope.Decision.RunID = "another-run"
@@ -477,7 +477,7 @@ func TestEvaluatorInputUsesPlanHashAndCannotBorrowAnotherBatch(t *testing.T) {
 	repair.PreviousBatch = &failed
 	repair.Step.CurrentBatchID = failed.ID
 	repair.Previous = &domain.Attempt{ID: "worker", RunID: run.ID, StepID: "step", PlanRevision: 1, Status: domain.AttemptExited, CleanupComplete: true}
-	repair.Decision = &domain.Decision{ID: "repair", RunID: run.ID, StepID: "step", AttemptID: "worker", PlanRevision: 1, Status: "answered", Answer: "Fix the missing item", ProgressRef: "batch:" + failed.ID, Details: domain.DecisionDetails{Question: "Repair?", Options: []string{}, Impact: "Retry within existing scope"}}
+	repair.Decision = &domain.Decision{VerificationBatchID: failed.ID, ID: "repair", RunID: run.ID, StepID: "step", AttemptID: "worker", PlanRevision: 1, Status: "answered", Answer: "Fix the missing item", ProgressRef: "batch:" + failed.ID, Details: domain.DecisionDetails{Question: "Repair?", Options: []string{}, Impact: "Retry within existing scope"}}
 	resumed, err := compiler.Prepare(ctx, repair)
 	if err != nil {
 		t.Fatal(err)
