@@ -14,6 +14,7 @@ type StateStore interface {
 	ReadBudget(context.Context, domain.RunID) (domain.Budget, error)
 	PendingEffects(context.Context, int) ([]domain.Effect, error)
 	Attempts(context.Context, domain.RunID) ([]domain.Attempt, error)
+	PendingDecision(context.Context, domain.RunID) (domain.Decision, error)
 }
 type StateTx interface {
 	FindIntake(context.Context, string, string) (domain.Run, error)
@@ -36,4 +37,16 @@ type StateTx interface {
 	InsertAttempt(context.Context, domain.Attempt) error
 	RevokeRunTokens(context.Context, domain.RunID) error
 	InsertEffect(context.Context, domain.Effect) error
+	ReadEffect(context.Context, domain.EffectID) (domain.Effect, error)
+	SetEffectState(context.Context, domain.EffectID, string, string) error
+	ReadAttempt(context.Context, domain.AttemptID) (domain.Attempt, error)
+	WriteAttempt(context.Context, domain.Attempt, domain.AttemptStatus) error
+	SetWorkspaceReservation(context.Context, domain.WorkspaceID, domain.RunID, int64, string) error
+	FindReceipt(context.Context, domain.AttemptID, string) (domain.Receipt, error)
+	SubmissionForAttempt(context.Context, domain.AttemptID) (domain.Receipt, error)
+	InsertReceipt(context.Context, domain.Receipt) error
+	InsertDecision(context.Context, domain.Decision) error
+	ReadDecision(context.Context, string) (domain.Decision, error)
+	DecisionForAttempt(context.Context, domain.AttemptID) (domain.Decision, error)
+	AnswerDecision(context.Context, string, string) error
 }

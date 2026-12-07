@@ -104,6 +104,9 @@ func reserveExecution(ctx context.Context, tx ports.StateTx, r domain.Run, step 
 	if w.ProjectID != r.Request.ProjectID || w.RepoID != r.Request.RepoID || (step.Spec.Mutable && w.Mode != "run_worktree") {
 		return 0, domain.ErrUnauthorized
 	}
+	if w.OwnerRunID == r.ID && w.Reservation == "held" && w.Lifecycle == "active" {
+		return w.Generation, nil
+	}
 	if err := tx.ReserveWorkspace(ctx, w.ID, r.ID, w.Generation); err != nil {
 		return 0, err
 	}

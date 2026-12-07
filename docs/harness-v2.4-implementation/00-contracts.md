@@ -156,6 +156,7 @@ terminal Run을 동일 명령으로 다시 active로 만들지 않는다. 후속
 | ready → verifying | gate의 고정 입력·실행권 확인과 검증 주기 생성, worker 없음 |
 | submitting → ready | completed의 마무리 요건 충족 시 next purpose=submission_finalize, reservation 유지·종전 writer 종료 확인 |
 | running → submitting | 제출 receipt 또는 자발 종료 결과 회수 시작. 아직 검증 아님 |
+| blocked → submitting | 동일 Attempt 회수/정리 장애 해소, writer 종료·현재 receipt 확인. 작업을 다시 실행하지 않고 후보 수집/결정 처리를 이어 감 |
 | submitting → verifying | 종료·회수·필수 정리, 후보/보고 유효. 같은 tx에서 검증 주기/필수 행동 확정, 필요한 reservation 유지 |
 | running/submitting/verifying → blocked | decision/quota/증거 등 대기 사유 기록. 살아 있는 Attempt는 정지·회수, 결과 불명은 공간 blocked |
 | verifying → accepted/rejected/errored | 현재 후보의 유효 판정. PASS/FAIL/ERROR 또는 복구 불가 INCONCLUSIVE 대응을 기록 |
@@ -250,3 +251,5 @@ ID는 `crypto/rand`로 생성한 opaque 문자열이며 서로 다른 ID 타입�
 | I00-S4 | 최소 포트·fake 형태 | unknown start/stop과 부분 준비 자원을 표현 가능 |
 
 완료: I01~I05 담당자가 공통 타입으로 연결할 수 있다. 실제 프로세스·SQLite·MCP SDK 도입은 후속 단위다. 새 포트를 추가할 때는 현재 필요한 호출자가 있어야 한다.
+
+회수 정리 실패 시 정상 Run은 waiting(cleanup_required), 취소 중 Run은 stopping을 유지하고 cleanup_required 원인을 기록한다. 두 경우 모두 workspace reservation을 blocked로 보존하며, 회수 성공만으로 취소 의도를 해제하지 않는다.

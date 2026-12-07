@@ -63,6 +63,9 @@ type Workspace struct {
 	Generation                                            int64
 }
 type Attempt struct {
+	Handle                   ExecutionHandle
+	OutputRef                string
+	CleanupComplete, Dirty   bool
 	ID                       AttemptID
 	RunID                    RunID
 	StepID                   StepID

@@ -19,15 +19,15 @@ func (t *transaction) RevokeRunTokens(ctx context.Context, id domain.RunID) erro
 	return err
 }
 func (s *Store) Attempts(ctx context.Context, id domain.RunID) ([]domain.Attempt, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT id,run_id,step_id,plan_revision,coalesce(workspace_id,''),coalesce(generation,0),status,role,purpose,token_hash,token_revoked,deadline,input_ref,mutable FROM attempts WHERE run_id=? ORDER BY id`, id)
+	rows, err := s.db.QueryContext(ctx, "SELECT "+attemptColumns+" FROM attempts WHERE run_id=? ORDER BY id", id)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	result := []domain.Attempt{}
 	for rows.Next() {
-		var a domain.Attempt
-		if err := rows.Scan(&a.ID, &a.RunID, &a.StepID, &a.PlanRevision, &a.WorkspaceID, &a.Generation, &a.Status, &a.Role, &a.Purpose, &a.TokenHash, &a.TokenRevoked, &a.Deadline, &a.InputRef, &a.Mutable); err != nil {
+		a, err := scanAttempt(rows)
+		if err != nil {
 			return nil, err
 		}
 		result = append(result, a)

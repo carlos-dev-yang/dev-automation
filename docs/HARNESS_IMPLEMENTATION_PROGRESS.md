@@ -6,7 +6,7 @@
 
 - 메인 에이전트가 구현. 서브에이전트 없음. 주요 phase별 읽기 전용 리뷰는 별도 채팅.
 - 테스트 선작성→실패 확인→구현→영향 검사→커밋. 주요 phase에서 전체 검증·설계 대조.
-- 현재: V1 제거 후 Go 구현 없음. 설계/추가 리뷰/후처리 문서를 구현 기준으로 먼저 커밋한다.
+- 현재: P0 계약과 P1 접수/실행권/제출·결정 경로 구현 중. 실제 OS 실행기·제품 진입점은 아직 미연결.
 - 기존 Go 1.26.3 최소 버전, 로컬 Go 1.27.4 / golangci-lint 2.15.0. Node 스킬 검증기는 유지.
 - 외부 runtime·임시 테스트 자원만 사용. 운영 DB/원격 설정/실제 작업 브랜치를 변경하지 않는다.
 
@@ -24,11 +24,11 @@
 
 ## 검증·설계 교정·리뷰 이력
 
-아직 제품 검증 없음. 문서 링크/Go 예제 문법 검사는 구현 인수 근거가 아니다.
+순수 계약과 임시 실제 SQLite 시나리오는 검증했다. 제품/실제 provider 운영 검증은 아직 없다.
 
 ## 다음 작업
 
-기계적 import/exec 경계를 V2.4 패키지 구조로 보강하고 P0 시나리오 테스트를 먼저 작성한다. 각 phase 결과와 리뷰 대상 커밋을 여기에 갱신한다.
+다음: P1 증거 저장·후보·검증 batch·Fan-in·terminal 후처리 의도. 이후 실제 실행기/CLI를 연결한다.
 
 ### 준비 완료
 
@@ -69,3 +69,11 @@
 - 취소 actor 확인·멱등 intent·token 폐기와 stop effect, 취소 후 ready 조회 및 직접 claim 차단.
 - 실제 SQLite/race 집중 검증. schema 확장으로 migration fixture가 여러 행을 한 키로 바꾸던 테스트 오류를 교정하고 unknown migration을 사전 거부하도록 명시화.
 - 아직 gate 발급/실제 실행/제출은 미연결. 미지원 gate를 worker로 실행하지 않고 명시 오류로 남김; 다음 Slice에서 같은 커널의 검증 행동으로 구현.
+
+### P1-C 제출·결정·회수
+
+- receipt를 stop 이전에 영속 저장하고, token 폐기 후 동일 요청의 receipt를 반환한다. payload 충돌·stale 권한은 거부한다.
+- dirty 질문은 finalizer 없이 같은 Run에 보존하고 답변 후 새 Attempt로 재개한다. 불명 spawn은 workspace를 차단한다.
+- 시나리오 Red→Green: 정리 실패 중 답변 저장 후 회수 복구가 재개되지 않던 전이 누락을 교정. I00에 동일 Attempt의 blocked→submitting 회수 복구를 명시했다.
+- 취소 중 회수 실패 반례에서 stopping→waiting 전이 오류를 재현. stopping/cancel intent를 유지하며 cleanup blocker만 기록하도록 교정했다. 정상 경로와 취소 모두 필수 정리 전 workspace 재사용 불가.
+- 집중 SQLite/race 및 lint 검증. 제출/회수는 내부 관측 API이며 실제 OS·증거 파일 검증은 다음 단위에서 연결한다.

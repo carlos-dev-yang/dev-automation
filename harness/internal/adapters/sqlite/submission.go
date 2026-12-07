@@ -1,0 +1,99 @@
+package sqlite
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"github.com/carlos-dev-yang/dev-automation/harness/internal/domain"
+)
+
+const attemptColumns = `id,run_id,step_id,plan_revision,coalesce(workspace_id,''),coalesce(generation,0),status,role,purpose,token_hash,token_revoked,deadline,input_ref,mutable,handle_json,output_ref,cleanup_complete,dirty`
+
+type scanner interface{ Scan(...any) error }
+
+func scanAttempt(row scanner) (domain.Attempt, error) {
+	var a domain.Attempt
+	var handle string
+	err := row.Scan(&a.ID, &a.RunID, &a.StepID, &a.PlanRevision, &a.WorkspaceID, &a.Generation, &a.Status, &a.Role, &a.Purpose, &a.TokenHash, &a.TokenRevoked, &a.Deadline, &a.InputRef, &a.Mutable, &handle, &a.OutputRef, &a.CleanupComplete, &a.Dirty)
+	if err != nil {
+		return a, mapError(err)
+	}
+	err = domain.DecodeStrict([]byte(handle), &a.Handle)
+	return a, err
+}
+func (t *transaction) ReadAttempt(ctx context.Context, id domain.AttemptID) (domain.Attempt, error) {
+	return scanAttempt(t.tx.QueryRowContext(ctx, "SELECT "+attemptColumns+" FROM attempts WHERE id=?", id))
+}
+func (t *transaction) WriteAttempt(ctx context.Context, a domain.Attempt, expected domain.AttemptStatus) error {
+	b, err := json.Marshal(a.Handle)
+	if err != nil {
+		return err
+	}
+	result, err := t.tx.ExecContext(ctx, `UPDATE attempts SET status=?,token_hash=?,token_revoked=?,handle_json=?,output_ref=?,cleanup_complete=?,dirty=? WHERE id=? AND status=?`, a.Status, a.TokenHash, a.TokenRevoked, string(b), a.OutputRef, a.CleanupComplete, a.Dirty, a.ID, expected)
+	return changed(result, err)
+}
+func (t *transaction) ReadEffect(ctx context.Context, id domain.EffectID) (domain.Effect, error) {
+	var e domain.Effect
+	err := t.tx.QueryRowContext(ctx, `SELECT id,run_id,coalesce(attempt_id,''),kind,idempotency_key,state,payload,created_at FROM effects WHERE id=?`, id).Scan(&e.ID, &e.RunID, &e.AttemptID, &e.Kind, &e.Key, &e.State, &e.Payload, &e.CreatedAt)
+	return e, mapError(err)
+}
+func (t *transaction) SetEffectState(ctx context.Context, id domain.EffectID, from, to string) error {
+	result, err := t.tx.ExecContext(ctx, "UPDATE effects SET state=? WHERE id=? AND state=?", to, id, from)
+	return changed(result, err)
+}
+func (t *transaction) SetWorkspaceReservation(ctx context.Context, id domain.WorkspaceID, owner domain.RunID, generation int64, state string) error {
+	result, err := t.tx.ExecContext(ctx, `UPDATE workspaces SET reservation=?,owner_run_id=CASE WHEN ?='free' THEN NULL ELSE owner_run_id END WHERE id=? AND owner_run_id=? AND generation=? AND lifecycle='active'`, state, state, id, owner, generation)
+	return changed(result, err)
+}
+func scanReceipt(row *sql.Row) (domain.Receipt, error) {
+	var r domain.Receipt
+	var raw string
+	err := row.Scan(&r.ID, &r.RunID, &r.AttemptID, &r.PayloadHash, &raw)
+	if err != nil {
+		return r, mapError(err)
+	}
+	err = domain.DecodeStrict([]byte(raw), &r.Submission)
+	return r, err
+}
+
+const receiptColumns = `SELECT command_id,run_id,attempt_id,payload_hash,submission_json FROM command_receipts`
+
+func (t *transaction) FindReceipt(ctx context.Context, id domain.AttemptID, command string) (domain.Receipt, error) {
+	return scanReceipt(t.tx.QueryRowContext(ctx, receiptColumns+" WHERE attempt_id=? AND command_id=?", id, command))
+}
+func (t *transaction) SubmissionForAttempt(ctx context.Context, id domain.AttemptID) (domain.Receipt, error) {
+	return scanReceipt(t.tx.QueryRowContext(ctx, receiptColumns+" WHERE attempt_id=?", id))
+}
+func (t *transaction) InsertReceipt(ctx context.Context, r domain.Receipt) error {
+	b, err := json.Marshal(r.Submission)
+	if err != nil {
+		return err
+	}
+	_, err = t.tx.ExecContext(ctx, "INSERT INTO command_receipts(attempt_id,command_id,run_id,payload_hash,submission_json) VALUES(?,?,?,?,?)", r.AttemptID, r.ID, r.RunID, r.PayloadHash, string(b))
+	return mapError(err)
+}
+
+const decisionColumns = `SELECT id,run_id,step_id,attempt_id,plan_revision,question,answer,status FROM decisions`
+
+func scanDecision(row *sql.Row) (domain.Decision, error) {
+	var d domain.Decision
+	err := row.Scan(&d.ID, &d.RunID, &d.StepID, &d.AttemptID, &d.PlanRevision, &d.Question, &d.Answer, &d.Status)
+	return d, mapError(err)
+}
+func (t *transaction) InsertDecision(ctx context.Context, d domain.Decision) error {
+	_, err := t.tx.ExecContext(ctx, "INSERT INTO decisions(id,run_id,step_id,attempt_id,plan_revision,question,answer,status) VALUES(?,?,?,?,?,?,?,?)", d.ID, d.RunID, d.StepID, d.AttemptID, d.PlanRevision, d.Question, d.Answer, d.Status)
+	return mapError(err)
+}
+func (t *transaction) ReadDecision(ctx context.Context, id string) (domain.Decision, error) {
+	return scanDecision(t.tx.QueryRowContext(ctx, decisionColumns+" WHERE id=?", id))
+}
+func (t *transaction) DecisionForAttempt(ctx context.Context, id domain.AttemptID) (domain.Decision, error) {
+	return scanDecision(t.tx.QueryRowContext(ctx, decisionColumns+" WHERE attempt_id=?", id))
+}
+func (s *Store) PendingDecision(ctx context.Context, id domain.RunID) (domain.Decision, error) {
+	return scanDecision(s.db.QueryRowContext(ctx, decisionColumns+" WHERE run_id=? AND status='open' ORDER BY id LIMIT 1", id))
+}
+func (t *transaction) AnswerDecision(ctx context.Context, id, answer string) error {
+	result, err := t.tx.ExecContext(ctx, "UPDATE decisions SET answer=?,status='answered' WHERE id=? AND status='open'", answer, id)
+	return changed(result, err)
+}
