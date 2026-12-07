@@ -70,3 +70,15 @@ func (t *transaction) CompleteWorkspacePreparation(ctx context.Context, id domai
 	result, err := t.tx.ExecContext(ctx, `UPDATE workspaces SET reservation='free',owner_effect_id=NULL WHERE id=? AND reservation='blocked' AND owner_effect_id=? AND generation=0 AND lifecycle='active'`, id, effect)
 	return changed(result, err)
 }
+
+func (t *transaction) RetireWorkspace(ctx context.Context, id domain.WorkspaceID, run domain.RunID, effect domain.EffectID, generation int64) error {
+	result, err := t.tx.ExecContext(ctx, `UPDATE workspaces SET lifecycle='retiring',reservation='blocked',owner_run_id=NULL,owner_effect_id=?
+ WHERE id=? AND created_for_run_id=? AND mode='run_worktree' AND lifecycle='active' AND generation=? AND owner_effect_id IS NULL
+ AND (reservation='free' OR owner_run_id=?)
+ AND NOT EXISTS(SELECT 1 FROM attempts WHERE workspace_id=? AND (status<>'exited' OR cleanup_complete=0))`, effect, id, run, generation, run, id)
+	return changed(result, err)
+}
+func (t *transaction) MarkWorkspaceRemoved(ctx context.Context, id domain.WorkspaceID, effect domain.EffectID, generation int64) error {
+	result, err := t.tx.ExecContext(ctx, `UPDATE workspaces SET lifecycle='removed',reservation='free',owner_run_id=NULL,owner_effect_id=NULL WHERE id=? AND lifecycle='retiring' AND reservation='blocked' AND owner_effect_id=? AND generation=?`, id, effect, generation)
+	return changed(result, err)
+}

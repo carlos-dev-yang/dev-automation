@@ -1,0 +1,214 @@
+//go:build darwin
+
+package workspace_test
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/carlos-dev-yang/dev-automation/harness/internal/adapters/evidencefs"
+	"github.com/carlos-dev-yang/dev-automation/harness/internal/adapters/preservation"
+	"github.com/carlos-dev-yang/dev-automation/harness/internal/adapters/sqlite"
+	"github.com/carlos-dev-yang/dev-automation/harness/internal/domain"
+	"github.com/carlos-dev-yang/dev-automation/harness/internal/kernel"
+	"github.com/carlos-dev-yang/dev-automation/harness/internal/ports"
+)
+
+type failingPreserver struct {
+	ports.ResultPreserver
+	fail   bool
+	calls  int
+	result domain.PreservedResult
+}
+
+func (p *failingPreserver) Preserve(ctx context.Context, r domain.WorktreePreservation) (domain.PreservedResult, error) {
+	p.calls++
+	if p.fail {
+		return domain.PreservedResult{}, errors.New("evidence unavailable")
+	}
+	result, err := p.ResultPreserver.Preserve(ctx, r)
+	p.result = result
+	return result, err
+}
+
+type lostRemovalStore struct {
+	ports.StateStore
+	fail bool
+}
+
+func (s *lostRemovalStore) Transact(ctx context.Context, fn func(ports.StateTx) error) error {
+	return s.StateStore.Transact(ctx, func(tx ports.StateTx) error { return fn(lostRemovalTx{tx, s}) })
+}
+
+type lostRemovalTx struct {
+	ports.StateTx
+	parent *lostRemovalStore
+}
+
+func (t lostRemovalTx) MarkWorkspaceRemoved(ctx context.Context, id domain.WorkspaceID, owner domain.EffectID, generation int64) error {
+	if t.parent.fail {
+		return errors.New("lost deletion DB commit")
+	}
+	return t.StateTx.MarkWorkspaceRemoved(ctx, id, owner, generation)
+}
+
+// The terminal/gate ledger is the precondition here. Earlier scenarios exercise
+// gate acceptance; this test exercises real Git preservation/deletion with SQLite.
+func TestFinalizationPreservesBeforeDeletingAndKeepsUnmergedBranch(t *testing.T) {
+	for _, outcome := range []domain.RunStatus{domain.RunDone, domain.RunCancelled} {
+		t.Run(string(outcome), func(t *testing.T) {
+			provider, git, repo := fixture(t)
+			ctx := context.Background()
+			r := resource(t, provider, git, repo, "finalize-run")
+			if _, err := provider.Create(ctx, r); err != nil {
+				t.Fatal(err)
+			}
+			r.State = "present"
+			evidence, err := evidencefs.Open(t.TempDir())
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer evidence.Close()
+			staged, err := evidence.Stage(ctx, bytes.NewBufferString("preserved terminal gate proof"), 4096)
+			if err != nil {
+				t.Fatal(err)
+			}
+			manifest, err := evidence.Finalize(ctx, staged)
+			if err != nil {
+				t.Fatal(err)
+			}
+			state, err := sqlite.Open(ctx, filepath.Join(t.TempDir(), "state.sqlite"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer state.Close()
+			now := time.Now()
+			err = state.Transact(ctx, func(tx ports.StateTx) error {
+				project := domain.Project{ID: "p", Owner: "owner", RepoID: "r", RepoPath: r.Worktree.RepoPath, CommonDir: r.Worktree.CommonDir, StableRef: "refs/heads/main", WorkspaceRoot: filepath.Dir(filepath.Dir(r.Worktree.Path))}
+				if err := tx.InsertProject(ctx, project); err != nil {
+					return err
+				}
+				run := domain.Run{ID: r.OwnerRunID, Status: outcome, Version: 1, PlanRevision: 1, Request: domain.IntakeRequest{Actor: "owner", Source: "cli", ExternalKey: "terminal", ProjectID: "p", RepoID: "r", Text: "fixture", Goal: domain.GoalValidated}}
+				if err := tx.InsertRun(ctx, run); err != nil {
+					return err
+				}
+				if err := tx.InsertPlan(ctx, domain.PlanRecord{RunID: run.ID, Revision: 1, Plan: domain.Plan{Workflow: "quick-code"}}); err != nil {
+					return err
+				}
+				if err := tx.InsertWorkspace(ctx, domain.Workspace{ID: r.WorkspaceID, CreatedForRunID: run.ID, ProjectID: "p", RepoID: "r", Path: r.Worktree.Path, Mode: "run_worktree", Lifecycle: "active", Reservation: "free", Generation: 1}); err != nil {
+					return err
+				}
+				if err := tx.InsertEffect(ctx, domain.Effect{ID: r.EffectID, RunID: run.ID, Kind: "prepare_workspace", Key: string(r.EffectID), State: "succeeded", Payload: "{}"}); err != nil {
+					return err
+				}
+				if err := tx.InsertResource(ctx, r); err != nil {
+					return err
+				}
+				if err := tx.PutArtifact(ctx, manifest); err != nil {
+					return err
+				}
+				step := domain.Step{ID: "work", RunID: run.ID, PlanRevision: 1, Version: 1, Status: domain.StepAccepted, Spec: domain.StepSpec{Kind: domain.StepWork, Mutable: true, WorkspaceID: r.WorkspaceID}}
+				if err := tx.InsertStep(ctx, step); err != nil {
+					return err
+				}
+				attempt := domain.Attempt{ID: "work-attempt", RunID: run.ID, StepID: step.ID, PlanRevision: 1, WorkspaceID: r.WorkspaceID, Generation: 1, Status: domain.AttemptExited, Role: "worker", Purpose: "work", TokenHash: "fixture-token", TokenRevoked: true, InputRef: manifest.ID, CleanupComplete: true, OutputRef: manifest.ID, TranscriptRef: manifest.ID}
+				if err := tx.InsertAttempt(ctx, attempt); err != nil {
+					return err
+				}
+				if err := tx.WriteAttempt(ctx, attempt, domain.AttemptExited); err != nil {
+					return err
+				}
+				if err := tx.PutCandidate(ctx, domain.Candidate{StepID: step.ID, AttemptID: attempt.ID, PlanRevision: 1, Generation: 1, Target: domain.Target{Kind: domain.TargetCommit, Commit: &domain.CommitTarget{RepoID: "r", OID: r.Worktree.BaseOID}}, Manifest: manifest, Report: manifest}); err != nil {
+					return err
+				}
+				eid := domain.EffectID("post_run_finalize:" + string(run.ID))
+				if err := tx.InsertEffect(ctx, domain.Effect{ID: eid, RunID: run.ID, Kind: "post_run_finalize", Key: string(eid), State: "pending", Payload: "{}"}); err != nil {
+					return err
+				}
+				return tx.InsertFinalization(ctx, domain.Finalization{RunID: run.ID, EffectID: eid, PolicyVersion: "local-v1", Status: "pending", Manifest: manifest})
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			archive, err := preservation.Open(t.TempDir(), git, provider, evidence)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer archive.Close()
+			preserver := &failingPreserver{ResultPreserver: archive, fail: true}
+			store := &lostRemovalStore{StateStore: state}
+			svc := kernel.New(store, kernel.WithEvidence(evidence), kernel.WithClock(func() time.Time { return now }))
+			finalizer := kernel.NewFinalizationDriver(svc, nil, kernel.WithResultPreservation(preserver, provider))
+			final, err := finalizer.Advance(ctx, r.OwnerRunID)
+			if outcome == domain.RunCancelled {
+				if err != nil || final.Status != "blocked" || preserver.calls != 0 {
+					t.Fatalf("cancelled result auto-disposed: %+v %v", final, err)
+				}
+				if _, err := provider.Inspect(ctx, r); err != nil {
+					t.Fatal(err)
+				}
+				return
+			}
+			if err == nil {
+				t.Fatal("preservation error hidden")
+			}
+			if _, err := provider.Inspect(ctx, r); err != nil {
+				t.Fatal("preservation failure deleted source", err)
+			}
+			preserver.fail = false
+			now = now.Add(2 * time.Second)
+			if _, err := finalizer.Advance(ctx, r.OwnerRunID); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := provider.Inspect(ctx, r); err != nil {
+				t.Fatal("preservation alone deleted source", err)
+			}
+			store.fail = true
+			if _, err := finalizer.Advance(ctx, r.OwnerRunID); err == nil {
+				t.Fatal("lost deletion write ignored")
+			}
+			store.fail = false
+			finalizer = kernel.NewFinalizationDriver(svc, nil, kernel.WithResultPreservation(preserver, provider))
+			if err := finalizer.Recover(ctx, r.OwnerRunID); err != nil {
+				t.Fatal(err)
+			}
+			final, err = finalizer.Advance(ctx, r.OwnerRunID)
+			if err != nil || final.Status != "blocked" || !strings.Contains(final.Blocker, "awaiting_integration") {
+				t.Fatalf("unmerged result falsely finalized: %+v %v", final, err)
+			}
+			w, err := state.ReadWorkspace(ctx, r.WorkspaceID)
+			if err != nil || w.Lifecycle != "removed" {
+				t.Fatalf("workspace not retired: %+v %v", w, err)
+			}
+			current, err := state.ReadResource(ctx, r.ID)
+			if err != nil || current.State != "retiring" {
+				t.Fatalf("branch omitted from inventory: %+v %v", current, err)
+			}
+			if err := provider.ObserveRemoved(ctx, current, r.Worktree.BaseOID); err != nil {
+				t.Fatal(err)
+			}
+			if tip, err := git.ResolveCommit(ctx, repo, r.Worktree.Branch); err != nil || tip != r.Worktree.BaseOID {
+				t.Fatalf("unmerged branch lost: %s %v", tip, err)
+			}
+			if err := evidence.Verify(ctx, preserver.result.Bundle); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := finalizer.Advance(ctx, r.OwnerRunID); err != nil {
+				t.Fatal(err)
+			}
+			if preserver.calls != 2 {
+				t.Fatal("repeated successful preservation")
+			}
+			now = now.Add(6 * time.Minute)
+			final, err = finalizer.Advance(ctx, r.OwnerRunID)
+			if err != nil || !strings.Contains(final.Blocker, "awaiting_integration") {
+				t.Fatalf("completed cleanup deadline hid integration wait: %+v %v", final, err)
+			}
+		})
+	}
+}

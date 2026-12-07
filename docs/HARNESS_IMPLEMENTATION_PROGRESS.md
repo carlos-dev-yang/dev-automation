@@ -6,7 +6,7 @@
 
 - 메인 에이전트가 구현. 서브에이전트 없음. 주요 phase별 읽기 전용 리뷰는 별도 채팅.
 - 테스트 선작성→실패 확인→구현→영향 검사→커밋. 주요 phase에서 전체 검증·설계 대조.
-- 현재: P0 계약, P1 접수/실행권/제출·검증·terminal과 P2 스킬 조회 CLI·macOS 프로세스 기반을 구현했다. 실제 AI·workspace·dispatcher 운영 연결은 진행 중이며 전체 구현 완료 전이다.
+- 현재: P0 계약, P1 접수/실행권/제출·검증·terminal, P2 스킬 조회 CLI·MCP preview, 실제 macOS 프로세스/로컬 CLI 입력·후보 회수, Run worktree 소유·결과 보존·후처리를 구현했다. 실제 유료 AI/단일 daemon 운영 조립·stable_view·원격 인수는 진행 전이며 전체 구현 완료 전이다.
 - 기존 Go 1.26.3 최소 버전, 로컬 Go 1.27.4 / golangci-lint 2.15.0. Node 스킬 검증기는 유지.
 - 외부 runtime·임시 테스트 자원만 사용. 운영 DB/원격 설정/실제 작업 브랜치를 변경하지 않는다.
 
@@ -28,7 +28,7 @@
 
 ## 다음 작업
 
-다음: 실제 Git/workspace 소유·보존·정리, 입력/신뢰 snapshot·ContextAssembler, usage/resource 영속 범위와 단일 dispatcher, CLI·HTTP·MCP 및 workflow 연결. 아래 이력의 마지막 항목과 git 상태를 함께 확인한다.
+다음: I13 연결 독립 리뷰, 프로젝트 재사용 stable_view, usage 비용 기록과 단일 dispatcher/daemon, CLI·HTTP·managed MCP, I07 통합 근거와 local branch 폐기. 이후 P3~P5를 진행한다. 입력/신뢰 snapshot·ContextAssembler와 로컬 실행/보존 어댑터는 구현돼 있으므로 다시 처음부터 작성하지 않는다. 아래 이력의 마지막 항목과 git 상태를 함께 확인한다.
 
 ### 준비 완료
 
@@ -417,3 +417,10 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - 결과 ref 전체 bundle의 독립 bare 복원과 필수 객체 확인을 보존 어댑터에 연결했다. bundle/검증 manifest는 증거 저장소에 확정하고 private restore scratch는 영수증/identity에 따라 제거한다. source의 dirty·ignored·tip 변경과 잘못된 owner는 거부한다.
 - 테스트를 먼저 추가해 미구현 패키지 Red를 확인했다. 실제 Git에서 evidence에 저장된 bundle 바이트를 다시 꺼내 두 번째 독립 저장소에 복원했고, scratch 제거·반복 호출 시 같은 ref·foreign owner·재사용 경로 보존을 검증했다. focused workspace 테스트와 lint Green.
 - export/restore 중 crash로 명령 종료가 불명확한 경우 자동 재실행/강제 삭제하지 않는다. 해당 scratch와 원본은 보존하고 blocker로 노출하는 초기 복구 경계다. 현재 P2의 단일 결과 ref에 도달 가능한 base/candidate를 보존하며, P3의 분리된 checkpoint history는 해당 단계에서 명시 ref 확장이 필요하다. 커널 후처리의 보존/제거 발급 연결은 다음 단위다.
+
+### I13 결과 보존→worktree 폐기 영속 연결
+
+- terminal done의 프로젝트/Run/공간 소유와 accepted 후보를 기준으로 보존 범위를 고정한다. 기존 workspace reservation을 후처리 effect에 넘겨 retiring으로 예약하고, scratch 설명/owner token/예상 tip/필수 객체를 effects payload에 저장한 후에만 보존 어댑터를 호출한다.
+- bundle/manifest 검증·DB 참조 확정 후 별도 remove_worktree effect가 정확한 경로를 제거한다. workspace는 removed tombstone이 되지만 Resource는 로컬 branch까지 포괄하므로 retiring으로 유지한다. 미머지는 awaiting_integration이며, cancelled/failed 결과는 result_decision_required다. 완료 Run을 다시 active로 전환하지 않는다.
+- 실제 Git+SQLite 테스트 선작성 Red→Green: 보존 실패 시 source 유지, 성공 보존만으로 source 미삭제, 물리 삭제 뒤 DB 장애/재시작 부재 관측 복구, 미머지 branch 유지, 반복 호출 무변화, 취소 결과 자동 폐기 금지. 셀프 리뷰에서 이미 끝난 worktree 정리를 전체 관리 기한 경과가 덮어 가리던 오류도 반례 Red로 확인하고 awaiting_integration을 유지하도록 교정했다.
+- focused workspace/integration/planning race와 lint Green. primitive와 커널 조합으로 로컬 폐기 경계를 검증했으며, 운영 daemon/실제 merge ledger/branch 삭제는 아직 미구현이다. 후처리 API 조회·명시 재시도와 Git 관리 명령 자체의 임시 capture 수거도 조립 과정에서 남은 항목이다.

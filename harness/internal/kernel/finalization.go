@@ -14,12 +14,18 @@ import (
 // FinalizationDriver performs only terminal resource management. It never
 // allocates an AI Attempt, changes the Run outcome or issues integration writes.
 type FinalizationDriver struct {
-	service *Service
-	runtime ports.RuntimeCleaner
+	preserver ports.ResultPreserver
+	workspace ports.WorkspaceRemover
+	service   *Service
+	runtime   ports.RuntimeCleaner
 }
 
-func NewFinalizationDriver(s *Service, runtime ports.RuntimeCleaner) *FinalizationDriver {
-	return &FinalizationDriver{service: s, runtime: runtime}
+func NewFinalizationDriver(s *Service, runtime ports.RuntimeCleaner, options ...FinalizationOption) *FinalizationDriver {
+	d := &FinalizationDriver{service: s, runtime: runtime}
+	for _, option := range options {
+		option(d)
+	}
+	return d
 }
 
 type cleanupPayload struct {
@@ -45,6 +51,12 @@ func (d *FinalizationDriver) Advance(ctx context.Context, id domain.RunID) (doma
 	}
 	var callErrors []error
 	for _, r := range resources {
+		if r.Kind == "worktree" && r.State != "removed" {
+			if err := d.advanceWorktree(ctx, id, r); err != nil {
+				callErrors = append(callErrors, err)
+			}
+			continue
+		}
 		if r.State == "removed" || r.Kind != "local_execution" {
 			continue
 		}
@@ -213,10 +225,7 @@ func (d *FinalizationDriver) beginRuntime(ctx context.Context, run domain.RunID,
 		} else if err != nil {
 			return err
 		}
-		if e.State != "pending" && e.State != "failed" {
-			return nil
-		}
-		if e.ExecutionTries >= 2 || e.NextEligibleAt > now || (e.ManagementDeadline > 0 && now >= e.ManagementDeadline) {
+		if !claimableCleanup(e, now) {
 			return nil
 		}
 		if err := matchCleanup(e, r); err != nil {
@@ -307,6 +316,12 @@ func (d *FinalizationDriver) Recover(ctx context.Context, id domain.RunID) error
 		return err
 	}
 	for _, r := range resources {
+		if r.Kind == "worktree" && r.State == "retiring" {
+			if err := d.recoverWorktree(ctx, id, r); err != nil {
+				return err
+			}
+			continue
+		}
 		if r.Kind != "local_execution" || r.State != "retiring" {
 			continue
 		}
@@ -394,29 +409,16 @@ func (d *FinalizationDriver) refresh(ctx context.Context, id domain.RunID) (doma
 				continue
 			}
 			complete = false
-			if r.Kind != "local_execution" {
-				blockers = append(blockers, r.ID+":result_preservation_required")
-				continue
-			}
-			e, err := tx.ReadEffectByKey(ctx, cleanupKey(r.ID))
-			if errors.Is(err, domain.ErrNotFound) {
-				blockers = append(blockers, r.ID+":cleanup_not_started")
-				continue
-			}
+			active, eligible, reason, err := resourceCleanupProgress(ctx, tx, r, parent, now)
 			if err != nil {
 				return err
 			}
-			if e.State == "executing" {
-				running = true
-				continue
+			running = running || active
+			if eligible > 0 && (next == 0 || eligible < next) {
+				next = eligible
 			}
-			if e.State == "failed" && e.ExecutionTries < 2 && now < e.ManagementDeadline && now < parent.ManagementDeadline {
-				running = true
-				if next == 0 || e.NextEligibleAt < next {
-					next = e.NextEligibleAt
-				}
-			} else {
-				blockers = append(blockers, r.ID+":cleanup_blocked")
+			if reason != "" {
+				blockers = append(blockers, r.ID+":"+reason)
 			}
 		}
 		updated := f
@@ -451,4 +453,30 @@ func (d *FinalizationDriver) refresh(ctx context.Context, id domain.RunID) (doma
 		return nil
 	})
 	return final, err
+}
+
+func claimableCleanup(e domain.Effect, now int64) bool {
+	return (e.State == "pending" || e.State == "failed") && e.ExecutionTries < 2 && e.NextEligibleAt <= now && (e.ManagementDeadline == 0 || now < e.ManagementDeadline)
+}
+func resourceCleanupProgress(ctx context.Context, tx ports.StateTx, r domain.Resource, parent domain.Effect, now int64) (bool, int64, string, error) {
+	if r.Kind == "worktree" {
+		return worktreeFinalizationProgress(ctx, tx, r, parent, now)
+	}
+	if r.Kind != "local_execution" {
+		return false, 0, "unsupported_resource", nil
+	}
+	e, err := tx.ReadEffectByKey(ctx, cleanupKey(r.ID))
+	if errors.Is(err, domain.ErrNotFound) {
+		return false, 0, "cleanup_not_started", nil
+	}
+	if err != nil {
+		return false, 0, "", err
+	}
+	if e.State == "executing" {
+		return true, 0, "", nil
+	}
+	if e.State == "failed" && e.ExecutionTries < 2 && now < e.ManagementDeadline && now < parent.ManagementDeadline {
+		return true, e.NextEligibleAt, "", nil
+	}
+	return false, 0, "cleanup_blocked", nil
 }

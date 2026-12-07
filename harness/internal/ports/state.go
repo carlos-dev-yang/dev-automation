@@ -35,6 +35,8 @@ type StateTx interface {
 	ResourceForEffect(context.Context, domain.EffectID) (domain.Resource, error)
 	CASResource(context.Context, domain.Resource, int64) error
 	CompleteWorkspacePreparation(context.Context, domain.WorkspaceID, domain.EffectID) error
+	RetireWorkspace(context.Context, domain.WorkspaceID, domain.RunID, domain.EffectID, int64) error
+	MarkWorkspaceRemoved(context.Context, domain.WorkspaceID, domain.EffectID, int64) error
 	ReadEffectByKey(context.Context, string) (domain.Effect, error)
 	WriteManagedEffect(context.Context, domain.Effect, string) error
 	FindStartEffect(context.Context, domain.AttemptID) (domain.Effect, error)
