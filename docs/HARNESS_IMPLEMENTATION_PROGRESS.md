@@ -38,3 +38,11 @@
 - Green: domain SQL, 직접 exec 우회는 거부하고 process/spawn 경계만 허용하는 실제 lint fixture 통과.
 - 기존 lint에 nilerr/nolintlint·domain/core/workflow depguard를 보강. G204 전역 제외를 spawn 한 파일로 축소. 전체 static 때만 boundary fixture 실행.
 - 기존 공식 구현 스킬의 매 Slice full/중단 규칙보다 이번 사용자 지침(phase 검증·설계 결함 교정)을 우선한다. 공식 스킬 원문은 변경하지 않음.
+
+### P0 공통 계약 첫 구현
+
+- Red: domain 테스트만 작성한 상태에서 구현 부재로 실패. Attempt/goal 추가도 테스트 선작성 후 undefined API 실패 확인.
+- Green: 취소 우선/terminal 재활성 금지, work 마무리 1회/gate 무worker, unknown 실행 관측 선행, PR/merge 목표 구분, commit/artifact A/B·증거·coverage·CRITICAL, 예산/unknown 정산 시나리오 통과.
+- `bash scripts/verify-go.sh full`: lint/실제 경계 반례/vet/race/build/JSON fuzz 통과. executable 없음으로 smoke 미대상.
+- 설계 대조: 도메인은 순수 계약만 소유. SQL/실제 증거 검증/실행 권한의 진실값은 후속 커널/어댑터가 구성한다. 순수 테스트 통과를 실제 실행 보장으로 표시하지 않음.
+- 다음: 확정 커밋 독립 리뷰, I01/I02 실제 SQLite 접수·claim·결정·취소·검증 주기. 세부 DTO/포트는 호출자가 생기는 Slice에 추가.

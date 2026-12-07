@@ -1,0 +1,72 @@
+package domain
+
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"io"
+	"unicode/utf8"
+)
+
+// DecodeStrict rejects ambiguous JSON before a typed decode. The size and depth
+// bounds apply even to authenticated but model-produced input.
+func DecodeStrict(data []byte, dst any) error {
+	if len(data) == 0 || len(data) > 1<<20 || !utf8.Valid(data) {
+		return ErrInvalidRequest
+	}
+	d := json.NewDecoder(bytes.NewReader(data))
+	d.UseNumber()
+	if err := checkJSON(d, 0); err != nil {
+		return fmt.Errorf("%w: %w", ErrInvalidRequest, err)
+	}
+	if _, err := d.Token(); err != io.EOF {
+		return fmt.Errorf("%w: trailing JSON", ErrInvalidRequest)
+	}
+	d = json.NewDecoder(bytes.NewReader(data))
+	d.DisallowUnknownFields()
+	if err := d.Decode(dst); err != nil {
+		return fmt.Errorf("%w: %w", ErrInvalidRequest, err)
+	}
+	return nil
+}
+func checkJSON(d *json.Decoder, depth int) error {
+	if depth > 64 {
+		return fmt.Errorf("JSON depth exceeded")
+	}
+	tok, err := d.Token()
+	if err != nil {
+		return err
+	}
+	delim, ok := tok.(json.Delim)
+	if !ok {
+		return nil
+	}
+	switch delim {
+	case '{':
+		seen := make(map[string]bool)
+		for d.More() {
+			key, readErr := d.Token()
+			if readErr != nil {
+				return readErr
+			}
+			name, valid := key.(string)
+			if !valid || seen[name] {
+				return fmt.Errorf("duplicate or invalid key")
+			}
+			seen[name] = true
+			if err := checkJSON(d, depth+1); err != nil {
+				return err
+			}
+		}
+	case '[':
+		for d.More() {
+			if err := checkJSON(d, depth+1); err != nil {
+				return err
+			}
+		}
+	default:
+		return fmt.Errorf("unexpected JSON delimiter")
+	}
+	_, err = d.Token()
+	return err
+}

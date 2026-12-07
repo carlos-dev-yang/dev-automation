@@ -1,0 +1,177 @@
+package domain
+
+import (
+	"fmt"
+	"slices"
+)
+
+type TargetKind string
+
+const (
+	TargetCommit   TargetKind = "commit"
+	TargetArtifact TargetKind = "artifact"
+)
+
+type CommitTarget struct {
+	RepoID string `json:"repo_id"`
+	OID    string `json:"oid"`
+}
+type ArtifactTarget struct {
+	ID          string `json:"artifact_id"`
+	ContentHash string `json:"content_hash"`
+}
+type Target struct {
+	Kind     TargetKind      `json:"kind"`
+	Commit   *CommitTarget   `json:"commit,omitempty"`
+	Artifact *ArtifactTarget `json:"artifact,omitempty"`
+}
+
+func (t Target) Valid() bool {
+	switch t.Kind {
+	case TargetCommit:
+		return t.Commit != nil && t.Artifact == nil && t.Commit.RepoID != "" && t.Commit.OID != ""
+	case TargetArtifact:
+		return t.Artifact != nil && t.Commit == nil && t.Artifact.ID != "" && t.Artifact.ContentHash != ""
+	default:
+		return false
+	}
+}
+func (t Target) Equal(other Target) bool {
+	if !t.Valid() || !other.Valid() || t.Kind != other.Kind {
+		return false
+	}
+	if t.Kind == TargetCommit {
+		return *t.Commit == *other.Commit
+	}
+	return *t.Artifact == *other.Artifact
+}
+
+type Verdict string
+
+const (
+	Pass         Verdict = "PASS"
+	Fail         Verdict = "FAIL"
+	Error        Verdict = "ERROR"
+	Inconclusive Verdict = "INCONCLUSIVE"
+)
+
+func (v Verdict) Valid() bool { return v == Pass || v == Fail || v == Error || v == Inconclusive }
+
+type Severity string
+
+const (
+	Critical Severity = "CRITICAL"
+	Medium   Severity = "MEDIUM"
+	Low      Severity = "LOW"
+)
+
+type Finding struct {
+	Severity Severity `json:"severity"`
+	Message  string   `json:"message"`
+}
+type Coverage struct {
+	Reviewed   []string `json:"reviewed"`
+	Unreviewed []string `json:"unreviewed"`
+}
+type Report struct {
+	SchemaVersion string    `json:"schema_version"`
+	Role          string    `json:"role"`
+	Target        Target    `json:"target"`
+	ContractHash  string    `json:"contract_hash"`
+	Result        Verdict   `json:"result"`
+	Coverage      Coverage  `json:"coverage"`
+	Findings      []Finding `json:"findings"`
+	EvidenceRefs  []string  `json:"evidence_refs"`
+}
+
+func (r Report) Validate() error {
+	if r.Role == "" || !r.Target.Valid() || r.ContractHash == "" || !r.Result.Valid() || r.Findings == nil || r.EvidenceRefs == nil || r.Coverage.Reviewed == nil || r.Coverage.Unreviewed == nil {
+		return ErrInvalidRequest
+	}
+	for _, f := range r.Findings {
+		if f.Message == "" || (f.Severity != Critical && f.Severity != Medium && f.Severity != Low) {
+			return ErrInvalidRequest
+		}
+	}
+	return nil
+}
+func ParseReport(data []byte) (Report, error) {
+	var r Report
+	if err := DecodeStrict(data, &r); err != nil {
+		return r, err
+	}
+	if r.SchemaVersion != "v2" {
+		return r, fmt.Errorf("%w: report schema", ErrInvalidRequest)
+	}
+	return r, r.Validate()
+}
+
+type EvaluationContract struct {
+	Target              Target
+	ContractHash        string
+	Roles, Requirements []string
+}
+type EvaluationResult struct {
+	Result  Verdict
+	Reasons []string
+}
+
+func Evaluate(c EvaluationContract, reports []Report, evidence map[string]bool) EvaluationResult {
+	result := EvaluationResult{Result: Pass, Reasons: []string{}}
+	if !c.Target.Valid() || c.ContractHash == "" || len(c.Roles) == 0 {
+		return EvaluationResult{Result: Error, Reasons: []string{"invalid evaluation contract"}}
+	}
+	seen := make(map[string]bool)
+	for _, r := range reports {
+		if seen[r.Role] || !slices.Contains(c.Roles, r.Role) {
+			result.add(Error, "unexpected/duplicate role")
+			continue
+		}
+		seen[r.Role] = true
+		evaluateReport(c, r, evidence, &result)
+	}
+	for _, role := range c.Roles {
+		if !seen[role] {
+			result.add(Inconclusive, "missing role: "+role)
+		}
+	}
+	return result
+}
+func evaluateReport(c EvaluationContract, r Report, evidence map[string]bool, result *EvaluationResult) {
+	if r.Validate() != nil || !r.Target.Equal(c.Target) || r.ContractHash != c.ContractHash {
+		result.add(Error, "invalid or stale report: "+r.Role)
+		return
+	}
+	if len(r.EvidenceRefs) == 0 {
+		result.add(Inconclusive, "no evidence: "+r.Role)
+	}
+	for _, ref := range r.EvidenceRefs {
+		if !evidence[ref] {
+			result.add(Inconclusive, "evidence unavailable: "+ref)
+		}
+	}
+	for _, req := range c.Requirements {
+		if !slices.Contains(r.Coverage.Reviewed, req) {
+			result.add(Inconclusive, "coverage missing: "+req)
+		}
+	}
+	if len(r.Coverage.Unreviewed) > 0 {
+		result.add(Inconclusive, "unreviewed scope")
+	}
+	for _, f := range r.Findings {
+		if f.Severity == Critical {
+			result.add(Fail, "critical finding: "+r.Role)
+		}
+	}
+	if r.Result != Pass {
+		result.add(r.Result, "reported "+string(r.Result)+": "+r.Role)
+	}
+}
+func (r *EvaluationResult) add(v Verdict, reason string) {
+	r.Reasons = append(r.Reasons, reason)
+	// A confirmed quality failure survives concurrent collection/schema errors.
+	rank := map[Verdict]int{Pass: 0, Inconclusive: 1, Error: 2, Fail: 3}
+	if rank[v] > rank[r.Result] {
+		r.Result = v
+	}
+}
