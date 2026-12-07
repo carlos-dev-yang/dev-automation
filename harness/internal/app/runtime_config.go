@@ -1,0 +1,86 @@
+package app
+
+import (
+	"github.com/carlos-dev-yang/dev-automation/harness/internal/domain"
+	"io"
+	"net"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+)
+
+type ProviderConfig struct {
+	Executable string   `json:"executable"`
+	Version    string   `json:"version"`
+	Models     []string `json:"models"`
+	Efforts    []string `json:"efforts"`
+	EnvNames   []string `json:"env_names"`
+}
+type RuntimeConfig struct {
+	SchemaVersion         string         `json:"schema_version"`
+	StateDir              string         `json:"state_dir"`
+	Listen                string         `json:"listen"`
+	Operator              string         `json:"operator"`
+	TokenEnv              string         `json:"token_env"`
+	PollMillis            int64          `json:"poll_millis"`
+	ShutdownMillis        int64          `json:"shutdown_millis"`
+	ManagementConcurrency int            `json:"management_concurrency"`
+	Provider              ProviderConfig `json:"provider"`
+}
+
+var environmentName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
+
+func ReadRuntimeConfig(input io.Reader) (RuntimeConfig, error) {
+	var config RuntimeConfig
+	raw, err := io.ReadAll(io.LimitReader(input, (1<<20)+1))
+	if err != nil {
+		return config, err
+	}
+	if err := domain.DecodeStrict(raw, &config); err != nil {
+		return config, err
+	}
+	return config, config.Validate()
+}
+func (c RuntimeConfig) Validate() error {
+	if c.SchemaVersion != "v2" || !filepath.IsAbs(c.StateDir) || filepath.Clean(c.StateDir) != c.StateDir || c.StateDir == string(filepath.Separator) || c.Operator == "" || strings.ContainsAny(c.Operator, "\x00\r\n") || !environmentName.MatchString(c.TokenEnv) || c.PollMillis < 1 || c.PollMillis > 60000 || c.ShutdownMillis < 100 || c.ShutdownMillis > 120000 || c.ManagementConcurrency < 1 || c.ManagementConcurrency > 32 {
+		return domain.ErrInvalidRequest
+	}
+	host, port, err := net.SplitHostPort(c.Listen)
+	if err != nil {
+		return domain.ErrInvalidRequest
+	}
+	ip := net.ParseIP(host)
+	number, err := strconv.Atoi(port)
+	if ip == nil || !ip.IsLoopback() || err != nil || number < 0 || number > 65535 {
+		return domain.ErrInvalidRequest
+	}
+	return c.Provider.validate(c.TokenEnv)
+}
+func (p ProviderConfig) validate(operatorTokenEnv string) error {
+	if !filepath.IsAbs(p.Executable) || filepath.Clean(p.Executable) != p.Executable || p.Version == "" || !uniqueNames(p.Models) || !uniqueNames(p.Efforts) {
+		return domain.ErrInvalidRequest
+	}
+	seen := map[string]bool{}
+	for _, name := range p.EnvNames {
+		if !environmentName.MatchString(name) || seen[name] || name == operatorTokenEnv || slices.Contains([]string{"RD_ATTEMPT_TOKEN", "RD_OPERATOR_TOKEN"}, name) {
+			return domain.ErrInvalidRequest
+		}
+		seen[name] = true
+	}
+	return nil
+}
+func uniqueNames(values []string) bool {
+	if len(values) == 0 {
+		return false
+	}
+	seen := map[string]bool{}
+	for _, v := range values {
+		if v == "" || strings.ContainsAny(v, "\x00\r\n") || seen[v] {
+			return false
+		}
+		seen[v] = true
+	}
+	return true
+}

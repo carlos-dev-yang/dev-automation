@@ -467,3 +467,9 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - RunDriver는 한 번에 한 저장 상태 행동을 실행한다. inquiry의 claim→pending Start→종료/회수→candidate→답변 수락→terminal→post_run을 기존 서비스/driver로 연결했다. 시작 복구는 기존 Attempt/effect를 관측하고 새 Attempt로 대체하지 않는다. 다른 workflow/자동 계획은 현재 명시 unsupported이며 통합 완료로 표시하지 않는다.
 - 핵심 선작성 Red→Green: Wake 없이 저장 작업 발견, 실행 중 Cancel tx 응답, 같은 Run 중복 task 없음, shutdown join/늦은 Wake 안전, page 1에서 blocked Run의 뒤 작업 진행. 실제 CLI helper 경로는 claim 직후 중단한 상태를 새 dispatcher가 이어 받아 단 1회 예산으로 답변과 runtime 정리를 완료한다. 집중 race와 lint Green.
 - 오류 backoff는 스케줄링 힌트이며 실패한 AI 작업 재시도 권한이 아니다. 관리 effect의 영속 기한/한도를 유지한다. 아직 OS singleton/HTTP/운영 조립 전이다.
+
+### daemon 시작 기반: OS singleton·명시 설정
+
+- darwin의 runtime OS flock은 descriptor 수명 동안 유지하며 파일 존재/PID 문자열로 소유를 추정하지 않는다. lock 파일을 unlink하지 않아 같은 경로에서 두 개의 독립 락 inode가 생기는 경로를 피한다. 재시작/중복 close/심볼릭 링크 반례를 실제 OS에서 검증했다. 다른 OS는 아직 unsupported다.
+- RuntimeConfig는 strict JSON과 loopback 주소, 유한 poll/shutdown/관리 동시성, 명시 provider 경로/허용 모델·effort를 검증한다. 인증은 env 참조이며 operator/Attempt 토큰을 provider 환경 허용 목록으로 전달할 수 없다. 설정 문자열만으로 실제 provider 기능을 인수했다고 주장하지 않는다.
+- 테스트 선작성 Red→Green, app/daemonlock race와 lint 통과. 이 단위는 시작 기반이고 serve/HTTP·종료 조립은 아직 후속 작업이다.
