@@ -479,3 +479,9 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - api.Service의 managed 모드는 동일 kernel Submit/Cancel/AnswerDecision/상태 조회를 사용한다. 원문·payload·첨부·프로젝트·외부 메시지 ID를 보존하고 actor는 인증 principal에서만 가져온다. 접수는 Run ID/status/version으로 응답하고 receipt를 완료로 포장하지 않는다. 상태 응답에는 자격 증명/Attempt token hash/소유 marker를 노출하지 않는다.
 - HTTP는 인증→1 MiB/strict JSON→공통 API 순서만 담당한다. operator bearer는 해시로 비교하며 본문 actor 위조/중복 키/혼합 principal을 거부한다. 사용자 제어는 별도 run 경로이고 worker의 5개 도구에 사용자 권한을 추가하지 않았다. worker managed guide/read/check/submit과 feedback은 아직 연결 전이며 명시 오류다.
 - 테스트 선작성 Red→Green: 실제 SQLite 중복 intake/전체 원문 보존/다른 actor 조회 거부/worker 취소 거부/취소 receipt와 완료 구분, HTTP 익명·잘못된 token·키 alias·본문 actor·초과 body가 API에 도달하지 않는지 검증했다. 기존 CLI/MCP 조립이 actor와 worker token을 동시에 넣던 호환성 실패도 발견해 principal을 상호 배타적으로 만들었다. worker preview 거부와 혼합 권한 거부는 모두 유지한다. 교정 후 CLI/MCP/HTTP/managed API 집중 race와 lint가 통과했다. serve lifetime/네트워크 client·관리 MCP 조립은 다음 작업이다.
+
+### 독립 리뷰: 미지원 workflow의 Start 선행 차단
+
+- 6bf3b2f..5af8aef 리뷰 P2를 수용했다. ready 단계에서는 inquiry 외 workflow를 거부했지만 이미 저장된 pending Start는 먼저 실행할 수 있었다. quick-code claim 후 dispatcher 재시작 반례가 Red에서 실제 Start로 진전했다.
+- RunDriver는 active plan 지원을 외부 실행 전에 검사한다. 같은 predicate를 BeginStart의 tx에서도 검사해 계획 변경과 pending effect 조회 사이의 경합으로 우회하지 못하게 했다. 기존 실행의 관측/Stop/Collect와 취소는 지원 범위 검사보다 먼저 계속 수행한다.
+- pending unsupported는 spawn 0회, 이미 시작된 unsupported는 추가 spawn 없이 회수, 두 경우 모두 사용자 취소가 terminal까지 진행되는 집중 race 테스트가 통과했다. 현재 inquiry-only 조립 제한 자체는 유지하며 quick-code 연결 전 성공 stub을 만들지 않았다.

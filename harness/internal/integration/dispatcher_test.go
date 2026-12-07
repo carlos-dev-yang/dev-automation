@@ -3,6 +3,7 @@ package integration_test
 import (
 	"context"
 	"errors"
+	"github.com/carlos-dev-yang/dev-automation/harness/internal/adapters/evidencefs"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/domain"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/kernel"
 	"sync/atomic"
@@ -97,4 +98,59 @@ func TestDispatcherCursorDoesNotLetBlockedRunStarveLaterRuns(t *testing.T) {
 	}
 	cancel()
 	<-done
+}
+
+func TestDispatcherRejectsUnsupportedStartButStillRecoversAndCancels(t *testing.T) {
+	for _, started := range []bool{false, true} {
+		t.Run(map[bool]string{false: "pending_start", true: "already_started"}[started], func(t *testing.T) {
+			state, _, run := plannedRun(t)
+			ctx := context.Background()
+			fs, err := evidencefs.Open(t.TempDir())
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer fs.Close()
+			svc := testService(state, kernel.WithEvidence(fs))
+			ready, err := state.FindActionCandidates(ctx, 10)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := svc.Claim(ctx, ready[0]); err != nil {
+				t.Fatal(err)
+			}
+			seedOwnedResource(t, state, run)
+			executor := &lifecycleExecutor{ref: evidence(t, fs, "retained output"), observation: domain.Observation{State: "running"}}
+			execution := kernel.NewExecutionDriver(svc, executor)
+			if started {
+				effects, err := state.PendingEffects(ctx, 10)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err := execution.StartEffect(ctx, effects[0].ID); err != nil {
+					t.Fatal(err)
+				}
+			}
+			driver := kernel.NewRunDriver(svc, kernel.RunDrivers{Execution: execution})
+			if _, err := driver.Advance(ctx, run.ID, true); !errors.Is(err, domain.ErrUnsupported) {
+				t.Fatal("unsupported workflow not rejected", err)
+			}
+			expected := 0
+			if started {
+				expected = 1
+			}
+			if executor.starts != expected || executor.stops != expected {
+				t.Fatalf("unsupported execution was spawned or recovery omitted: %+v", executor)
+			}
+			if err := svc.Cancel(ctx, run.ID, "owner"); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := driver.Advance(ctx, run.ID, false); err != nil {
+				t.Fatal("unsupported cancellation blocked", err)
+			}
+			current, err := state.ReadRun(ctx, run.ID)
+			if err != nil || current.Status != domain.RunCancelled {
+				t.Fatalf("cancel: %+v %v", current, err)
+			}
+		})
+	}
 }

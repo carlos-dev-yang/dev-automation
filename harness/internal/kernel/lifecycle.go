@@ -45,6 +45,9 @@ func (x executionState) current() bool {
 	return x.step.CurrentAttemptID == x.attempt.ID
 }
 func (s *Service) BeginStart(ctx context.Context, id domain.EffectID) (domain.Claim, error) {
+	return s.beginStart(ctx, id, nil)
+}
+func (s *Service) beginStart(ctx context.Context, id domain.EffectID, supported func(string) bool) (domain.Claim, error) {
 	token, err := newID()
 	if err != nil {
 		return domain.Claim{}, err
@@ -82,6 +85,9 @@ func (s *Service) BeginStart(ctx context.Context, id domain.EffectID) (domain.Cl
 		plan, err := tx.ReadPlan(ctx, x.run.ID, x.run.PlanRevision)
 		if err != nil {
 			return err
+		}
+		if supported != nil && !supported(plan.Plan.Workflow) {
+			return domain.ErrUnsupported
 		}
 		claim = domain.Claim{Attempt: x.attempt, Token: token, Step: x.step, Plan: plan.Plan}
 		return nil

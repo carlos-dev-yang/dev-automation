@@ -18,7 +18,10 @@ func NewExecutionDriver(service *Service, executor ports.AgentExecutor) *Executi
 	return &ExecutionDriver{service: service, executor: executor, managementTimeout: 5 * time.Second}
 }
 func (d *ExecutionDriver) StartEffect(ctx context.Context, id domain.EffectID) error {
-	claim, err := d.service.BeginStart(ctx, id)
+	return d.startEffect(ctx, id, nil)
+}
+func (d *ExecutionDriver) startEffect(ctx context.Context, id domain.EffectID, supported func(string) bool) error {
+	claim, err := d.service.beginStart(ctx, id, supported)
 	if err != nil {
 		return err
 	}

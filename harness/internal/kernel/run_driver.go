@@ -52,6 +52,11 @@ func (d *RunDriver) Advance(ctx context.Context, id domain.RunID, recovering boo
 	if err != nil {
 		return false, err
 	}
+	if run.Status == domain.RunActive {
+		if err := d.requireSupportedPlan(ctx, run); err != nil {
+			return false, err
+		}
+	}
 	handled, err := d.effect(ctx, run)
 	if err != nil || handled {
 		return false, err
@@ -101,7 +106,7 @@ func (d *RunDriver) effect(ctx context.Context, run domain.Run) (bool, error) {
 			return true, d.drivers.StableView.RecoverEffect(ctx, effect.ID)
 		}
 		if effect.Kind == "start_attempt" && effect.State == "pending" && !run.CancelRequested {
-			return true, d.drivers.Execution.StartEffect(ctx, effect.ID)
+			return true, d.drivers.Execution.startEffect(ctx, effect.ID, assembledWorkflow)
 		}
 	}
 	return false, nil
@@ -123,7 +128,7 @@ func (d *RunDriver) advancePlan(ctx context.Context, run domain.Run) error {
 	}
 	// The first assembled path is inquiry. Unsupported workflows stay explicit
 	// until their mechanical/independent verification driver is connected.
-	if plan.Plan.Workflow != "inquiry" {
+	if !assembledWorkflow(plan.Plan.Workflow) {
 		return domain.ErrUnsupported
 	}
 	for _, step := range steps {
@@ -159,3 +164,18 @@ func (d *RunDriver) submit(ctx context.Context, step domain.Step) error {
 	}
 	return d.service.AcceptInquiry(ctx, step.ID)
 }
+
+func (d *RunDriver) requireSupportedPlan(ctx context.Context, run domain.Run) error {
+	return d.service.store.Transact(ctx, func(tx ports.StateTx) error {
+		plan, err := tx.ReadPlan(ctx, run.ID, run.PlanRevision)
+		if err != nil {
+			return err
+		}
+		if !assembledWorkflow(plan.Plan.Workflow) {
+			return domain.ErrUnsupported
+		}
+		return nil
+	})
+}
+
+func assembledWorkflow(name string) bool { return name == "inquiry" }
