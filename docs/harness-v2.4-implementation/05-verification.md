@@ -157,3 +157,11 @@ artifact 후보는 manifest/보고서 외에 대상 본체의 ready ID·내용 h
 VerificationDriver는 발급된 check effect를 순서대로 실행/회수하고 공통 AllocateEvaluators로 평가 Attempt를 할당한다. 평가 시작 전과 모든 평가 종료·회수 후에 TargetInspector가 소유 workspace의 실제 HEAD/dirty를 읽는다. 기대 target을 관측값으로 대체하지 않는다. 마지막 관측은 batch ID/version에 묶인 불변 evidence로 저장한 뒤 동일 tx에서 event와 판정을 기록한다.
 
 기계 검사가 소스를 변경하면 RecordCheck tx에서 같은 batch의 미시작 check effect를 cancelled로 기록한다. 실행된 검사 결과·변경 이유는 유지하고, 아직 수행하지 않은 필수 검사를 PASS로 간주하지 않으며 batch ERROR로 종료한다. 이미 실행 중인 작업의 종료/회수는 생략하지 않는다. 취소된 Run의 기존 검사 회수는 가능하지만 새 평가 발급/수락은 불가능하다.
+
+### 실패 대기와 제한된 재작업
+
+초기 자동 교정의 기본은 추가 AI 반복보다 명시적 Decision이다. FAIL/ERROR로 종료한 batch는 원래 Step rejected/errored를 유지하고, 모든 실행·검사 회수를 확인한 뒤 Run을 Waiting(decision)으로 둔다. 사용자 답변은 기존 계약/잔여 예산의 새 decision_resume Attempt에만 적용하며 실패 판정을 PASS로 바꾸지 않는다. 중단은 기존 Run cancel 경로를 사용한다.
+
+새 worker 입력에는 PreviousBatch의 ID/version/target과 실패 검사·평가 증거를 포함한다. 현재 실행 binding의 BatchID와 과거 실패 문맥을 분리한다. 후속 입력 bytes 또는 호출 한도가 부족하면 같은 불변 입력을 반복 조립하지 않고 Waiting(budget)으로 남기며 이미 생성된 작업 공간/증거를 보존한다. 예산 변경/재계획 권한은 별도 명시적 명령의 책임이다.
+
+검사 복구는 CheckSpec 배열 순서보다 우선한다. 아직 pending인 앞 검사 때문에 뒤의 executing 검사를 회수하지 못해서는 안 된다. Run 취소/미지원 workflow에서도 이미 발급된 검사 회수는 수행하며, 새 pending 실행은 원래 활성 batch 권한을 요구한다.

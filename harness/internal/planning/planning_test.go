@@ -463,6 +463,36 @@ func TestEvaluatorInputUsesPlanHashAndCannotBorrowAnotherBatch(t *testing.T) {
 	if loaded.Manifest.Binding.PlanHash != plan.ContractHash || loaded.Manifest.Binding.PlanHash == loaded.Manifest.Contract.ID || !loaded.Manifest.Target.Equal(target) {
 		t.Fatal("evaluation contract/target identity is ambiguous")
 	}
+	// A repair sees the fixed failed batch, while its own execution binding is
+	// a new worker Attempt, not an evaluator belonging to the old batch.
+	failed := *scope.Batch
+	failed.Status = "finished"
+	failed.Result = domain.EvaluationResult{Result: domain.Fail, Reasons: []string{"check: test"}}
+	checkOutput := save(t, store, map[string]string{"failure": "expected 2 items, received 1"})
+	failed.CheckResults = []domain.CheckResult{{ID: "test", Target: target, DefinitionHash: "approved-test", Verdict: domain.Fail, Output: checkOutput}}
+	repair := scope
+	repair.Role = plan.Steps[0].Role
+	repair.Purpose = "decision_resume"
+	repair.Batch = nil
+	repair.PreviousBatch = &failed
+	repair.Step.CurrentBatchID = failed.ID
+	repair.Previous = &domain.Attempt{ID: "worker", RunID: run.ID, StepID: "step", PlanRevision: 1, Status: domain.AttemptExited, CleanupComplete: true}
+	repair.Decision = &domain.Decision{ID: "repair", RunID: run.ID, StepID: "step", AttemptID: "worker", PlanRevision: 1, Status: "answered", Answer: "Fix the missing item", ProgressRef: "batch:" + failed.ID, Details: domain.DecisionDetails{Question: "Repair?", Options: []string{}, Impact: "Retry within existing scope"}}
+	resumed, err := compiler.Prepare(ctx, repair)
+	if err != nil {
+		t.Fatal(err)
+	}
+	restored, err := contextassembly.Load(ctx, store, resumed.Manifest, cap)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if restored.Manifest.Binding.BatchID != "" || !strings.Contains(string(restored.Prompt), "expected 2 items, received 1") || !strings.Contains(string(restored.Prompt), checkOutput.ID) {
+		t.Fatal("repair lost failed evidence or borrowed evaluator authority")
+	}
+	repair.PreviousBatch = nil
+	if _, err := compiler.Prepare(ctx, repair); err == nil {
+		t.Fatal("missing failed batch accepted")
+	}
 	scope.Batch.RunID = "foreign"
 	if _, err := compiler.Prepare(ctx, scope); err == nil {
 		t.Fatal("foreign batch accepted")

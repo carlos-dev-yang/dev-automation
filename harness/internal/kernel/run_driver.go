@@ -10,6 +10,7 @@ import (
 // RunDrivers provides the existing lifecycle drivers used by the coordinator.
 type RunDrivers struct {
 	Planning     *PlanningDriver
+	Verification *VerificationDriver
 	Execution    *ExecutionDriver
 	Candidate    *CandidateDriver
 	Finalization *FinalizationDriver
@@ -51,6 +52,9 @@ func (d *RunDriver) Advance(ctx context.Context, id domain.RunID, recovering boo
 	}
 	run, err = d.service.store.ReadRun(ctx, id)
 	if err != nil {
+		return false, err
+	}
+	if handled, err := d.recoverChecks(ctx, run.ID); handled || err != nil {
 		return false, err
 	}
 	if run.Status == domain.RunActive {
@@ -110,7 +114,7 @@ func (d *RunDriver) effect(ctx context.Context, run domain.Run) (bool, error) {
 			return true, d.drivers.StableView.RecoverEffect(ctx, effect.ID)
 		}
 		if effect.Kind == "start_attempt" && effect.State == "pending" && !run.CancelRequested {
-			return true, d.drivers.Execution.startEffect(ctx, effect.ID, assembledWorkflow)
+			return true, d.drivers.Execution.startEffect(ctx, effect.ID, d.assembledWorkflow)
 		}
 	}
 	return false, nil
@@ -130,9 +134,8 @@ func (d *RunDriver) advancePlan(ctx context.Context, run domain.Run) error {
 	if err != nil {
 		return err
 	}
-	// The first assembled path is inquiry. Unsupported workflows stay explicit
-	// until their mechanical/independent verification driver is connected.
-	if !assembledWorkflow(plan.Plan.Workflow) {
+	// Workflow admission reflects the assembled verification capability.
+	if !d.assembledWorkflow(plan.Plan.Workflow) {
 		return domain.ErrUnsupported
 	}
 	for _, step := range steps {
@@ -144,11 +147,22 @@ func (d *RunDriver) advancePlan(ctx context.Context, run domain.Run) error {
 		case domain.StepReady:
 			_, err := d.service.Claim(ctx, step.ID)
 			if reason := planningWaitReason(err); reason != "" {
-				return d.service.suspendUnstarted(ctx, run, reason, planningWaitCode(err))
+				return d.service.suspendAllocation(ctx, run, step, reason, planningWaitCode(err))
 			}
 			return err
 		case domain.StepSubmitting:
-			return d.submit(ctx, step)
+			return d.submit(ctx, step, plan.Plan.Workflow)
+		case domain.StepVerifying:
+			if d.drivers.Verification == nil {
+				return domain.ErrUnsupported
+			}
+			err := d.drivers.Verification.Advance(ctx, step.CurrentBatchID)
+			if reason := planningWaitReason(err); reason != "" {
+				return d.service.suspendAllocation(ctx, run, step, reason, planningWaitCode(err))
+			}
+			return err
+		case domain.StepRejected, domain.StepErrored:
+			return d.service.waitForVerificationDecision(ctx, step.ID)
 		case domain.StepRunning:
 			return nil
 		default:
@@ -158,7 +172,7 @@ func (d *RunDriver) advancePlan(ctx context.Context, run domain.Run) error {
 	_, err = d.service.FinishRun(ctx, run.ID)
 	return err
 }
-func (d *RunDriver) submit(ctx context.Context, step domain.Step) error {
+func (d *RunDriver) submit(ctx context.Context, step domain.Step, workflow string) error {
 	current, err := d.service.store.ReadCandidate(ctx, step.ID)
 	if err != nil && !errors.Is(err, domain.ErrNotFound) {
 		return err
@@ -169,7 +183,11 @@ func (d *RunDriver) submit(ctx context.Context, step domain.Step) error {
 		}
 		return d.drivers.Candidate.Capture(ctx, step.CurrentAttemptID)
 	}
-	return d.service.AcceptInquiry(ctx, step.ID)
+	if workflow == "inquiry" {
+		return d.service.AcceptInquiry(ctx, step.ID)
+	}
+	_, err = d.service.BeginVerification(ctx, step.ID)
+	return err
 }
 
 func (d *RunDriver) requireSupportedPlan(ctx context.Context, run domain.Run) error {
@@ -178,11 +196,34 @@ func (d *RunDriver) requireSupportedPlan(ctx context.Context, run domain.Run) er
 		if err != nil {
 			return err
 		}
-		if !assembledWorkflow(plan.Plan.Workflow) {
+		if !d.assembledWorkflow(plan.Plan.Workflow) {
 			return domain.ErrUnsupported
 		}
 		return nil
 	})
 }
 
-func assembledWorkflow(name string) bool { return name == "inquiry" }
+func (d *RunDriver) assembledWorkflow(name string) bool {
+	return name == "inquiry" || (d.drivers.Verification != nil && (name == "quick-code" || name == "quick-document"))
+}
+
+func (d *RunDriver) recoverChecks(ctx context.Context, id domain.RunID) (bool, error) {
+	effects, err := d.service.store.RunEffects(ctx, id)
+	if err != nil {
+		return false, err
+	}
+	for _, effect := range effects {
+		if effect.Kind != "run_check" || effect.State != "executing" {
+			continue
+		}
+		if d.drivers.Verification == nil || d.drivers.Verification.checks == nil {
+			return false, domain.ErrUnsupported
+		}
+		var recovery checkRecovery
+		if err := domain.DecodeStrict([]byte(effect.Payload), &recovery); err != nil {
+			return false, err
+		}
+		return true, d.drivers.Verification.checks.Recover(ctx, recovery.BatchID, recovery.CheckID)
+	}
+	return false, nil
+}

@@ -165,6 +165,16 @@ func readContinuation(ctx context.Context, tx ports.StateTx, scope *domain.Input
 			return domain.ErrConflict
 		}
 		scope.Decision = &decision
+		if scope.Step.CurrentBatchID != "" && decision.ProgressRef == "batch:"+scope.Step.CurrentBatchID {
+			b, err := tx.ReadBatch(ctx, scope.Step.CurrentBatchID)
+			if err != nil {
+				return err
+			}
+			if b.RunID != scope.Run.ID || b.StepID != scope.Step.ID || b.PlanRevision != scope.Run.PlanRevision || b.Status != "finished" || b.Result.Result == domain.Pass {
+				return domain.ErrConflict
+			}
+			scope.PreviousBatch = &b
+		}
 	}
 	return nil
 }

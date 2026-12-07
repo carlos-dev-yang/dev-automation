@@ -26,35 +26,18 @@ func (d *VerificationDriver) Advance(ctx context.Context, id string) error {
 	if b.Status == "finished" {
 		return nil
 	}
-	for _, check := range b.Checks {
-		var effect domain.Effect
-		err := d.service.store.Transact(ctx, func(tx ports.StateTx) error {
-			var err error
-			effect, err = tx.ReadEffect(ctx, checkEffectID(id, check.ID))
-			return err
-		})
-		if err != nil {
-			return err
+	checkID, state, err := d.nextCheck(ctx, b)
+	if err != nil {
+		return err
+	}
+	if checkID != "" {
+		if d.checks == nil {
+			return domain.ErrUnsupported
 		}
-		switch effect.State {
-		case "pending":
-			if d.checks == nil {
-				return domain.ErrUnsupported
-			}
-			return d.checks.Execute(ctx, id, check.ID)
-		case "executing":
-			if d.checks == nil {
-				return domain.ErrUnsupported
-			}
-			return d.checks.Recover(ctx, id, check.ID)
-		case "succeeded":
-		case "cancelled":
-			if !b.SourceChanged {
-				return domain.ErrConflict
-			}
-		default:
-			return domain.ErrConflict
+		if state == "executing" {
+			return d.checks.Recover(ctx, id, checkID)
 		}
+		return d.checks.Execute(ctx, id, checkID)
 	}
 	ready, resource, err := d.ready(ctx, b)
 	if err != nil || !ready {
@@ -111,4 +94,47 @@ func (d *VerificationDriver) ready(ctx context.Context, b domain.EvaluationBatch
 		return err
 	})
 	return ready, resource, err
+}
+
+// Recovery outranks array order: a previously issued later check may still own
+// a process. Never attempt an earlier pending check before collecting that owner.
+func (d *VerificationDriver) nextCheck(ctx context.Context, b domain.EvaluationBatch) (string, string, error) {
+	pending, executing := "", ""
+	unresolved := false
+	err := d.service.store.Transact(ctx, func(tx ports.StateTx) error {
+		for _, check := range b.Checks {
+			effect, err := tx.ReadEffect(ctx, checkEffectID(b.ID, check.ID))
+			if err != nil {
+				return err
+			}
+			switch effect.State {
+			case "executing":
+				if executing == "" {
+					executing = check.ID
+				}
+			case "pending":
+				if pending == "" {
+					pending = check.ID
+				}
+			case "succeeded":
+			case "cancelled":
+				if !b.SourceChanged {
+					unresolved = true
+				}
+			default:
+				unresolved = true
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return "", "", err
+	}
+	if executing != "" {
+		return executing, "executing", nil
+	}
+	if unresolved {
+		return "", "", domain.ErrConflict
+	}
+	return pending, "pending", nil
 }

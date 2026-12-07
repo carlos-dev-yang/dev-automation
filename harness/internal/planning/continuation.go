@@ -4,6 +4,7 @@ import (
 	"context"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/contextassembly"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/domain"
+	"strings"
 )
 
 type continuation struct {
@@ -13,6 +14,16 @@ type continuation struct {
 	DecisionID      string                  `json:"decision_id"`
 	Decision        *domain.DecisionDetails `json:"decision,omitempty"`
 	Answer          string                  `json:"answer"`
+	Verification    *verificationSummary    `json:"verification,omitempty"`
+}
+
+type verificationSummary struct {
+	Batch    domain.EvaluationBatch `json:"batch"`
+	Evidence []verificationEvidence `json:"evidence"`
+}
+type verificationEvidence struct {
+	Ref  domain.ArtifactRef `json:"ref"`
+	Text string             `json:"text"`
 }
 
 func (c *Compiler) continuation(ctx context.Context, scope domain.InputScope) (*contextassembly.Summary, error) {
@@ -35,6 +46,11 @@ func (c *Compiler) continuation(ctx context.Context, scope domain.InputScope) (*
 		summary.Decision = &d.Details
 		summary.Answer = d.Answer
 		summary.ProgressRef = d.ProgressRef
+		var err error
+		summary.Verification, err = c.failedContinuation(ctx, scope)
+		if err != nil {
+			return nil, err
+		}
 		kind = "decision"
 	case "submission_finalize":
 		r := scope.Receipt
@@ -56,4 +72,39 @@ func (c *Compiler) continuation(ctx context.Context, scope domain.InputScope) (*
 		return nil, err
 	}
 	return &contextassembly.Summary{Kind: kind, Ref: ref, Text: raw}, nil
+}
+
+func (c *Compiler) verificationSummary(ctx context.Context, b domain.EvaluationBatch) (*verificationSummary, error) {
+	summary := &verificationSummary{Batch: b, Evidence: []verificationEvidence{}}
+	refs := []domain.ArtifactRef{}
+	for _, check := range b.CheckResults {
+		if check.Verdict != domain.Pass || check.SourceChanged {
+			refs = append(refs, check.Output)
+		}
+	}
+	for _, member := range b.Members {
+		refs = append(refs, member.Report)
+	}
+	for _, ref := range refs {
+		raw, err := c.store.Read(ctx, ref)
+		if err != nil {
+			return nil, err
+		}
+		summary.Evidence = append(summary.Evidence, verificationEvidence{Ref: ref, Text: string(raw)})
+	}
+	return summary, nil
+}
+
+func (c *Compiler) failedContinuation(ctx context.Context, scope domain.InputScope) (*verificationSummary, error) {
+	d, b := scope.Decision, scope.PreviousBatch
+	if !strings.HasPrefix(d.ProgressRef, "batch:") {
+		if b != nil {
+			return nil, domain.ErrConflict
+		}
+		return nil, nil
+	}
+	if b == nil || b.ID != scope.Step.CurrentBatchID || d.ProgressRef != "batch:"+b.ID || b.RunID != scope.Run.ID || b.StepID != scope.Step.ID || b.PlanRevision != scope.Run.PlanRevision || b.Generation != scope.Generation || b.ContractHash != scope.Plan.ContractHash || b.Status != "finished" || !b.Result.Result.Valid() || b.Result.Result == domain.Pass {
+		return nil, domain.ErrConflict
+	}
+	return c.verificationSummary(ctx, *b)
 }

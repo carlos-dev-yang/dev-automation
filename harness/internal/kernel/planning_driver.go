@@ -139,7 +139,7 @@ func (s *Service) suspendUnstarted(ctx context.Context, expected domain.Run, rea
 
 func planningWaitReason(err error) string {
 	switch {
-	case errors.Is(err, domain.ErrInputBudget):
+	case errors.Is(err, domain.ErrInputBudget), errors.Is(err, domain.ErrBudgetExhausted):
 		return "budget"
 	case errors.Is(err, domain.ErrUnsupported), errors.Is(err, domain.ErrInvalidRequest):
 		return "unsupported_workflow"

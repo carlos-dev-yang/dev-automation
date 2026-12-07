@@ -554,3 +554,11 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - A만 완료하면 관측/수락하지 않으며, 평가 시작 전 HEAD 변경은 A/B 비용을 쓰지 않고 ERROR, 종료 후 HEAD/dirty 변경도 ERROR다. 최종 실제 관측을 불변 evidence와 event로 저장하고 batch version/계약/소유를 tx에서 다시 확인한다. caller가 기대 target을 그대로 관측값으로 재사용하지 않는다.
 - 추가 Red 반례: 첫 기계 검사가 소스를 바꿔도 두 번째 검사를 실행했다. 이제 결과 기록 tx에서 아직 미시작인 같은 batch 검사를 취소하고 source_changed를 보존한다. 필수 검사 미실행을 PASS로 면제하지 않고 batch ERROR로 종료한다.
 - coordinator의 실제 RunDriver/daemon 연결과 실패 후 명시적 재작업 입력은 다음 단위다. 이 단위만으로 quick-code 운영 완료를 주장하지 않는다.
+
+### 변경 검증의 Run 진행·실패 대기·후속 입력
+
+- RunDriver가 VerificationDriver를 조립한 경우에만 quick-document/quick-code를 실행한다. BeginStart tx에도 같은 capability predicate를 유지하며, 기존 실행/검사의 회수는 새 실행 지원 여부·취소보다 먼저 처리한다. daemon은 아직 자동 변경 계획/검사 설정을 조립하기 전이다.
+- Red→Green: 기계 FAIL은 A/B나 자동 work 재발급 없이 Step rejected·Run Waiting(decision)·workspace blocked로 남는다. 명시적 답변 후 같은 Run/계약에서 새 decision_resume Attempt를 할당한다. 기존 batch 판정과 결과는 지우지 않는다.
+- 후속 input에 해당 failed batch·검사 결과/참조·실패 출력·평가 보고를 포함한다. 별도 PreviousBatch authority로 연결해 새 worker가 과거 evaluator BatchID를 물려받지 않는다. 입력 한도는 그대로 적용하며 증거를 잘라 성공시키지 않는다. 호출 예산/입력 준비가 부족하면 quiescent 상태에서 Waiting 이유를 기록해 같은 입력을 계속 생성하지 않는다.
+- 독립 리뷰 `5d6f22b..1d3c63c`의 복구 우선순위 지적을 수용했다. 앞 pending A, 뒤 executing B 상태가 기존 BeginCheck API상 가능했고 coordinator가 A만 시도했다. 활성/취소 두 반례를 Red로 재현 후 전체 batch에서 executing 회수를 먼저 선택하게 교정했다. RunDriver도 이미 발급된 check 회수를 먼저 수행한다.
+- 영향 integration/planning race 및 전체 lint 통과. 실패 결과 override/자동 무한 교정은 없으며 예산 확장·재계획의 공개 운영 API는 후속 단위다.
