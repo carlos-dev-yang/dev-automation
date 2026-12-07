@@ -6,7 +6,7 @@ export PATH="/opt/homebrew/bin:/usr/local/bin:/usr/local/go/bin:${HOME}/go/bin:$
 REPO_ROOT="$(git rev-parse --show-toplevel)"
 cd "${REPO_ROOT}"
 git diff --cached --check
-STAGED="$(git diff --cached --name-only --diff-filter=ACMRTD)"
+STAGED="$(git diff --cached --no-renames --name-only --diff-filter=ACMTD)"
 if [ -z "${STAGED}" ]; then exit 0; fi
 
 if echo "${STAGED}" | grep -qE '^skills/|^scripts/validate-skills\.mjs$'; then

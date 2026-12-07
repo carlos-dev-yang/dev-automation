@@ -69,3 +69,22 @@ if (cd harness && go test -run='^$' ./... >/dev/null 2>&1); then
   echo 'compile-only gate missed broken untouched package' >&2; exit 1
 fi
 echo '[go-test-scope] staged packages, fixture ownership, rename/deletion fallback and compile boundary passed'
+
+# Exercise the real hook dispatch too: the selector cannot protect a rename
+# if the hook never calls it. The fixture verifier only records dispatch.
+mkdir -p "$FIXTURE/hook/harness" "$FIXTURE/hook/docs" "$FIXTURE/hook/scripts"
+cd "$FIXTURE/hook"
+git init -q
+git config user.name Fixture
+git config user.email fixture@example.invalid
+git config core.hooksPath /dev/null
+printf 'package original\nfunc Exported() {}\n' > harness/original.go
+printf '#!/usr/bin/env bash\nprintf "%%s" "$1" > invoked\n' > scripts/verify-go.sh
+git add .
+git -c commit.gpgsign=false commit -qm baseline
+git mv harness/original.go docs/original.go
+bash "$SCRIPTS/../.githooks/pre-commit"
+if [ ! -f invoked ] || [ "$(cat invoked)" != staged ]; then
+  echo 'hook missed Go file renamed out of harness' >&2; exit 1
+fi
+echo '[go-test-scope] real hook routes renamed-out Go files to staged verification'
