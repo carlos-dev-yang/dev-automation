@@ -14,6 +14,14 @@ func (s *Service) CaptureCandidate(ctx context.Context, id domain.AttemptID, o d
 		if !o.Target.Valid() || !o.Manifest.Valid() {
 			return domain.ErrInvalidRequest
 		}
+		if o.Target.Kind == domain.TargetArtifact {
+			if !o.Body.Valid() || o.Target.Artifact.ID != o.Body.ID || o.Target.Artifact.ContentHash != o.Body.Hash {
+				return domain.ErrInvalidRequest
+			}
+			if err := s.verifyEvidence(ctx, o.Body); err != nil {
+				return err
+			}
+		}
 		if err := s.verifyEvidence(ctx, o.Manifest, o.Report); err != nil {
 			return err
 		}
@@ -44,6 +52,11 @@ func (s *Service) CaptureCandidate(ctx context.Context, id domain.AttemptID, o d
 		}
 		for _, ref := range []domain.ArtifactRef{o.Manifest, o.Report} {
 			if err := tx.PutArtifact(ctx, ref); err != nil {
+				return err
+			}
+		}
+		if o.Target.Kind == domain.TargetArtifact {
+			if err := tx.PutArtifact(ctx, o.Body); err != nil {
 				return err
 			}
 		}
@@ -92,4 +105,25 @@ func (s *Service) submissionDecision(ctx context.Context, tx ports.StateTx, x ex
 		return err
 	}
 	return s.waitExecution(ctx, tx, x, "decision")
+}
+
+func (s *Service) verifyCandidateEvidence(ctx context.Context, c domain.Candidate) error {
+	if err := s.verifyEvidence(ctx, c.Manifest, c.Report); err != nil {
+		return err
+	}
+	if c.Target.Kind != domain.TargetArtifact {
+		return nil
+	}
+	var ref domain.ArtifactRef
+	if err := s.store.Transact(ctx, func(tx ports.StateTx) error {
+		var err error
+		ref, err = tx.ReadArtifact(ctx, c.Target.Artifact.ID)
+		return err
+	}); err != nil {
+		return err
+	}
+	if ref.Hash != c.Target.Artifact.ContentHash {
+		return domain.ErrEvidenceUnavailable
+	}
+	return s.verifyEvidence(ctx, ref)
 }

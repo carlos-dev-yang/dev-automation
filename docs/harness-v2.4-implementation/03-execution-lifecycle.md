@@ -168,3 +168,7 @@ provider는 실행한 model/effort/session과 usage를 확인한 범위만 보�
 | I03-S5 | restart reconciliation | spawn 중간 장애·PID 재사용/불명·stale 결과, 실제 임시 프로세스 검증 |
 
 테스트는 임시 저장소·짧은 fixture 프로세스로 한다. 실제 AI 호출 없이도 대부분 검증 가능하다. 첫 provider의 live smoke는 I06에서 소량 수행한다. 사용자의 실제 실행 중 프로세스·원본 저장소를 장애 주입 대상으로 삼지 않는다.
+
+### 회수 복구와 비용 확정
+
+Start의 started/not_started/unknown을 Attempt에 영속화한다. handle 부재나 Stop 성공을 미실행·무과금 근거로 해석하지 않는다. not_started만 호출 0회, started는 실제 호출 예약 정산, unknown은 명시적인 사용량 관측 전까지 예약을 보존한다. process_unknown/cleanup_required 해소 시 현재 Attempt를 다시 실행하지 않고 회수 후 제출/검증으로 돌아간다. 평가 Attempt도 같은 복구를 쓰며 다른 미해소 실행이 남으면 workspace 차단을 유지한다.

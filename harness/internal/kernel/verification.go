@@ -14,7 +14,7 @@ func (s *Service) BeginVerification(ctx context.Context, id domain.StepID) (doma
 	if err != nil {
 		return domain.EvaluationBatch{}, err
 	}
-	if err := s.verifyEvidence(ctx, candidate.Manifest, candidate.Report); err != nil {
+	if err := s.verifyCandidateEvidence(ctx, candidate); err != nil {
 		return domain.EvaluationBatch{}, err
 	}
 	bid, err := newID()

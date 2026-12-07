@@ -195,3 +195,7 @@ Intake 중복은 UNIQUE(scope,key) 충돌 뒤 기존 hash·actor를 읽어 비�
 | I01-S5 | evidence/verdict·restart query | T10 중간 장애·없는 파일, 살아 있는 reservation 복원 |
 
 실제 SQLite로 테스트한다. fake repository만 통과해 저장 계층을 완료하지 않는다. 테스트에 subprocess나 AI 비용은 필요 없다.
+
+### 구현 중 확정한 직렬화 경계
+
+저장 JSON은 읽기와 동일한 strict schema/key/크기 한도를 쓰기 전에 검사한다. 원문 길이뿐 아니라 JSON escape 후 크기를 기준으로 하며, 읽을 수 없는 데이터를 성공 접수하지 않는다. 큰 본문은 별도 artifact 참조로 전달하는 인터페이스와 구분한다.

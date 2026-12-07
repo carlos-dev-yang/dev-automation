@@ -97,3 +97,12 @@
 - SQLite+실제 evidencefs 시나리오: 정상 checks→A/B→수락, A만 도착하면 대기, 수락 직전 취소·증거 삭제·후보 변경은 수락 차단, B schema 오류는 ERROR, 소스 변경 기계 검사는 ERROR 및 A/B 발급 차단. 관련 테스트/lint Green.
 - 이 단위는 Step 판정까지다. 다음 Step/독립 gate·terminal/I13 후처리·실제 CheckRunner/OS는 다음 단위에서 연결한다. P1 전체 완료 아님.
 - 별도 리뷰 채팅에 83ee6c8..91f2269를 전달했다. 이전 단위의 저장 JSON 크기·unknown 비용·artifact 본체·결정 후 행동·process_unknown 복구 지적 5건을 수신했으며 다음 교정 단위에서 재현·수용한다.
+
+### P1 독립 리뷰 5건 교정
+
+- 고정 범위 83ee6c8..91f2269의 지적 5건을 모두 수용. 리뷰 자체는 정적 검토였고 메인에서 `TestReview*` 반례를 작성해 전부 Red 재현했다.
+- 저장 JSON의 EncodeStrict를 모든 SQLite JSON 쓰기에 적용해 읽기 한도와 일치. JSON escape로 커진 본문도 커밋 전 거부한다.
+- StartOutcome을 영속화하고 unknown 호출 예약은 유지. 종료 관측 후 process_unknown과 cleanup_required를 동일 회수 복구에 연결. 평가 Attempt의 정리 복구도 집중 시나리오로 추가했다.
+- artifact 후보 Body의 ID/hash/내용을 검증하고 DB에 등록하며, 검증 시작/수락 시 다시 확인한다.
+- 결정 답변의 `decision_resume` 목적을 영속 기록. 자동 finalizer 횟수는 유지하면서 명시적 사용자 범위로 후속 실행을 허용한다.
+- 다음: 다음 Step/독립 gate·terminal과 후처리 의도, dispatcher/재시작, 이후 P2 실제 OS·Git·스킬/인터페이스.

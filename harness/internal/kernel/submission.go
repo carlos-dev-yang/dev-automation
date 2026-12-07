@@ -93,6 +93,7 @@ func (s *Service) collectedDecision(ctx context.Context, tx ports.StateTx, x exe
 			return err
 		}
 		x.step.Status = domain.StepReady
+		x.step.NextPurpose = "decision_resume"
 		if err := tx.CASStep(ctx, x.step, x.step.Version); err != nil {
 			return err
 		}
@@ -150,6 +151,7 @@ func (s *Service) AnswerDecision(ctx context.Context, id, actor string, version 
 		x.run.Status = domain.RunActive
 		x.run.WaitReason = ""
 		x.step.Status = domain.StepReady
+		x.step.NextPurpose = "decision_resume"
 		if err := tx.CASRun(ctx, x.run, x.run.Version); err != nil {
 			return err
 		}

@@ -87,3 +87,16 @@ func validMemberName(name string) bool {
 	}
 	return true
 }
+
+// EncodeStrict enforces the same serialized bounds on writes as on subsequent reads.
+func EncodeStrict(value any) ([]byte, error) {
+	data, err := json.Marshal(value)
+	if err != nil {
+		return nil, err
+	}
+	var raw json.RawMessage
+	if err := DecodeStrict(data, &raw); err != nil {
+		return nil, err
+	}
+	return data, nil
+}

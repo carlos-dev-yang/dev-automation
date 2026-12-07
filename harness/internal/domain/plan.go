@@ -80,6 +80,7 @@ type Workspace struct {
 }
 type Attempt struct {
 	BatchID                  string
+	StartOutcome             string
 	Handle                   ExecutionHandle
 	OutputRef                string
 	CleanupComplete, Dirty   bool

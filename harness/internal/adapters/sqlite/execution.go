@@ -3,13 +3,12 @@ package sqlite
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/domain"
 )
 
 func (t *transaction) InsertPlan(ctx context.Context, p domain.PlanRecord) error {
-	b, err := json.Marshal(p.Plan)
+	b, err := domain.EncodeStrict(p.Plan)
 	if err != nil {
 		return err
 	}
@@ -26,7 +25,7 @@ func (t *transaction) ReadPlan(ctx context.Context, id domain.RunID, revision in
 	return p, err
 }
 func (t *transaction) InsertStep(ctx context.Context, s domain.Step) error {
-	b, err := json.Marshal(s.Spec)
+	b, err := domain.EncodeStrict(s.Spec)
 	if err != nil {
 		return err
 	}

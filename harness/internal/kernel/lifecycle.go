@@ -126,6 +126,7 @@ func (s *Service) RecordStart(ctx context.Context, id domain.EffectID, observati
 		}
 		x.attempt.Status = state
 		x.attempt.Handle = observation.Handle
+		x.attempt.StartOutcome = observation.Outcome
 		if state != domain.AttemptRunning {
 			x.attempt.TokenRevoked = true
 		}
@@ -243,24 +244,33 @@ func (s *Service) RecordCollected(ctx context.Context, id domain.AttemptID, resu
 		if err != nil {
 			return err
 		}
-		calls := int64(0)
-		if x.attempt.Handle.StartIdentity != "" {
-			calls = 1
+		usage := domain.KnownInt64{}
+		switch x.attempt.StartOutcome {
+		case "started":
+			usage = domain.KnownInt64{Known: true, Value: 1}
+		case "not_started":
+			usage = domain.KnownInt64{Known: true, Value: 0}
 		}
-		if err := b.Settle(1, domain.KnownInt64{Known: true, Value: calls}); err != nil {
+		if err := b.Settle(1, usage); err != nil {
 			return err
 		}
 		if err := tx.WriteBudget(ctx, x.run.ID, b); err != nil {
 			return err
 		}
-		if !x.current() || x.run.CancelRequested || x.attempt.BatchID != "" {
+		if !x.current() || x.run.CancelRequested {
+			return nil
+		}
+		if err := s.resumeCollection(ctx, tx, &x); err != nil {
+			return err
+		}
+		if x.run.Status != domain.RunActive {
 			return nil
 		}
 		if err := restoreWorkspace(ctx, tx, x.attempt); err != nil {
 			return err
 		}
-		if err := s.resumeCollection(ctx, tx, &x); err != nil {
-			return err
+		if x.attempt.BatchID != "" {
+			return nil
 		}
 		receipt, err := tx.SubmissionForAttempt(ctx, id)
 		if errors.Is(err, domain.ErrNotFound) {
@@ -287,19 +297,37 @@ func (s *Service) implicitSubmission(ctx context.Context, tx ports.StateTx, x ex
 }
 
 func (s *Service) resumeCollection(ctx context.Context, tx ports.StateTx, x *executionState) error {
-	if x.run.Status != domain.RunWaiting || x.run.WaitReason != "cleanup_required" {
+	if x.run.Status != domain.RunWaiting || (x.run.WaitReason != "cleanup_required" && x.run.WaitReason != "process_unknown") {
 		return nil
 	}
 	facts := domain.TransitionFacts{WaitResolved: true, PlanReady: true, ExecutionStopped: true, ExecutionCleanupComplete: true, CollectionRecovered: true}
 	if err := domain.CheckRunTransition(x.run.Status, domain.RunActive, facts); err != nil {
 		return err
 	}
-	if err := domain.CheckStepTransition(x.step.Spec.Kind, x.step.Status, domain.StepSubmitting, facts); err != nil {
+	next := domain.StepSubmitting
+	if x.attempt.BatchID != "" {
+		b, err := tx.ReadBatch(ctx, x.attempt.BatchID)
+		if err != nil {
+			return err
+		}
+		for _, member := range b.Members {
+			a, err := tx.ReadAttempt(ctx, member.AttemptID)
+			if err != nil {
+				return err
+			}
+			if a.Status == domain.AttemptUnknown || a.Status == domain.AttemptCollecting {
+				return nil
+			}
+		}
+		next = domain.StepVerifying
+		facts = verificationFacts(x.attempt.WorkspaceID != "")
+	}
+	if err := domain.CheckStepTransition(x.step.Spec.Kind, x.step.Status, next, facts); err != nil {
 		return err
 	}
 	x.run.Status = domain.RunActive
 	x.run.WaitReason = ""
-	x.step.Status = domain.StepSubmitting
+	x.step.Status = next
 	if err := tx.CASRun(ctx, x.run, x.run.Version); err != nil {
 		return err
 	}

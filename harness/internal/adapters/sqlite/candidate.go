@@ -2,7 +2,6 @@ package sqlite
 
 import (
 	"context"
-	"encoding/json"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/domain"
 )
 
@@ -29,7 +28,7 @@ func (t *transaction) ReadArtifact(ctx context.Context, id string) (domain.Artif
 	return r, mapError(err)
 }
 func (t *transaction) PutCandidate(ctx context.Context, c domain.Candidate) error {
-	raw, err := json.Marshal(c.Target)
+	raw, err := domain.EncodeStrict(c.Target)
 	if err != nil {
 		return err
 	}

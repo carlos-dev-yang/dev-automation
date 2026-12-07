@@ -2,12 +2,11 @@ package sqlite
 
 import (
 	"context"
-	"encoding/json"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/domain"
 )
 
 func (t *transaction) InsertBatch(ctx context.Context, b domain.EvaluationBatch) error {
-	raw, err := json.Marshal(b)
+	raw, err := domain.EncodeStrict(b)
 	if err != nil {
 		return err
 	}
@@ -31,7 +30,7 @@ func (s *Store) ReadBatch(ctx context.Context, id string) (domain.EvaluationBatc
 }
 func (t *transaction) CASBatch(ctx context.Context, b domain.EvaluationBatch, expected int64) error {
 	b.Version = expected + 1
-	raw, err := json.Marshal(b)
+	raw, err := domain.EncodeStrict(b)
 	if err != nil {
 		return err
 	}

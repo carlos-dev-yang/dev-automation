@@ -3,18 +3,17 @@ package sqlite
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/domain"
 )
 
-const attemptColumns = `id,run_id,step_id,plan_revision,coalesce(workspace_id,''),coalesce(generation,0),status,role,purpose,token_hash,token_revoked,deadline,input_ref,mutable,handle_json,output_ref,cleanup_complete,dirty,batch_id`
+const attemptColumns = `id,run_id,step_id,plan_revision,coalesce(workspace_id,''),coalesce(generation,0),status,role,purpose,token_hash,token_revoked,deadline,input_ref,mutable,handle_json,output_ref,cleanup_complete,dirty,batch_id,start_outcome`
 
 type scanner interface{ Scan(...any) error }
 
 func scanAttempt(row scanner) (domain.Attempt, error) {
 	var a domain.Attempt
 	var handle string
-	err := row.Scan(&a.ID, &a.RunID, &a.StepID, &a.PlanRevision, &a.WorkspaceID, &a.Generation, &a.Status, &a.Role, &a.Purpose, &a.TokenHash, &a.TokenRevoked, &a.Deadline, &a.InputRef, &a.Mutable, &handle, &a.OutputRef, &a.CleanupComplete, &a.Dirty, &a.BatchID)
+	err := row.Scan(&a.ID, &a.RunID, &a.StepID, &a.PlanRevision, &a.WorkspaceID, &a.Generation, &a.Status, &a.Role, &a.Purpose, &a.TokenHash, &a.TokenRevoked, &a.Deadline, &a.InputRef, &a.Mutable, &handle, &a.OutputRef, &a.CleanupComplete, &a.Dirty, &a.BatchID, &a.StartOutcome)
 	if err != nil {
 		return a, mapError(err)
 	}
@@ -25,11 +24,11 @@ func (t *transaction) ReadAttempt(ctx context.Context, id domain.AttemptID) (dom
 	return scanAttempt(t.tx.QueryRowContext(ctx, "SELECT "+attemptColumns+" FROM attempts WHERE id=?", id))
 }
 func (t *transaction) WriteAttempt(ctx context.Context, a domain.Attempt, expected domain.AttemptStatus) error {
-	b, err := json.Marshal(a.Handle)
+	b, err := domain.EncodeStrict(a.Handle)
 	if err != nil {
 		return err
 	}
-	result, err := t.tx.ExecContext(ctx, `UPDATE attempts SET status=?,token_hash=?,token_revoked=?,handle_json=?,output_ref=?,cleanup_complete=?,dirty=? WHERE id=? AND status=?`, a.Status, a.TokenHash, a.TokenRevoked, string(b), a.OutputRef, a.CleanupComplete, a.Dirty, a.ID, expected)
+	result, err := t.tx.ExecContext(ctx, `UPDATE attempts SET status=?,token_hash=?,token_revoked=?,handle_json=?,output_ref=?,cleanup_complete=?,dirty=?,start_outcome=? WHERE id=? AND status=?`, a.Status, a.TokenHash, a.TokenRevoked, string(b), a.OutputRef, a.CleanupComplete, a.Dirty, a.StartOutcome, a.ID, expected)
 	return changed(result, err)
 }
 func (t *transaction) ReadEffect(ctx context.Context, id domain.EffectID) (domain.Effect, error) {
@@ -65,7 +64,7 @@ func (t *transaction) SubmissionForAttempt(ctx context.Context, id domain.Attemp
 	return scanReceipt(t.tx.QueryRowContext(ctx, receiptColumns+" WHERE attempt_id=?", id))
 }
 func (t *transaction) InsertReceipt(ctx context.Context, r domain.Receipt) error {
-	b, err := json.Marshal(r.Submission)
+	b, err := domain.EncodeStrict(r.Submission)
 	if err != nil {
 		return err
 	}
@@ -73,11 +72,11 @@ func (t *transaction) InsertReceipt(ctx context.Context, r domain.Receipt) error
 	return mapError(err)
 }
 
-const decisionColumns = `SELECT id,run_id,step_id,attempt_id,plan_revision,question,answer,status FROM decisions`
+const decisionColumns = `SELECT id,run_id,step_id,attempt_id,plan_revision,question,answer,status,resume_purpose FROM decisions`
 
 func scanDecision(row *sql.Row) (domain.Decision, error) {
 	var d domain.Decision
-	err := row.Scan(&d.ID, &d.RunID, &d.StepID, &d.AttemptID, &d.PlanRevision, &d.Question, &d.Answer, &d.Status)
+	err := row.Scan(&d.ID, &d.RunID, &d.StepID, &d.AttemptID, &d.PlanRevision, &d.Question, &d.Answer, &d.Status, &d.ResumePurpose)
 	return d, mapError(err)
 }
 func (t *transaction) InsertDecision(ctx context.Context, d domain.Decision) error {
@@ -94,6 +93,6 @@ func (s *Store) PendingDecision(ctx context.Context, id domain.RunID) (domain.De
 	return scanDecision(s.db.QueryRowContext(ctx, decisionColumns+" WHERE run_id=? AND status='open' ORDER BY id LIMIT 1", id))
 }
 func (t *transaction) AnswerDecision(ctx context.Context, id, answer string) error {
-	result, err := t.tx.ExecContext(ctx, "UPDATE decisions SET answer=?,status='answered' WHERE id=? AND status='open'", answer, id)
+	result, err := t.tx.ExecContext(ctx, "UPDATE decisions SET answer=?,status='answered',resume_purpose='decision_resume' WHERE id=? AND status='open'", answer, id)
 	return changed(result, err)
 }

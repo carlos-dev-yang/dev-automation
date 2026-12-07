@@ -16,7 +16,7 @@ import (
 
 // T09/T10/T21: check -> independent evaluator attempts -> complete fan-in, all bound to the candidate.
 func TestVerificationBatchWaitsForChecksAndBothCollectedEvaluators(t *testing.T) {
-	for _, scenario := range []string{"pass", "cancel", "missing_evidence", "stale_candidate", "invalid_b"} {
+	for _, scenario := range []string{"pass", "cancel", "missing_evidence", "stale_candidate", "invalid_b", "cleanup_recovery"} {
 		t.Run(scenario, func(t *testing.T) { verifyScenario(t, scenario) })
 	}
 }
@@ -82,6 +82,15 @@ func verifyScenario(t *testing.T, scenario string) {
 		}
 		if err := svc.RecordStopped(ctx, a.ID); err != nil {
 			t.Fatal(err)
+		}
+		if scenario == "cleanup_recovery" && i == 0 {
+			if err := svc.RecordCollected(ctx, a.ID, domain.CollectedResult{}); err != nil {
+				t.Fatal(err)
+			}
+			waiting, _ := store.ReadRun(ctx, run.ID)
+			if waiting.WaitReason != "cleanup_required" {
+				t.Fatal("cleanup blocker lost")
+			}
 		}
 		if err := svc.RecordCollected(ctx, a.ID, domain.CollectedResult{CleanupComplete: true, OutputRef: reportRef.ID}); err != nil {
 			t.Fatal(err)

@@ -35,7 +35,7 @@ func (s *Service) FinishVerification(ctx context.Context, id string, observed do
 	if err != nil {
 		return domain.EvaluationResult{}, err
 	}
-	if err := s.verifyEvidence(ctx, candidate.Manifest, candidate.Report); err != nil {
+	if err := s.verifyCandidateEvidence(ctx, candidate); err != nil {
 		return domain.EvaluationResult{}, err
 	}
 	err = s.store.Transact(ctx, func(tx ports.StateTx) error {

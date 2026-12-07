@@ -137,3 +137,7 @@ artifact 한도 초과는 실패이며 로그처럼 잘라서 필수 증거로 �
 | I05-S5 | goal·권한·취소 연계 | stale 후보·late PASS가 Done/Sync 생성 못함 |
 
 P1에서는 fake CheckRunner/Evaluator로 상태 경계를, P2에서는 fixture 명령·독립 프로세스로 실제 종료·출력을 검증한다. 모든 테스트에 유료 모델 호출이 필요한 구조를 만들지 않는다.
+
+### 후보 본체와 명시적 후속 작업
+
+artifact 후보는 manifest/보고서 외에 대상 본체의 ready ID·내용 hash·크기를 대조하고 실제 파일을 Verify한다. 후보 채택·검증 시작·최종 판정에서 본체를 재확인한다. 자동 마무리 1회 후의 Decision 답변은 answer 범위와 `decision_resume` 목적을 기록한 별도 후속 Attempt로 연결하며 자동 마무리 횟수를 초기화하지 않는다.

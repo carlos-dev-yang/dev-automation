@@ -3,7 +3,6 @@ package sqlite
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/domain"
 )
 
@@ -31,7 +30,7 @@ func (t *transaction) FindIntake(ctx context.Context, scope, key string) (domain
 	return scanRun(t.tx.QueryRowContext(ctx, "SELECT "+runColumns+runJoin+" WHERE i.scope=? AND i.external_key=?", scope, key))
 }
 func (t *transaction) InsertRun(ctx context.Context, r domain.Run) error {
-	raw, err := json.Marshal(r.Request)
+	raw, err := domain.EncodeStrict(r.Request)
 	if err != nil {
 		return err
 	}

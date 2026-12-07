@@ -68,6 +68,7 @@ type CollectedResult struct {
 	ExitCode        int
 }
 type Decision struct {
+	ResumePurpose            string
 	ID                       string
 	RunID                    RunID
 	StepID                   StepID
