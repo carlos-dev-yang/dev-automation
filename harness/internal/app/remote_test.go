@@ -4,8 +4,11 @@ import (
 	"bytes"
 	"context"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/app"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -74,6 +77,47 @@ func TestRunControlCLIUsesSeparateUserEndpoint(t *testing.T) {
 	select {
 	case path := <-paths:
 		t.Fatal("worker control reached server", path)
+	default:
+	}
+}
+
+func TestAdminCLIImportsLocalSkillBytesWithoutActivatingOrForwardingHostPath(t *testing.T) {
+	t.Setenv("RD_ATTEMPT_TOKEN", "")
+	t.Setenv("TEST_OPERATOR_TOKEN", strings.Repeat("s", 32))
+	root := t.TempDir()
+	if err := os.Mkdir(filepath.Join(root, "base"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "base", "SKILL.md"), []byte("---\nname: base\ndescription: base\nmetadata:\n  status: official\n  version: '1.0'\n  scopes: [core]\n---\nFrozen body"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	received := make(chan string, 1)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, err := io.ReadAll(r.Body)
+		if err != nil {
+			t.Error(err)
+		}
+		received <- r.URL.Path + " " + string(body)
+		_, _ = w.Write([]byte(`{"schema_version":"v2","result":{"id":"snapshot"}}`))
+	}))
+	defer server.Close()
+	args := []string{"admin", "import-skills", "--endpoint", server.URL, "--token-env", "TEST_OPERATOR_TOKEN", "--skills-root", root}
+	var output, logs bytes.Buffer
+	if code := app.RunCLI(context.Background(), args, strings.NewReader(""), &output, &logs); code != 0 {
+		t.Fatalf("import: %d %s", code, output.String())
+	}
+	request := <-received
+	if !strings.HasPrefix(request, "/v1/admin/import-skills ") || strings.Contains(request, root) || strings.Contains(request, "activation") || !strings.Contains(request, `"skill":"base"`) {
+		t.Fatal("wrong import authority", request)
+	}
+	t.Setenv("RD_ATTEMPT_TOKEN", "worker")
+	output.Reset()
+	if code := app.RunCLI(context.Background(), args, strings.NewReader(""), &output, &logs); code != 2 {
+		t.Fatal("worker admin accepted")
+	}
+	select {
+	case <-received:
+		t.Fatal("worker reached server")
 	default:
 	}
 }

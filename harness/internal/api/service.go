@@ -6,6 +6,7 @@ import (
 	"errors"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/domain"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/kernel"
+	"github.com/carlos-dev-yang/dev-automation/harness/internal/ports"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/skillset"
 	"unicode/utf8"
 )
@@ -70,9 +71,11 @@ type CatalogEntry struct {
 	Scopes      []string `json:"scopes"`
 }
 type Service struct {
-	catalog *skillset.Catalog
-	kernel  *kernel.Service
-	wake    func()
+	adminEvidence ports.EvidenceStore
+	workspaceRoot string
+	catalog       *skillset.Catalog
+	kernel        *kernel.Service
+	wake          func()
 }
 
 func NewPreview(catalog *skillset.Catalog) *Service { return &Service{catalog: catalog} }

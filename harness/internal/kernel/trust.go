@@ -52,3 +52,10 @@ func (s *Service) ActivateTrustSource(ctx context.Context, actor string, request
 	})
 	return activated, err
 }
+
+func (s *Service) AuthorizeOperator(actor string) error {
+	if actor == "" || !s.operators[actor] {
+		return domain.ErrUnauthorized
+	}
+	return nil
+}

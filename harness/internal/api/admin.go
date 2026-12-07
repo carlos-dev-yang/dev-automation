@@ -1,0 +1,100 @@
+package api
+
+import (
+	"bytes"
+	"context"
+	"github.com/carlos-dev-yang/dev-automation/harness/internal/domain"
+	"github.com/carlos-dev-yang/dev-automation/harness/internal/ports"
+	"github.com/carlos-dev-yang/dev-automation/harness/internal/skillset"
+	"github.com/carlos-dev-yang/dev-automation/harness/internal/workflow"
+	"path/filepath"
+)
+
+type AdminRequest struct {
+	SchemaVersion string                      `json:"schema_version"`
+	Project       *domain.ProjectRegistration `json:"project,omitempty"`
+	Activation    *domain.ActivationRequest   `json:"activation,omitempty"`
+	Settings      *domain.SettingsSnapshot    `json:"settings,omitempty"`
+	Skills        []skillset.PackageFile      `json:"skills,omitempty"`
+}
+type ManagedOption func(*Service)
+
+func WithAdministration(evidence ports.EvidenceStore, workspaceRoot string) ManagedOption {
+	return func(s *Service) { s.adminEvidence = evidence; s.workspaceRoot = workspaceRoot }
+}
+func (s *Service) Admin(ctx context.Context, action string, req AdminRequest, p Principal) (any, error) {
+	if p.Actor == "" || p.AttemptToken != "" {
+		return nil, domain.ErrUnauthorized
+	}
+	if s.kernel == nil {
+		return nil, ErrKernelUnavailable
+	}
+	if err := s.kernel.AuthorizeOperator(p.Actor); err != nil {
+		return nil, err
+	}
+	if s.adminEvidence == nil {
+		return nil, domain.ErrUnsupported
+	}
+	if req.SchemaVersion != "v2" {
+		return nil, domain.ErrInvalidRequest
+	}
+	count := 0
+	for _, present := range []bool{req.Project != nil, req.Activation != nil, req.Settings != nil, len(req.Skills) > 0} {
+		if present {
+			count++
+		}
+	}
+	if count != 1 {
+		return nil, domain.ErrInvalidRequest
+	}
+	switch action {
+	case "register-project":
+		if req.Project == nil || s.workspaceRoot == "" {
+			return nil, domain.ErrInvalidRequest
+		}
+		registration := *req.Project
+		// The current runtime has one workspace provider; reject an unsupported root.
+		if registration.WorkspaceRoot != "" && filepath.Clean(registration.WorkspaceRoot) != s.workspaceRoot {
+			return nil, domain.ErrUnsupported
+		}
+		registration.WorkspaceRoot = s.workspaceRoot
+		return s.kernel.RegisterProject(ctx, p.Actor, registration)
+	case "activate":
+		if req.Activation == nil {
+			return nil, domain.ErrInvalidRequest
+		}
+		return s.kernel.ActivateTrustSource(ctx, p.Actor, *req.Activation)
+	case "import-skills":
+		if len(req.Skills) == 0 {
+			return nil, domain.ErrInvalidRequest
+		}
+		catalog, err := skillset.LoadPackage(ctx, req.Skills)
+		if err != nil {
+			return nil, err
+		}
+		return catalog.SaveSnapshot(ctx, s.adminEvidence)
+	case "import-settings":
+		if req.Settings == nil {
+			return nil, domain.ErrInvalidRequest
+		}
+		if err := req.Settings.Validate(); err != nil {
+			return nil, err
+		}
+		for _, w := range req.Settings.Workflows {
+			if err := workflow.ValidateSettings(w); err != nil {
+				return nil, err
+			}
+		}
+		raw, err := domain.EncodeStrict(req.Settings)
+		if err != nil {
+			return nil, err
+		}
+		staged, err := s.adminEvidence.Stage(ctx, bytes.NewReader(raw), 1<<20)
+		if err != nil {
+			return nil, err
+		}
+		return s.adminEvidence.Finalize(ctx, staged)
+	default:
+		return nil, domain.ErrUnsupported
+	}
+}

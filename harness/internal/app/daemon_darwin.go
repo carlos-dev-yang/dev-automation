@@ -125,7 +125,7 @@ func openRuntime(ctx context.Context, config RuntimeConfig, logs io.Writer) (res
 	if err != nil {
 		return nil, err
 	}
-	r.handler, err = protocol.NewHandler(api.NewManaged(service, r.dispatcher.Wake), auth)
+	r.handler, err = protocol.NewHandler(api.NewManaged(service, r.dispatcher.Wake, api.WithAdministration(evidence, filepath.Join(config.StateDir, "workspaces"))), auth)
 	if err != nil {
 		return nil, err
 	}

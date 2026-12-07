@@ -5,9 +5,13 @@ package app
 import (
 	"context"
 	"errors"
+	"github.com/carlos-dev-yang/dev-automation/harness/internal/api"
+	"github.com/carlos-dev-yang/dev-automation/harness/internal/protocol"
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -104,5 +108,43 @@ func TestDaemonFailedProbeUnwindsAndRuntimeInsideRepositoryIsRejected(t *testing
 	}
 	if _, err := os.Stat(config.StateDir); !errors.Is(err, os.ErrNotExist) {
 		t.Fatal("runtime created before validation")
+	}
+}
+
+func TestDaemonAdminRegistersObservedProjectAndRejectsDifferentWorkspaceRoot(t *testing.T) {
+	config := daemonFixture(t)
+	runtime, err := openRuntime(context.Background(), config, io.Discard)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer runtime.close()
+	repo := t.TempDir()
+	for _, args := range [][]string{{"init", "-b", "stable"}, {"-c", "user.name=Fixture", "-c", "user.email=fixture@invalid", "commit", "--allow-empty", "-m", "baseline"}} {
+		command := exec.Command("/usr/bin/git", args...)
+		command.Dir = repo
+		if output, err := command.CombinedOutput(); err != nil {
+			t.Fatal(string(output), err)
+		}
+	}
+	server := httptest.NewServer(runtime.handler)
+	defer server.Close()
+	client, err := protocol.NewClient(server.URL, os.Getenv(config.TokenEnv))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer client.Close()
+	request := api.AdminRequest{SchemaVersion: "v2", Project: &domain.ProjectRegistration{ID: "project", RepoID: "repo", RepoPath: repo, StableRef: "refs/heads/stable"}}
+	response, err := client.Admin(context.Background(), "register-project", request)
+	if err != nil || response.Error != nil {
+		t.Fatal(response, err)
+	}
+	project, err := runtime.store.ReadProject(context.Background(), "project")
+	if err != nil || project.Owner != "owner" || project.StableRef != "refs/heads/stable" || project.CommonDir == "" {
+		t.Fatal(project, err)
+	}
+	request.Project.WorkspaceRoot = t.TempDir()
+	response, err = client.Admin(context.Background(), "register-project", request)
+	if err != nil || response.Error == nil || response.Error.Code != "unsupported" {
+		t.Fatal("unassembled provider root accepted", response, err)
 	}
 }

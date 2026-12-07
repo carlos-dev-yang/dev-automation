@@ -500,3 +500,11 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - 등록 CLI의 버전/help를 비용 없는 subprocess로 확인한 뒤 concrete adapter를 조립한다. runtime은 저장소 밖/0700, worker의 serve 진입 거부. provider 환경에 RD_* 권한 전달 금지.
 - 종료는 dispatcher join 뒤 기존 공통 실행 관리로 Stop/Collect하며 사용자 취소로 기록하지 않는다. DrainRun의 바깥 기한은 취소 분리된 DB 기록에도 적용한다. 기한 소진 시 불명 Attempt를 성공 처리하지 않고 재시작 회수 시나리오로 확인했다.
 - app/driver 집중 race 및 전체 lint 통과. 실제 유료 provider/자동 계획/공개 bootstrap/managed worker 도구/I07/P3~P5는 남아 있다. management Git capture 정리도 후속 범위다.
+
+### I04 운영자 bootstrap 연결
+
+- 테스트 선작성 Red 후 CLI→HTTP→공통 API에 register-project/import-skills/import-settings/activate 연결. 관리 요청은 worker 5개 도구에 노출하지 않고 운영자 권한을 커널에서 확인한다.
+- 스킬 bytes를 불변 snapshot으로 가져오는 것과 승인 근거/CAS를 갖춘 활성화를 분리했다. import만으로 포인터가 바뀌지 않으며 손상 입력/오래된 활성화/worker·다른 actor는 거부한다. CLI는 로컬 경로 대신 snapshot bytes만 전송한다.
+- 실제 임시 Git 프로젝트 등록→stable ref/common directory 관측→SQLite 저장을 HTTP로 검증했다. 현재 concrete provider의 runtime/workspaces 경계만 지원하고 다른 workspace root는 미지원이다.
+- 집중 race/lint 통과. 자동 계획/managed worker 도구는 다음 연결 대상이다.
+- 독립 리뷰 `898fb90..697ff91`에서 종료 기한 밖의 dispatcher join, manager close 실패 후 singleton 해제 2건을 수용했다. 다음 교정 단위에서 반례와 함께 수정한다. 종료 경계 수정 전 운영 인수 완료를 주장하지 않는다.

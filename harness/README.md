@@ -92,4 +92,10 @@ bash scripts/verify-go.sh full
 
 시작 시 미완료 실행을 회수하고 HTTP/dispatcher를 엽니다. 종료 신호는 새 발급을 중단하고 실행을 회수하며, 사용자 취소 의도를 만들지 않습니다. 기한 내 종료/증거를 확인하지 못하면 DB에 기존 의도와 상태를 남겨 다음 시작에 복구합니다. 스킬 preview는 이 daemon을 요구하지 않습니다.
 
-현재 자동 계획과 프로젝트/승인 snapshot의 공개 bootstrap은 미연결입니다. 새 submit만으로 전체 작업이 자동 진행된다고 표시하지 않습니다. 일반 운영 전환·기존 DB 이전은 별도 작업입니다. 초기 macOS 외 `serve`는 명시 미지원입니다.
+현재 프로젝트 등록·snapshot import/활성화의 운영자 bootstrap은 연결했고 자동 계획은 미연결입니다. 새 submit만으로 전체 작업이 자동 진행된다고 표시하지 않습니다. 일반 운영 전환·기존 DB 이전은 별도 작업입니다. 초기 macOS 외 `serve`는 명시 미지원입니다.
+
+### 운영자 bootstrap
+
+`admin register-project|import-skills|import-settings|activate --endpoint <URL> --request <JSON>`은 `/v1/admin/...`를 사용합니다. `admin import-skills --skills-root <local skills>`는 catalog를 검증해 bytes만 업로드합니다. import 반환값은 content hash 기반 snapshot 참조이며, 별도 `activate`의 `approval_ref`, `reason`, `expected_generation`이 있어야 실행 기준으로 활성화됩니다. 기존 Run의 고정 참조는 변경되지 않습니다.
+
+등록 요청은 `{"schema_version":"v2","project":{"id":"example","repo_id":"repo","repo_path":"/absolute/repo","stable_ref":"refs/heads/main"}}` 형태입니다. 현재 daemon의 workspace root를 사용하며 다른 provider root는 미지원입니다. 운영자 인증만 허용하고 worker나 MCP 도구에 관리 권한을 추가하지 않습니다. 각 요청은 기존 1 MiB 전송 한도를 지키며 큰 catalog는 묵시적으로 잘라서 가져오지 않습니다.

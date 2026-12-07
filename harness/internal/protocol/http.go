@@ -100,6 +100,20 @@ func (h *Handler) principal(r *http.Request) (api.Principal, error) {
 	return p, nil
 }
 func (h *Handler) invoke(ctx context.Context, path string, body []byte, p api.Principal) (any, string, error) {
+	if strings.HasPrefix(path, "/v1/admin/") {
+		admin, ok := h.service.(interface {
+			Admin(context.Context, string, api.AdminRequest, api.Principal) (any, error)
+		})
+		if !ok {
+			return nil, "", domain.ErrUnsupported
+		}
+		var request api.AdminRequest
+		if err := domain.DecodeStrict(body, &request); err != nil {
+			return nil, "", err
+		}
+		result, err := admin.Admin(ctx, strings.TrimPrefix(path, "/v1/admin/"), request, p)
+		return result, "", err
+	}
 	if strings.HasPrefix(path, "/v1/run/") {
 		action := strings.TrimPrefix(path, "/v1/run/")
 		if !slices.Contains([]string{"status", "cancel", "answer"}, action) {

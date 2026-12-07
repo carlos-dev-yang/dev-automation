@@ -45,8 +45,12 @@ type ControlRequest struct {
 	Answer        string       `json:"answer,omitempty"`
 }
 
-func NewManaged(service *kernel.Service, wake func()) *Service {
-	return &Service{kernel: service, wake: wake}
+func NewManaged(service *kernel.Service, wake func(), options ...ManagedOption) *Service {
+	s := &Service{kernel: service, wake: wake}
+	for _, option := range options {
+		option(s)
+	}
+	return s
 }
 func (s *Service) signal() {
 	if s.wake != nil {
