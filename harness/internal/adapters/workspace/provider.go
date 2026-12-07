@@ -43,7 +43,7 @@ func Open(path string, git *gitadapter.Client) (*Provider, error) {
 	if err != nil {
 		return nil, err
 	}
-	for _, dir := range []string{"markers", "trees"} {
+	for _, dir := range []string{"markers", "trees", "views", "view-markers"} {
 		if err := root.MkdirAll(dir, 0700); err != nil {
 			return nil, errors.Join(err, root.Close())
 		}
@@ -190,7 +190,10 @@ func (p *Provider) writeMarker(name string, record marker, create bool) error {
 	if err != nil {
 		return err
 	}
-	path := "markers/" + name + ".json"
+	return p.writeStateMarker("markers/"+name+".json", data, create)
+}
+func (p *Provider) writeStateMarker(name string, data []byte, create bool) error {
+	path := name
 	flags := os.O_WRONLY | os.O_CREATE | os.O_EXCL
 	if !create {
 		path += ".next"
@@ -205,11 +208,11 @@ func (p *Provider) writeMarker(name string, record marker, create bool) error {
 		return err
 	}
 	if !create {
-		if err := p.root.Rename(path, "markers/"+name+".json"); err != nil {
+		if err := p.root.Rename(path, name); err != nil {
 			return err
 		}
 	}
-	dir, err := p.root.Open("markers")
+	dir, err := p.root.Open(filepath.Dir(name))
 	if err != nil {
 		return err
 	}

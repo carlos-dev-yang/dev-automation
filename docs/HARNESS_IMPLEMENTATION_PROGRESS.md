@@ -429,3 +429,9 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 
 - 89cb446..ff0e560 리뷰 P2를 수용했다. runtime 제거 성공/DB 저장 실패 후 executing effect는 개별·전체 기한이 지나도 running으로 표시됐다. 원래 사용 횟수/효과를 유지하되 recovery_required blocker를 표시하도록 교정했고 worktree의 개별 기한도 같은 기준으로 맞췄다.
 - 장애 주입 테스트에 35초(개별 기한), 추가 6분(전체 기한), 이후 새 driver의 읽기 전용 부재 확인을 추가했다. Red에서 running 고착을 재현하고 Green에서 blocked→복구 완료를 확인했다. focused finalization 시나리오와 lint 통과. 모델/삭제 재호출 횟수는 늘리지 않았다.
+
+### 프로젝트 재사용 stable_view 물리 어댑터
+
+- 프로젝트 identity로 결정되는 하나의 detached view를 생성하고 같은 경로를 세대별로 재사용한다. stable ref가 전진해도 현재 조회 공간은 바뀌지 않으며, 관리 준비 요청에 고정된 OID로만 clean view를 갱신한다. 원본 checkout을 읽기 작업 cwd로 직접 넘기거나 reset/clean하지 않는다.
+- 테스트 선작성 Red→Green: 실제 stable branch 전진 후 기존 view OID 유지, foreign owner/dirty 거부와 진행 파일 보존, 다음 세대 갱신에도 같은 디렉터리 inode 유지, Git worktree 수 증가 없음, 이전 세대 요청 거부. focused workspace 테스트와 lint 통과.
+- 물리 provider는 공통 reservation을 획득한 커널 관리 effect가 호출하는 계약이다. 아직 프로젝트 소유 Resource/SQLite reservation 및 immutable 조회 source manifest에 연결 전이므로 코드 기반 inquiry 공개 지원 완료가 아니다. preparing marker만 남은 crash는 소유/완료가 확인되지 않은 상태로 보류하며 디렉터리 존재만으로 채택하지 않는다.

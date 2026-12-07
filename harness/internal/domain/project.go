@@ -14,7 +14,7 @@ type ProjectRegistration struct {
 }
 
 func (r ProjectRegistration) Valid() bool {
-	return r.ID != "global" && scopeName.MatchString(r.ID) && scopeName.MatchString(r.RepoID) && filepath.IsAbs(r.RepoPath) && filepath.IsAbs(r.WorkspaceRoot) && (strings.HasPrefix(r.StableRef, "refs/heads/") || strings.HasPrefix(r.StableRef, "refs/remotes/"))
+	return ValidProjectID(r.ID) && scopeName.MatchString(r.RepoID) && filepath.IsAbs(r.RepoPath) && filepath.IsAbs(r.WorkspaceRoot) && (strings.HasPrefix(r.StableRef, "refs/heads/") || strings.HasPrefix(r.StableRef, "refs/remotes/"))
 }
 
 type Project struct {

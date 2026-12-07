@@ -140,3 +140,19 @@ func (c *Client) directRef(ctx context.Context, repo, ref string) error {
 	}
 	return nil
 }
+
+// RefreshDetached changes only an already clean detached view at the expected
+// commit. It never forces checkout, resets, cleans or advances a stable ref.
+func (c *Client) RefreshDetached(ctx context.Context, key, path, expected, next string) error {
+	if !ValidOID(expected) || !ValidOID(next) {
+		return domain.ErrInvalidRequest
+	}
+	snapshot, err := c.Snapshot(ctx, path)
+	if err != nil {
+		return err
+	}
+	if snapshot.OID != expected || snapshot.Branch != "" || snapshot.Dirty || len(snapshot.Ignored) > 0 {
+		return domain.ErrConflict
+	}
+	return c.effect(ctx, key, path, "checkout", "--detach", next)
+}
