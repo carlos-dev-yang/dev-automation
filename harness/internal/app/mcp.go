@@ -29,7 +29,7 @@ func runMCP(ctx context.Context, args []string, input io.Reader, output, logs io
 	if !ok {
 		reader = io.NopCloser(input)
 	}
-	server := harnessmcp.New(api.NewPreview(catalog), api.Principal{Actor: "local", AttemptToken: os.Getenv("RD_ATTEMPT_TOKEN")}, logs)
+	server := harnessmcp.New(api.NewPreview(catalog), localPrincipal(), logs)
 	if err := server.Run(ctx, reader, borrowedWriter{output}); err != nil {
 		fmt.Fprintln(logs, "MCP transport stopped with an error")
 		return 2

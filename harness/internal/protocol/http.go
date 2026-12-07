@@ -1,0 +1,156 @@
+// Package protocol translates authenticated HTTP requests into the common API.
+// It owns no Run state, execution queue, or workflow decisions.
+package protocol
+
+import (
+	"context"
+	"crypto/sha256"
+	"crypto/subtle"
+	"encoding/json"
+	"errors"
+	"io"
+	"mime"
+	"net/http"
+	"slices"
+	"strings"
+
+	"github.com/carlos-dev-yang/dev-automation/harness/internal/api"
+	"github.com/carlos-dev-yang/dev-automation/harness/internal/domain"
+)
+
+type Application interface {
+	Invoke(context.Context, string, api.Request, api.Principal) (any, error)
+	Control(context.Context, string, api.ControlRequest, api.Principal) (any, error)
+}
+type Authenticate func(context.Context, string) (api.Principal, error)
+type Handler struct {
+	service      Application
+	authenticate Authenticate
+}
+
+func NewHandler(service Application, authenticate Authenticate) (*Handler, error) {
+	if service == nil || authenticate == nil {
+		return nil, domain.ErrInvalidRequest
+	}
+	return &Handler{service, authenticate}, nil
+}
+func OperatorAuth(actor, token string) (Authenticate, error) {
+	if actor == "" || len(token) < 32 || strings.ContainsAny(token, " \t\r\n\x00") {
+		return nil, domain.ErrInvalidRequest
+	}
+	digest := sha256.Sum256([]byte(token))
+	return func(ctx context.Context, received string) (api.Principal, error) {
+		if err := ctx.Err(); err != nil {
+			return api.Principal{}, err
+		}
+		candidate := sha256.Sum256([]byte(received))
+		if subtle.ConstantTimeCompare(digest[:], candidate[:]) != 1 {
+			return api.Principal{}, domain.ErrUnauthorized
+		}
+		return api.Principal{Actor: actor}, nil
+	}, nil
+}
+func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	principal, err := h.principal(r)
+	if err != nil {
+		write(w, api.ErrorResponse("", domain.ErrUnauthorized), http.StatusUnauthorized)
+		return
+	}
+	if r.Method != http.MethodPost {
+		w.Header().Set("Allow", http.MethodPost)
+		write(w, api.ErrorResponse("", domain.ErrUnsupported), http.StatusMethodNotAllowed)
+		return
+	}
+	media, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
+	if err != nil || media != "application/json" || r.Header.Get("Content-Encoding") != "" {
+		write(w, api.ErrorResponse("", domain.ErrInvalidRequest), http.StatusUnsupportedMediaType)
+		return
+	}
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 1<<20))
+	if err != nil {
+		var tooLarge *http.MaxBytesError
+		status := http.StatusBadRequest
+		if errors.As(err, &tooLarge) {
+			status = http.StatusRequestEntityTooLarge
+		}
+		write(w, api.ErrorResponse("", domain.ErrInvalidRequest), status)
+		return
+	}
+	result, commandID, err := h.invoke(r.Context(), r.URL.Path, body, principal)
+	if err != nil {
+		failure := api.ErrorResponse(commandID, err)
+		write(w, failure, statusFor(failure.Error.Code))
+		return
+	}
+	write(w, api.Response{SchemaVersion: "v2", CommandID: commandID, Result: result}, http.StatusOK)
+}
+func (h *Handler) principal(r *http.Request) (api.Principal, error) {
+	values := r.Header.Values("Authorization")
+	if len(values) != 1 || !strings.HasPrefix(values[0], "Bearer ") {
+		return api.Principal{}, domain.ErrUnauthorized
+	}
+	token := strings.TrimPrefix(values[0], "Bearer ")
+	if token == "" || strings.ContainsAny(token, " \t\r\n") {
+		return api.Principal{}, domain.ErrUnauthorized
+	}
+	p, err := h.authenticate(r.Context(), token)
+	if err != nil || (p.Actor == "") == (p.AttemptToken == "") {
+		return api.Principal{}, domain.ErrUnauthorized
+	}
+	return p, nil
+}
+func (h *Handler) invoke(ctx context.Context, path string, body []byte, p api.Principal) (any, string, error) {
+	if strings.HasPrefix(path, "/v1/run/") {
+		action := strings.TrimPrefix(path, "/v1/run/")
+		if !slices.Contains([]string{"status", "cancel", "answer"}, action) {
+			return nil, "", domain.ErrNotFound
+		}
+		var req api.ControlRequest
+		if err := domain.DecodeStrict(body, &req); err != nil {
+			return nil, "", err
+		}
+		result, err := h.service.Control(ctx, action, req, p)
+		return result, "", err
+	}
+	command := strings.TrimPrefix(path, "/v1/")
+	if path == command || !slices.Contains([]string{"guide", "read", "check", "submit", "report"}, command) {
+		return nil, "", domain.ErrNotFound
+	}
+	var req api.Request
+	if err := domain.DecodeStrict(body, &req); err != nil {
+		return nil, "", err
+	}
+	result, err := h.service.Invoke(ctx, command, req, p)
+	return result, req.CommandID, err
+}
+func statusFor(code string) int {
+	switch code {
+	case "unauthorized":
+		return http.StatusForbidden
+	case "invalid_request":
+		return http.StatusBadRequest
+	case "not_found":
+		return http.StatusNotFound
+	case "conflict":
+		return http.StatusConflict
+	case "unsupported", "bundle_budget_exceeded":
+		return http.StatusUnprocessableEntity
+	case "kernel_unavailable":
+		return http.StatusServiceUnavailable
+	default:
+		return http.StatusInternalServerError
+	}
+}
+func write(w http.ResponseWriter, response api.Response, status int) {
+	raw, err := json.Marshal(response)
+	if err != nil {
+		raw = []byte(`{"schema_version":"v2","error":{"code":"internal_error","message":"response unavailable"}}`)
+		status = http.StatusInternalServerError
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.WriteHeader(status)
+	// A disconnected caller cannot roll back an already committed command.
+	_, _ = w.Write(raw)
+}

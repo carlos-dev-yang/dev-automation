@@ -19,7 +19,11 @@ func TestMCPUsesCommonServiceAndCannotDowngradeWorkerToPreview(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			server := New(api.NewPreview(catalog), api.Principal{Actor: "local", AttemptToken: token}, io.Discard)
+			principal := api.Principal{Actor: "local"}
+			if token != "" {
+				principal = api.Principal{AttemptToken: token}
+			}
+			server := New(api.NewPreview(catalog), principal, io.Discard)
 			a, b := sdk.NewInMemoryTransports()
 			ss, err := server.server.Connect(ctx, a, nil)
 			if err != nil {

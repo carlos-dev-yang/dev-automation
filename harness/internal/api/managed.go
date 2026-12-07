@@ -1,0 +1,144 @@
+package api
+
+import (
+	"context"
+	"github.com/carlos-dev-yang/dev-automation/harness/internal/domain"
+	"github.com/carlos-dev-yang/dev-automation/harness/internal/kernel"
+)
+
+type UserGoal struct {
+	Source      string                `json:"source"`
+	ExternalKey string                `json:"external_key"`
+	RepoID      string                `json:"repo_id"`
+	Text        string                `json:"text"`
+	Payload     string                `json:"payload"`
+	Attachments []domain.Attachment   `json:"attachments"`
+	Goal        domain.CompletionGoal `json:"goal"`
+}
+type RunReceipt struct {
+	RunID   domain.RunID     `json:"run_id"`
+	Status  domain.RunStatus `json:"status"`
+	Version int64            `json:"version"`
+}
+type DecisionView struct {
+	ID          string                 `json:"id"`
+	Details     domain.DecisionDetails `json:"details"`
+	ProgressRef string                 `json:"progress_ref"`
+}
+type CleanupView struct {
+	Status         string `json:"status"`
+	Blocker        string `json:"blocker"`
+	Version        int64  `json:"version"`
+	NextEligibleAt int64  `json:"next_eligible_at"`
+	CompletedAt    int64  `json:"completed_at"`
+}
+type RunStatus struct {
+	Run      domain.Run    `json:"run"`
+	Decision *DecisionView `json:"decision,omitempty"`
+	Cleanup  *CleanupView  `json:"cleanup,omitempty"`
+}
+type ControlRequest struct {
+	SchemaVersion string       `json:"schema_version"`
+	RunID         domain.RunID `json:"run_id"`
+	DecisionID    string       `json:"decision_id,omitempty"`
+	Version       int64        `json:"version,omitempty"`
+	Answer        string       `json:"answer,omitempty"`
+}
+
+func NewManaged(service *kernel.Service, wake func()) *Service {
+	return &Service{kernel: service, wake: wake}
+}
+func (s *Service) signal() {
+	if s.wake != nil {
+		s.wake()
+	}
+}
+func (s *Service) invokeManaged(ctx context.Context, command string, req Request, p Principal) (any, error) {
+	if p.Actor == "" || p.AttemptToken != "" {
+		return nil, domain.ErrUnauthorized
+	}
+	switch command {
+	case "submit":
+		if req.CommandID == "" || req.ProjectID == "" || req.Read != nil || req.Guide != nil {
+			return nil, domain.ErrInvalidRequest
+		}
+		var body UserGoal
+		if err := domain.DecodeStrict(req.Payload, &body); err != nil {
+			return nil, err
+		}
+		run, err := s.kernel.Submit(ctx, domain.IntakeRequest{Actor: p.Actor, ProjectID: req.ProjectID, RepoID: body.RepoID, Source: body.Source, ExternalKey: body.ExternalKey, Text: body.Text, Payload: body.Payload, Attachments: body.Attachments, Goal: body.Goal})
+		if err != nil {
+			return nil, err
+		}
+		s.signal()
+		return RunReceipt{run.ID, run.Status, run.Version}, nil
+	case "read":
+		if req.Read == nil || req.Guide != nil || len(req.Payload) > 0 || req.Read.RunID == "" || req.Read.ResourceType != "run" || req.Read.Guide != nil || req.Read.SkillID != "" || req.Read.Path != "" || req.Read.BundleID != "" {
+			return nil, domain.ErrInvalidRequest
+		}
+		result, err := s.status(ctx, req.Read.RunID, p.Actor)
+		if err != nil {
+			return nil, err
+		}
+		if req.ProjectID != "" && result.Run.Request.ProjectID != req.ProjectID {
+			return nil, domain.ErrConflict
+		}
+		return result, nil
+	default:
+		return nil, domain.ErrUnsupported
+	}
+}
+func (s *Service) status(ctx context.Context, id domain.RunID, actor string) (RunStatus, error) {
+	inspected, err := s.kernel.InspectRun(ctx, id, actor)
+	if err != nil {
+		return RunStatus{}, err
+	}
+	result := RunStatus{Run: inspected.Run}
+	if d := inspected.Decision; d != nil {
+		result.Decision = &DecisionView{d.ID, d.Details, d.ProgressRef}
+	}
+	if f := inspected.Finalization; f != nil {
+		result.Cleanup = &CleanupView{f.Status, f.Blocker, f.Version, f.NextEligibleAt, f.CompletedAt}
+	}
+	return result, nil
+}
+func (s *Service) Control(ctx context.Context, action string, req ControlRequest, p Principal) (any, error) {
+	if p.Actor == "" || p.AttemptToken != "" {
+		return nil, domain.ErrUnauthorized
+	}
+	if req.SchemaVersion != "v2" || req.RunID == "" {
+		return nil, domain.ErrInvalidRequest
+	}
+	if s.kernel == nil {
+		return nil, ErrKernelUnavailable
+	}
+	switch action {
+	case "status":
+		if req.DecisionID != "" || req.Answer != "" || req.Version != 0 {
+			return nil, domain.ErrInvalidRequest
+		}
+		return s.status(ctx, req.RunID, p.Actor)
+	case "cancel":
+		if req.DecisionID != "" || req.Answer != "" || req.Version != 0 {
+			return nil, domain.ErrInvalidRequest
+		}
+		if err := s.kernel.Cancel(ctx, req.RunID, p.Actor); err != nil {
+			return nil, err
+		}
+	case "answer":
+		state, err := s.status(ctx, req.RunID, p.Actor)
+		if err != nil {
+			return nil, err
+		}
+		if state.Decision == nil || state.Decision.ID != req.DecisionID || req.Version <= 0 || req.Answer == "" {
+			return nil, domain.ErrConflict
+		}
+		if err := s.kernel.AnswerDecision(ctx, req.DecisionID, p.Actor, req.Version, req.Answer); err != nil {
+			return nil, err
+		}
+	default:
+		return nil, domain.ErrUnsupported
+	}
+	s.signal()
+	return s.status(ctx, req.RunID, p.Actor)
+}

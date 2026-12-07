@@ -71,7 +71,7 @@ const requestSchema = `{
  "command_id":{"type":"string"},"project_id":{"type":"string"},
  "guide":{"$ref":"#/$defs/guide"},
  "read":{"type":"object","additionalProperties":false,"properties":{
-  "resource_type":{"type":"string"},"skill_id":{"type":"string"},"path":{"type":"string"},"bundle_id":{"type":"string"},"guide":{"$ref":"#/$defs/guide"}
+  "run_id":{"type":"string"},"resource_type":{"type":"string"},"skill_id":{"type":"string"},"path":{"type":"string"},"bundle_id":{"type":"string"},"guide":{"$ref":"#/$defs/guide"}
  }},
  "payload":{"type":"object"}
  },

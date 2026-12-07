@@ -473,3 +473,9 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - darwin의 runtime OS flock은 descriptor 수명 동안 유지하며 파일 존재/PID 문자열로 소유를 추정하지 않는다. lock 파일을 unlink하지 않아 같은 경로에서 두 개의 독립 락 inode가 생기는 경로를 피한다. 재시작/중복 close/심볼릭 링크 반례를 실제 OS에서 검증했다. 다른 OS는 아직 unsupported다.
 - RuntimeConfig는 strict JSON과 loopback 주소, 유한 poll/shutdown/관리 동시성, 명시 provider 경로/허용 모델·effort를 검증한다. 인증은 env 참조이며 operator/Attempt 토큰을 provider 환경 허용 목록으로 전달할 수 없다. 설정 문자열만으로 실제 provider 기능을 인수했다고 주장하지 않는다.
 - 테스트 선작성 Red→Green, app/daemonlock race와 lint 통과. 이 단위는 시작 기반이고 serve/HTTP·종료 조립은 아직 후속 작업이다.
+
+### 공통 managed 사용자 API·인증 HTTP 경계
+
+- api.Service의 managed 모드는 동일 kernel Submit/Cancel/AnswerDecision/상태 조회를 사용한다. 원문·payload·첨부·프로젝트·외부 메시지 ID를 보존하고 actor는 인증 principal에서만 가져온다. 접수는 Run ID/status/version으로 응답하고 receipt를 완료로 포장하지 않는다. 상태 응답에는 자격 증명/Attempt token hash/소유 marker를 노출하지 않는다.
+- HTTP는 인증→1 MiB/strict JSON→공통 API 순서만 담당한다. operator bearer는 해시로 비교하며 본문 actor 위조/중복 키/혼합 principal을 거부한다. 사용자 제어는 별도 run 경로이고 worker의 5개 도구에 사용자 권한을 추가하지 않았다. worker managed guide/read/check/submit과 feedback은 아직 연결 전이며 명시 오류다.
+- 테스트 선작성 Red→Green: 실제 SQLite 중복 intake/전체 원문 보존/다른 actor 조회 거부/worker 취소 거부/취소 receipt와 완료 구분, HTTP 익명·잘못된 token·키 alias·본문 actor·초과 body가 API에 도달하지 않는지 검증했다. 기존 CLI/MCP 조립이 actor와 worker token을 동시에 넣던 호환성 실패도 발견해 principal을 상호 배타적으로 만들었다. worker preview 거부와 혼합 권한 거부는 모두 유지한다. 교정 후 CLI/MCP/HTTP/managed API 집중 race와 lint가 통과했다. serve lifetime/네트워크 client·관리 MCP 조립은 다음 작업이다.

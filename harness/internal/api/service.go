@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/domain"
+	"github.com/carlos-dev-yang/dev-automation/harness/internal/kernel"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/skillset"
 	"unicode/utf8"
 )
@@ -28,6 +29,7 @@ func (g GuideRequest) Query(project string) skillset.Query {
 }
 
 type ReadRequest struct {
+	RunID        domain.RunID  `json:"run_id,omitempty"`
 	ResourceType string        `json:"resource_type"`
 	SkillID      string        `json:"skill_id"`
 	Path         string        `json:"path"`
@@ -64,7 +66,11 @@ type CatalogEntry struct {
 	Roles       []string `json:"roles"`
 	Scopes      []string `json:"scopes"`
 }
-type Service struct{ catalog *skillset.Catalog }
+type Service struct {
+	catalog *skillset.Catalog
+	kernel  *kernel.Service
+	wake    func()
+}
 
 func NewPreview(catalog *skillset.Catalog) *Service { return &Service{catalog: catalog} }
 func (s *Service) Invoke(ctx context.Context, command string, req Request, principal Principal) (any, error) {
@@ -74,8 +80,11 @@ func (s *Service) Invoke(ctx context.Context, command string, req Request, princ
 	if req.SchemaVersion != "v2" {
 		return nil, domain.ErrInvalidRequest
 	}
-	if principal.Actor == "" && principal.AttemptToken == "" {
+	if (principal.Actor == "") == (principal.AttemptToken == "") {
 		return nil, domain.ErrUnauthorized
+	}
+	if s.kernel != nil {
+		return s.invokeManaged(ctx, command, req, principal)
 	}
 	// A transport-authenticated worker cannot downgrade to standalone preview through request fields.
 	if principal.AttemptToken != "" {
@@ -158,11 +167,11 @@ func ErrorResponse(commandID string, err error) Response {
 	case errors.Is(err, domain.ErrUnsupported):
 		fault = &Fault{Code: "unsupported", Message: "requested capability or skill selection is unavailable"}
 	case errors.Is(err, domain.ErrNotFound):
-		fault = &Fault{Code: "not_found", Message: "requested resource is not in the fixed bundle"}
+		fault = &Fault{Code: "not_found", Message: "requested resource was not found"}
 	case errors.Is(err, domain.ErrEvidenceUnavailable):
 		fault = &Fault{Code: "evidence_unavailable", Message: "requested fixed content is unavailable"}
 	case errors.Is(err, domain.ErrConflict):
-		fault = &Fault{Code: "conflict", Message: "source changed while being read"}
+		fault = &Fault{Code: "conflict", Message: "current state conflicts with this request"}
 	case errors.Is(err, skillset.ErrBundleBudget):
 		fault = &Fault{Code: "bundle_budget_exceeded", Message: "required skill content exceeds the context budget"}
 	}

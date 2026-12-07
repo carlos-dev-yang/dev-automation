@@ -41,7 +41,7 @@ func RunCLI(ctx context.Context, args []string, input io.Reader, output, logs io
 			return writeCLI(output, api.ErrorResponse(request.CommandID, err), 2)
 		}
 	}
-	result, err := api.NewPreview(catalog).Invoke(ctx, args[0], request, api.Principal{Actor: "local", AttemptToken: os.Getenv("RD_ATTEMPT_TOKEN")})
+	result, err := api.NewPreview(catalog).Invoke(ctx, args[0], request, localPrincipal())
 	if err != nil {
 		return writeCLI(output, api.ErrorResponse(request.CommandID, err), 2)
 	}
@@ -83,4 +83,11 @@ func writeCLI(output io.Writer, response api.Response, code int) int {
 		return 2
 	}
 	return code
+}
+
+func localPrincipal() api.Principal {
+	if token := os.Getenv("RD_ATTEMPT_TOKEN"); token != "" {
+		return api.Principal{AttemptToken: token}
+	}
+	return api.Principal{Actor: "local"}
 }
