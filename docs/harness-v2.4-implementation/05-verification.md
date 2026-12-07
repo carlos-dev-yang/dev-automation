@@ -167,3 +167,10 @@ VerificationDriver는 발급된 check effect를 순서대로 실행/회수하고
 검사 복구는 CheckSpec 배열 순서보다 우선한다. 아직 pending인 앞 검사 때문에 뒤의 executing 검사를 회수하지 못해서는 안 된다. Run 취소/미지원 workflow에서도 이미 발급된 검사 회수는 수행하며, 새 pending 실행은 원래 활성 batch 권한을 요구한다.
 
 실패 재개 식별은 커널 전용 Decision.VerificationBatchID에 저장한다. worker가 제공한 progress_ref는 자유 형식 진행 자료이며 접두사/내용으로 내부 분기나 권한을 선택하지 않는다. 과거 결정의 스키마 보강도 커널 이벤트의 명시적 결정→batch 연결로만 수행한다.
+
+
+### 계획 artifact의 공통 검증 연결
+
+`VerificationDriver`는 commit 대상이면 소유 worktree의 실제 HEAD/dirty를 관측하고, artifact 대상이면 DB의 artifact ref가 대상 ID/hash와 일치하는지 확인한 후 EvidenceStore에서 실제 bytes를 검증한다. artifact를 현재 Git HEAD로 바꾸거나 Blueprint를 커밋하도록 강제하지 않는다. 이 관측은 평가자 발급 전과 최종 fan-in에서 모두 수행하며 유실·변조 시 판정을 기록하지 않는다.
+
+plan Step과 뒤따르는 독립 gate는 같은 EvaluationBatch/평가자 발급·회수·판정 경로를 사용한다. gate는 직전 인수 후보를 이어받고 새 producer Attempt를 만들지 않는다. 평가자 입력은 gate의 비어 있는 CurrentAttemptID와 후보를 비교하지 않고, 선행 Step 인수와 직전 후보의 전체 binding·원래 producer의 종료/회수·같은 Run/revision/workspace generation을 확인한다. artifact가 존재한다는 관측만으로 품질 PASS를 만들지는 않으며, 역할별 평가와 필요한 기계 검사의 결과는 별도다. 초기 추가 구현은 artifact 관측과 기존 평가자 fan-in까지다. Blueprint의 기계 검사 연결·청사진 승인·dev-feature 활성화는 후속 단위이고, 기존 프로세스 CheckRunner를 artifact에 적용하는 fallback은 없다.

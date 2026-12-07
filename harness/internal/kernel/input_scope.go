@@ -91,8 +91,11 @@ func evaluatorInputScope(ctx context.Context, tx ports.StateTx, id, role string)
 	if err != nil {
 		return scope, err
 	}
-	if candidate.AttemptID != step.CurrentAttemptID || candidate.PlanRevision != batch.PlanRevision || candidate.Generation != batch.Generation || !candidate.Target.Equal(batch.Target) {
+	if candidate.PlanRevision != batch.PlanRevision || candidate.Generation != batch.Generation || !candidate.Target.Equal(batch.Target) {
 		return scope, domain.ErrConflict
+	}
+	if err := evaluatorCandidateSource(ctx, tx, step, candidate); err != nil {
+		return scope, err
 	}
 	scope.Candidate = &candidate
 	return scope, nil

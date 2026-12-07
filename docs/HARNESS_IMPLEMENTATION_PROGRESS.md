@@ -764,3 +764,12 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - 순환/없는 의존·VR 미커버·미등록 검사·승인 범위 이탈·stale Run/revision·미결 결정·복구 상한 초과·이른 checkpoint를 거부한다. review 기반 조건에 매 Slice full을 강제하지 않으며 planner의 자체 approved 필드는 strict JSON에서 거부한다.
 - 경량 기계 검사의 한계를 I08 §3.1에 명시했다. 의미 품질·청사진 승인·실행 권한까지 문자열 검사로 대체하지 않는다. parser/graph는 외부 실행·저장 없이 순수 Go이며 새 scheduler/lock은 없다. 영향 workflow/domain race와 lint 통과.
 - 아직 dev-feature를 router/daemon에서 활성화하지 않았다. 다음은 artifact 대상 plan/gate와 청사진 승인·동적 Slice 계약/누적 진전 연결이다. P2의 원격/추가 복구 제어와 G1/G2/G3 인수도 남아 있다.
+
+
+### P3-B: artifact 대상 plan/gate의 검증 관측
+
+- Blueprint 계약 커밋 `114d616`; workflow/domain race·lint 및 기본 전체 hook 통과. dev-feature 실행 활성화와는 분리된 계약이다.
+- 실제 SQLite/evidencefs 시나리오 선작성 Red에서 기존 VerificationDriver의 commit 전용 conflict를 확인했다. artifact ref ID/hash와 실제 bytes를 관측하는 경로를 추가하고 공통 평가자/회수/fan-in을 그대로 사용해 Green.
+- 연결 테스트에서 기존 evaluator input이 모든 Step에 자기 worker Attempt가 있다고 가정해 독립 gate에서 conflict를 내는 불일치도 드러났다. gate에 producer ID를 억지로 할당하지 않고 직전 인수 후보·모든 선행 Step 인수·원래 producer 종료/세대/소유를 다시 확인하도록 교정했다.
+- plan 생산자→계획 평가→선행 후보를 이어받는 독립 gate→별도 평가에서 producer 1회+평가 2회만 발급되고 Git 관측 0회임을 확인한다. gate 후보의 producer 바꿔치기도 거부한다. 본문 유실은 평가 발급을 막고 평가 후 변조는 최종 인수를 막는다. 테스트 보고서의 nil coverage 배열은 schema가 요구하는 명시 빈 배열로 교정했다(판정 기준 유지).
+- 영향 integration race·lint 통과. 실제 OS planner/유료 provider, artifact 기계 검사·청사진 승인·RunDriver의 dev-feature 실행 연결은 아직 미완료다. 기존 commit 검사/관측 경로의 회귀도 함께 확인했다.

@@ -43,10 +43,7 @@ func (d *VerificationDriver) Advance(ctx context.Context, id string) error {
 	if err != nil || !ready {
 		return err
 	}
-	if d.inspector == nil {
-		return domain.ErrUnsupported
-	}
-	observed, err := d.inspector.ObserveTarget(ctx, resource, b.Target.Commit.RepoID)
+	observed, err := d.observeTarget(ctx, b.Target, resource)
 	if err != nil {
 		return err
 	}
@@ -73,7 +70,7 @@ func (d *VerificationDriver) ready(ctx context.Context, b domain.EvaluationBatch
 		if err != nil {
 			return err
 		}
-		if current.Version != b.Version || b.Target.Kind != domain.TargetCommit {
+		if current.Version != b.Version || !b.Target.Valid() {
 			return domain.ErrConflict
 		}
 		for _, member := range b.Members {
@@ -85,6 +82,10 @@ func (d *VerificationDriver) ready(ctx context.Context, b domain.EvaluationBatch
 				return nil
 			}
 		}
+		if b.Target.Kind == domain.TargetArtifact {
+			ready = true
+			return nil
+		}
 		w, err := tx.ReadWorkspace(ctx, step.Spec.WorkspaceID)
 		if err != nil {
 			return err
@@ -94,6 +95,31 @@ func (d *VerificationDriver) ready(ctx context.Context, b domain.EvaluationBatch
 		return err
 	})
 	return ready, resource, err
+}
+
+func (d *VerificationDriver) observeTarget(ctx context.Context, target domain.Target, resource domain.Resource) (domain.TargetObservation, error) {
+	if target.Kind == domain.TargetArtifact {
+		var ref domain.ArtifactRef
+		err := d.service.store.Transact(ctx, func(tx ports.StateTx) error {
+			var err error
+			ref, err = tx.ReadArtifact(ctx, target.Artifact.ID)
+			return err
+		})
+		if err != nil {
+			return domain.TargetObservation{}, err
+		}
+		if ref.Hash != target.Artifact.ContentHash {
+			return domain.TargetObservation{}, domain.ErrEvidenceUnavailable
+		}
+		if err := d.service.verifyEvidence(ctx, ref); err != nil {
+			return domain.TargetObservation{}, err
+		}
+		return domain.TargetObservation{Target: target}, nil
+	}
+	if d.inspector == nil {
+		return domain.TargetObservation{}, domain.ErrUnsupported
+	}
+	return d.inspector.ObserveTarget(ctx, resource, target.Commit.RepoID)
 }
 
 // Recovery outranks array order: a previously issued later check may still own
