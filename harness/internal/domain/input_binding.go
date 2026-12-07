@@ -22,3 +22,13 @@ func (b ExecutionBinding) ValidFor(c ExecutionContract, role string) bool {
 	}
 	return (b.Purpose == "evaluate") == (b.BatchID != "")
 }
+
+// ReadyInput carries execution limits derived from the same verified role contract.
+type ReadyInput struct {
+	Manifest      ArtifactRef
+	TimeoutMillis int64
+}
+
+func (r ReadyInput) Valid() bool {
+	return r.Manifest.Valid() && r.TimeoutMillis > 0 && r.TimeoutMillis <= 86400000
+}

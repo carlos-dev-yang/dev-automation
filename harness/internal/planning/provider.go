@@ -91,21 +91,21 @@ func (c *Compiler) loadContract(ctx context.Context, p planSnapshot, w domain.Wo
 	}
 	return contract, nil
 }
-func (c *Compiler) Prepare(ctx context.Context, scope domain.InputScope) (domain.ArtifactRef, error) {
+func (c *Compiler) Prepare(ctx context.Context, scope domain.InputScope) (domain.ReadyInput, error) {
 	p, w, err := c.loadPlan(ctx, scope.Run, scope.Plan)
 	if err != nil {
-		return domain.ArtifactRef{}, err
+		return domain.ReadyInput{}, err
 	}
 	if scope.Step.RunID != scope.Run.ID || scope.Step.PlanRevision != scope.Run.PlanRevision || scope.Step.Ordinal < 0 || scope.Step.Ordinal >= len(p.Steps) || !reflect.DeepEqual(p.Steps[scope.Step.Ordinal].Spec, scope.Step.Spec) {
-		return domain.ArtifactRef{}, domain.ErrConflict
+		return domain.ReadyInput{}, domain.ErrConflict
 	}
 	contract, err := c.loadContract(ctx, p, w, scope.Step.Ordinal)
 	if err != nil {
-		return domain.ArtifactRef{}, err
+		return domain.ReadyInput{}, err
 	}
 	roleIndex := slices.IndexFunc(contract.Roles, func(r domain.RolePolicy) bool { return r.Role == scope.Role })
 	if roleIndex < 0 {
-		return domain.ArtifactRef{}, domain.ErrUnauthorized
+		return domain.ReadyInput{}, domain.ErrUnauthorized
 	}
 	role := contract.Roles[roleIndex]
 	binding := domain.ExecutionBinding{RunID: scope.Run.ID, StepID: scope.Step.ID, PlanRevision: scope.Run.PlanRevision, PlanHash: scope.Plan.ContractHash, WorkspaceID: scope.Step.Spec.WorkspaceID, Generation: scope.Generation, Role: scope.Role, Purpose: scope.Purpose}
@@ -115,30 +115,34 @@ func (c *Compiler) Prepare(ctx context.Context, scope domain.InputScope) (domain
 	request := contextassembly.Request{Binding: &binding, Contract: contract, Role: scope.Role, Capability: c.capabilities[role.Adapter]}
 	request.Input, err = c.store.Read(ctx, p.Input)
 	if err != nil {
-		return domain.ArtifactRef{}, err
+		return domain.ReadyInput{}, err
 	}
 	bundleRef, exists := bundleFor(p.Steps[scope.Step.Ordinal], scope.Role)
 	if !exists {
-		return domain.ArtifactRef{}, domain.ErrEvidenceUnavailable
+		return domain.ReadyInput{}, domain.ErrEvidenceUnavailable
 	}
 	request.Bundle, err = skillset.LoadBundle(ctx, c.store, bundleRef)
 	if err != nil {
-		return domain.ArtifactRef{}, err
+		return domain.ReadyInput{}, err
 	}
 	if scope.Purpose == "evaluate" {
 		if !validBatchScope(scope) {
-			return domain.ArtifactRef{}, domain.ErrConflict
+			return domain.ReadyInput{}, domain.ErrConflict
 		}
 		request.Target = &scope.Batch.Target
 	} else if scope.Role != scope.Step.Spec.Role {
-		return domain.ArtifactRef{}, domain.ErrUnauthorized
+		return domain.ReadyInput{}, domain.ErrUnauthorized
 	}
 	request.Summary, err = c.continuation(ctx, scope)
 	if err != nil {
-		return domain.ArtifactRef{}, err
+		return domain.ReadyInput{}, err
 	}
 
-	return contextassembly.Persist(ctx, c.store, request)
+	ref, err := contextassembly.Persist(ctx, c.store, request)
+	if err != nil {
+		return domain.ReadyInput{}, err
+	}
+	return domain.ReadyInput{Manifest: ref, TimeoutMillis: role.TimeoutMillis}, nil
 }
 func (c *Compiler) Verify(ctx context.Context, ref domain.ArtifactRef) error {
 	return contextassembly.VerifyStored(ctx, c.store, ref)

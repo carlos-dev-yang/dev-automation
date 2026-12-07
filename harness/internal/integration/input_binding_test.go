@@ -3,7 +3,9 @@ package integration_test
 import (
 	"context"
 	"errors"
+	"github.com/carlos-dev-yang/dev-automation/harness/internal/adapters/evidencefs"
 	"testing"
+	"time"
 
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/domain"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/kernel"
@@ -11,8 +13,8 @@ import (
 
 type rejectedInputs struct{ fixtureInputs }
 
-func (rejectedInputs) Prepare(context.Context, domain.InputScope) (domain.ArtifactRef, error) {
-	return domain.ArtifactRef{}, domain.ErrEvidenceUnavailable
+func (rejectedInputs) Prepare(context.Context, domain.InputScope) (domain.ReadyInput, error) {
+	return domain.ReadyInput{}, domain.ErrEvidenceUnavailable
 }
 func (rejectedInputs) Verify(context.Context, domain.ArtifactRef) error {
 	return domain.ErrEvidenceUnavailable
@@ -46,9 +48,9 @@ type cancellingInputs struct {
 	service *kernel.Service
 }
 
-func (p cancellingInputs) Prepare(ctx context.Context, scope domain.InputScope) (domain.ArtifactRef, error) {
+func (p cancellingInputs) Prepare(ctx context.Context, scope domain.InputScope) (domain.ReadyInput, error) {
 	if err := p.service.Cancel(ctx, scope.Run.ID, "owner"); err != nil {
-		return domain.ArtifactRef{}, err
+		return domain.ReadyInput{}, err
 	}
 	return p.fixtureInputs.Prepare(ctx, scope)
 }
@@ -70,5 +72,53 @@ func TestCancellationDuringInputPreparationCannotAllocate(t *testing.T) {
 	budget, err := store.ReadBudget(ctx, run.ID)
 	if err != nil || budget.Reserved != 0 {
 		t.Fatalf("cancelled input reserved budget: %+v %v", budget, err)
+	}
+}
+
+type roleDeadlineInputs struct{ fixtureInputs }
+
+func (p roleDeadlineInputs) Prepare(ctx context.Context, scope domain.InputScope) (domain.ReadyInput, error) {
+	prepared, err := p.fixtureInputs.Prepare(ctx, scope)
+	if scope.Role == "a" {
+		prepared.TimeoutMillis = 30000
+	}
+	if scope.Role == "b" {
+		prepared.TimeoutMillis = 60000
+	}
+	return prepared, err
+}
+func TestEvaluatorDeadlinesFollowPreparedRoleContract(t *testing.T) {
+	store, _, _ := plannedRun(t)
+	ctx := context.Background()
+	fs, err := evidencefs.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer fs.Close()
+	now := time.UnixMilli(100000)
+	svc := testService(store, kernel.WithEvidence(fs), kernel.WithClock(func() time.Time { return now }), kernel.WithExecutionInputs(roleDeadlineInputs{}))
+	ids, err := store.FindActionCandidates(ctx, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ref := evidence(t, fs, "report and manifest")
+	worker := finishWorker(t, store, svc, ids[0], false, ref)
+	target := domain.Target{Kind: domain.TargetCommit, Commit: &domain.CommitTarget{RepoID: "r", OID: "head"}}
+	if err := svc.CaptureCandidate(ctx, worker.ID, domain.CandidateObservation{OwnershipKnown: true, Target: target, Manifest: ref, Report: ref}); err != nil {
+		t.Fatal(err)
+	}
+	batch, err := svc.BeginVerification(ctx, ids[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	allocated, err := svc.AllocateEvaluators(ctx, batch.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	expected := map[string]int64{"a": 30000, "b": 60000}
+	for _, a := range allocated {
+		if a.Deadline-now.UnixMilli() != expected[a.Role] {
+			t.Fatalf("role %s used wrong timeout: %d", a.Role, a.Deadline-now.UnixMilli())
+		}
 	}
 }

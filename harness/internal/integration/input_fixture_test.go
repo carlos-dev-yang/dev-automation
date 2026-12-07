@@ -16,14 +16,14 @@ import (
 // Production Service without an explicit provider cannot allocate execution.
 type fixtureInputs struct{}
 
-func (fixtureInputs) Prepare(_ context.Context, scope domain.InputScope) (domain.ArtifactRef, error) {
+func (fixtureInputs) Prepare(_ context.Context, scope domain.InputScope) (domain.ReadyInput, error) {
 	raw, err := json.Marshal(scope)
 	if err != nil {
-		return domain.ArtifactRef{}, err
+		return domain.ReadyInput{}, err
 	}
 	sum := sha256.Sum256(raw)
 	hash := hex.EncodeToString(sum[:])
-	return domain.ArtifactRef{ID: "sha256:" + hash, Hash: hash, Size: int64(len(raw))}, nil
+	return domain.ReadyInput{Manifest: domain.ArtifactRef{ID: "sha256:" + hash, Hash: hash, Size: int64(len(raw))}, TimeoutMillis: scope.Step.Spec.TimeoutMillis}, nil
 }
 func (fixtureInputs) Verify(_ context.Context, ref domain.ArtifactRef) error {
 	if !ref.Valid() {

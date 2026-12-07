@@ -26,6 +26,8 @@ func TestRoutingUsesRiskAndIntentRatherThanFileCount(t *testing.T) {
 		{Intent: "code", RequirementsClear: true, SingleSlice: true, RiskFlags: []string{"external_write"}, Paths: []string{"one.go"}},
 		{Intent: "code", SingleSlice: true, Paths: []string{"one.go"}},
 		{Intent: "code", RequirementsClear: true, SingleSlice: true, Paths: []string{"../outside.go"}},
+		{Intent: "code", RequirementsClear: true, SingleSlice: true, Paths: []string{".GIT"}},
+		{Intent: "code", RequirementsClear: true, SingleSlice: true, Paths: []string{".Git/config"}},
 	} {
 		if _, err := workflow.Select(unsafe); !errors.Is(err, domain.ErrUnsupported) {
 			t.Fatalf("risk downgraded: %+v %v", unsafe, err)

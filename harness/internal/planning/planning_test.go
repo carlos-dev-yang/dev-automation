@@ -76,7 +76,7 @@ func TestCompiledPlanRestoresOriginalRequestAndRefusesPolicyOrSourceSubstitution
 	if err != nil {
 		t.Fatal(err)
 	}
-	loaded, err := contextassembly.Load(ctx, store, input, cap)
+	loaded, err := contextassembly.Load(ctx, store, input.Manifest, cap)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -85,7 +85,7 @@ func TestCompiledPlanRestoresOriginalRequestAndRefusesPolicyOrSourceSubstitution
 			t.Fatalf("request or skill lost: %s", part)
 		}
 	}
-	if err := compiler.Verify(ctx, input); err != nil {
+	if err := compiler.Verify(ctx, input.Manifest); err != nil {
 		t.Fatal(err)
 	}
 	scope.Plan.Steps = append([]domain.StepSpec(nil), plan.Steps...)
@@ -193,7 +193,7 @@ func TestExecutionBindingAndDecisionAnswerSurviveFreshInput(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	loaded, err := contextassembly.Load(ctx, store, ref, cap)
+	loaded, err := contextassembly.Load(ctx, store, ref.Manifest, cap)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -207,7 +207,7 @@ func TestExecutionBindingAndDecisionAnswerSurviveFreshInput(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	loaded, err = contextassembly.Load(ctx, store, resumed, cap)
+	loaded, err = contextassembly.Load(ctx, store, resumed.Manifest, cap)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -218,7 +218,7 @@ func TestExecutionBindingAndDecisionAnswerSurviveFreshInput(t *testing.T) {
 	if _, err := compiler.Prepare(ctx, scope); err == nil {
 		t.Fatal("foreign decision attached")
 	}
-	if err := planning.New(store, nil).Verify(ctx, ref); err != nil {
+	if err := planning.New(store, nil).Verify(ctx, ref.Manifest); err != nil {
 		t.Fatalf("historical evidence depends on currently installed adapter: %v", err)
 	}
 }
@@ -266,7 +266,7 @@ func TestEvaluatorInputUsesPlanHashAndCannotBorrowAnotherBatch(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	loaded, err := contextassembly.Load(ctx, store, ref, cap)
+	loaded, err := contextassembly.Load(ctx, store, ref.Manifest, cap)
 	if err != nil {
 		t.Fatal(err)
 	}

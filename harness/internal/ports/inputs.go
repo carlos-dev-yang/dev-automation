@@ -7,6 +7,6 @@ import (
 
 type ExecutionInputProvider interface {
 	ValidatePlan(context.Context, domain.Run, domain.Plan) error
-	Prepare(context.Context, domain.InputScope) (domain.ArtifactRef, error)
+	Prepare(context.Context, domain.InputScope) (domain.ReadyInput, error)
 	Verify(context.Context, domain.ArtifactRef) error
 }

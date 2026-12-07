@@ -300,3 +300,10 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - foreign Run의 Decision/batch를 붙이는 반례, 새 세션에서 답변/진행 보존, 실제 평가 target·PlanHash 구분을 선작성하고 Green 확인했다. 일반 work/evaluate/재개/마무리 모두 같은 provider를 쓴다.
 - 역사 입력의 무결성 검증은 기록된 adapter 계약을 사용한다. 현재 adapter가 제거됐다는 이유로 이미 확정된 증거가 무효가 되지 않으며, 실제 시작 입력 로드는 계속 현재 capability를 검사한다.
 - focused planning/contextassembly/integration와 lint Green. assembler는 context-v2다. 아직 실제 CLI provider와 운영 전환은 하지 않았다.
+
+### 역할별 기한·Git metadata 경량 분류 리뷰 교정
+
+- 0220130..0de9fc3 독립 리뷰 2건을 모두 수용했다. 평가자 30초/60초가 작업자 1초로 발급되는 계약 불일치와 대소문자 비구분 볼륨의 `.GIT` 경량 분류 우회를 교정했다.
+- 입력 준비 결과 ReadyInput은 manifest와 그 역할 계약에서 해석한 timeout을 함께 반환한다. Claim/평가자 할당은 이 기한으로 Attempt deadline을 계산한다. 단계 timeout을 평가자에게 복사하지 않는다.
+- SQLite 상태 시나리오에서 서로 다른 평가 기한 발급을 검증했고, `.GIT`/`.Git/config`는 선택 단계에서 거부하는 Red→Green을 확인했다. 실제 후보 변경 범위 검사에서도 동일 경로 규칙을 적용해야 한다.
+- focused planning/workflow/integration 및 lint Green. 이후 실제 executor는 이미 발급된 deadline을 받아 실행하며 임의의 provider 기본값으로 확장하지 않는다.

@@ -61,10 +61,10 @@ func (s *Service) AllocateEvaluators(ctx context.Context, batchID string) ([]dom
 			if !scopes[i].SameAuthority(current) {
 				return domain.ErrConflict
 			}
-			if err := tx.PutArtifact(ctx, inputs[i]); err != nil {
+			if err := tx.PutArtifact(ctx, inputs[i].Manifest); err != nil {
 				return err
 			}
-			a := domain.Attempt{ID: domain.AttemptID(ids[i]), BatchID: b.ID, RunID: b.RunID, StepID: b.StepID, PlanRevision: b.PlanRevision, WorkspaceID: step.Spec.WorkspaceID, Generation: b.Generation, Status: domain.AttemptAllocated, Role: role, Purpose: "evaluate", TokenHash: tokenHash("unissued:" + ids[i]), Deadline: s.now().UTC().UnixMilli() + step.Spec.TimeoutMillis, InputRef: inputs[i].ID}
+			a := domain.Attempt{ID: domain.AttemptID(ids[i]), BatchID: b.ID, RunID: b.RunID, StepID: b.StepID, PlanRevision: b.PlanRevision, WorkspaceID: step.Spec.WorkspaceID, Generation: b.Generation, Status: domain.AttemptAllocated, Role: role, Purpose: "evaluate", TokenHash: tokenHash("unissued:" + ids[i]), Deadline: s.now().UTC().UnixMilli() + inputs[i].TimeoutMillis, InputRef: inputs[i].Manifest.ID}
 			if err := tx.InsertAttempt(ctx, a); err != nil {
 				return err
 			}

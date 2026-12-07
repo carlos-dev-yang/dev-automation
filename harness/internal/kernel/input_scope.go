@@ -79,24 +79,24 @@ func evaluatorInputScope(ctx context.Context, tx ports.StateTx, id, role string)
 	scope.Batch = &batch
 	return scope, nil
 }
-func (s *Service) prepareClaimInput(ctx context.Context, id domain.StepID) (domain.InputScope, domain.ArtifactRef, error) {
+func (s *Service) prepareClaimInput(ctx context.Context, id domain.StepID) (domain.InputScope, domain.ReadyInput, error) {
 	var scope domain.InputScope
 	if s.inputs == nil {
-		return scope, domain.ArtifactRef{}, domain.ErrUnsupported
+		return scope, domain.ReadyInput{}, domain.ErrUnsupported
 	}
 	err := s.store.Transact(ctx, func(tx ports.StateTx) error { var err error; scope, err = claimInputScope(ctx, tx, id); return err })
 	if err != nil {
-		return scope, domain.ArtifactRef{}, err
+		return scope, domain.ReadyInput{}, err
 	}
 	ref, err := s.prepareScopedInput(ctx, scope)
 	return scope, ref, err
 }
-func (s *Service) prepareEvaluatorInputs(ctx context.Context, batch domain.EvaluationBatch) ([]domain.InputScope, []domain.ArtifactRef, error) {
+func (s *Service) prepareEvaluatorInputs(ctx context.Context, batch domain.EvaluationBatch) ([]domain.InputScope, []domain.ReadyInput, error) {
 	if s.inputs == nil {
 		return nil, nil, domain.ErrUnsupported
 	}
 	scopes := make([]domain.InputScope, len(batch.Roles))
-	refs := make([]domain.ArtifactRef, len(batch.Roles))
+	refs := make([]domain.ReadyInput, len(batch.Roles))
 	for i, role := range batch.Roles {
 		err := s.store.Transact(ctx, func(tx ports.StateTx) error {
 			var err error
@@ -113,15 +113,15 @@ func (s *Service) prepareEvaluatorInputs(ctx context.Context, batch domain.Evalu
 	}
 	return scopes, refs, nil
 }
-func (s *Service) prepareScopedInput(ctx context.Context, scope domain.InputScope) (domain.ArtifactRef, error) {
+func (s *Service) prepareScopedInput(ctx context.Context, scope domain.InputScope) (domain.ReadyInput, error) {
 	bounded, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 	ref, err := s.inputs.Prepare(bounded, scope)
 	if err != nil {
-		return domain.ArtifactRef{}, err
+		return domain.ReadyInput{}, err
 	}
 	if !ref.Valid() {
-		return domain.ArtifactRef{}, domain.ErrEvidenceUnavailable
+		return domain.ReadyInput{}, domain.ErrEvidenceUnavailable
 	}
 	return ref, nil
 }

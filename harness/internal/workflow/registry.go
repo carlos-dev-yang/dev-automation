@@ -73,7 +73,7 @@ func Select(a Assessment) (string, error) {
 	}
 }
 func safeScope(p string) bool {
-	return p != "." && fs.ValidPath(p) && !strings.Contains(p, "\\") && !strings.Contains(p, "\x00") && p != ".git" && !strings.HasPrefix(p, ".git/")
+	return p != "." && fs.ValidPath(p) && !strings.Contains(p, "\\") && !strings.Contains(p, "\x00") && !strings.EqualFold(p, ".git") && !strings.HasPrefix(strings.ToLower(p), ".git/")
 }
 func documentPath(p string) bool {
 	base := strings.ToLower(path.Base(p))
