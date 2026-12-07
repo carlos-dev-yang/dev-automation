@@ -9,7 +9,7 @@ import (
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/kernel"
 )
 
-type rejectedInputs struct{}
+type rejectedInputs struct{ fixtureInputs }
 
 func (rejectedInputs) Prepare(context.Context, domain.InputScope) (domain.ArtifactRef, error) {
 	return domain.ArtifactRef{}, domain.ErrEvidenceUnavailable

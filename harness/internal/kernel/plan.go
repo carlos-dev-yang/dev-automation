@@ -10,6 +10,22 @@ func (s *Service) SetPlan(ctx context.Context, id domain.RunID, actor string, ex
 	if err := plan.Validate(); err != nil {
 		return domain.Run{}, err
 	}
+	if s.inputs == nil {
+		return domain.Run{}, domain.ErrUnsupported
+	}
+	snapshot, err := s.store.ReadRun(ctx, id)
+	if err != nil {
+		return domain.Run{}, err
+	}
+	if snapshot.Request.Actor != actor {
+		return domain.Run{}, domain.ErrUnauthorized
+	}
+	if snapshot.Version != expected || snapshot.Status != domain.RunPlanning || snapshot.CancelRequested {
+		return domain.Run{}, domain.ErrConflict
+	}
+	if err := s.inputs.ValidatePlan(ctx, snapshot, plan); err != nil {
+		return domain.Run{}, err
+	}
 	steps := make([]domain.Step, len(plan.Steps))
 	for i, spec := range plan.Steps {
 		id, err := newID()
@@ -19,7 +35,7 @@ func (s *Service) SetPlan(ctx context.Context, id domain.RunID, actor string, ex
 		steps[i] = domain.Step{ID: domain.StepID(id), Version: 1, Ordinal: i, Spec: spec, Status: domain.StepPending, NextPurpose: "work"}
 	}
 	var result domain.Run
-	err := s.store.Transact(ctx, func(tx ports.StateTx) error {
+	err = s.store.Transact(ctx, func(tx ports.StateTx) error {
 		r, err := tx.ReadRun(ctx, id)
 		if err != nil {
 			return err

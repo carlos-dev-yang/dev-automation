@@ -130,3 +130,9 @@ frontmatter 검사·스킬 회귀는 fixture를 사용한다. 실제 스킬을 �
 초기 ContextAssembler의 계약은 `domain.ExecutionContract`로 직렬화해 ExecutionPlan에서 참조한다. `lean/standard/deep`과 별도로 역할별 `RolePolicy`에 model/effort·fresh session·MCP 필요 여부·context bytes 한도를 고정한다. 실행기가 미지원 값을 조용히 버릴 수 없으며 실효 관측은 초기 unknown이다. 계약/템플릿/schema/prompt는 각각 content hash를 갖는다. schema 원본은 `internal/domain/schemas`이고 실제 판정은 기존 domain/kernel 검증기를 거친다. 평가자 요약은 명시 acceptance 자료만 허용하며 private session을 전달하지 않는다.
 
 Worker 출력의 `worker-v2`는 completed와 needs_decision을 구분한다. 후자는 `decision: {question, options, recommendation, impact}`와 `progress_ref`를 필수 맥락으로 제공하며 typed WorkerReport→Submission→Decision 저장에서 같은 값을 보존한다. options는 자유 답변일 때 명시적 빈 배열이며 recommendation은 추천 없음일 때 빈 문자열일 수 있다. completed에 decision을 섞지 않는다. 기존 단독 question 필드와 병렬로 유지하지 않는다.
+
+### 승인 계획과 실행 입력의 연결
+
+`planning.Compiler`는 Run에 고정된 source의 설정과 순수 workflow registry를 해석하여 Plan snapshot 및 역할별 bundle/단계 계약을 EvidenceStore에 확정한다. 계획에는 typed snapshot ref를 두고 기존 `contract_hash/input_ref`와 동일한 계획 identity를 유지한다. 단계별 입력은 해당 단계 계약을 별도 참조한다. 접수 원문 외 payload·첨부 참조·외부 메시지 ID도 원문 snapshot에 포함한다.
+
+`SetPlan`은 이 snapshot과 승인 설정/Run source의 대응을 확인한 뒤 활성화한다. `Claim`/평가자 할당은 DB 밖에서 입력 manifest를 준비하고, 원자적 할당 tx에서 버전·소유·세대·목적을 다시 확인한다. 준비가 실패하거나 그 사이 취소되면 실행권/예산을 발급하지 않는다. 테스트용 lifecycle fake와 production provider를 구분하며 production에서 opaque 문자열 입력을 허용하는 fallback을 두지 않는다.

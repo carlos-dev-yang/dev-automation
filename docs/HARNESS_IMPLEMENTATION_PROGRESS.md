@@ -285,3 +285,10 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - 순수 Go registry가 inquiry(추가 평가자 0), quick-document(경량 평가자 1), quick-code(독립 평가자 2와 필수 기계 검사)의 초기 하한을 소유한다. P2 quick 경로는 한 work Step만 열고 임의 settings로 extra 단계나 DSL을 추가하지 않는다.
 - Assessment는 명시적인 계획 판단이며 실제 쓰기 권한/격리 보장이 아니다. 변경 결과의 실제 범위 검사는 별도 후보 검증에 연결해야 한다. 파일 수만으로 위험을 판단하지 않는다.
 - focused workflow/lint Green. 실제 snapshot 계획 compiler와 provider 연결은 다음 단위다.
+
+### I04/I06 승인 source 기반 계획 compiler와 실제 입력 provider
+
+- 실제 evidencefs에 접수 전체 내용(원문/payload/첨부/메시지 ID), workflow별 계약·역할 bundle·계획 snapshot을 확정한다. Plan.Snapshot은 실제 artifact이며 ContractHash/InputRef와 같은 identity로 묶는다. 단계 계약은 별도 artifact로 참조한다.
+- kernel SetPlan도 입력 provider의 계획 검증을 요구한다. 승인 settings/Run의 고정 source·grade·workflow 하한과 다른 단계/인수 조건/예산은 활성화할 수 없다. Claim에서는 해당 Step/role의 확정 입력을 준비한다.
+- 원문/첨부 손실, 계획 조건 변경, activation generation 치환, source 객체 삭제, adapter capability 부재를 실제 저장소 시나리오로 검증했다. 실제 SQLite의 계획 활성화→입력 준비→Claim→budget 예약까지 연결하여 opaque 입력 fallback 없이 통과했다.
+- focused planning/integration/lint Green. 현재 실제 provider의 work/evaluate 입력만 지원하며 decision_resume/submission_finalize는 명시적 미지원이다. 다음 단위에서 실행 binding(Plan/Step/세대/목적)과 구조화된 재개 문맥·평가 계약 ID를 연결한다. 아직 공개 실행 API나 실제 AI CLI가 동작한다고 주장하지 않는다.

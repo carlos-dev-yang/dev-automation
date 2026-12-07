@@ -1,0 +1,196 @@
+// Package planning binds pure workflow rules to immutable approved sources.
+// It prepares artifacts but never activates plans or allocates execution.
+package planning
+
+import (
+	"bytes"
+	"context"
+	"github.com/carlos-dev-yang/dev-automation/harness/internal/domain"
+	"github.com/carlos-dev-yang/dev-automation/harness/internal/ports"
+	"github.com/carlos-dev-yang/dev-automation/harness/internal/skillset"
+	"github.com/carlos-dev-yang/dev-automation/harness/internal/trust"
+	"github.com/carlos-dev-yang/dev-automation/harness/internal/workflow"
+	"slices"
+)
+
+type Compiler struct {
+	store        ports.EvidenceStore
+	capabilities map[string]domain.ExecutorCapability
+}
+
+func New(store ports.EvidenceStore, capabilities []domain.ExecutorCapability) *Compiler {
+	c := &Compiler{store: store, capabilities: map[string]domain.ExecutorCapability{}}
+	for _, cap := range capabilities {
+		cap.Models = slices.Clone(cap.Models)
+		cap.Efforts = slices.Clone(cap.Efforts)
+		cap.ReportSchemas = slices.Clone(cap.ReportSchemas)
+		c.capabilities[cap.Adapter] = cap
+	}
+	return c
+}
+
+type roleBundle struct {
+	Role string             `json:"role"`
+	Ref  domain.ArtifactRef `json:"ref"`
+}
+type boundStep struct {
+	Spec     domain.StepSpec    `json:"spec"`
+	Contract domain.ArtifactRef `json:"contract"`
+	Bundles  []roleBundle       `json:"bundles"`
+}
+type planSnapshot struct {
+	SchemaVersion string                  `json:"schema_version"`
+	RunID         domain.RunID            `json:"run_id"`
+	PlanRevision  int64                   `json:"plan_revision"`
+	Workflow      string                  `json:"workflow"`
+	Version       string                  `json:"version"`
+	Grade         string                  `json:"grade"`
+	BudgetCalls   int64                   `json:"budget_calls"`
+	GateReserve   int64                   `json:"gate_reserve"`
+	Assessment    workflow.Assessment     `json:"assessment"`
+	Input         domain.ArtifactRef      `json:"input"`
+	Sources       []domain.TrustSourceRef `json:"sources"`
+	Steps         []boundStep             `json:"steps"`
+}
+
+func (p planSnapshot) plan(ref domain.ArtifactRef) domain.Plan {
+	result := domain.Plan{Snapshot: ref, Workflow: p.Workflow, Version: p.Version, ContractHash: ref.ID, InputRef: ref.ID, BudgetCalls: p.BudgetCalls, GateReserve: p.GateReserve}
+	for _, s := range p.Steps {
+		result.Steps = append(result.Steps, s.Spec)
+	}
+	return result
+}
+func (c *Compiler) save(ctx context.Context, value any) (domain.ArtifactRef, error) {
+	raw, err := domain.EncodeStrict(value)
+	if err != nil {
+		return domain.ArtifactRef{}, err
+	}
+	return c.saveBytes(ctx, raw)
+}
+func (c *Compiler) saveBytes(ctx context.Context, raw []byte) (domain.ArtifactRef, error) {
+	stage, err := c.store.Stage(ctx, bytes.NewReader(raw), 4<<20)
+	if err != nil {
+		return domain.ArtifactRef{}, err
+	}
+	return c.store.Finalize(ctx, stage)
+}
+func (c *Compiler) settings(ctx context.Context, sources []domain.TrustSourceRef, project, workflowID, grade string) (domain.WorkflowSettings, domain.ArtifactRef, error) {
+	var settings domain.SettingsSnapshot
+	var skills domain.ArtifactRef
+	seen := map[string]bool{}
+	for _, source := range sources {
+		if seen[source.Kind] || source.Generation <= 0 || (source.Scope != "global" && source.Scope != project) {
+			return domain.WorkflowSettings{}, skills, domain.ErrInvalidRequest
+		}
+		seen[source.Kind] = true
+		if err := trust.New(c.store).Validate(ctx, source.Kind, source.Scope, source.Snapshot); err != nil {
+			return domain.WorkflowSettings{}, skills, err
+		}
+		switch source.Kind {
+		case "settings":
+			raw, err := c.store.Read(ctx, source.Snapshot)
+			if err != nil {
+				return domain.WorkflowSettings{}, skills, err
+			}
+			if err := domain.DecodeStrict(raw, &settings); err != nil {
+				return domain.WorkflowSettings{}, skills, err
+			}
+		case "skills":
+			skills = source.Snapshot
+		default:
+			return domain.WorkflowSettings{}, skills, domain.ErrUnsupported
+		}
+	}
+	if !skills.Valid() || !seen["settings"] {
+		return domain.WorkflowSettings{}, skills, domain.ErrEvidenceUnavailable
+	}
+	for _, w := range settings.Workflows {
+		if w.Name == workflowID && w.Grade == grade {
+			return w, skills, workflow.ValidateSettings(w)
+		}
+	}
+	return domain.WorkflowSettings{}, skills, domain.ErrUnsupported
+}
+func (c *Compiler) Compile(ctx context.Context, run domain.Run, a workflow.Assessment, grade string, workspace domain.WorkspaceID) (domain.Plan, error) {
+	id, err := workflow.Select(a)
+	if err != nil {
+		return domain.Plan{}, err
+	}
+	if run.Status != domain.RunPlanning || run.CancelRequested || run.Request.Hash() != run.InputHash || run.PlanRevision <= 0 {
+		return domain.Plan{}, domain.ErrConflict
+	}
+	if (id == "inquiry") != (run.Request.Goal == domain.GoalAnswer) {
+		return domain.Plan{}, domain.ErrInvalidRequest
+	}
+	settings, skills, err := c.settings(ctx, run.TrustSources, run.Request.ProjectID, id, grade)
+	if err != nil {
+		return domain.Plan{}, err
+	}
+	input, err := c.save(ctx, run.Request)
+	if err != nil {
+		return domain.Plan{}, err
+	}
+	p := planSnapshot{SchemaVersion: "v2", RunID: run.ID, PlanRevision: run.PlanRevision, Workflow: id, Version: settings.Version, Grade: grade, BudgetCalls: settings.BudgetCalls, GateReserve: settings.GateReserve, Assessment: a, Input: input, Sources: run.TrustSources}
+	catalog, err := skillset.LoadSnapshot(ctx, c.store, skills)
+	if err != nil {
+		return domain.Plan{}, err
+	}
+	for _, step := range settings.Steps {
+		bound, err := c.bindStep(ctx, run, settings, step, workspace, input, skills, catalog)
+		if err != nil {
+			return domain.Plan{}, err
+		}
+		p.Steps = append(p.Steps, bound)
+	}
+	ref, err := c.save(ctx, p)
+	if err != nil {
+		return domain.Plan{}, err
+	}
+	plan := p.plan(ref)
+	return plan, plan.Validate()
+}
+func stepSpec(step domain.WorkflowStep, roles []domain.RolePolicy, workspace domain.WorkspaceID) domain.StepSpec {
+	var timeout int64
+	for _, role := range roles {
+		if role.Role == step.Role {
+			timeout = role.TimeoutMillis
+		}
+	}
+	return domain.StepSpec{Name: step.Name, Kind: step.Kind, Role: step.Role, Mutable: step.Mutable, WorkspaceID: workspace, TimeoutMillis: timeout, RequiredRoles: step.RequiredRoles, Checks: step.Checks, Requirements: step.Requirements}
+}
+func (c *Compiler) bindStep(ctx context.Context, run domain.Run, w domain.WorkflowSettings, step domain.WorkflowStep, workspace domain.WorkspaceID, input, source domain.ArtifactRef, catalog *skillset.Catalog) (boundStep, error) {
+	bound := boundStep{Spec: stepSpec(step, w.Roles, workspace), Bundles: []roleBundle{}}
+	contract := domain.ExecutionContract{SchemaVersion: "v2", RunID: run.ID, PlanRevision: run.PlanRevision, Workflow: w.Name, WorkflowVersion: w.Version, Grade: w.Grade, Input: input, Sources: run.TrustSources, Requirements: step.Requirements, Checks: step.Checks}
+	if contract.Checks == nil {
+		contract.Checks = []domain.CheckSpec{}
+	}
+	for _, role := range w.Roles {
+		if role.Role != step.Role && !slices.Contains(step.RequiredRoles, role.Role) {
+			continue
+		}
+		cap, ok := c.capabilities[role.Adapter]
+		if !ok || !capabilitySupports(role, cap) {
+			return bound, domain.ErrUnsupported
+		}
+		bundle, err := catalog.Select(skillset.Query{Role: role.Role, Project: run.Request.ProjectID, Channel: "prod", RequiredIDs: role.RequiredSkills, ContextBudgetBytes: role.ContextBudgetBytes})
+		if err != nil {
+			return bound, err
+		}
+		ref, err := skillset.SaveBundle(ctx, c.store, source, bundle)
+		if err != nil {
+			return bound, err
+		}
+		bound.Bundles = append(bound.Bundles, roleBundle{Role: role.Role, Ref: ref})
+		role.BundleID = bundle.ID
+		contract.Roles = append(contract.Roles, role)
+	}
+	if err := contract.Validate(); err != nil {
+		return bound, err
+	}
+	ref, err := c.save(ctx, contract)
+	bound.Contract = ref
+	return bound, err
+}
+func capabilitySupports(p domain.RolePolicy, c domain.ExecutorCapability) bool {
+	return p.Adapter == c.Adapter && c.Version != "" && c.FreshSession && (!p.RequireMCP || c.ManagedMCP) && slices.Contains(c.Models, p.Model) && slices.Contains(c.Efforts, p.Effort) && slices.Contains(c.ReportSchemas, p.ReportSchema)
+}

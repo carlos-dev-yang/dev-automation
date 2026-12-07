@@ -14,16 +14,21 @@ type StepSpec struct {
 	RequiredRoles []string    `json:"required_roles"`
 }
 type Plan struct {
-	Workflow     string     `json:"workflow"`
-	Version      string     `json:"version"`
-	ContractHash string     `json:"contract_hash"`
-	InputRef     string     `json:"input_ref"`
-	BudgetCalls  int64      `json:"budget_calls"`
-	GateReserve  int64      `json:"gate_reserve"`
-	Steps        []StepSpec `json:"steps"`
+	Snapshot     ArtifactRef `json:"snapshot"`
+	Workflow     string      `json:"workflow"`
+	Version      string      `json:"version"`
+	ContractHash string      `json:"contract_hash"`
+	InputRef     string      `json:"input_ref"`
+	BudgetCalls  int64       `json:"budget_calls"`
+	GateReserve  int64       `json:"gate_reserve"`
+	Steps        []StepSpec  `json:"steps"`
 }
 
 func (p Plan) Validate() error {
+	if !p.validSnapshot() {
+		return ErrInvalidRequest
+	}
+
 	if p.Workflow == "" || p.Version == "" || p.ContractHash == "" || p.InputRef == "" || p.BudgetCalls <= 0 || p.GateReserve < 0 || p.GateReserve >= p.BudgetCalls || len(p.Steps) == 0 {
 		return ErrInvalidRequest
 	}
@@ -113,4 +118,8 @@ type Effect struct {
 	AttemptID                          AttemptID
 	Kind, Key, State, Payload          string
 	CreatedAt                          int64
+}
+
+func (p Plan) validSnapshot() bool {
+	return p.Snapshot.ID == "" || (p.Snapshot.Valid() && p.InputRef == p.Snapshot.ID && p.ContractHash == p.Snapshot.ID)
 }

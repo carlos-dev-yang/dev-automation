@@ -35,3 +35,5 @@ func testService(store ports.StateStore, options ...kernel.Option) *kernel.Servi
 	configured := append([]kernel.Option{kernel.WithExecutionInputs(fixtureInputs{})}, options...)
 	return kernel.New(store, configured...)
 }
+
+func (fixtureInputs) ValidatePlan(context.Context, domain.Run, domain.Plan) error { return nil }
