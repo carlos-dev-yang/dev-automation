@@ -192,3 +192,10 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - Run은 spawn 이후 오류에서 소유 identity가 있으면 새 유한 context로 Stop/Collect한다. 실패/unknown 반환에도 ExecutionError에 원래 핸들을 보존한다. 미확인 identity는 무작정 signal하지 않는다.
 - nil Env도 명시 빈 환경으로 정규화한다. 환경 허용 목록은 실행 어댑터가 구성한다. PID 식별자는 환경·로그에 운영 비밀을 추가하지 않는다.
 - 실제 process/Git 집중 race와 lint를 실행했다. Git adapter 신규 파일은 별도 단위로 커밋한다.
+
+### I03/I07 Git 관측·유한 명령 경계
+
+- 실제 임시 Git 저장소에서 stable ref→OID, dirty/index·untracked 관측, ignored 별도 목록, 공통 repository identity와 Run branch worktree, 사용 중 ref 삭제 거부 및 expected-old CAS 삭제를 선작성했다.
+- 실제 Red에서 full branch ref를 worktree add에 넘기면 detached가 되는 Git 동작과 ignored 데이터가 기본 worktree remove로 삭제되는 동작을 발견했다. branch 생성 입력을 구분하고 dirty/ignored/다른 common-dir이면 제거를 거부하도록 교정했다.
+- 모든 Git 호출은 process primitive의 명령/argv/출력 제한을 사용하며 ambient GIT_*·global config·credential을 상속하지 않는다. 현재 로컬 명령만 제공한다. 등록된 repo config 자체를 악성 입력 sandbox로 취급하지 않는다.
+- 집중 실제 Git/process race·lint Green. 저수준 effect는 소유권/보존/승인 판정이 아니며 아직 API에 노출하지 않았다. DB resource와 workspace provider의 소유·보존 연결 후에만 자동 정리를 활성화한다.
