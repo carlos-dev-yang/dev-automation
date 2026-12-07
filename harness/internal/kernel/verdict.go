@@ -24,6 +24,9 @@ func (s *Service) FinishVerification(ctx context.Context, id string, observed do
 			return domain.EvaluationResult{}, err
 		}
 	}
+	if b.SourceChanged {
+		outcome = domain.EvaluationResult{Result: domain.Error, Reasons: []string{"evaluator_mutated_source"}}
+	}
 	if outcome.Result == domain.Pass && len(b.Roles) > 0 {
 		evaluated, err := s.evaluateBatch(ctx, b)
 		if err != nil {

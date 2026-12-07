@@ -141,3 +141,5 @@ P1에서는 fake CheckRunner/Evaluator로 상태 경계를, P2에서는 fixture 
 ### 후보 본체와 명시적 후속 작업
 
 artifact 후보는 manifest/보고서 외에 대상 본체의 ready ID·내용 hash·크기를 대조하고 실제 파일을 Verify한다. 후보 채택·검증 시작·최종 판정에서 본체를 재확인한다. 자동 마무리 1회 후의 Decision 답변은 answer 범위와 `decision_resume` 목적을 기록한 별도 후속 Attempt로 연결하며 자동 마무리 횟수를 초기화하지 않는다.
+
+회수 완료와 평가 보고 연결은 같은 tx로 기록한다. Run이 다른 역할의 정리/질문을 기다리거나 취소 중이더라도 기존 역할의 종료·출력은 보존한다. 과거 기록에서 exited 후 연결이 누락됐으면 확정 OutputRef로 복구하고 AI를 다시 호출하지 않는다. checker도 취소 이후 기존 effect의 종료/필수 회수 증거를 기록할 수 있으며, 이 사실이 late PASS의 수락 권한을 부여하지 않는다. 평가자의 소스 변경 관측은 HEAD 일치와 독립된 batch 오류 사유로 보존한다.

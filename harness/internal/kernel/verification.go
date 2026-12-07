@@ -149,7 +149,7 @@ func (s *Service) RecordCheck(ctx context.Context, batchID string, result domain
 		return err
 	}
 	return s.store.Transact(ctx, func(tx ports.StateTx) error {
-		b, _, err := activeBatch(ctx, tx, batchID)
+		b, err := tx.ReadBatch(ctx, batchID)
 		if err != nil {
 			return err
 		}

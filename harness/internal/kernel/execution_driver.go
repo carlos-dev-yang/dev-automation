@@ -61,6 +61,11 @@ func (d *ExecutionDriver) ReconcileRun(ctx context.Context, id domain.RunID, rec
 			}
 		}
 		if attempt.Status == domain.AttemptExited || attempt.Status == domain.AttemptFailed || attempt.Status == domain.AttemptCancelled {
+			if attempt.Status == domain.AttemptExited && attempt.BatchID != "" {
+				if err := d.service.RecoverEvaluationOutput(ctx, attempt.ID); err != nil {
+					failures = append(failures, err)
+				}
+			}
 			continue
 		}
 		management, cancel := context.WithTimeout(context.WithoutCancel(ctx), d.managementTimeout)
@@ -162,13 +167,7 @@ func (d *ExecutionDriver) collect(ctx context.Context, a domain.Attempt, identit
 	if !collection.CleanupComplete {
 		return domain.ErrConflict
 	}
-	run, err := d.service.store.ReadRun(ctx, a.RunID)
-	if err != nil {
-		return err
-	}
-	if a.BatchID != "" && !run.CancelRequested && run.Status == domain.RunActive {
-		return d.service.RecordEvaluationOutput(ctx, a.ID, collection.Output)
-	}
+
 	return nil
 }
 

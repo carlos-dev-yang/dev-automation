@@ -16,7 +16,7 @@ import (
 
 // T09/T10/T21: check -> independent evaluator attempts -> complete fan-in, all bound to the candidate.
 func TestVerificationBatchWaitsForChecksAndBothCollectedEvaluators(t *testing.T) {
-	for _, scenario := range []string{"pass", "cancel", "missing_evidence", "stale_candidate", "invalid_b", "cleanup_recovery"} {
+	for _, scenario := range []string{"pass", "cancel", "missing_evidence", "stale_candidate", "invalid_b", "cleanup_recovery", "evaluator_dirty", "report_gap", "delayed_cleanup"} {
 		t.Run(scenario, func(t *testing.T) { verifyScenario(t, scenario) })
 	}
 }
@@ -57,7 +57,7 @@ func verifyScenario(t *testing.T, scenario string) {
 	if allocated[0].ID == allocated[1].ID || allocated[0].Mutable || allocated[1].Mutable {
 		t.Fatal("A/B share execution identity or mutate")
 	}
-	for i, a := range allocated {
+	for _, a := range allocated {
 		effects, _ := store.PendingEffects(ctx, 100)
 		var start domain.Effect
 		for _, e := range effects {
@@ -71,19 +71,26 @@ func verifyScenario(t *testing.T, scenario string) {
 		if err := svc.RecordStart(ctx, start.ID, domain.StartObservation{Outcome: "started", Handle: domain.ExecutionHandle{Adapter: "fake", StartIdentity: string(a.ID)}}); err != nil {
 			t.Fatal(err)
 		}
+
+	}
+	var delayed domain.ArtifactRef
+	for i, a := range allocated {
 		report := domain.Report{SchemaVersion: "v2", Role: a.Role, Target: target, ContractHash: "sha256:contract", Result: domain.Pass, Coverage: domain.Coverage{Reviewed: []string{}, Unreviewed: []string{}}, Findings: []domain.Finding{}, EvidenceRefs: []string{ref.ID}}
 		raw, _ := json.Marshal(report)
 		if scenario == "invalid_b" && i == 1 {
 			raw = []byte(`{"result":"PASS"}`)
 		}
 		reportRef := evidence(t, fs, string(raw))
+		if err := svc.RegisterEvidence(ctx, reportRef); err != nil {
+			t.Fatal(err)
+		}
 		if err := svc.RecordEvaluationOutput(ctx, a.ID, reportRef); err == nil {
 			t.Fatal("uncollected evaluator accepted")
 		}
 		if err := svc.RecordStopped(ctx, a.ID); err != nil {
 			t.Fatal(err)
 		}
-		if scenario == "cleanup_recovery" && i == 0 {
+		if (scenario == "cleanup_recovery" || scenario == "delayed_cleanup") && i == 0 {
 			if err := svc.RecordCollected(ctx, a.ID, domain.CollectedResult{}); err != nil {
 				t.Fatal(err)
 			}
@@ -92,16 +99,27 @@ func verifyScenario(t *testing.T, scenario string) {
 				t.Fatal("cleanup blocker lost")
 			}
 		}
-		if err := svc.RecordCollected(ctx, a.ID, domain.CollectedResult{CleanupComplete: true, OutputRef: reportRef.ID}); err != nil {
+		if scenario == "delayed_cleanup" && i == 0 {
+			delayed = reportRef
+			continue
+		}
+		if err := svc.RecordCollected(ctx, a.ID, domain.CollectedResult{CleanupComplete: true, OutputRef: reportRef.ID, Dirty: scenario == "evaluator_dirty" && i == 0}); err != nil {
 			t.Fatal(err)
 		}
-		if err := svc.RecordEvaluationOutput(ctx, a.ID, reportRef); err != nil {
-			t.Fatal(err)
+		if scenario != "report_gap" && scenario != "delayed_cleanup" {
+			if err := svc.RecordEvaluationOutput(ctx, a.ID, reportRef); err != nil {
+				t.Fatal(err)
+			}
 		}
 		if i == 0 {
 			if _, err := svc.FinishVerification(ctx, batch.ID, target); !errors.Is(err, domain.ErrConflict) {
 				t.Fatalf("accepted without B: %v", err)
 			}
+		}
+	}
+	if scenario == "delayed_cleanup" {
+		if err := svc.RecordCollected(ctx, allocated[0].ID, domain.CollectedResult{CleanupComplete: true, OutputRef: delayed.ID}); err != nil {
+			t.Fatal(err)
 		}
 	}
 	switch scenario {
@@ -134,7 +152,7 @@ func verifyScenario(t *testing.T, scenario string) {
 	}
 	expected := domain.Pass
 	stepStatus := domain.StepAccepted
-	if scenario == "invalid_b" {
+	if scenario == "invalid_b" || scenario == "evaluator_dirty" {
 		expected = domain.Error
 		stepStatus = domain.StepErrored
 	}

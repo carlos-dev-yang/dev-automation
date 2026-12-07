@@ -76,7 +76,7 @@ func terminalState(ctx context.Context, tx ports.StateTx, id domain.RunID) (term
 		if err != nil {
 			return x, err
 		}
-		if batch.Status != "finished" || batch.Result.Result != domain.Pass {
+		if batch.Status != "finished" || batch.Result.Result != domain.Pass || batch.SourceChanged {
 			return x, domain.ErrConflict
 		}
 		x.batches = append(x.batches, batch)

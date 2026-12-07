@@ -241,6 +241,11 @@ func (s *Service) RecordCollected(ctx context.Context, id domain.AttemptID, resu
 		if err := tx.WriteAttempt(ctx, x.attempt, domain.AttemptCollecting); err != nil {
 			return err
 		}
+		if x.attempt.BatchID != "" {
+			if err := attachCollectedEvaluation(ctx, tx, x.attempt); err != nil {
+				return err
+			}
+		}
 		b, err := tx.ReadBudget(ctx, x.run.ID)
 		if err != nil {
 			return err

@@ -147,3 +147,11 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - Stop/Collect는 최초 1회+자동 재시도 1회, 30초 관리 구간, 1초 backoff. 새 서비스/daemon 복구로 횟수를 초기화하지 않는다. 예산과 별도로 관리하며 한도 소진 시 기존 blocker·소유 공간을 유지한다.
 - 재시작의 진행 중 Stop/Collect는 같은 소유 identity의 멱등 관리만 재개하고 이전 시도 비용을 유지한다. Stop은 먼저 Observe한다. 임의 외부 Operation으로 이 복구를 확대하지 않는다.
 - 집중 테스트/lint 통과. 새 리뷰 범위 91f2269..1923d1b에서 평가자 dirty 판정 누락·exited 평가 보고서 연결 누락·취소 후 check 회수 차단 3건을 수신했다. 다음 교정 단위에서 각각 반례를 재현한다.
+
+### P1 두 번째 독립 리뷰 3건 교정
+
+- 리뷰의 평가자 소스 변경·평가 보고 연결 유실·취소된 checker 회수 불가를 모두 수용. 정상 코드 흐름을 사용한 Red 시나리오 4개(evaluator_dirty/report_gap/delayed_cleanup/cancelled check)에서 재현했다.
+- 평가자의 dirty 관측은 batch.source_changed로 보존하고 ERROR 처리한다. 동일 HEAD라는 이유로 source 변경을 무시하지 않으며 terminal도 이를 재확인한다.
+- 평가 Attempt의 exited·OutputRef와 batch member 보고 참조를 같은 tx에 저장한다. 다른 역할의 cleanup 대기/취소 중에도 결과 수집은 허용하고, 과거 exited 미연결 기록은 기존 artifact로 복구한다. AI 재실행 없음.
+- RecordCheck는 기존 issued effect의 종료·증거를 취소 이후에도 기록한다. 수락/후속 발급은 기존 activeBatch 권한에서 여전히 거부한다.
+- 집중 시나리오와 lint Green. immutable 후보 검증과 실행 종료 관측/권한은 서로 다른 계약으로 유지한다.

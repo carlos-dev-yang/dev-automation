@@ -62,3 +62,42 @@ type rejectFinalizationTx struct{ ports.StateTx }
 func (rejectFinalizationTx) InsertFinalization(context.Context, domain.Finalization) error {
 	return errors.New("injected finalization DB failure")
 }
+
+func TestCancelledCheckStillRecordsStoppedEvidence(t *testing.T) {
+	check := domain.CheckSpec{ID: "verify", Version: "1", Command: "go", TimeoutMillis: 1000, Required: true, DefinitionHash: "approved"}
+	store, _, run := plannedRunWithChecks(t, []domain.CheckSpec{check})
+	ctx := context.Background()
+	fs, err := evidencefs.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer fs.Close()
+	svc := kernel.New(store, kernel.WithEvidence(fs))
+	ids, _ := store.FindActionCandidates(ctx, 10)
+	ref := evidence(t, fs, "worker and cancelled check output")
+	a := finishWorker(t, store, svc, ids[0], false, ref)
+	target := domain.Target{Kind: domain.TargetCommit, Commit: &domain.CommitTarget{RepoID: "r", OID: "candidate"}}
+	if err := svc.CaptureCandidate(ctx, a.ID, domain.CandidateObservation{OwnershipKnown: true, Target: target, Manifest: ref, Report: ref}); err != nil {
+		t.Fatal(err)
+	}
+	batch, err := svc.BeginVerification(ctx, ids[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.BeginCheck(ctx, batch.ID, "verify"); err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.Cancel(ctx, run.ID, "owner"); err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.RecordCheck(ctx, batch.ID, domain.CheckResult{ID: "verify", Target: target, DefinitionHash: "approved", Verdict: domain.Pass, Output: ref}); err != nil {
+		t.Fatalf("cancelled check cannot record termination: %v", err)
+	}
+	if _, err := svc.AllocateEvaluators(ctx, batch.ID); err == nil {
+		t.Fatal("late check PASS advanced cancelled Run")
+	}
+	done, err := svc.FinishRun(ctx, run.ID)
+	if err != nil || done.Status != domain.RunCancelled {
+		t.Fatalf("cancelled check blocks terminal forever: %+v %v", done, err)
+	}
+}

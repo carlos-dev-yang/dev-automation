@@ -108,3 +108,42 @@ func (s *Service) RecordEvaluationOutput(ctx context.Context, id domain.AttemptI
 		return tx.CASBatch(ctx, b, b.Version)
 	})
 }
+
+// Collection and batch attachment share the same transaction, including while another role waits.
+func attachCollectedEvaluation(ctx context.Context, tx ports.StateTx, a domain.Attempt) error {
+	b, err := tx.ReadBatch(ctx, a.BatchID)
+	if err != nil {
+		return err
+	}
+	index := slices.IndexFunc(b.Members, func(m domain.EvaluationMember) bool { return m.AttemptID == a.ID && m.Role == a.Role })
+	if index < 0 {
+		return domain.ErrConflict
+	}
+	ref, err := tx.ReadArtifact(ctx, a.OutputRef)
+	if err != nil {
+		return err
+	}
+	if b.Members[index].Report.Valid() {
+		if b.Members[index].Report != ref {
+			return domain.ErrConflict
+		}
+		if !a.Dirty || b.SourceChanged {
+			return nil
+		}
+	}
+	b.Members[index].Report = ref
+	b.SourceChanged = b.SourceChanged || a.Dirty
+	return tx.CASBatch(ctx, b, b.Version)
+}
+func (s *Service) RecoverEvaluationOutput(ctx context.Context, id domain.AttemptID) error {
+	return s.store.Transact(ctx, func(tx ports.StateTx) error {
+		a, err := tx.ReadAttempt(ctx, id)
+		if err != nil {
+			return err
+		}
+		if a.BatchID == "" || a.Status != domain.AttemptExited || !a.CleanupComplete {
+			return domain.ErrConflict
+		}
+		return attachCollectedEvaluation(ctx, tx, a)
+	})
+}
