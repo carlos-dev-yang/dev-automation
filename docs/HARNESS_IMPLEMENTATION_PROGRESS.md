@@ -155,3 +155,11 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - 평가 Attempt의 exited·OutputRef와 batch member 보고 참조를 같은 tx에 저장한다. 다른 역할의 cleanup 대기/취소 중에도 결과 수집은 허용하고, 과거 exited 미연결 기록은 기존 artifact로 복구한다. AI 재실행 없음.
 - RecordCheck는 기존 issued effect의 종료·증거를 취소 이후에도 기록한다. 수락/후속 발급은 기존 activeBatch 권한에서 여전히 거부한다.
 - 집중 시나리오와 lint Green. immutable 후보 검증과 실행 종료 관측/권한은 서로 다른 계약으로 유지한다.
+
+### I04-S1 스킬 catalog·선택 기반
+
+- dev/prod·project/stack 하드 필터, 필수 본문 budget 초과, 고정 reference, 실제 symlink 탈출 반례 테스트 선작성 후 구현. `Parse` fuzz 약 19만 입력 및 실제 저장소 catalog 로드 통과.
+- frontmatter는 YAML 조직의 유지보수 안정 API `go.yaml.in/yaml/v3 v3.0.6`으로 파싱한다. [공식 API](https://pkg.go.dev/go.yaml.in/yaml/v3), [유지보수 정책](https://github.com/yaml/go-yaml). 기존 Node 검증기/AGENTS 필수 명령은 대체하지 않았다.
+- 이름/내용/상태·버전·scope를 확인하고 duplicate/alias/deep YAML·한도 초과를 거부한다. 로컬 읽기는 skill별 os.Root 경계, 메모리 catalog는 읽은 bytes를 복사해 참조 원문을 고정한다.
+- workflow RequiredIDs가 기본 선택을 결정한다. 자동 후보 추가는 AutoSelect 명시 시에만 하며 project→stack→core/이름 순서로 결정한다. 관련 없는 스킬이 모든 작업에 자동 유입되지 않는다. 필수 본문은 자르지 않고 optional skill은 전체 단위로 제외 이유를 남긴다.
+- 아직 승인 snapshot 활성화·ContextAssembler·공개 CLI/MCP 연결 전이다. mutable checkout preview를 managed 승인 공급으로 표시하지 않는다.

@@ -124,3 +124,5 @@ stdio MCP는 SDK adapter→동일 API client로 연결한다. stdout을 SDK 전�
 | I04-S5 | check/submit 커널 연결 | T04/T18 assist 공간 충돌·중복 제출·기존 payload 전달 |
 
 frontmatter 검사·스킬 회귀는 fixture를 사용한다. 실제 스킬을 개정했다면 저장소 규칙대로 `node scripts/validate-skills.mjs`를 실행한다. 이 단위 자체는 스킬 개정을 요구하지 않는다.
+
+초기 선택 API의 `RequiredIDs`는 고정 workflow/profile이 제공하며 필수 core를 포함한다. 자동 추가 후보는 `AutoSelect`를 명시한 preview/정책에서만 사용한다. 기본 managed 계약에 모든 역할 일치 스킬을 무조건 넣지 않는다. 섹션 등급이 없는 스킬은 선택된 전체 본문이 필수이고, optional 후보는 본문 전체가 맞을 때만 추가한다. 현재 context budget 단위는 UTF-8 bytes로 명시하며 실제 provider token 수라고 주장하지 않는다.
