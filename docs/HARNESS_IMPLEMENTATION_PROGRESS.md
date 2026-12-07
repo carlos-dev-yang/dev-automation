@@ -704,3 +704,10 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - 평가자 제출 시나리오 Red→Green: token의 영속 역할로 schema를 선택하고 role/target/contract/batch를 재확인한다. receipt·토큰 폐기·stop intent만 기록하며 Step/batch는 검증 중을 유지한다. A만 접수/회수해도 최종 인수하지 않는다.
 - report 저장/동일 receipt 비교와 회수의 원본 출력 보존은 worker와 공통 경로를 사용한다. 실제 SQLite/API 시나리오에서 starting 중 제출·재전송·역할 사칭·본문 교체·양쪽 stop/collect·원본과 제출 보고서 구분·최종 fan-in을 검증했다. OS 경계는 이 평가자 시나리오에서 fake이며 기존 실제 worker SDK/OS 시나리오도 관련 회귀로 함께 통과했다. 실제 유료 A/B provider MCP 인수는 아직 아니다.
 - 관련 integration/planning/mcp/app race 및 lint 통과. 이전 전체 검증 이후의 좁은 API 확장으로 전체 full은 반복하지 않는다.
+
+### 완료 후 정리의 유한 재시도 승인
+
+- 평가자 제출 커밋 `be9514c`; `b1480a2..be9514c` 독립 리뷰에서 MCP schema 교정 확인 및 새 핵심 계약 위반 없음.
+- 실제 SQLite/API 시나리오 선작성 Red→Green: 자동 2회 실패 뒤 owner 승인, 서비스 재구성/동일 command 재전송, 추가 2회 한도, stale·foreign·worker 거부, unknown 삭제의 재발송 금지, 최종 성공까지 기존 effect·실패 횟수·terminal Run 유지.
+- migration027의 승인 영수증과 effect 한도/기한을 원자적으로 저장한다. 재시도는 AI/Run 재실행이나 실패 이력 초기화가 아니다. CLI `run cleanup status|retry`도 공통 control 경로로 연결했다(전송 시나리오 Red→Green).
+- 실제 Git 보존/삭제 시나리오에서 retry가 취소 결과 폐기와 미머지 branch의 통합 대기를 우회하지 못함을 확인했다. 관련 integration/workspace/app 집중 race와 lint 통과. 삭제 성공 후 기록 불명은 기존 singleton 관측 복구가 선행하며 retry 자체에 별도 삭제/복구 실행기를 추가하지 않는다.

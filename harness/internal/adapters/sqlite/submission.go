@@ -42,11 +42,11 @@ func (t *transaction) WriteAttempt(ctx context.Context, a domain.Attempt, expect
 	return changed(result, err)
 }
 
-const effectSQL = `SELECT id,run_id,coalesce(attempt_id,''),kind,idempotency_key,state,payload,created_at,execution_tries,management_deadline,next_eligible_at FROM effects`
+const effectSQL = `SELECT id,run_id,coalesce(attempt_id,''),kind,idempotency_key,state,payload,created_at,execution_tries,management_deadline,next_eligible_at,cleanup_try_limit FROM effects`
 
 func scanEffect(row scanner) (domain.Effect, error) {
 	var e domain.Effect
-	err := row.Scan(&e.ID, &e.RunID, &e.AttemptID, &e.Kind, &e.Key, &e.State, &e.Payload, &e.CreatedAt, &e.ExecutionTries, &e.ManagementDeadline, &e.NextEligibleAt)
+	err := row.Scan(&e.ID, &e.RunID, &e.AttemptID, &e.Kind, &e.Key, &e.State, &e.Payload, &e.CreatedAt, &e.ExecutionTries, &e.ManagementDeadline, &e.NextEligibleAt, &e.CleanupTryLimit)
 	return e, mapError(err)
 }
 func (t *transaction) ReadEffect(ctx context.Context, id domain.EffectID) (domain.Effect, error) {
@@ -56,7 +56,7 @@ func (t *transaction) ReadEffectByKey(ctx context.Context, key string) (domain.E
 	return scanEffect(t.tx.QueryRowContext(ctx, effectSQL+" WHERE idempotency_key=?", key))
 }
 func (t *transaction) WriteManagedEffect(ctx context.Context, e domain.Effect, expected string) error {
-	r, err := t.tx.ExecContext(ctx, `UPDATE effects SET state=?,execution_tries=?,management_deadline=?,next_eligible_at=?,payload=? WHERE id=? AND state=?`, e.State, e.ExecutionTries, e.ManagementDeadline, e.NextEligibleAt, e.Payload, e.ID, expected)
+	r, err := t.tx.ExecContext(ctx, `UPDATE effects SET state=?,execution_tries=?,management_deadline=?,next_eligible_at=?,payload=?,cleanup_try_limit=? WHERE id=? AND state=?`, e.State, e.ExecutionTries, e.ManagementDeadline, e.NextEligibleAt, e.Payload, e.CleanupTryLimit, e.ID, expected)
 	return changed(r, err)
 }
 func (t *transaction) SetEffectState(ctx context.Context, id domain.EffectID, from, to string) error {

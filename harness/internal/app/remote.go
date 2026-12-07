@@ -28,6 +28,21 @@ func runControl(ctx context.Context, args []string, input io.Reader, output, log
 	if len(args) == 0 {
 		return writeCLI(output, api.ErrorResponse("", domain.ErrInvalidRequest), 2)
 	}
+	if args[0] == "cleanup" {
+		if len(args) < 2 {
+			return writeCLI(output, api.ErrorResponse("", domain.ErrInvalidRequest), 2)
+		}
+		action := ""
+		switch args[1] {
+		case "status":
+			action = "status"
+		case "retry":
+			action = "retry_cleanup"
+		default:
+			return writeCLI(output, api.ErrorResponse("", domain.ErrInvalidRequest), 2)
+		}
+		args = append([]string{action}, args[2:]...)
+	}
 	flags := flag.NewFlagSet("run "+args[0], flag.ContinueOnError)
 	flags.SetOutput(logs)
 	endpoint := flags.String("endpoint", os.Getenv("RD_ENDPOINT"), "authenticated daemon URL")

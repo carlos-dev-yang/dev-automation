@@ -121,3 +121,39 @@ func TestAdminCLIImportsLocalSkillBytesWithoutActivatingOrForwardingHostPath(t *
 	default:
 	}
 }
+
+func TestCleanupCLIUsesCommonControlWithoutWorkerAuthority(t *testing.T) {
+	t.Setenv("RD_ATTEMPT_TOKEN", "")
+	t.Setenv("TEST_OPERATOR_TOKEN", strings.Repeat("s", 32))
+	paths := make(chan string, 2)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		paths <- r.URL.Path
+		_, _ = w.Write([]byte(`{"schema_version":"v2","result":{"cleanup":{"status":"blocked"}}}`))
+	}))
+	defer server.Close()
+	for _, sub := range []string{"status", "retry"} {
+		args := []string{"run", "cleanup", sub, "--endpoint", server.URL, "--token-env", "TEST_OPERATOR_TOKEN"}
+		var output, logs bytes.Buffer
+		body := `{"schema_version":"v2","run_id":"run"}`
+		if code := app.RunCLI(context.Background(), args, strings.NewReader(body), &output, &logs); code != 0 {
+			t.Fatalf("cleanup %s: %d %s %s", sub, code, output.String(), logs.String())
+		}
+		want := "/v1/run/status"
+		if sub == "retry" {
+			want = "/v1/run/retry_cleanup"
+		}
+		if path := <-paths; path != want {
+			t.Fatal(path)
+		}
+	}
+	t.Setenv("RD_ATTEMPT_TOKEN", "worker")
+	var output, logs bytes.Buffer
+	if code := app.RunCLI(context.Background(), []string{"run", "cleanup", "retry", "--endpoint", server.URL}, strings.NewReader(`{}`), &output, &logs); code != 2 {
+		t.Fatal("worker obtained cleanup control")
+	}
+	select {
+	case path := <-paths:
+		t.Fatal("worker reached control", path)
+	default:
+	}
+}

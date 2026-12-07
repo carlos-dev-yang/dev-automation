@@ -480,7 +480,7 @@ func (d *FinalizationDriver) refresh(ctx context.Context, id domain.RunID) (doma
 }
 
 func claimableCleanup(e domain.Effect, now int64) bool {
-	return (e.State == "pending" || e.State == "failed") && e.ExecutionTries < 2 && e.NextEligibleAt <= now && (e.ManagementDeadline == 0 || now < e.ManagementDeadline)
+	return (e.State == "pending" || e.State == "failed") && e.ExecutionTries < e.CleanupAttemptLimit() && e.NextEligibleAt <= now && (e.ManagementDeadline == 0 || now < e.ManagementDeadline)
 }
 func resourceCleanupProgress(ctx context.Context, tx ports.StateTx, r domain.Resource, parent domain.Effect, now int64) (bool, int64, string, error) {
 	if r.Kind == "worktree" {
@@ -502,7 +502,7 @@ func resourceCleanupProgress(ctx context.Context, tx ports.StateTx, r domain.Res
 		}
 		return true, 0, "", nil
 	}
-	if e.State == "failed" && e.ExecutionTries < 2 && now < e.ManagementDeadline && now < parent.ManagementDeadline {
+	if e.State == "failed" && e.ExecutionTries < e.CleanupAttemptLimit() && now < e.ManagementDeadline && now < parent.ManagementDeadline {
 		return true, e.NextEligibleAt, "", nil
 	}
 	return false, 0, "cleanup_blocked", nil

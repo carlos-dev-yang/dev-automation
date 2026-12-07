@@ -39,12 +39,13 @@ type RunStatus struct {
 	Cleanup  *CleanupView  `json:"cleanup,omitempty"`
 }
 type ControlRequest struct {
-	BudgetGrant   *domain.BudgetGrantCommand `json:"budget_grant,omitempty"`
-	SchemaVersion string                     `json:"schema_version"`
-	RunID         domain.RunID               `json:"run_id"`
-	DecisionID    string                     `json:"decision_id,omitempty"`
-	Version       int64                      `json:"version,omitempty"`
-	Answer        string                     `json:"answer,omitempty"`
+	CleanupRetry  *domain.CleanupRetryCommand `json:"cleanup_retry,omitempty"`
+	BudgetGrant   *domain.BudgetGrantCommand  `json:"budget_grant,omitempty"`
+	SchemaVersion string                      `json:"schema_version"`
+	RunID         domain.RunID                `json:"run_id"`
+	DecisionID    string                      `json:"decision_id,omitempty"`
+	Version       int64                       `json:"version,omitempty"`
+	Answer        string                      `json:"answer,omitempty"`
 }
 
 func NewManaged(service *kernel.Service, wake func(), options ...ManagedOption) *Service {
@@ -142,10 +143,12 @@ func (s *Service) Control(ctx context.Context, action string, req ControlRequest
 	if s.kernel == nil {
 		return nil, ErrKernelUnavailable
 	}
-	if action != "grant_budget" && req.BudgetGrant != nil {
-		return nil, domain.ErrInvalidRequest
+	if err := validateControlPayload(action, req); err != nil {
+		return nil, err
 	}
 	switch action {
+	case "retry_cleanup":
+		return s.retryCleanup(ctx, req, p)
 	case "grant_budget":
 		return s.grantBudget(ctx, req, p)
 	case "resume_budget":
@@ -197,4 +200,26 @@ func (s *Service) resumeBudget(ctx context.Context, req ControlRequest, p Princi
 	}
 	s.signal()
 	return result, nil
+}
+
+func (s *Service) retryCleanup(ctx context.Context, req ControlRequest, p Principal) (any, error) {
+	if req.CleanupRetry == nil || req.Version != 0 || req.DecisionID != "" || req.Answer != "" {
+		return nil, domain.ErrInvalidRequest
+	}
+	result, err := s.kernel.RetryFinalization(ctx, req.RunID, p.Actor, *req.CleanupRetry)
+	if err != nil {
+		return nil, err
+	}
+	s.signal()
+	return result, nil
+}
+
+func validateControlPayload(action string, req ControlRequest) error {
+	if action != "grant_budget" && req.BudgetGrant != nil {
+		return domain.ErrInvalidRequest
+	}
+	if action != "retry_cleanup" && req.CleanupRetry != nil {
+		return domain.ErrInvalidRequest
+	}
+	return nil
 }

@@ -125,6 +125,7 @@ type Claim struct {
 	Plan    Plan
 }
 type Effect struct {
+	CleanupTryLimit                    int
 	ExecutionTries                     int
 	ManagementDeadline, NextEligibleAt int64
 	ID                                 EffectID

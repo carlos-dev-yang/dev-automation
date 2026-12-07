@@ -128,7 +128,7 @@ func worktreeFinalizationProgress(ctx context.Context, tx ports.StateTx, r domai
 	if e.State == "executing" || e.State == "pending" {
 		return true, 0, "", nil
 	}
-	if e.State == "failed" && e.ExecutionTries < 2 && now < e.ManagementDeadline {
+	if e.State == "failed" && e.ExecutionTries < e.CleanupAttemptLimit() && now < e.ManagementDeadline {
 		return true, e.NextEligibleAt, "", nil
 	}
 	return false, 0, "cleanup_blocked", nil

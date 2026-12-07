@@ -152,6 +152,9 @@ func TestFinalizationPreservesBeforeDeletingAndKeepsUnmergedBranch(t *testing.T)
 				if _, err := provider.Inspect(ctx, r); err != nil {
 					t.Fatal(err)
 				}
+				if _, err := svc.RetryFinalization(ctx, r.OwnerRunID, "owner", domain.CleanupRetryCommand{CommandID: "retry-cancelled", ExpectedFinalizationVersion: final.Version, Reason: "retry cannot authorize result disposal"}); !errors.Is(err, domain.ErrConflict) {
+					t.Fatal("cancelled result disposal authorized", err)
+				}
 				return
 			}
 			if err == nil {
@@ -180,6 +183,9 @@ func TestFinalizationPreservesBeforeDeletingAndKeepsUnmergedBranch(t *testing.T)
 			final, err = finalizer.Advance(ctx, r.OwnerRunID)
 			if err != nil || final.Status != "blocked" || !strings.Contains(final.Blocker, "awaiting_integration") {
 				t.Fatalf("unmerged result falsely finalized: %+v %v", final, err)
+			}
+			if _, err := svc.RetryFinalization(ctx, r.OwnerRunID, "owner", domain.CleanupRetryCommand{CommandID: "retry-unmerged", ExpectedFinalizationVersion: final.Version, Reason: "retry cannot authorize integration"}); !errors.Is(err, domain.ErrConflict) {
+				t.Fatal("retry bypassed integration", err)
 			}
 			w, err := state.ReadWorkspace(ctx, r.WorkspaceID)
 			if err != nil || w.Lifecycle != "removed" {
