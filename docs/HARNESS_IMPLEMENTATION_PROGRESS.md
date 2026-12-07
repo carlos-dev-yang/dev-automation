@@ -292,3 +292,11 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - kernel SetPlan도 입력 provider의 계획 검증을 요구한다. 승인 settings/Run의 고정 source·grade·workflow 하한과 다른 단계/인수 조건/예산은 활성화할 수 없다. Claim에서는 해당 Step/role의 확정 입력을 준비한다.
 - 원문/첨부 손실, 계획 조건 변경, activation generation 치환, source 객체 삭제, adapter capability 부재를 실제 저장소 시나리오로 검증했다. 실제 SQLite의 계획 활성화→입력 준비→Claim→budget 예약까지 연결하여 opaque 입력 fallback 없이 통과했다.
 - focused planning/integration/lint Green. 현재 실제 provider의 work/evaluate 입력만 지원하며 decision_resume/submission_finalize는 명시적 미지원이다. 다음 단위에서 실행 binding(Plan/Step/세대/목적)과 구조화된 재개 문맥·평가 계약 ID를 연결한다. 아직 공개 실행 API나 실제 AI CLI가 동작한다고 주장하지 않는다.
+
+### 실행 binding·질문 재개·평가 계약 ID 교정
+
+- 자체 설계 대조에서 단계 계약 artifact ID와 A/B 보고서의 전체 PlanHash를 혼동할 수 있음을 확인했다. 입력 manifest/prompt에 Run·Step·revision·PlanHash·workspace generation·role·purpose·batch ID를 고정하고 평가 보고서가 사용할 ID를 명시했다.
+- decision_resume는 종료된 이전 Attempt, 질문/선택/영향/답변과 progress 참조를 새 세션에 전달한다. submission_finalize도 같은 진행/이전 보고 참조를 사용하며 receipt 미제출을 이유로 마무리 입력 자체를 만들지 못하던 연결을 교정했다. 이전 private session 전체를 전달하지 않는다.
+- foreign Run의 Decision/batch를 붙이는 반례, 새 세션에서 답변/진행 보존, 실제 평가 target·PlanHash 구분을 선작성하고 Green 확인했다. 일반 work/evaluate/재개/마무리 모두 같은 provider를 쓴다.
+- 역사 입력의 무결성 검증은 기록된 adapter 계약을 사용한다. 현재 adapter가 제거됐다는 이유로 이미 확정된 증거가 무효가 되지 않으며, 실제 시작 입력 로드는 계속 현재 capability를 검사한다.
+- focused planning/contextassembly/integration와 lint Green. assembler는 context-v2다. 아직 실제 CLI provider와 운영 전환은 하지 않았다.

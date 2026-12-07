@@ -10,6 +10,8 @@ type InputScope struct {
 	Generation    int64
 	Batch         *EvaluationBatch
 	Role, Purpose string
+	Previous      *Attempt
+	Receipt       *Receipt
 	Decision      *Decision
 }
 

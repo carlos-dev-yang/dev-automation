@@ -97,21 +97,22 @@ type KnownString struct {
 	Value string `json:"value"`
 }
 type ExecutionInputManifest struct {
-	Bundle           ArtifactRef  `json:"bundle"`
-	ReportSchema     ArtifactRef  `json:"report_schema"`
-	SchemaVersion    string       `json:"schema_version"`
-	AssemblerVersion string       `json:"assembler_version"`
-	Template         ArtifactRef  `json:"template"`
-	Contract         ArtifactRef  `json:"contract"`
-	Prompt           ArtifactRef  `json:"prompt"`
-	UserInput        ArtifactRef  `json:"user_input"`
-	Summary          *ArtifactRef `json:"summary,omitempty"`
-	SummaryKind      string       `json:"summary_kind"`
-	BundleID         string       `json:"bundle_id"`
-	Target           *Target      `json:"target,omitempty"`
-	Requested        RolePolicy   `json:"requested"`
-	AdapterVersion   string       `json:"adapter_version"`
-	EffectiveModel   KnownString  `json:"effective_model"`
-	EffectiveEffort  KnownString  `json:"effective_effort"`
-	EffectiveSession KnownString  `json:"effective_session"`
+	Binding          *ExecutionBinding `json:"binding,omitempty"`
+	Bundle           ArtifactRef       `json:"bundle"`
+	ReportSchema     ArtifactRef       `json:"report_schema"`
+	SchemaVersion    string            `json:"schema_version"`
+	AssemblerVersion string            `json:"assembler_version"`
+	Template         ArtifactRef       `json:"template"`
+	Contract         ArtifactRef       `json:"contract"`
+	Prompt           ArtifactRef       `json:"prompt"`
+	UserInput        ArtifactRef       `json:"user_input"`
+	Summary          *ArtifactRef      `json:"summary,omitempty"`
+	SummaryKind      string            `json:"summary_kind"`
+	BundleID         string            `json:"bundle_id"`
+	Target           *Target           `json:"target,omitempty"`
+	Requested        RolePolicy        `json:"requested"`
+	AdapterVersion   string            `json:"adapter_version"`
+	EffectiveModel   KnownString       `json:"effective_model"`
+	EffectiveEffort  KnownString       `json:"effective_effort"`
+	EffectiveSession KnownString       `json:"effective_session"`
 }

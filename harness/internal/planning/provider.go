@@ -108,7 +108,11 @@ func (c *Compiler) Prepare(ctx context.Context, scope domain.InputScope) (domain
 		return domain.ArtifactRef{}, domain.ErrUnauthorized
 	}
 	role := contract.Roles[roleIndex]
-	request := contextassembly.Request{Contract: contract, Role: scope.Role, Capability: c.capabilities[role.Adapter]}
+	binding := domain.ExecutionBinding{RunID: scope.Run.ID, StepID: scope.Step.ID, PlanRevision: scope.Run.PlanRevision, PlanHash: scope.Plan.ContractHash, WorkspaceID: scope.Step.Spec.WorkspaceID, Generation: scope.Generation, Role: scope.Role, Purpose: scope.Purpose}
+	if scope.Batch != nil {
+		binding.BatchID = scope.Batch.ID
+	}
+	request := contextassembly.Request{Binding: &binding, Contract: contract, Role: scope.Role, Capability: c.capabilities[role.Adapter]}
 	request.Input, err = c.store.Read(ctx, p.Input)
 	if err != nil {
 		return domain.ArtifactRef{}, err
@@ -122,29 +126,22 @@ func (c *Compiler) Prepare(ctx context.Context, scope domain.InputScope) (domain
 		return domain.ArtifactRef{}, err
 	}
 	if scope.Purpose == "evaluate" {
-		if scope.Batch == nil || scope.Batch.ContractHash != scope.Plan.ContractHash || !slices.Contains(scope.Batch.Roles, scope.Role) {
+		if !validBatchScope(scope) {
 			return domain.ArtifactRef{}, domain.ErrConflict
 		}
 		request.Target = &scope.Batch.Target
 	} else if scope.Role != scope.Step.Spec.Role {
 		return domain.ArtifactRef{}, domain.ErrUnauthorized
 	}
-	if scope.Purpose != "work" && scope.Purpose != "evaluate" {
-		return domain.ArtifactRef{}, domain.ErrUnsupported
-	} // structured resume context is added separately; never omit it silently.
+	request.Summary, err = c.continuation(ctx, scope)
+	if err != nil {
+		return domain.ArtifactRef{}, err
+	}
+
 	return contextassembly.Persist(ctx, c.store, request)
 }
 func (c *Compiler) Verify(ctx context.Context, ref domain.ArtifactRef) error {
-	var m domain.ExecutionInputManifest
-	if err := c.read(ctx, ref, &m); err != nil {
-		return err
-	}
-	cap, exists := c.capabilities[m.Requested.Adapter]
-	if !exists {
-		return domain.ErrUnsupported
-	}
-	_, err := contextassembly.Load(ctx, c.store, ref, cap)
-	return err
+	return contextassembly.VerifyStored(ctx, c.store, ref)
 }
 
 func bundleFor(step boundStep, role string) (domain.ArtifactRef, bool) {
@@ -174,4 +171,9 @@ func (c *Compiler) ValidatePlan(ctx context.Context, run domain.Run, plan domain
 		}
 	}
 	return nil
+}
+
+func validBatchScope(s domain.InputScope) bool {
+	b := s.Batch
+	return b != nil && b.ID != "" && b.RunID == s.Run.ID && b.StepID == s.Step.ID && b.PlanRevision == s.Run.PlanRevision && b.Generation == s.Generation && b.ContractHash == s.Plan.ContractHash && slices.Contains(b.Roles, s.Role) && reflect.DeepEqual(b.Roles, s.Step.Spec.RequiredRoles) && reflect.DeepEqual(b.Requirements, s.Step.Spec.Requirements) && reflect.DeepEqual(b.Checks, s.Step.Spec.Checks)
 }

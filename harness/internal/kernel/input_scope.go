@@ -2,6 +2,7 @@ package kernel
 
 import (
 	"context"
+	"errors"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/domain"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/ports"
 	"slices"
@@ -43,16 +44,10 @@ func inputScope(ctx context.Context, tx ports.StateTx, step domain.Step, role, p
 			scope.Generation++
 		}
 	}
-	if purpose == "decision_resume" {
-		decision, err := tx.DecisionForAttempt(ctx, step.CurrentAttemptID)
-		if err != nil {
-			return scope, err
-		}
-		if decision.Status != "answered" {
-			return scope, domain.ErrConflict
-		}
-		scope.Decision = &decision
+	if err := readContinuation(ctx, tx, &scope); err != nil {
+		return scope, err
 	}
+
 	return scope, nil
 }
 func claimInputScope(ctx context.Context, tx ports.StateTx, id domain.StepID) (domain.InputScope, error) {
@@ -129,4 +124,37 @@ func (s *Service) prepareScopedInput(ctx context.Context, scope domain.InputScop
 		return domain.ArtifactRef{}, domain.ErrEvidenceUnavailable
 	}
 	return ref, nil
+}
+
+func readContinuation(ctx context.Context, tx ports.StateTx, scope *domain.InputScope) error {
+	if scope.Purpose == "decision_resume" || scope.Purpose == "submission_finalize" {
+		previous, err := tx.ReadAttempt(ctx, scope.Step.CurrentAttemptID)
+		if err != nil {
+			return err
+		}
+		if previous.Status != domain.AttemptExited || !previous.CleanupComplete {
+			return domain.ErrConflict
+		}
+		scope.Previous = &previous
+		if scope.Purpose == "submission_finalize" {
+			receipt, err := tx.SubmissionForAttempt(ctx, previous.ID)
+			if err != nil && !errors.Is(err, domain.ErrNotFound) {
+				return err
+			}
+			if err == nil {
+				scope.Receipt = &receipt
+			}
+		}
+	}
+	if scope.Purpose == "decision_resume" {
+		decision, err := tx.DecisionForAttempt(ctx, scope.Step.CurrentAttemptID)
+		if err != nil {
+			return err
+		}
+		if decision.Status != "answered" {
+			return domain.ErrConflict
+		}
+		scope.Decision = &decision
+	}
+	return nil
 }

@@ -1,5 +1,9 @@
 Harness execution input v2; assembler {{.Assembler}}.
-Contract: {{.ContractID}}
+Step input contract: {{.ContractID}}
+Execution binding: {{.BindingJSON}}
+For evaluation reports, contract_hash is the binding's plan_hash, not the step input contract above.
+For decision_resume, continue from the recorded answer and preserved progress.
+For submission_finalize, finish and submit the existing bounded work; do not broaden its scope.
 Role policy: {{.PolicyJSON}}
 Frozen target: {{.TargetJSON}}
 Acceptance requirements: {{.RequirementsJSON}}

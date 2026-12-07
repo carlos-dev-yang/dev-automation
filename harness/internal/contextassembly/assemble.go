@@ -17,7 +17,7 @@ import (
 //go:embed input.tmpl
 var inputTemplate string
 
-const assemblerVersion = "context-v1"
+const assemblerVersion = "context-v2"
 
 type Summary struct {
 	Kind string
@@ -25,6 +25,7 @@ type Summary struct {
 	Text []byte
 }
 type Request struct {
+	Binding    *domain.ExecutionBinding
 	Contract   domain.ExecutionContract
 	Bundle     skillset.Bundle
 	Role       string
@@ -67,6 +68,9 @@ func validateRequest(r Request) (domain.RolePolicy, error) {
 	if err := r.Contract.Validate(); err != nil {
 		return domain.RolePolicy{}, err
 	}
+	if r.Binding != nil && !r.Binding.ValidFor(r.Contract, r.Role) {
+		return domain.RolePolicy{}, domain.ErrConflict
+	}
 	p, err := policyFor(r)
 	if err != nil {
 		return p, err
@@ -108,6 +112,7 @@ func validateRequest(r Request) (domain.RolePolicy, error) {
 }
 
 type templateData struct {
+	BindingJSON                                                                                                                      string
 	ReportSchemaJSON                                                                                                                 string
 	Assembler, ContractID, PolicyJSON, TargetJSON, RequirementsJSON, ChecksJSON, BundleID, Must, InputJSON, SummaryKind, SummaryJSON string
 }
@@ -128,6 +133,10 @@ func Assemble(r Request) (PreparedInput, error) {
 		return result, err
 	}
 	manifest := domain.ExecutionInputManifest{SchemaVersion: "v2", AssemblerVersion: assemblerVersion, Template: contentRef([]byte(inputTemplate)), Contract: contentRef(contract), UserInput: r.Contract.Input, BundleID: r.Bundle.ID, Target: r.Target, Requested: policy, AdapterVersion: r.Capability.Version}
+	if r.Binding != nil {
+		binding := *r.Binding
+		manifest.Binding = &binding
+	}
 	manifest.ReportSchema = contentRef(schema)
 	manifest.Requested.RequiredSkills = slices.Clone(policy.RequiredSkills)
 	if r.Target != nil {
@@ -170,6 +179,10 @@ func Assemble(r Request) (PreparedInput, error) {
 func renderData(r Request, m domain.ExecutionInputManifest) (templateData, error) {
 	data := templateData{Assembler: assemblerVersion, ContractID: m.Contract.ID, BundleID: r.Bundle.ID, Must: r.Bundle.Must, SummaryKind: "none", SummaryJSON: "null"}
 	var err error
+	data.BindingJSON, err = jsonText(r.Binding)
+	if err != nil {
+		return data, err
+	}
 	data.PolicyJSON, err = jsonText(m.Requested)
 	if err != nil {
 		return data, err

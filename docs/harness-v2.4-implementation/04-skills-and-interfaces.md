@@ -136,3 +136,5 @@ Worker 출력의 `worker-v2`는 completed와 needs_decision을 구분한다. 후
 `planning.Compiler`는 Run에 고정된 source의 설정과 순수 workflow registry를 해석하여 Plan snapshot 및 역할별 bundle/단계 계약을 EvidenceStore에 확정한다. 계획에는 typed snapshot ref를 두고 기존 `contract_hash/input_ref`와 동일한 계획 identity를 유지한다. 단계별 입력은 해당 단계 계약을 별도 참조한다. 접수 원문 외 payload·첨부 참조·외부 메시지 ID도 원문 snapshot에 포함한다.
 
 `SetPlan`은 이 snapshot과 승인 설정/Run source의 대응을 확인한 뒤 활성화한다. `Claim`/평가자 할당은 DB 밖에서 입력 manifest를 준비하고, 원자적 할당 tx에서 버전·소유·세대·목적을 다시 확인한다. 준비가 실패하거나 그 사이 취소되면 실행권/예산을 발급하지 않는다. 테스트용 lifecycle fake와 production provider를 구분하며 production에서 opaque 문자열 입력을 허용하는 fallback을 두지 않는다.
+
+입력의 `binding`에는 Run/Step/revision/PlanHash/workspace generation/role/purpose/batch를 기록한다. 단계 입력 계약 artifact의 hash와 평가 보고서가 제출할 전체 PlanHash는 별개이며 prompt에서 구분한다. 질문 재개는 명시적인 Decision 답변/진행 참조를 새 세션 입력으로 조립한다. receipt 없이 끝난 불완전 제출도 관측된 이전 Attempt/보고 참조를 기반으로 허용된 1회 마무리를 준비할 수 있다. 역사 증거의 무결성 검증과 현재 adapter의 실행 가능성 검사는 구분한다.

@@ -105,7 +105,7 @@ func Load(ctx context.Context, store ports.EvidenceStore, ref domain.ArtifactRef
 	return prepared, nil
 }
 func loadRequest(ctx context.Context, store ports.EvidenceStore, m domain.ExecutionInputManifest, cap domain.ExecutorCapability) (Request, error) {
-	request := Request{Role: m.Requested.Role, Capability: cap, Target: m.Target}
+	request := Request{Binding: m.Binding, Role: m.Requested.Role, Capability: cap, Target: m.Target}
 	if m.SchemaVersion != "v2" || m.AssemblerVersion != assemblerVersion || m.AdapterVersion != cap.Version {
 		return request, domain.ErrUnsupported
 	}
@@ -138,4 +138,21 @@ func loadRequest(ctx context.Context, store ports.EvidenceStore, m domain.Execut
 		request.Summary = &Summary{Kind: m.SummaryKind, Ref: *m.Summary, Text: summary}
 	}
 	return request, nil
+}
+
+// VerifyStored verifies historical content using its recorded adapter contract.
+// It does not claim that the current host can execute that contract.
+func VerifyStored(ctx context.Context, store ports.EvidenceStore, ref domain.ArtifactRef) error {
+	raw, err := store.Read(ctx, ref)
+	if err != nil {
+		return err
+	}
+	var m domain.ExecutionInputManifest
+	if err := domain.DecodeStrict(raw, &m); err != nil {
+		return err
+	}
+	p := m.Requested
+	historical := domain.ExecutorCapability{Adapter: p.Adapter, Version: m.AdapterVersion, Models: []string{p.Model}, Efforts: []string{p.Effort}, ReportSchemas: []string{p.ReportSchema}, FreshSession: true, ManagedMCP: p.RequireMCP}
+	_, err = Load(ctx, store, ref, historical)
+	return err
 }

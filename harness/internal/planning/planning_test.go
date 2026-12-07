@@ -179,3 +179,102 @@ func TestKernelActivatesAndClaimsOnlyPersistedCompiledInput(t *testing.T) {
 		t.Fatalf("claim budget: %+v %v", budget, err)
 	}
 }
+
+func TestExecutionBindingAndDecisionAnswerSurviveFreshInput(t *testing.T) {
+	compiler, store, run, cap, _ := fixture(t)
+	ctx := context.Background()
+	plan, err := compiler.Compile(ctx, run, workflow.Assessment{Intent: "inquiry", RequirementsClear: true}, "lean", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	run.Status = domain.RunActive
+	scope := domain.InputScope{Run: run, Plan: plan, Step: domain.Step{ID: "step", RunID: run.ID, PlanRevision: 1, Spec: plan.Steps[0]}, Role: "reader", Purpose: "work"}
+	ref, err := compiler.Prepare(ctx, scope)
+	if err != nil {
+		t.Fatal(err)
+	}
+	loaded, err := contextassembly.Load(ctx, store, ref, cap)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if loaded.Manifest.Binding == nil || loaded.Manifest.Binding.PlanHash != plan.ContractHash || loaded.Manifest.Binding.StepID != "step" {
+		t.Fatal("execution omitted plan/step binding")
+	}
+	scope.Purpose = "decision_resume"
+	scope.Previous = &domain.Attempt{ID: "previous", RunID: run.ID, StepID: "step", PlanRevision: 1, Status: domain.AttemptExited, CleanupComplete: true, OutputRef: "previous-report"}
+	scope.Decision = &domain.Decision{ID: "decision", RunID: run.ID, StepID: "step", PlanRevision: 1, AttemptID: "previous", Status: "answered", Details: domain.DecisionDetails{Question: "Which behavior?", Options: []string{"A", "B"}, Impact: "API response changes"}, Answer: "Use B", ProgressRef: "progress-1"}
+	resumed, err := compiler.Prepare(ctx, scope)
+	if err != nil {
+		t.Fatal(err)
+	}
+	loaded, err = contextassembly.Load(ctx, store, resumed, cap)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if resumed == ref || loaded.Manifest.SummaryKind != "decision" || loaded.Manifest.Binding.Purpose != "decision_resume" || !strings.Contains(string(loaded.Prompt), "Use B") || !strings.Contains(string(loaded.Prompt), "progress-1") {
+		t.Fatal("fresh input lost decision continuation")
+	}
+	scope.Decision.RunID = "another-run"
+	if _, err := compiler.Prepare(ctx, scope); err == nil {
+		t.Fatal("foreign decision attached")
+	}
+	if err := planning.New(store, nil).Verify(ctx, ref); err != nil {
+		t.Fatalf("historical evidence depends on currently installed adapter: %v", err)
+	}
+}
+
+func TestEvaluatorInputUsesPlanHashAndCannotBorrowAnotherBatch(t *testing.T) {
+	_, store, run, cap, _ := fixture(t)
+	ctx := context.Background()
+	raw, err := store.Read(ctx, run.TrustSources[0].Snapshot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var settings domain.SettingsSnapshot
+	if err := domain.DecodeStrict(raw, &settings); err != nil {
+		t.Fatal(err)
+	}
+	w := &settings.Workflows[0]
+	w.Name = "quick-code"
+	w.BudgetCalls = 4
+	w.GateReserve = 2
+	w.Roles[0].Mode = "work"
+	for _, name := range []string{"reviewer-a", "reviewer-b"} {
+		p := w.Roles[0]
+		p.Role = name
+		p.Mode = "evaluate"
+		p.ReportSchema = "evaluation-v2"
+		w.Roles = append(w.Roles, p)
+	}
+	w.Steps[0].Mutable = true
+	w.Steps[0].RequiredRoles = []string{"reviewer-a", "reviewer-b"}
+	w.Steps[0].Checks = []domain.CheckSpec{{ID: "test", Version: "1", Command: "go", Required: true, TimeoutMillis: 1000, DefinitionHash: "approved-test"}}
+	run.TrustSources[0].Snapshot = save(t, store, settings)
+	run.Request.Goal = domain.GoalValidated
+	run.InputHash = run.Request.Hash()
+	cap.ReportSchemas = append(cap.ReportSchemas, "evaluation-v2")
+	compiler := planning.New(store, []domain.ExecutorCapability{cap})
+	plan, err := compiler.Compile(ctx, run, workflow.Assessment{Intent: "code", RequirementsClear: true, SingleSlice: true, Paths: []string{"main.go"}}, "lean", "w")
+	if err != nil {
+		t.Fatal(err)
+	}
+	run.Status = domain.RunActive
+	target := domain.Target{Kind: domain.TargetCommit, Commit: &domain.CommitTarget{RepoID: "r", OID: "candidate"}}
+	scope := domain.InputScope{Run: run, Plan: plan, Step: domain.Step{ID: "step", RunID: run.ID, PlanRevision: 1, Spec: plan.Steps[0]}, Role: "reviewer-a", Purpose: "evaluate", Generation: 2,
+		Batch: &domain.EvaluationBatch{ID: "batch", RunID: run.ID, StepID: "step", PlanRevision: 1, Generation: 2, Target: target, ContractHash: plan.ContractHash, Roles: plan.Steps[0].RequiredRoles, Requirements: plan.Steps[0].Requirements, Checks: plan.Steps[0].Checks}}
+	ref, err := compiler.Prepare(ctx, scope)
+	if err != nil {
+		t.Fatal(err)
+	}
+	loaded, err := contextassembly.Load(ctx, store, ref, cap)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if loaded.Manifest.Binding.PlanHash != plan.ContractHash || loaded.Manifest.Binding.PlanHash == loaded.Manifest.Contract.ID || !loaded.Manifest.Target.Equal(target) {
+		t.Fatal("evaluation contract/target identity is ambiguous")
+	}
+	scope.Batch.RunID = "foreign"
+	if _, err := compiler.Prepare(ctx, scope); err == nil {
+		t.Fatal("foreign batch accepted")
+	}
+}
