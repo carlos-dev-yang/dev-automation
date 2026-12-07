@@ -23,7 +23,15 @@ func (d *CheckDriver) Execute(ctx context.Context, batch, id string) error {
 	if err != nil {
 		return err
 	}
-	if _, err := d.service.BeginCheck(ctx, batch, id); err != nil {
+	var capture *domain.CheckCapture
+	if owner, ok := d.runner.(ports.CheckCaptureProvider); ok {
+		spec, err := owner.DescribeCheckCapture(request)
+		if err != nil {
+			return err
+		}
+		capture = &spec
+	}
+	if _, err := d.service.beginCheck(ctx, batch, id, capture); err != nil {
 		return err
 	}
 	work, cancel := context.WithTimeout(ctx, time.Duration(request.Spec.TimeoutMillis)*time.Millisecond)
@@ -95,7 +103,7 @@ func (d *CheckDriver) request(ctx context.Context, batch, id, state string) (dom
 		if recovery.BatchID != batch || recovery.CheckID != id {
 			return domain.ErrConflict
 		}
-		request = domain.CheckExecution{Resource: resource, PartialHandle: recovery.Handle, OperationKey: string(effect.ID), CWD: workspace.Path, Spec: b.Checks[i], Target: b.Target}
+		request = domain.CheckExecution{BatchID: b.ID, Resource: resource, PartialHandle: recovery.Handle, OperationKey: string(effect.ID), CWD: workspace.Path, Spec: b.Checks[i], Target: b.Target}
 		return nil
 	})
 	return request, err

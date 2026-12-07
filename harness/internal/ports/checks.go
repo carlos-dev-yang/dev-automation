@@ -15,3 +15,8 @@ type CheckRunner interface {
 type TargetInspector interface {
 	ObserveTarget(context.Context, domain.Resource, string) (domain.TargetObservation, error)
 }
+
+// CheckCaptureProvider registers the concrete runner's capture before spawning.
+type CheckCaptureProvider interface {
+	DescribeCheckCapture(domain.CheckExecution) (domain.CheckCapture, error)
+}

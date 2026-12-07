@@ -130,3 +130,9 @@ ReadRun에 `finalization.status, removed/pending counts, blocker, retained resul
 | provider 확장 시 | 컨테이너·전용 자원 수거 | T25: 소유 container만 제거, 공유 mount/volume 보존, 엔진 불명·부분 생성 복구 |
 
 P2에서 실제 임시 Git 저장소와 파일시스템으로 ‘merge 확인 → 결과 보존 → worktree/branch/임시 자원 없음 → 같은 cleanup 재실행 무변화’를 검증한다. fake 결과만으로 실제 삭제 지원을 선언하지 않는다. T25는 Docker 도입 전 capability 비활성/소유 계약만 확인하고, 도입 시 실제 테스트 엔진 검증을 요구한다. 운영 작업 자원을 장애 주입 대상으로 쓰지 않는다.
+
+### 기계 검사 임시 출력의 소유와 정리
+
+기계 검사도 프로세스 capture를 남기므로 concrete runner는 BeginCheck의 실행 의도 tx에 `check_capture` 자원을 함께 등록한다. 식별자는 Run과 batch/check/operation key에 묶이며 다른 Attempt를 위조해 등록하지 않는다. 종료/회수 결과의 raw output과 process identity를 먼저 불변 evidence로 저장한다.
+
+Run terminal 이후 기존 FinalizationDriver의 runtime cleanup 경로가 해당 CheckResult/ready evidence를 확인하고 소유 process capture만 제거한다. AI 실행 디렉터리와 다른 cleaner가 필요해도 정리 상태·기한·재시도·복구 규칙은 같은 경로를 따른다. 삭제 후 기록 장애는 durable removal receipt와 실제 부재로 관측 복구한다. 검사 증거 본문과 DB 참조는 유지한다. 실행하지 않은 검사의 부재는 record 파일 하나가 없다는 사실로 대신하지 않고 capture directory 자체의 부재를 확인한다.

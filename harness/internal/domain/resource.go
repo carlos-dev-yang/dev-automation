@@ -21,6 +21,7 @@ func (s WorktreeSpec) Valid(run RunID) bool {
 }
 
 type Resource struct {
+	Check          *CheckCapture     `json:"check,omitempty"`
 	OwnerProjectID string            `json:"owner_project_id,omitempty"`
 	StableView     *StableViewRecord `json:"stable_view,omitempty"`
 	Runtime        *RuntimeSpec      `json:"runtime,omitempty"`
@@ -34,6 +35,16 @@ type Resource struct {
 	State          string            `json:"state"`
 	Version        int64             `json:"version"`
 	Worktree       WorktreeSpec      `json:"worktree"`
+}
+
+type CheckCapture struct {
+	BatchID      string `json:"batch_id"`
+	CheckID      string `json:"check_id"`
+	OperationKey string `json:"operation_key"`
+}
+
+func (c CheckCapture) Valid() bool {
+	return c.BatchID != "" && c.CheckID != "" && c.OperationKey == c.BatchID+":"+c.CheckID && len(c.OperationKey) <= 256
 }
 
 type RuntimeSpec struct {

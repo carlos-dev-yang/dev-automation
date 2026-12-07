@@ -10,12 +10,16 @@ import (
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/domain"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/lifecycle"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/ports"
+	"os"
 	"path/filepath"
 	"slices"
 	"time"
 )
 
 type Process interface {
+	ObserveOperationAbsent(context.Context, string) error
+	RemoveOperation(context.Context, string, process.Handle) error
+	ObserveOperationRemoved(context.Context, string, process.Handle) error
 	Start(context.Context, process.Spec) (process.StartResult, error)
 	Observe(context.Context, process.Handle) (process.Observation, error)
 	Stop(context.Context, process.Handle, time.Duration) (process.Observation, error)
@@ -182,18 +186,12 @@ func (r *Runner) finish(ctx context.Context, req domain.CheckExecution, out proc
 }
 func (r *Runner) saveResult(ctx context.Context, req domain.CheckExecution, out process.Output, verdict domain.Verdict, changed bool, reason string) (domain.CheckResult, error) {
 	result := domain.CheckResult{ID: req.Spec.ID, Target: req.Target, DefinitionHash: req.Spec.DefinitionHash, Verdict: verdict, SourceChanged: changed}
-	// Bytes remain base64 in this bounded evidence object, preserving non-UTF8 logs.
-	raw, err := json.Marshal(struct {
-		SchemaVersion string `json:"schema_version"`
-		CheckID       string `json:"check_id"`
-		Reason        string `json:"reason"`
-		Stdout        []byte `json:"stdout"`
-		Stderr        []byte `json:"stderr"`
-		ExitKnown     bool   `json:"exit_known"`
-		ExitCode      int    `json:"exit_code"`
-		Truncated     bool   `json:"truncated"`
-		TimedOut      bool   `json:"timed_out"`
-	}{"v2", req.Spec.ID, reason, out.Stdout, out.Stderr, out.ExitKnown, out.ExitCode, out.Truncated, out.TimedOut})
+	// Capture identity is persisted with the output before any cleanup can occur.
+	handle, err := r.process.Lookup(ctx, req.OperationKey)
+	if err != nil && (!errors.Is(err, os.ErrNotExist) || !unstartedReason(reason)) {
+		return result, err
+	}
+	raw, err := json.Marshal(checkEvidence{SchemaVersion: "v2", OperationKey: req.OperationKey, Handle: handle, CheckID: req.Spec.ID, Reason: reason, Stdout: out.Stdout, Stderr: out.Stderr, ExitKnown: out.ExitKnown, ExitCode: out.ExitCode, Truncated: out.Truncated, TimedOut: out.TimedOut})
 	if err != nil {
 		return result, err
 	}

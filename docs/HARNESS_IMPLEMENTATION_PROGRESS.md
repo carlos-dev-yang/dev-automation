@@ -570,3 +570,11 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - PlanningDriver는 변경 목표에 Run worktree 준비 의도를 먼저 저장한다. 준비된 base OID를 다음 stable branch 전진으로 교체하지 않고 동일 공간으로 Plan을 활성화한다. inquiry와 달리 shared stable view를 만들지 않는다. 이 경로는 아직 explicit WithQuickWorkflows를 제공한 host에만 열리며 daemon은 후속 실제 검사/후처리 조립까지 조회-only다.
 - `1d3c63c..d8a18a3` 독립 리뷰 지적을 수용: worker progress_ref의 batch: 접두사를 내부 제어값으로 오인했다. 일반 질문 재개 Red를 확인하고 Decision.VerificationBatchID 저장 필드로 분리했다. migration 018은 커널 verification.decision 이벤트와 같은 Run/Step batch 연결로만 과거 결정을 복원하며 자유 문자열은 분류 근거로 쓰지 않는다. 실제 이전 schema 복원→재오픈 migration에서 두 경우가 구분됨을 검증했다.
 - 영향 API/계획/재개/마이그레이션 race 및 lint 통과. 변경 작업의 실제 HTTP→OS provider→checks→A/B→완료 수직 조립은 다음 단위다.
+
+### 기계 검사 capture의 공통 post_run 정리
+
+- `d8a18a3..597f665` 독립 리뷰는 신규 핵심 계약 위반 없음으로 종료했다.
+- Red→Green: concrete CheckRunner는 BeginCheck tx에서 check_capture resource를 기록한 뒤 실행한다. batch/check/operation key와 Run 소유를 연결하고 검사 결과/원본 출력·process identity는 삭제 전에 EvidenceStore에 보존한다. 순수 lifecycle fake에는 실제 OS capture를 요구하지 않는다.
+- SQLite migration 019로 기존 자원 종류에 check_capture를 추가했다. 새로운 큐나 정리 상태 머신을 만들지 않고 기존 FinalizationDriver의 유한 실행/복구/증거 검증을 재사용한다. terminal 이전 삭제 금지, 결과 저장 실패/불명 실행 보존, 삭제 후 DB 기록 실패는 기존 observation 경로를 따른다.
+- 실제 임시 Git/OS 검사에서 증거 hash 불일치 시 capture 유지, 정상 삭제 후 process directory 부재, 영수증 기반 Observe/repeated Remove, durable evidence 보존을 확인했다. no-spawn 결과는 record 파일 누락만으로 부재를 주장하지 않고 실제 capture directory 부재를 확인한다.
+- 영향 checkrunner/sqlite/finalization race 및 lint 통과. app은 다음 단위에서 local execution/check cleaner를 자원 종류별로 조립하고 실제 변경 HTTP 흐름을 연다.

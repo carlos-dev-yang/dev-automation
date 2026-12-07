@@ -15,6 +15,9 @@ func scanResource(row scanner) (domain.Resource, error) {
 		return r, mapError(err)
 	}
 	switch r.Kind {
+	case "check_capture":
+		r.Check = &domain.CheckCapture{}
+		err = domain.DecodeStrict([]byte(raw), r.Check)
 	case "stable_view":
 		r.StableView = &domain.StableViewRecord{}
 		err = domain.DecodeStrict([]byte(raw), r.StableView)
@@ -28,6 +31,12 @@ func scanResource(row scanner) (domain.Resource, error) {
 }
 func (t *transaction) InsertResource(ctx context.Context, r domain.Resource) error {
 	var identity any = r.Worktree
+	if r.Kind == "check_capture" {
+		if r.Check == nil || !r.Check.Valid() {
+			return domain.ErrInvalidRequest
+		}
+		identity = r.Check
+	}
 	if r.Kind == "stable_view" {
 		if r.StableView == nil || !r.StableView.Spec.Valid() || r.StableView.Generation < 0 || r.StableView.Spec.ProjectID != r.OwnerProjectID {
 			return domain.ErrInvalidRequest

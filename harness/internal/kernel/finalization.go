@@ -58,7 +58,7 @@ func (d *FinalizationDriver) Advance(ctx context.Context, id domain.RunID) (doma
 			}
 			continue
 		}
-		if r.State == "removed" || r.Kind != "local_execution" {
+		if r.State == "removed" || (r.Kind != "local_execution" && r.Kind != "check_capture") {
 			continue
 		}
 		grant, taken, err := d.beginRuntime(ctx, id, r.ID)
@@ -139,6 +139,9 @@ func (d *FinalizationDriver) start(ctx context.Context, id domain.RunID) (domain
 
 func runtimeCleanup(ctx context.Context, tx ports.StateTx, r domain.Resource) (domain.RuntimeCleanup, error) {
 	var request domain.RuntimeCleanup
+	if r.Kind == "check_capture" {
+		return checkCaptureCleanup(ctx, tx, r)
+	}
 	if r.Kind != "local_execution" || r.Ownership != "exclusive" || r.CleanupPhase != "post_run" || r.Runtime == nil || !r.Runtime.Valid() {
 		return request, domain.ErrConflict
 	}
@@ -254,12 +257,15 @@ func matchCleanup(e domain.Effect, r domain.Resource) error {
 	if err := domain.DecodeStrict([]byte(e.Payload), &p); err != nil {
 		return err
 	}
-	if p.ResourceID != r.ID || p.Version != r.Version || e.Key != cleanupKey(r.ID) || e.Kind != "cleanup_runtime" || r.Runtime == nil || e.AttemptID != r.Runtime.AttemptID || e.RunID != r.OwnerRunID || r.State != "retiring" {
+	if p.ResourceID != r.ID || p.Version != r.Version || e.Key != cleanupKey(r.ID) || e.Kind != "cleanup_runtime" || e.AttemptID != cleanupAttempt(r) || e.RunID != r.OwnerRunID || r.State != "retiring" {
 		return domain.ErrConflict
 	}
 	return nil
 }
 func (d *FinalizationDriver) verifyRuntime(ctx context.Context, r domain.RuntimeCleanup) error {
+	if r.Resource.Kind == "check_capture" {
+		return d.service.verifyEvidence(ctx, r.Output)
+	}
 	if d.service.inputs == nil {
 		return domain.ErrUnsupported
 	}
@@ -323,7 +329,7 @@ func (d *FinalizationDriver) Recover(ctx context.Context, id domain.RunID) error
 			}
 			continue
 		}
-		if r.Kind != "local_execution" || r.State != "retiring" {
+		if (r.Kind != "local_execution" && r.Kind != "check_capture") || r.State != "retiring" {
 			continue
 		}
 		var grant cleanupGrant
@@ -463,7 +469,7 @@ func resourceCleanupProgress(ctx context.Context, tx ports.StateTx, r domain.Res
 	if r.Kind == "worktree" {
 		return worktreeFinalizationProgress(ctx, tx, r, parent, now)
 	}
-	if r.Kind != "local_execution" {
+	if r.Kind != "local_execution" && r.Kind != "check_capture" {
 		return false, 0, "unsupported_resource", nil
 	}
 	e, err := tx.ReadEffectByKey(ctx, cleanupKey(r.ID))

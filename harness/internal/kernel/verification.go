@@ -113,6 +113,9 @@ func activeBatch(ctx context.Context, tx ports.StateTx, id string) (domain.Evalu
 	return b, step, nil
 }
 func (s *Service) BeginCheck(ctx context.Context, batchID, id string) (domain.CheckSpec, error) {
+	return s.beginCheck(ctx, batchID, id, nil)
+}
+func (s *Service) beginCheck(ctx context.Context, batchID, id string, capture *domain.CheckCapture) (domain.CheckSpec, error) {
 	var spec domain.CheckSpec
 	err := s.store.Transact(ctx, func(tx ports.StateTx) error {
 		b, _, err := activeBatch(ctx, tx, batchID)
@@ -135,6 +138,15 @@ func (s *Service) BeginCheck(ctx context.Context, batchID, id string) (domain.Ch
 			}
 			if e.State == "executing" || e.State == "unknown" {
 				return domain.ErrConflict
+			}
+		}
+		if capture != nil {
+			if !capture.Valid() || capture.BatchID != b.ID || capture.CheckID != id || capture.OperationKey != string(checkEffectID(batchID, id)) {
+				return domain.ErrInvalidRequest
+			}
+			resource := domain.Resource{ID: "check:" + capture.OperationKey, OwnerRunID: b.RunID, EffectID: checkEffectID(batchID, id), Kind: "check_capture", Ownership: "exclusive", CleanupPhase: "post_run", State: "present", Version: 1, Check: capture}
+			if err := tx.InsertResource(ctx, resource); err != nil {
+				return err
 			}
 		}
 		return tx.SetEffectState(ctx, checkEffectID(batchID, id), "pending", "executing")

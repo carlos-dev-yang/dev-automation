@@ -10,6 +10,23 @@ import (
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/domain"
 )
 
+// ObserveOperationAbsent distinguishes no capture from a damaged capture whose
+// record file alone is missing. It does not authorize a later process start.
+func (m *Manager) ObserveOperationAbsent(ctx context.Context, key string) error {
+	m.lifecycle.Lock()
+	defer m.lifecycle.Unlock()
+	if m.closed || key == "" || len(key) > 256 {
+		return domain.ErrConflict
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if _, err := m.root.Lstat(operationID(key)); !errors.Is(err, os.ErrNotExist) {
+		return domain.ErrConflict
+	}
+	return nil
+}
+
 type removal struct {
 	Handle    Handle           `json:"handle"`
 	Directory ownedfs.Identity `json:"directory"`
