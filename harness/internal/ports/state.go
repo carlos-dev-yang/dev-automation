@@ -9,6 +9,11 @@ type StateStore interface {
 	Transact(context.Context, func(StateTx) error) error
 	ReadRun(context.Context, domain.RunID) (domain.Run, error)
 	Events(context.Context, domain.RunID, int64) ([]domain.Event, error)
+	FindActionCandidates(context.Context, int) ([]domain.StepID, error)
+	ReadWorkspace(context.Context, domain.WorkspaceID) (domain.Workspace, error)
+	ReadBudget(context.Context, domain.RunID) (domain.Budget, error)
+	PendingEffects(context.Context, int) ([]domain.Effect, error)
+	Attempts(context.Context, domain.RunID) ([]domain.Attempt, error)
 }
 type StateTx interface {
 	FindIntake(context.Context, string, string) (domain.Run, error)
@@ -16,4 +21,19 @@ type StateTx interface {
 	InsertRun(context.Context, domain.Run) error
 	CASRun(context.Context, domain.Run, int64) error
 	AppendEvent(context.Context, domain.Event) error
+	InsertPlan(context.Context, domain.PlanRecord) error
+	ReadPlan(context.Context, domain.RunID, int64) (domain.PlanRecord, error)
+	InsertStep(context.Context, domain.Step) error
+	ReadStep(context.Context, domain.StepID) (domain.Step, error)
+	CASStep(context.Context, domain.Step, int64) error
+	InsertWorkspace(context.Context, domain.Workspace) error
+	ReadWorkspace(context.Context, domain.WorkspaceID) (domain.Workspace, error)
+	ReserveWorkspace(context.Context, domain.WorkspaceID, domain.RunID, int64) error
+	InsertBudget(context.Context, domain.RunID, domain.Budget) error
+	ReadBudget(context.Context, domain.RunID) (domain.Budget, error)
+	WriteBudget(context.Context, domain.RunID, domain.Budget) error
+	HasActiveWriter(context.Context) (bool, error)
+	InsertAttempt(context.Context, domain.Attempt) error
+	RevokeRunTokens(context.Context, domain.RunID) error
+	InsertEffect(context.Context, domain.Effect) error
 }

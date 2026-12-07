@@ -14,9 +14,9 @@
 
 | 단계 | 상태 | 핵심 검증 |
 |---|---|---|
-| 준비 | 진행 | 스킬 영속화, guardrail, 설계 기준 커밋 |
-| P0 / I00 | 미착수 | 전이·후보/증거·취소 우선·goal·검증 fan-in 순수 계약 |
-| P1 / I01~I05·I13 fake | 미착수 | 실제 SQLite 접수/claim/CAS·예산·재시작·결정·증거·후처리 |
+| 준비 | 완료 | 스킬 영속화, guardrail, 설계 기준 커밋 |
+| P0 / I00 | 기본 계약·리뷰 교정 완료, DTO/포트는 소비 단위에서 확장 | 전이·후보/증거·취소 우선·goal·검증 fan-in 순수 계약 |
+| P1 / I01~I05·I13 fake | 진행 | 실제 SQLite 접수/claim/CAS·예산·재시작·결정·증거·후처리 |
 | P2 / I03~I07·I13 | 미착수 | 프로세스/워크트리/스킬/CLI·HTTP·MCP·실제 provider/머지 capability별 검증 |
 | P3 / I08 | 미착수 | Blueprint/Slice/국소 복구/최종 인수 |
 | P4 / I09 | 미착수 | 원인·사례·승인 발행/활성화 |
@@ -61,3 +61,11 @@
 - Red: 실제 SQLite+kernel 접수 테스트 선작성 후 미구현 import 실패. Green: 8개 동시 재전송→한 Run/한 event, 변경 본문 conflict, DB 재오픈 후 원문/payload/첨부 유지, 중간 오류 rollback.
 - 파일 DB WAL/FULL/foreign_keys, 연결 수 1, tx 기한/제한 busy 재시도. tx는 짧은 쓰기 예약을 위해 driver의 immediate 방식을 사용하며 외부 I/O는 없음.
 - 실제 app singleton·인증·워크플로우/실행은 아직 미연결. P1 전체 완료 아님.
+
+
+### P1-B 실행권/취소
+
+- 테스트 선작성 Red 후 claim 구현. 두 요청 중 한 요청만 reservation/예산/Attempt/start effect를 함께 저장한다. claim은 SQLite 조건 확인으로 결정하며 메모리 락을 원본으로 쓰지 않음.
+- 취소 actor 확인·멱등 intent·token 폐기와 stop effect, 취소 후 ready 조회 및 직접 claim 차단.
+- 실제 SQLite/race 집중 검증. schema 확장으로 migration fixture가 여러 행을 한 키로 바꾸던 테스트 오류를 교정하고 unknown migration을 사전 거부하도록 명시화.
+- 아직 gate 발급/실제 실행/제출은 미연결. 미지원 gate를 worker로 실행하지 않고 명시 오류로 남김; 다음 Slice에서 같은 커널의 검증 행동으로 구현.

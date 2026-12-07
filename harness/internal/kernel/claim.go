@@ -1,0 +1,111 @@
+package kernel
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+
+	"github.com/carlos-dev-yang/dev-automation/harness/internal/domain"
+	"github.com/carlos-dev-yang/dev-automation/harness/internal/ports"
+)
+
+func (s *Service) Claim(ctx context.Context, id domain.StepID) (domain.Claim, error) {
+	aid, err := newID()
+	if err != nil {
+		return domain.Claim{}, err
+	}
+	eid, err := newID()
+	if err != nil {
+		return domain.Claim{}, err
+	}
+	token, err := newID()
+	if err != nil {
+		return domain.Claim{}, err
+	}
+	var result domain.Claim
+	err = s.store.Transact(ctx, func(tx ports.StateTx) error {
+		step, err := tx.ReadStep(ctx, id)
+		if err != nil {
+			return err
+		}
+		run, err := tx.ReadRun(ctx, step.RunID)
+		if err != nil {
+			return err
+		}
+		if step.Status != domain.StepReady || run.Status != domain.RunActive || run.CancelRequested || run.PlanRevision != step.PlanRevision {
+			return domain.ErrConflict
+		}
+		if step.Spec.Kind == domain.StepGate {
+			return domain.ErrUnsupported
+		} // Gate allocation is a verification action, never a worker.
+		record, err := tx.ReadPlan(ctx, run.ID, run.PlanRevision)
+		if err != nil {
+			return err
+		}
+		generation, err := reserveExecution(ctx, tx, run, step)
+		if err != nil {
+			return err
+		}
+		sum := sha256.Sum256([]byte(token))
+		a := domain.Attempt{ID: domain.AttemptID(aid), RunID: run.ID, StepID: id, PlanRevision: run.PlanRevision, WorkspaceID: step.Spec.WorkspaceID, Generation: generation, Status: domain.AttemptAllocated, Role: step.Spec.Role, Purpose: step.NextPurpose, TokenHash: hex.EncodeToString(sum[:]), Deadline: s.now().UTC().UnixMilli() + step.Spec.TimeoutMillis, InputRef: record.Plan.InputRef, Mutable: step.Spec.Mutable}
+		if err := tx.InsertAttempt(ctx, a); err != nil {
+			return err
+		}
+		if err := tx.InsertEffect(ctx, domain.Effect{ID: domain.EffectID(eid), RunID: run.ID, AttemptID: a.ID, Kind: "start_attempt", Key: "start:" + aid, State: "pending", Payload: "{}", CreatedAt: s.now().UTC().UnixMilli()}); err != nil {
+			return err
+		}
+		if err := domain.CheckStepTransition(step.Spec.Kind, step.Status, domain.StepRunning, domain.TransitionFacts{ExecutionAuthorized: true}); err != nil {
+			return err
+		}
+		step.Status = domain.StepRunning
+		step.CurrentAttemptID = a.ID
+		if err := tx.CASStep(ctx, step, step.Version); err != nil {
+			return err
+		}
+		step.Version++
+		if err := tx.AppendEvent(ctx, domain.Event{RunID: run.ID, Kind: "attempt.allocated", EntityID: aid, Payload: "{}", CreatedAt: s.now().UTC().UnixMilli()}); err != nil {
+			return err
+		}
+		result = domain.Claim{Attempt: a, Token: token, Step: step, Plan: record.Plan}
+		return nil
+	})
+	if err != nil {
+		return domain.Claim{}, err
+	}
+	return result, nil
+}
+func reserveExecution(ctx context.Context, tx ports.StateTx, r domain.Run, step domain.Step) (int64, error) {
+	if step.Spec.Mutable {
+		active, err := tx.HasActiveWriter(ctx)
+		if err != nil {
+			return 0, err
+		}
+		if active {
+			return 0, domain.ErrConflict
+		}
+	}
+	budget, err := tx.ReadBudget(ctx, r.ID)
+	if err != nil {
+		return 0, err
+	}
+	if err := budget.Reserve(1, false); err != nil {
+		return 0, err
+	}
+	if err := tx.WriteBudget(ctx, r.ID, budget); err != nil {
+		return 0, err
+	}
+	if step.Spec.WorkspaceID == "" {
+		return 0, nil
+	}
+	w, err := tx.ReadWorkspace(ctx, step.Spec.WorkspaceID)
+	if err != nil {
+		return 0, err
+	}
+	if w.ProjectID != r.Request.ProjectID || w.RepoID != r.Request.RepoID || (step.Spec.Mutable && w.Mode != "run_worktree") {
+		return 0, domain.ErrUnauthorized
+	}
+	if err := tx.ReserveWorkspace(ctx, w.ID, r.ID, w.Generation); err != nil {
+		return 0, err
+	}
+	return w.Generation + 1, nil
+}

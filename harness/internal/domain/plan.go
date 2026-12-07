@@ -1,0 +1,91 @@
+package domain
+
+import "slices"
+
+type StepSpec struct {
+	Name          string      `json:"name"`
+	Kind          StepKind    `json:"kind"`
+	Role          string      `json:"role"`
+	Mutable       bool        `json:"mutable"`
+	WorkspaceID   WorkspaceID `json:"workspace_id"`
+	TimeoutMillis int64       `json:"timeout_millis"`
+	RequiredRoles []string    `json:"required_roles"`
+}
+type Plan struct {
+	Workflow     string     `json:"workflow"`
+	Version      string     `json:"version"`
+	ContractHash string     `json:"contract_hash"`
+	InputRef     string     `json:"input_ref"`
+	BudgetCalls  int64      `json:"budget_calls"`
+	GateReserve  int64      `json:"gate_reserve"`
+	Steps        []StepSpec `json:"steps"`
+}
+
+func (p Plan) Validate() error {
+	if p.Workflow == "" || p.Version == "" || p.ContractHash == "" || p.InputRef == "" || p.BudgetCalls <= 0 || p.GateReserve < 0 || p.GateReserve >= p.BudgetCalls || len(p.Steps) == 0 {
+		return ErrInvalidRequest
+	}
+	names := map[string]bool{}
+	for _, s := range p.Steps {
+		if s.Name == "" || names[s.Name] || !slices.Contains([]StepKind{StepWork, StepPlan, StepGate}, s.Kind) || s.Role == "" || s.TimeoutMillis <= 0 || s.TimeoutMillis > 86400000 {
+			return ErrInvalidRequest
+		}
+		if s.Mutable && (s.WorkspaceID == "" || s.Kind == StepGate) {
+			return ErrInvalidRequest
+		}
+		names[s.Name] = true
+	}
+	return nil
+}
+
+type PlanRecord struct {
+	RunID    RunID
+	Revision int64
+	Plan     Plan
+}
+type Step struct {
+	ID                     StepID
+	RunID                  RunID
+	PlanRevision, Version  int64
+	Ordinal                int
+	Spec                   StepSpec
+	Status                 StepStatus
+	CurrentAttemptID       AttemptID
+	CurrentBatchID         string
+	FinalizationsAllocated int
+	NextPurpose            string
+}
+type Workspace struct {
+	ID                                                    WorkspaceID
+	ProjectID, RepoID, Path, Mode, Lifecycle, Reservation string
+	OwnerRunID                                            RunID
+	OwnerEffectID                                         EffectID
+	Generation                                            int64
+}
+type Attempt struct {
+	ID                       AttemptID
+	RunID                    RunID
+	StepID                   StepID
+	PlanRevision             int64
+	WorkspaceID              WorkspaceID
+	Generation               int64
+	Status                   AttemptStatus
+	Role, Purpose, TokenHash string
+	TokenRevoked             bool
+	Deadline                 int64
+	InputRef                 string
+	Mutable                  bool
+}
+type Claim struct {
+	Attempt Attempt
+	Token   string
+	Step    Step
+	Plan    Plan
+}
+type Effect struct {
+	ID                        EffectID
+	RunID                     RunID
+	AttemptID                 AttemptID
+	Kind, Key, State, Payload string
+	CreatedAt                 int64
+}

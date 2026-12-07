@@ -1,0 +1,94 @@
+package kernel
+
+import (
+	"context"
+	"github.com/carlos-dev-yang/dev-automation/harness/internal/domain"
+	"github.com/carlos-dev-yang/dev-automation/harness/internal/ports"
+)
+
+func (s *Service) SetPlan(ctx context.Context, id domain.RunID, actor string, expected int64, plan domain.Plan) (domain.Run, error) {
+	if err := plan.Validate(); err != nil {
+		return domain.Run{}, err
+	}
+	steps := make([]domain.Step, len(plan.Steps))
+	for i, spec := range plan.Steps {
+		id, err := newID()
+		if err != nil {
+			return domain.Run{}, err
+		}
+		steps[i] = domain.Step{ID: domain.StepID(id), Version: 1, Ordinal: i, Spec: spec, Status: domain.StepPending, NextPurpose: "work"}
+	}
+	var result domain.Run
+	err := s.store.Transact(ctx, func(tx ports.StateTx) error {
+		r, err := tx.ReadRun(ctx, id)
+		if err != nil {
+			return err
+		}
+		if r.Request.Actor != actor {
+			return domain.ErrUnauthorized
+		}
+		if r.Version != expected || r.CancelRequested || r.Status != domain.RunPlanning {
+			return domain.ErrConflict
+		}
+		if err := domain.CheckRunTransition(r.Status, domain.RunActive, domain.TransitionFacts{PlanReady: true}); err != nil {
+			return err
+		}
+		if err := tx.InsertPlan(ctx, domain.PlanRecord{RunID: id, Revision: r.PlanRevision, Plan: plan}); err != nil {
+			return err
+		}
+		if err := tx.InsertBudget(ctx, id, domain.Budget{Limit: plan.BudgetCalls, GateReserve: plan.GateReserve}); err != nil {
+			return err
+		}
+		for i, prepared := range steps {
+			prepared.RunID = id
+			prepared.PlanRevision = r.PlanRevision
+			if i == 0 {
+				prepared.Status = domain.StepReady
+			}
+			if err := tx.InsertStep(ctx, prepared); err != nil {
+				return err
+			}
+		}
+		r.Status = domain.RunActive
+		if err := tx.CASRun(ctx, r, expected); err != nil {
+			return err
+		}
+		r.Version++
+		if err := tx.AppendEvent(ctx, domain.Event{RunID: id, Kind: "plan.activated", EntityID: string(id), Payload: "{}", CreatedAt: s.now().UTC().UnixMilli()}); err != nil {
+			return err
+		}
+		result = r
+		return nil
+	})
+	return result, err
+}
+func (s *Service) Cancel(ctx context.Context, id domain.RunID, actor string) error {
+	effectID, err := newID()
+	if err != nil {
+		return err
+	}
+	return s.store.Transact(ctx, func(tx ports.StateTx) error {
+		r, err := tx.ReadRun(ctx, id)
+		if err != nil {
+			return err
+		}
+		if r.Request.Actor != actor {
+			return domain.ErrUnauthorized
+		}
+		if r.CancelRequested || r.Status.Terminal() {
+			return nil
+		}
+		if err := domain.CheckRunTransition(r.Status, domain.RunStopping, domain.TransitionFacts{}); err != nil {
+			return err
+		}
+		r.Status = domain.RunStopping
+		r.CancelRequested = true
+		if err := tx.CASRun(ctx, r, r.Version); err != nil {
+			return err
+		}
+		if err := tx.RevokeRunTokens(ctx, id); err != nil {
+			return err
+		}
+		return tx.InsertEffect(ctx, domain.Effect{ID: domain.EffectID(effectID), RunID: id, Kind: "stop_run", Key: "stop_run:" + string(id), State: "pending", Payload: "{}", CreatedAt: s.now().UTC().UnixMilli()})
+	})
+}

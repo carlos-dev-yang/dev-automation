@@ -18,12 +18,12 @@ func (s *Store) migrate(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	var count int
-	if err := s.db.QueryRowContext(ctx, "SELECT count(*) FROM schema_migrations").Scan(&count); err != nil {
-		return err
+	known := make(map[string]bool, len(entries))
+	for _, entry := range entries {
+		known[entry.Name()] = true
 	}
-	if count > len(entries) {
-		return fmt.Errorf("database schema is newer than this binary")
+	if err := s.validateHistory(ctx, known); err != nil {
+		return err
 	}
 	for _, entry := range entries {
 		data, err := migrations.ReadFile("migrations/" + entry.Name())
@@ -61,4 +61,22 @@ func (s *Store) applyMigration(ctx context.Context, name, checksum, script strin
 		return err
 	}
 	return tx.Commit()
+}
+
+func (s *Store) validateHistory(ctx context.Context, known map[string]bool) error {
+	rows, err := s.db.QueryContext(ctx, "SELECT version FROM schema_migrations")
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			return err
+		}
+		if !known[name] {
+			return fmt.Errorf("unknown database migration: %s", name)
+		}
+	}
+	return rows.Err()
 }

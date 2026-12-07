@@ -14,7 +14,7 @@ func TestOpenRejectsUnknownMigrationEvenWithSameCount(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.db.ExecContext(ctx, "UPDATE schema_migrations SET version='999_future.sql'"); err != nil {
+	if _, err := s.db.ExecContext(ctx, "UPDATE schema_migrations SET version='999_future.sql' WHERE version='001_intake.sql'"); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.Close(); err != nil {
