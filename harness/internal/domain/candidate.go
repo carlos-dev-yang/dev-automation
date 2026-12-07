@@ -1,6 +1,7 @@
 package domain
 
 type CandidateObservation struct {
+	Progress       *Candidate  `json:"progress,omitempty"`
 	Body           ArtifactRef `json:"body"`
 	Target         Target      `json:"target"`
 	Manifest       ArtifactRef `json:"manifest"`

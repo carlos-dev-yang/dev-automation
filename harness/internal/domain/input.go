@@ -99,6 +99,7 @@ type KnownString struct {
 	Value string `json:"value"`
 }
 type ExecutionInputManifest struct {
+	Progress         *Candidate        `json:"progress,omitempty"`
 	Source           *SourceBinding    `json:"source,omitempty"`
 	Binding          *ExecutionBinding `json:"binding,omitempty"`
 	Bundle           ArtifactRef       `json:"bundle"`

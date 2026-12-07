@@ -12,6 +12,7 @@ type InputScope struct {
 	Batch         *EvaluationBatch
 	PreviousBatch *EvaluationBatch
 	Candidate     *Candidate
+	Progress      *Candidate
 	Role, Purpose string
 	Previous      *Attempt
 	Receipt       *Receipt
@@ -22,7 +23,7 @@ func (a InputScope) SameAuthority(b InputScope) bool {
 	if !a.Source.Equal(b.Source) || a.Run.ID != b.Run.ID || a.Run.Version != b.Run.Version || a.Step.ID != b.Step.ID || a.Step.Version != b.Step.Version || a.Run.PlanRevision != b.Run.PlanRevision || a.Workspace != b.Workspace || a.Generation != b.Generation || a.Role != b.Role || a.Purpose != b.Purpose {
 		return false
 	}
-	return sameBatchAuthority(a.Batch, b.Batch) && sameBatchAuthority(a.PreviousBatch, b.PreviousBatch) && sameCandidateAuthority(a.Candidate, b.Candidate)
+	return sameBatchAuthority(a.Batch, b.Batch) && sameBatchAuthority(a.PreviousBatch, b.PreviousBatch) && sameCandidateAuthority(a.Candidate, b.Candidate) && sameCandidateAuthority(a.Progress, b.Progress)
 }
 
 func sameCandidateAuthority(a, b *Candidate) bool {

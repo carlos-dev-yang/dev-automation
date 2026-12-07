@@ -27,6 +27,9 @@ func verifySources(ctx context.Context, store ports.EvidenceStore, contract doma
 	return nil
 }
 func Persist(ctx context.Context, store ports.EvidenceStore, request Request) (domain.ArtifactRef, error) {
+	if err := verifyProgress(ctx, store, request.Progress); err != nil {
+		return domain.ArtifactRef{}, err
+	}
 	prepared, err := Assemble(request)
 	if err != nil {
 		return domain.ArtifactRef{}, err
@@ -105,7 +108,10 @@ func Load(ctx context.Context, store ports.EvidenceStore, ref domain.ArtifactRef
 	return prepared, nil
 }
 func loadRequest(ctx context.Context, store ports.EvidenceStore, m domain.ExecutionInputManifest, cap domain.ExecutorCapability) (Request, error) {
-	request := Request{Binding: m.Binding, Role: m.Requested.Role, Capability: cap, Target: m.Target}
+	request := Request{Progress: m.Progress, Binding: m.Binding, Role: m.Requested.Role, Capability: cap, Target: m.Target}
+	if err := verifyProgress(ctx, store, m.Progress); err != nil {
+		return request, err
+	}
 	if m.SchemaVersion != "v2" || m.AssemblerVersion != assemblerVersion || m.AdapterVersion != cap.Version {
 		return request, domain.ErrUnsupported
 	}
@@ -159,4 +165,17 @@ func LoadStored(ctx context.Context, store ports.EvidenceStore, ref domain.Artif
 func VerifyStored(ctx context.Context, store ports.EvidenceStore, ref domain.ArtifactRef) error {
 	_, err := LoadStored(ctx, store, ref)
 	return err
+}
+
+// Check public accepted evidence only; no evaluator-private context is copied.
+func verifyProgress(ctx context.Context, store ports.EvidenceStore, progress *domain.Candidate) error {
+	if progress == nil {
+		return nil
+	}
+	for _, ref := range []domain.ArtifactRef{progress.Manifest, progress.Report} {
+		if err := store.Verify(ctx, ref); err != nil {
+			return err
+		}
+	}
+	return nil
 }

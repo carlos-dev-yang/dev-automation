@@ -7,13 +7,14 @@ import (
 )
 
 type continuation struct {
-	PreviousAttempt domain.AttemptID        `json:"previous_attempt"`
-	PreviousReport  string                  `json:"previous_report"`
-	ProgressRef     string                  `json:"progress_ref"`
-	DecisionID      string                  `json:"decision_id"`
-	Decision        *domain.DecisionDetails `json:"decision,omitempty"`
-	Answer          string                  `json:"answer"`
-	Verification    *verificationSummary    `json:"verification,omitempty"`
+	AcceptedProgress *domain.Candidate       `json:"accepted_progress,omitempty"`
+	PreviousAttempt  domain.AttemptID        `json:"previous_attempt"`
+	PreviousReport   string                  `json:"previous_report"`
+	ProgressRef      string                  `json:"progress_ref"`
+	DecisionID       string                  `json:"decision_id"`
+	Decision         *domain.DecisionDetails `json:"decision,omitempty"`
+	Answer           string                  `json:"answer"`
+	Verification     *verificationSummary    `json:"verification,omitempty"`
 }
 
 type verificationSummary struct {
@@ -30,13 +31,16 @@ func (c *Compiler) continuation(ctx context.Context, scope domain.InputScope) (*
 		return c.acceptanceSummary(ctx, scope)
 	}
 	if scope.Purpose == "work" {
-		return nil, nil
+		if scope.Progress == nil {
+			return nil, nil
+		}
+		return c.saveContinuation(ctx, continuation{AcceptedProgress: scope.Progress}, "progress")
 	}
 	a := scope.Previous
 	if a == nil || a.RunID != scope.Run.ID || a.StepID != scope.Step.ID || a.PlanRevision != scope.Run.PlanRevision || a.Status != domain.AttemptExited || !a.CleanupComplete {
 		return nil, domain.ErrConflict
 	}
-	summary := continuation{PreviousAttempt: a.ID, PreviousReport: a.OutputRef}
+	summary := continuation{AcceptedProgress: scope.Progress, PreviousAttempt: a.ID, PreviousReport: a.OutputRef}
 	kind := "progress"
 	switch scope.Purpose {
 	case "decision_resume":
@@ -65,6 +69,10 @@ func (c *Compiler) continuation(ctx context.Context, scope domain.InputScope) (*
 	default:
 		return nil, domain.ErrUnsupported
 	}
+	return c.saveContinuation(ctx, summary, kind)
+}
+
+func (c *Compiler) saveContinuation(ctx context.Context, summary continuation, kind string) (*contextassembly.Summary, error) {
 	raw, err := domain.EncodeStrict(summary)
 	if err != nil {
 		return nil, err

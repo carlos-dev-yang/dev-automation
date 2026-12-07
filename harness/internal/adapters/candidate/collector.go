@@ -8,6 +8,7 @@ import (
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/contextassembly"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/domain"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/ports"
+	"reflect"
 	"slices"
 )
 
@@ -66,6 +67,9 @@ func (c *Collector) inputContract(ctx context.Context, r domain.CandidateCapture
 	if err != nil {
 		return contract, err
 	}
+	if !reflect.DeepEqual(r.Progress, loaded.Manifest.Progress) {
+		return contract, domain.ErrConflict
+	}
 	b := loaded.Manifest.Binding
 	if b == nil || b.RunID != a.RunID || b.StepID != a.StepID || b.PlanRevision != a.PlanRevision || b.PlanHash != r.Plan.ContractHash || b.WorkspaceID != a.WorkspaceID || b.Generation != a.Generation || b.Role != a.Role || b.Purpose != a.Purpose {
 		return contract, domain.ErrConflict
@@ -109,7 +113,7 @@ func (c *Collector) captureAnswer(ctx context.Context, r domain.CandidateCapture
 	return observation, err
 }
 func (c *Collector) captureCommit(ctx context.Context, r domain.CandidateCapture, contract domain.ExecutionContract) (domain.CandidateObservation, error) {
-	var observation domain.CandidateObservation
+	observation := domain.CandidateObservation{Progress: r.Progress}
 	if c.source == nil || c.changes == nil {
 		return observation, domain.ErrUnsupported
 	}
@@ -124,15 +128,19 @@ func (c *Collector) captureCommit(ctx context.Context, r domain.CandidateCapture
 		}
 		return observation, err
 	}
-	paths, err := c.changes.ChangedPaths(ctx, resource.Worktree.Path, resource.Worktree.BaseOID, before.OID)
+	if !validProgressRepo(r) {
+		return observation, domain.ErrConflict
+	}
+	base := changeBase(r)
+	paths, err := c.changes.ChangedPaths(ctx, resource.Worktree.Path, base, before.OID)
 	if err != nil {
 		if errors.Is(err, domain.ErrConflict) || errors.Is(err, domain.ErrUnauthorized) {
-			return domain.CandidateObservation{}, nil
+			return observation, nil
 		}
 		return observation, err
 	}
 	if (before.Dirty && len(before.ChangedPaths) == 0) || !domain.ChangesWithinScope(paths, contract.DeclaredPaths) || !domain.ChangesWithinScope(before.ChangedPaths, contract.DeclaredPaths) {
-		return domain.CandidateObservation{}, nil
+		return observation, nil
 	}
 	// Automatic finalization needs both physical ownership and complete approved
 	// scope, including dirty/index/untracked paths, even when the report is bad.
@@ -173,6 +181,8 @@ func (c *Collector) storeBytes(ctx context.Context, raw []byte) (domain.Artifact
 }
 func (c *Collector) manifest(ctx context.Context, r domain.CandidateCapture, o domain.CandidateObservation, paths []string, format string) (domain.ArtifactRef, error) {
 	raw, err := domain.EncodeStrict(struct {
+		Progress      *domain.Candidate     `json:"progress,omitempty"`
+		ChangeBaseOID string                `json:"change_base_oid,omitempty"`
 		Source        *domain.SourceBinding `json:"source,omitempty"`
 		SchemaVersion string                `json:"schema_version"`
 		RunID         domain.RunID          `json:"run_id"`
@@ -187,7 +197,7 @@ func (c *Collector) manifest(ctx context.Context, r domain.CandidateCapture, o d
 		TranscriptRef string                `json:"transcript_ref"`
 		ChangedPaths  []string              `json:"changed_paths"`
 		Format        string                `json:"format"`
-	}{r.Plan.Source.Clone(), "v2", r.Run.ID, r.Step.ID, r.Attempt.ID, r.Plan.ContractHash, r.Attempt.Generation, o.Target, r.Input, r.Report, o.Body, r.Attempt.TranscriptRef, paths, format})
+	}{r.Progress, changeBase(r), r.Plan.Source.Clone(), "v2", r.Run.ID, r.Step.ID, r.Attempt.ID, r.Plan.ContractHash, r.Attempt.Generation, o.Target, r.Input, r.Report, o.Body, r.Attempt.TranscriptRef, paths, format})
 	if err != nil {
 		return domain.ArtifactRef{}, err
 	}
@@ -227,4 +237,18 @@ func (c *Collector) captureSourceAnswer(ctx context.Context, r domain.CandidateC
 		return domain.CandidateObservation{Dirty: true}, nil
 	}
 	return answer, nil
+}
+
+func changeBase(r domain.CandidateCapture) string {
+	if r.Progress != nil && r.Progress.Target.Commit != nil {
+		return r.Progress.Target.Commit.OID
+	}
+	if r.Resource != nil && r.Resource.Kind == "worktree" {
+		return r.Resource.Worktree.BaseOID
+	}
+	return ""
+}
+
+func validProgressRepo(r domain.CandidateCapture) bool {
+	return r.Progress == nil || (r.Progress.Target.Valid() && r.Progress.Target.Kind == domain.TargetCommit && r.Progress.Target.Commit.RepoID == r.Run.Request.RepoID)
 }

@@ -25,6 +25,7 @@ type Summary struct {
 	Text []byte
 }
 type Request struct {
+	Progress   *domain.Candidate
 	Binding    *domain.ExecutionBinding
 	Contract   domain.ExecutionContract
 	Bundle     skillset.Bundle
@@ -100,6 +101,9 @@ func validateRequest(r Request) (domain.RolePolicy, error) {
 	if (p.Mode == "evaluate" && r.Target == nil) || (r.Target != nil && !r.Target.Valid()) {
 		return p, domain.ErrInvalidRequest
 	}
+	if !validProgress(r.Progress, r.Binding) {
+		return p, domain.ErrConflict
+	}
 	if r.Summary != nil {
 		if !slices.Contains([]string{"progress", "decision", "failure", "acceptance"}, r.Summary.Kind) || (p.Mode == "evaluate" && r.Summary.Kind != "acceptance") {
 			return p, domain.ErrUnauthorized
@@ -135,7 +139,7 @@ func Assemble(r Request) (PreparedInput, error) {
 	if err != nil {
 		return result, err
 	}
-	manifest := domain.ExecutionInputManifest{Source: r.Contract.Source.Clone(), SchemaVersion: "v2", AssemblerVersion: assemblerVersion, Template: contentRef([]byte(inputTemplate)), Contract: contentRef(contract), UserInput: r.Contract.Input, BundleID: r.Bundle.ID, Target: r.Target, Requested: policy, AdapterVersion: r.Capability.Version}
+	manifest := domain.ExecutionInputManifest{Progress: r.Progress, Source: r.Contract.Source.Clone(), SchemaVersion: "v2", AssemblerVersion: assemblerVersion, Template: contentRef([]byte(inputTemplate)), Contract: contentRef(contract), UserInput: r.Contract.Input, BundleID: r.Bundle.ID, Target: r.Target, Requested: policy, AdapterVersion: r.Capability.Version}
 	if r.Binding != nil {
 		binding := *r.Binding
 		manifest.Binding = &binding
@@ -219,4 +223,11 @@ func renderData(r Request, m domain.ExecutionInputManifest) (templateData, error
 		data.SummaryJSON, err = jsonText(string(r.Summary.Text))
 	}
 	return data, err
+}
+
+func validProgress(p *domain.Candidate, binding *domain.ExecutionBinding) bool {
+	if p == nil {
+		return true
+	}
+	return binding != nil && p.StepID != "" && p.StepID != binding.StepID && p.AttemptID != "" && p.PlanRevision == binding.PlanRevision && p.Generation > 0 && p.Target.Valid() && p.Target.Kind == domain.TargetCommit && p.Manifest.Valid() && p.Report.Valid()
 }

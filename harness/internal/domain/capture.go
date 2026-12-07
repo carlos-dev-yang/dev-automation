@@ -6,5 +6,6 @@ type CandidateCapture struct {
 	Plan          Plan
 	Attempt       Attempt
 	Resource      *Resource
+	Progress      *Candidate
 	Input, Report ArtifactRef
 }

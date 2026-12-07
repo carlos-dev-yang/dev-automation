@@ -11,18 +11,7 @@ import (
 func (s *Service) CaptureCandidate(ctx context.Context, id domain.AttemptID, o domain.CandidateObservation) error {
 	incomplete := o.Dirty || !o.Report.Valid()
 	if !incomplete {
-		if !o.Target.Valid() || !o.Manifest.Valid() {
-			return domain.ErrInvalidRequest
-		}
-		if o.Target.Kind == domain.TargetArtifact {
-			if !o.Body.Valid() || o.Target.Artifact.ID != o.Body.ID || o.Target.Artifact.ContentHash != o.Body.Hash {
-				return domain.ErrInvalidRequest
-			}
-			if err := s.verifyEvidence(ctx, o.Body); err != nil {
-				return err
-			}
-		}
-		if err := s.verifyEvidence(ctx, o.Manifest, o.Report); err != nil {
+		if err := s.verifyCandidateObservation(ctx, o); err != nil {
 			return err
 		}
 	}
@@ -39,6 +28,9 @@ func (s *Service) CaptureCandidate(ctx context.Context, id domain.AttemptID, o d
 			return domain.ErrConflict
 		}
 		if err := checkLease(ctx, tx, x.attempt); err != nil {
+			return err
+		}
+		if err := recheckProgress(ctx, tx, x, o.Progress); err != nil {
 			return err
 		}
 		if !o.OwnershipKnown {
@@ -116,4 +108,22 @@ func (s *Service) verifyCandidateEvidence(ctx context.Context, c domain.Candidat
 		return domain.ErrEvidenceUnavailable
 	}
 	return s.verifyEvidence(ctx, ref)
+}
+
+func (s *Service) verifyCandidateObservation(ctx context.Context, o domain.CandidateObservation) error {
+	if !o.Target.Valid() || !o.Manifest.Valid() {
+		return domain.ErrInvalidRequest
+	}
+	if o.Target.Kind == domain.TargetArtifact {
+		if !o.Body.Valid() || o.Target.Artifact.ID != o.Body.ID || o.Target.Artifact.ContentHash != o.Body.Hash {
+			return domain.ErrInvalidRequest
+		}
+		if err := s.verifyEvidence(ctx, o.Body); err != nil {
+			return err
+		}
+	}
+	if err := s.verifyEvidence(ctx, o.Manifest, o.Report); err != nil {
+		return err
+	}
+	return nil
 }

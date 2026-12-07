@@ -53,6 +53,14 @@ VR의 `evidence_kind`는 처음에 `check | review`로 구분한다. Slice의 `d
 
 fast 검사 후 Slice를 수락하면 progress commit을 갱신한다. checkpoint 검증을 통과한 경우에만 checkpoint commit과 완료 범위를 갱신한다. 중간 commit은 worker가 정할 수 있지만 kernel이 인정한 진전과 복구 지점은 별도다.
 
+### 4.1 Slice 변경 기준의 구현 계약
+
+다음 변경성 Step의 입력과 후보 수집에는 같은 revision에서 앞선 Step들이 인수됐다는 사실과 마지막 commit 후보의 완료된 PASS batch를 함께 확인한다. 후보의 원래 producer·workspace·generation·contract와 증거를 확인하며, gate가 이어받은 후보를 새 worker의 산출물로 바꾸지 않는다. 이 인정 진전은 입력 manifest의 `progress`와 공개 진행 요약에 고정한다. claim 전 상태 재확인과 후보 저장 tx에서 동일 진전을 재확인한다.
+
+첫 Slice는 Run worktree의 base OID, 이후 Slice는 이 인정 진전 OID부터 현재 committed HEAD까지 변경 범위를 계산한다. Git 조상 관계가 끊겼거나 현재 Slice 허용 경로를 벗어나면 인수하지 않는다. 후보 manifest에도 `progress`, `change_base_oid`를 보존한다. failed/current HEAD나 worker 보고서가 기준점을 정하지 않는다. 후속 Slice에 앞선 Slice의 정상 경로까지 요구하는 Run base→HEAD 비교는 사용하지 않는다.
+
+이 연결은 기존 candidate/batch 원본을 사용하며 별도 진전 DB를 만들지 않는다. revision 간 재계획·checkpoint 인수·무효화/복구 원장은 후속 단위다. 이 계약 구현만으로 dev-feature 실행·청사진 승인·국소 복구가 완성됐다고 보지 않는다.
+
 Slice 사이에 전체 Golden 평가를 반복하지 않는다. 작은 수정마다 full을 실행하도록 기본 설정하지 않는다. 영향 범위가 예상보다 커지면 필요한 검사·checkpoint를 다시 정하고 plan revision을 올린다.
 
 ## 5. 실패 후 국소 재작업

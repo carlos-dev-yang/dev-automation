@@ -27,6 +27,10 @@ func inputScope(ctx context.Context, tx ports.StateTx, step domain.Step, role, p
 		return scope, err
 	}
 	scope.Plan = plan.Plan
+	scope.Progress, err = acceptedProgress(ctx, tx, step, scope.Plan)
+	if err != nil {
+		return scope, err
+	}
 	if step.Spec.WorkspaceID != "" {
 		scope.Workspace, err = tx.ReadWorkspace(ctx, step.Spec.WorkspaceID)
 		if err != nil {
@@ -137,6 +141,11 @@ func (s *Service) prepareEvaluatorInputs(ctx context.Context, batch domain.Evalu
 func (s *Service) prepareScopedInput(ctx context.Context, scope domain.InputScope) (domain.ReadyInput, error) {
 	bounded, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
+	if scope.Progress != nil {
+		if err := s.verifyCandidateEvidence(bounded, *scope.Progress); err != nil {
+			return domain.ReadyInput{}, err
+		}
+	}
 	ref, err := s.inputs.Prepare(bounded, scope)
 	if err != nil {
 		return domain.ReadyInput{}, err
