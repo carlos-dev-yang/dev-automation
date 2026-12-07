@@ -132,6 +132,13 @@ func TestArtifactPlanAndGateVerifyFixedBodyWithoutInventingGitCandidate(t *testi
 	if err != nil || len(attempts) != 3 || observer.calls != 0 {
 		t.Fatal("gate allocated extra worker or borrowed HEAD", attempts, observer.calls, err)
 	}
+	if _, err := svc.FinishRun(ctx, run.ID); err == nil {
+		t.Fatal("planning artifact and Gate 0 completed the implementation goal")
+	}
+	stillActive, err := state.ReadRun(ctx, run.ID)
+	if err != nil || stillActive.Status != domain.RunActive {
+		t.Fatal("plan acceptance became Run completion", stillActive, err)
+	}
 }
 func collectArtifactReviewer(t *testing.T, state *sqlite.Store, svc *kernel.Service, fs *evidencefs.Store, b domain.EvaluationBatch, public domain.ArtifactRef) {
 	t.Helper()

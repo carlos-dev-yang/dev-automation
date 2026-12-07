@@ -27,6 +27,9 @@ func (p RolePolicy) Valid() bool         { return p.BundleID != "" && p.validFie
 func (p RolePolicy) ValidTemplate() bool { return p.BundleID == "" && p.validFields() }
 func (p RolePolicy) validFields() bool {
 	schema := "worker-v2"
+	if p.Mode == "plan" {
+		schema = "plan-v1"
+	}
 	if p.Mode == "evaluate" {
 		schema = "evaluation-v2"
 	}

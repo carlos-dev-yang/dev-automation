@@ -30,7 +30,7 @@ type ArtifactDelivery struct {
 }
 
 func (a ArtifactDelivery) Valid() bool {
-	return slices.Contains([]string{"text", "markdown"}, a.Format) && a.Content != "" && len(a.Content) <= 512<<10 && utf8.ValidString(a.Content)
+	return slices.Contains([]string{"text", "markdown", "json"}, a.Format) && a.Content != "" && len(a.Content) <= 512<<10 && utf8.ValidString(a.Content)
 }
 
 type WorkerReport struct {

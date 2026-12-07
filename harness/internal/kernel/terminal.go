@@ -85,6 +85,11 @@ func terminalState(ctx context.Context, tx ports.StateTx, id domain.RunID) (term
 	}
 	switch r.Request.Goal {
 	case domain.GoalValidated:
+		// A planning proposal and Gate 0 establish readiness, not delivery of
+		// the requested implementation. Query artifacts use GoalAnswer.
+		if x.candidates[len(x.candidates)-1].Target.Kind != domain.TargetCommit || x.steps[len(x.steps)-1].Spec.Kind == domain.StepPlan {
+			return x, domain.ErrConflict
+		}
 		x.status = domain.RunDone
 	case domain.GoalAnswer:
 		if x.candidates[len(x.candidates)-1].Target.Kind != domain.TargetArtifact {

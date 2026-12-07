@@ -795,3 +795,11 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - 후보 어댑터의 기존 Run base→HEAD 범위 비교는 여러 Slice에서 앞선 정상 경로까지 현재 Slice 범위 위반으로 처리한다. 입력 manifest에 고정한 인정 진전을 기준으로 delta를 계산하도록 교정했다. 실제 evidencefs/입력 복원과 관측 어댑터 시나리오에서 이전 경로 비혼입, 입력 기준 누락/변경, 조상 관계 단절 거부, 후보 manifest 기준 보존을 확인했다. 실제 Git의 조상/경로 계산 구현은 기존 검사된 ChangedPaths를 재사용한다.
 - 인정 후보는 선행 accepted Step·finished PASS batch·contract/producer/workspace/세대와 일치해야 한다. worker 선언은 권한이 아니며 현재 Slice 재시도도 기준을 새 HEAD로 옮기지 않는다. 공개 진행 요약과 immutable input에만 연결하고 평가자 비공개 대화를 복사하지 않는다.
 - I08 §4.1에 동일 revision 진전과 checkpoint/재계획 원장의 경계를 명시했다. 생산 compiler/router의 dev-feature 활성화는 아직 미완료다. 영향 integration/candidate/contextassembly/planning/domain race·lint와 커밋 hook으로 검증한다.
+
+### P3-D: 계획 artifact 생산과 구현 완료 경계
+
+- 진전 연결 `705325a`의 독립 리뷰에서 새 핵심 계약 위반 없음. 현재 HEAD를 진전으로 쓰지 않는 점과 입력/저장 재확인 경계를 확인했다.
+- 계획 수집 테스트 선작성 unsupported Red→Green. 별도 `plan-v1` schema를 추가하고 기존 worker/evaluation schema bytes는 유지한다. JSON 제안의 고정 본문·수집 전후 source·원래 비변경 실행 관측을 연결한다. plan schema는 completed 본문과 needs_decision을 구분한다. 잘못된 Blueprint schema 내용도 제안 증거로 보관되며 Gate 0가 후속 판정한다.
+- 실제 SQLite artifact 계획→gate 인수 시나리오를 연장하여 기존 FinishRun이 계획만으로 validated를 완료하는 Red를 재현했다. validated의 마지막 후보가 commit이어야 하고 마지막 Step이 plan이면 안 되도록 교정했다. 조회 answer 및 commit 최종 gate 완료는 유지한다. 최종 A/B·청사진 승인까지 이 조건만으로 보장한다고 주장하지 않는다.
+- 계획 source의 dirty/이동/다른 소유, 본문 누락/형식 불일치 반례를 확인했다. source가 변한 계획은 ownership 판정을 보류하므로 자동 마무리로 코드 변경을 덮지 않는다. 영향 candidate/domain/integration race·lint 통과. localexec는 plan-v1 capability를 선언하며 실제 provider 호출은 아직 미검증이다.
+- 다음: artifact 기계 검사와 dev-feature 계획/승인 compiler·dispatch 연결. 합성 승인 입력을 사용하는 수집 테스트이며 production compiler가 dev-feature를 이미 발급한다고 간주하지 않는다.

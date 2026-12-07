@@ -78,7 +78,7 @@ func Open(path string, p Process, source Source, evidence ports.EvidenceStore, c
 }
 func (e *Executor) Close() error { return e.root.Close() }
 func (e *Executor) Capability() domain.ExecutorCapability {
-	return domain.ExecutorCapability{Adapter: "local", Version: e.config.Version, Models: slices.Clone(e.config.Models), Efforts: slices.Clone(e.config.Efforts), ReportSchemas: []string{"worker-v2", "evaluation-v2"}, FreshSession: true, ManagedMCP: e.config.ManagedMCP}
+	return domain.ExecutorCapability{Adapter: "local", Version: e.config.Version, Models: slices.Clone(e.config.Models), Efforts: slices.Clone(e.config.Efforts), ReportSchemas: []string{"worker-v2", "evaluation-v2", "plan-v1"}, FreshSession: true, ManagedMCP: e.config.ManagedMCP}
 }
 func operationID(key string) string {
 	sum := sha256.Sum256([]byte(key))
