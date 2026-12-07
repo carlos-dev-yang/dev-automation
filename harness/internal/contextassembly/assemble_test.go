@@ -1,10 +1,13 @@
 package contextassembly_test
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -21,16 +24,21 @@ func ref(data []byte) domain.ArtifactRef {
 	return domain.ArtifactRef{ID: "sha256:" + h, Hash: h, Size: int64(len(data))}
 }
 func assembly(t *testing.T) contextassembly.Request {
+	request, _, _ := assemblyWithStore(t)
+	return request
+}
+func assemblyWithStore(t *testing.T) (contextassembly.Request, *evidencefs.Store, string) {
 	t.Helper()
 	catalog, err := skillset.Load(context.Background(), skillset.FromFS(fstest.MapFS{"core/SKILL.md": {Data: []byte("---\nname: core\ndescription: core\nmetadata:\n  status: official\n  version: '1.0'\n  scopes: [core]\n---\nPreserve evidence and report uncertainty.\n")}}))
 	if err != nil {
 		t.Fatal(err)
 	}
-	store, err := evidencefs.Open(t.TempDir())
+	root := t.TempDir()
+	store, err := evidencefs.Open(root)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer store.Close()
+	t.Cleanup(func() { store.Close() })
 	snapshot, err := catalog.SaveSnapshot(context.Background(), store)
 	if err != nil {
 		t.Fatal(err)
@@ -45,7 +53,23 @@ func assembly(t *testing.T) contextassembly.Request {
 	}
 	input := []byte("작은 문서 수정. 외부에서 전달된 원문")
 	contract := domain.ExecutionContract{SchemaVersion: "v2", RunID: "run", PlanRevision: 1, Workflow: "quick-document", WorkflowVersion: "v2.4", Grade: "lean", Input: ref(input), Sources: []domain.TrustSourceRef{{Kind: "settings", Scope: "p", Generation: 1, Snapshot: ref([]byte("settings"))}, {Kind: "skills", Scope: "global", Generation: 2, Snapshot: snapshot}}, Requirements: []string{"preserve-meaning"}, Checks: []domain.CheckSpec{}, Roles: []domain.RolePolicy{{Role: "writer", Mode: "work", Adapter: "local", Model: "small", Effort: "low", SessionPolicy: "fresh", ReportSchema: "worker-v2", BundleID: bundle.ID, RequiredSkills: []string{"core"}, ContextBudgetBytes: 16384, TimeoutMillis: 1000, RequireMCP: true}}}
-	return contextassembly.Request{Contract: contract, Bundle: bundle, Role: "writer", Capability: domain.ExecutorCapability{Adapter: "local", Version: "1", Models: []string{"small"}, Efforts: []string{"low"}, ReportSchemas: []string{"worker-v2"}, FreshSession: true, ManagedMCP: true}, Input: input}
+	profile := contract.Roles[0]
+	profile.BundleID = ""
+	settings := domain.SettingsSnapshot{SchemaVersion: "v2", Kind: "settings", Scope: "p", Workflows: []domain.WorkflowSettings{{Name: contract.Workflow, Version: contract.WorkflowVersion, Grade: contract.Grade, BudgetCalls: 2, Roles: []domain.RolePolicy{profile}, Steps: []domain.WorkflowStep{{Name: "write", Kind: domain.StepWork, Role: "writer", Requirements: contract.Requirements, Checks: []domain.CheckSpec{}, RequiredRoles: []string{}}}}}}
+	raw, err := domain.EncodeStrict(settings)
+	if err != nil {
+		t.Fatal(err)
+	}
+	staged, err := store.Stage(context.Background(), bytes.NewReader(raw), 1<<20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	settingsRef, err := store.Finalize(context.Background(), staged)
+	if err != nil {
+		t.Fatal(err)
+	}
+	contract.Sources[0].Snapshot = settingsRef
+	return contextassembly.Request{Contract: contract, Bundle: bundle, Role: "writer", Capability: domain.ExecutorCapability{Adapter: "local", Version: "1", Models: []string{"small"}, Efforts: []string{"low"}, ReportSchemas: []string{"worker-v2"}, FreshSession: true, ManagedMCP: true}, Input: input}, store, root
 }
 func TestInputFreezesContractSkillsAndRequestedSettingsWithoutInventingObservedModel(t *testing.T) {
 	request := assembly(t)
@@ -126,5 +150,31 @@ func TestContractCannotSubstituteAnotherApprovedSkillSource(t *testing.T) {
 	request.Contract.Sources[1].Snapshot = ref([]byte("different approved source"))
 	if _, err := contextassembly.Assemble(request); err == nil {
 		t.Fatal("bundle source did not match frozen contract")
+	}
+}
+
+func TestStoredExecutionInputReloadsExactlyAndMissingPromptBlocksExecution(t *testing.T) {
+	request, store, root := assemblyWithStore(t)
+	ctx := context.Background()
+	saved, err := contextassembly.Persist(ctx, store, request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	loaded, err := contextassembly.Load(ctx, store, saved, request.Capability)
+	if err != nil {
+		t.Fatal(err)
+	}
+	expected, err := contextassembly.Assemble(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if loaded.Manifest.Prompt != expected.Manifest.Prompt || string(loaded.Prompt) != string(expected.Prompt) {
+		t.Fatal("reloaded execution input drifted")
+	}
+	if err := os.Remove(filepath.Join(root, "objects", loaded.Manifest.Prompt.Hash)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := contextassembly.Load(ctx, store, saved, request.Capability); err == nil {
+		t.Fatal("missing execution input replaced or accepted")
 	}
 }

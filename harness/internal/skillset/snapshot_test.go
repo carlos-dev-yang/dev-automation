@@ -65,3 +65,46 @@ func TestApprovedSnapshotSurvivesCheckoutChangeAndMissingEvidenceBlocksReload(t 
 		t.Fatal("missing approved source silently replaced")
 	}
 }
+
+func TestBundleRestoresOnlyItsFrozenSelectedReferences(t *testing.T) {
+	ctx := context.Background()
+	store, err := evidencefs.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	catalog, err := skillset.Load(ctx, skillset.FromFS(fstest.MapFS{"base/SKILL.md": {Data: skill("base", "official", "core", "fixed instructions")}, "base/assets/template.md": {Data: []byte("template")}, "other/SKILL.md": {Data: skill("other", "official", "core", "not selected")}, "other/assets/private.md": {Data: []byte("not in this bundle")}}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	source, err := catalog.SaveSnapshot(ctx, store)
+	if err != nil {
+		t.Fatal(err)
+	}
+	catalog, err = skillset.LoadSnapshot(ctx, store, source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	selected, err := catalog.Select(skillset.Query{Channel: "prod", RequiredIDs: []string{"base"}, ContextBudgetBytes: 4096})
+	if err != nil {
+		t.Fatal(err)
+	}
+	saved, err := skillset.SaveBundle(ctx, store, source, selected)
+	if err != nil {
+		t.Fatal(err)
+	}
+	restored, err := skillset.LoadBundle(ctx, store, saved)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if restored.ID != selected.ID || restored.Must != selected.Must {
+		t.Fatal("bundle changed on restart")
+	}
+	if _, err := restored.ReadReference("other", "assets/private.md"); err == nil {
+		t.Fatal("unselected source content exposed")
+	}
+	asset, err := restored.ReadReference("base", "assets/template.md")
+	if err != nil || string(asset) != "template" {
+		t.Fatalf("reference unavailable: %q %v", asset, err)
+	}
+}

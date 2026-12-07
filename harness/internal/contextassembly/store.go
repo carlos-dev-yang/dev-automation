@@ -1,0 +1,141 @@
+package contextassembly
+
+import (
+	"bytes"
+	"context"
+
+	"github.com/carlos-dev-yang/dev-automation/harness/internal/domain"
+	"github.com/carlos-dev-yang/dev-automation/harness/internal/ports"
+	"github.com/carlos-dev-yang/dev-automation/harness/internal/skillset"
+	"github.com/carlos-dev-yang/dev-automation/harness/internal/trust"
+)
+
+func persistBytes(ctx context.Context, store ports.EvidenceStore, raw []byte) (domain.ArtifactRef, error) {
+	stage, err := store.Stage(ctx, bytes.NewReader(raw), 4<<20)
+	if err != nil {
+		return domain.ArtifactRef{}, err
+	}
+	return store.Finalize(ctx, stage)
+}
+func verifySources(ctx context.Context, store ports.EvidenceStore, contract domain.ExecutionContract) error {
+	validator := trust.New(store)
+	for _, source := range contract.Sources {
+		if err := validator.Validate(ctx, source.Kind, source.Scope, source.Snapshot); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+func Persist(ctx context.Context, store ports.EvidenceStore, request Request) (domain.ArtifactRef, error) {
+	prepared, err := Assemble(request)
+	if err != nil {
+		return domain.ArtifactRef{}, err
+	}
+	if err := verifySources(ctx, store, request.Contract); err != nil {
+		return domain.ArtifactRef{}, err
+	}
+	var source domain.ArtifactRef
+	for _, item := range request.Contract.Sources {
+		if item.Kind == "skills" {
+			source = item.Snapshot
+		}
+	}
+	bundle, err := skillset.SaveBundle(ctx, store, source, request.Bundle)
+	if err != nil {
+		return domain.ArtifactRef{}, err
+	}
+	prepared.Manifest.Bundle = bundle
+	schema, err := domain.ReportSchema(prepared.Manifest.Requested.ReportSchema)
+	if err != nil {
+		return domain.ArtifactRef{}, err
+	}
+	entries := [][]byte{request.Input, prepared.Contract, prepared.Prompt, []byte(inputTemplate), schema}
+	if request.Summary != nil {
+		entries = append(entries, request.Summary.Text)
+	}
+	for _, entry := range entries {
+		if _, err := persistBytes(ctx, store, entry); err != nil {
+			return domain.ArtifactRef{}, err
+		}
+	}
+	raw, err := domain.EncodeStrict(prepared.Manifest)
+	if err != nil {
+		return domain.ArtifactRef{}, err
+	}
+	return persistBytes(ctx, store, raw)
+}
+
+// Load reconstructs the exact approved input and checks current adapter capabilities.
+// Missing/corrupt objects or an unsupported assembler/template require explicit replan.
+func Load(ctx context.Context, store ports.EvidenceStore, ref domain.ArtifactRef, capability domain.ExecutorCapability) (PreparedInput, error) {
+	var empty PreparedInput
+	raw, err := store.Read(ctx, ref)
+	if err != nil {
+		return empty, err
+	}
+	var manifest domain.ExecutionInputManifest
+	if err := domain.DecodeStrict(raw, &manifest); err != nil {
+		return empty, err
+	}
+	request, err := loadRequest(ctx, store, manifest, capability)
+	if err != nil {
+		return empty, err
+	}
+	prepared, err := Assemble(request)
+	if err != nil {
+		return empty, err
+	}
+	prepared.Manifest.Bundle = manifest.Bundle
+	observed, err := domain.EncodeStrict(manifest)
+	if err != nil {
+		return empty, err
+	}
+	expected, err := domain.EncodeStrict(prepared.Manifest)
+	if err != nil {
+		return empty, err
+	}
+	if !bytes.Equal(observed, expected) {
+		return empty, domain.ErrEvidenceUnavailable
+	}
+	for _, artifact := range []domain.ArtifactRef{manifest.Template, manifest.ReportSchema, manifest.Prompt} {
+		if err := store.Verify(ctx, artifact); err != nil {
+			return empty, err
+		}
+	}
+	return prepared, nil
+}
+func loadRequest(ctx context.Context, store ports.EvidenceStore, m domain.ExecutionInputManifest, cap domain.ExecutorCapability) (Request, error) {
+	request := Request{Role: m.Requested.Role, Capability: cap, Target: m.Target}
+	if m.SchemaVersion != "v2" || m.AssemblerVersion != assemblerVersion || m.AdapterVersion != cap.Version {
+		return request, domain.ErrUnsupported
+	}
+	raw, err := store.Read(ctx, m.Contract)
+	if err != nil {
+		return request, err
+	}
+	if err := domain.DecodeStrict(raw, &request.Contract); err != nil {
+		return request, err
+	}
+	if err := request.Contract.Validate(); err != nil {
+		return request, err
+	}
+	if err := verifySources(ctx, store, request.Contract); err != nil {
+		return request, err
+	}
+	request.Bundle, err = skillset.LoadBundle(ctx, store, m.Bundle)
+	if err != nil {
+		return request, err
+	}
+	request.Input, err = store.Read(ctx, m.UserInput)
+	if err != nil {
+		return request, err
+	}
+	if m.Summary != nil {
+		summary, err := store.Read(ctx, *m.Summary)
+		if err != nil {
+			return request, err
+		}
+		request.Summary = &Summary{Kind: m.SummaryKind, Ref: *m.Summary, Text: summary}
+	}
+	return request, nil
+}

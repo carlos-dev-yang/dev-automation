@@ -257,3 +257,11 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - WorkerReport→Submission→receipt→Decision→답변→같은 Run 새 Attempt 흐름에서 질문·선택지·추천·영향·dirty 진행 참조가 DB 재조회 후에도 유지되는 시나리오로 검증했다. 누락된 질문과 completed에 섞인 decision은 거부한다.
 - 기존 단독 Submission.question은 decision 구조로 통합했다. 개발 중 schema이며 구버전 operating API 호환을 주장하지 않는다. 이전 DB의 세부 맥락 미수집은 migration에서 명시적으로 표시한다.
 - focused domain/contextassembly/integration, lint Green. 실제 provider Collect에서 보고서를 내부 observed submission으로 연결하고 report/log artifact를 구분하는 작업은 입력/실행 연결 단위에서 이어진다. 프로세스 exit 0을 completed/PASS로 바꾸는 우회는 허용하지 않는다.
+
+### I04 실행 입력과 선택 bundle 확정·복원
+
+- 고정 bundle 저장/재시작 복원에서 선택되지 않은 스킬 참조에 접근할 수 없는 시나리오, 준비 입력 저장→정확한 prompt 복원→prompt 객체 삭제 시 실행 입력 로드 차단 시나리오 선작성 후 Green.
+- bundle 본문은 별도 artifact로 보존하고 metadata manifest에는 source/body/ref identity를 연결한다. 복원 시 승인 source의 실제 선택 스킬 본문·버전/hash·참조 목록을 재구성해 일치 여부를 확인한다.
+- ContextAssembler Persist는 원문·summary·계약·템플릿·출력 schema·prompt·bundle을 증거 저장소에 확정한 후 마지막으로 입력 manifest를 반환한다. Load는 실제 source 검증과 현재 adapter capability를 적용해 동일 prompt/manifest를 재조립하고 누락/변조/미지원 버전을 거부한다.
+- 입력의 요청값은 실효 관측으로 바뀌지 않는다. 실제 adapter 관측은 이후 Attempt 기록에 추가할 예정이며 immutable 입력은 덮지 않는다.
+- focused skillset/contextassembly 및 lint Green. 다음은 이 ready manifest를 ExecutionPlan/Attempt에 연결하고 실제 local executor/report 수집·CheckRunner·dispatcher를 구성하는 단계다. 기존 fake lifecycle의 opaque 입력 경로를 공개 런타임으로 열지 않는다.

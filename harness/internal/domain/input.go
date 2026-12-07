@@ -97,6 +97,7 @@ type KnownString struct {
 	Value string `json:"value"`
 }
 type ExecutionInputManifest struct {
+	Bundle           ArtifactRef  `json:"bundle"`
 	ReportSchema     ArtifactRef  `json:"report_schema"`
 	SchemaVersion    string       `json:"schema_version"`
 	AssemblerVersion string       `json:"assembler_version"`
