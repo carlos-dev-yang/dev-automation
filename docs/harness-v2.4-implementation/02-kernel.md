@@ -150,3 +150,11 @@ migration023은 호출 budget과 별도의 모델 시간 counter와 Attempt별 �
 `run grant_budget` / `POST /v1/run/grant_budget`는 소유자의 인증과 `budget_grant.command_id`, `expected_version`, 양수 증액분(`additional_calls`, `additional_model_time_millis`), `reason`을 받는다. Run version CAS, counter 증가, 승인 원장, event를 한 tx에 기록한다. 같은 command와 본문의 재전송은 원래 승인 결과를 반환하고 다른 본문·stale version은 거부한다. 취소/terminal 이후 새 증액은 금지한다.
 
 이 명령은 해당 Run의 유효 상한만 늘린다. spent/reserved/gate reserve, immutable Plan/설정, 대기 이유는 유지한다. `read budget`에서 원래 값과 증액 승인 목록을 확인한다. 증액은 재개 권한이 아니며 별도 재개 명령이 중단 사유·미회수 실행·현재 Step 조건을 확인해야 한다. 기존 모델 시간 원장이 없는 legacy Run에 새 시간 제한을 덧씌우는 것은 미지원이다. 기존 실행의 예약을 만들어 내지 않는다.
+
+### 예산 대기의 재개 predicate
+
+발급 tx가 호출/시간 부족으로 rollback되면 coordinator가 `BudgetWait`를 저장한다(migration025). 값은 Run·계획·Step version과 다음 발급 전체의 calls/model_time_millis/gate다. A/B는 두 역할의 합계이며 Step의 candidate·batch·finalizer 횟수는 유지한다. `read budget.wait`로 필요량을 제공한다. 입력 조립의 bytes 부족에는 이 기록을 만들지 않는다.
+
+`run resume_budget` / `POST /v1/run/resume_budget`는 소유자와 최신 Run `version`을 요구한다. 현재 reason=budget, 동일 Step/revision, 모든 실행의 종료·필수 회수 완료, 미해결 위험 effect 부재, 필요량 및 필수 gate 예비분 충족을 한 tx에서 확인한다. workspace 예약을 복원하고 active로 전이하되 Attempt를 직접 발급하지 않는다. 이후 공통 Claim/A-B 발급이 실제 입력/증거/소유권을 다시 확인하고 예약한다. 부족하면 대기 상태를 유지하며 무효·stale 재개는 conflict다. 응답 유실은 status 조회로 확인하며 무조건 active로 덮지 않는다.
+
+제출 마무리도 같은 경로를 쓴다. 후보 회수 단계의 별도 호출 예산 사전 대기를 제거하고, 적격 마무리 Step을 ready로 만든 뒤 실제 Claim에서 예산과 재개 predicate를 결정한다. 자동 마무리 최대 1회는 Claim tx에서 그대로 집행한다. 과거 버전에 저장된 일반 budget 대기에 현재 필요량 기록이 없으면 이를 추정해 풀지 않는다.

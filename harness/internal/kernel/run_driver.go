@@ -147,7 +147,7 @@ func (d *RunDriver) advancePlan(ctx context.Context, run domain.Run) error {
 		case domain.StepReady:
 			_, err := d.service.Claim(ctx, step.ID)
 			if reason := planningWaitReason(err); reason != "" {
-				return d.service.suspendAllocation(ctx, run, step, reason, planningWaitCode(err))
+				return d.service.suspendAllocation(ctx, run, step, reason, planningWaitCode(err), err)
 			}
 			return err
 		case domain.StepSubmitting:
@@ -158,7 +158,7 @@ func (d *RunDriver) advancePlan(ctx context.Context, run domain.Run) error {
 			}
 			err := d.drivers.Verification.Advance(ctx, step.CurrentBatchID)
 			if reason := planningWaitReason(err); reason != "" {
-				return d.service.suspendAllocation(ctx, run, step, reason, planningWaitCode(err))
+				return d.service.suspendAllocation(ctx, run, step, reason, planningWaitCode(err), err)
 			}
 			return err
 		case domain.StepRejected, domain.StepErrored:

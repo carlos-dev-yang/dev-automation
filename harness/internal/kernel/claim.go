@@ -100,7 +100,7 @@ func (s *Service) Claim(ctx context.Context, id domain.StepID) (domain.Claim, er
 		return nil
 	})
 	if err != nil {
-		return domain.Claim{}, err
+		return domain.Claim{}, withBudgetDemand(err, false, readyInput)
 	}
 	return result, nil
 }

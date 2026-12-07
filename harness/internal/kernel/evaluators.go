@@ -85,7 +85,7 @@ func (s *Service) AllocateEvaluators(ctx context.Context, batchID string) ([]dom
 		return tx.CASBatch(ctx, b, b.Version)
 	})
 	if err != nil {
-		return nil, err
+		return nil, withBudgetDemand(err, true, inputs...)
 	}
 	return attempts, nil
 }

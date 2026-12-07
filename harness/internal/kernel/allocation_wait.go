@@ -8,45 +8,49 @@ import (
 
 // A deterministic allocation failure pauses the Run without erasing the Step's
 // progress or releasing a workspace that already contains work.
-func (s *Service) suspendAllocation(ctx context.Context, expected domain.Run, step domain.Step, reason, code string) error {
-	if step.CurrentAttemptID == "" {
-		return s.suspendUnstarted(ctx, expected, reason, code)
-	}
+func (s *Service) suspendAllocation(ctx context.Context, expected domain.Run, step domain.Step, reason, code string, failure error) error {
 	return s.store.Transact(ctx, func(tx ports.StateTx) error {
-		x, err := readExecution(ctx, tx, step.CurrentAttemptID)
+		run, err := tx.ReadRun(ctx, expected.ID)
 		if err != nil {
 			return err
 		}
-		if !x.current() || x.run.Version != expected.Version || x.step.Version != step.Version || x.run.CancelRequested || x.run.Status != domain.RunActive || (step.Status != domain.StepReady && step.Status != domain.StepVerifying) {
+		current, err := tx.ReadStep(ctx, step.ID)
+		if err != nil {
+			return err
+		}
+		if run.Version != expected.Version || current.Version != step.Version || current.RunID != run.ID || current.PlanRevision != run.PlanRevision || run.CancelRequested || run.Status != domain.RunActive || (current.Status != domain.StepReady && current.Status != domain.StepVerifying) {
 			return domain.ErrConflict
 		}
-		attempts, err := tx.Attempts(ctx, x.run.ID)
-		if err != nil {
+		if err := quiescentRun(ctx, tx, run.ID); err != nil {
 			return err
 		}
-		for _, a := range attempts {
-			if (a.Status != domain.AttemptExited && a.Status != domain.AttemptFailed && a.Status != domain.AttemptCancelled) || !a.CleanupComplete {
+		if current.CurrentAttemptID != "" {
+			x, err := readExecution(ctx, tx, current.CurrentAttemptID)
+			if err != nil {
+				return err
+			}
+			if !x.current() {
 				return domain.ErrConflict
 			}
+			if err := blockWorkspace(ctx, tx, x.attempt); err != nil {
+				return err
+			}
+		} else {
+			if err := tx.ReleaseStableReservations(ctx, run.ID); err != nil {
+				return err
+			}
 		}
-		unsafe, err := tx.HasUnsafeEffects(ctx, x.run.ID)
-		if err != nil {
+		if err := domain.CheckRunTransition(run.Status, domain.RunWaiting, domain.TransitionFacts{WaitReason: reason}); err != nil {
 			return err
 		}
-		if unsafe {
-			return domain.ErrConflict
-		}
-		if err := blockWorkspace(ctx, tx, x.attempt); err != nil {
+		if err := s.recordBudgetWait(ctx, tx, run, current, failure); err != nil {
 			return err
 		}
-		if err := domain.CheckRunTransition(x.run.Status, domain.RunWaiting, domain.TransitionFacts{WaitReason: reason}); err != nil {
+		run.Status = domain.RunWaiting
+		run.WaitReason = reason
+		if err := tx.CASRun(ctx, run, run.Version); err != nil {
 			return err
 		}
-		x.run.Status = domain.RunWaiting
-		x.run.WaitReason = reason
-		if err := tx.CASRun(ctx, x.run, x.run.Version); err != nil {
-			return err
-		}
-		return tx.AppendEvent(ctx, domain.Event{RunID: x.run.ID, Kind: "allocation.suspended", EntityID: string(step.ID), Payload: code, CreatedAt: s.now().UTC().UnixMilli()})
+		return tx.AppendEvent(ctx, domain.Event{RunID: run.ID, Kind: "allocation.suspended", EntityID: string(step.ID), Payload: code, CreatedAt: s.now().UTC().UnixMilli()})
 	})
 }

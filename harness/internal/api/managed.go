@@ -140,6 +140,8 @@ func (s *Service) Control(ctx context.Context, action string, req ControlRequest
 	switch action {
 	case "grant_budget":
 		return s.grantBudget(ctx, req, p)
+	case "resume_budget":
+		return s.resumeBudget(ctx, req, p)
 	case "status":
 		if req.DecisionID != "" || req.Answer != "" || req.Version != 0 {
 			return nil, domain.ErrInvalidRequest
@@ -175,4 +177,16 @@ func (s *Service) grantBudget(ctx context.Context, req ControlRequest, p Princip
 		return nil, domain.ErrInvalidRequest
 	}
 	return s.kernel.GrantRunBudget(ctx, req.RunID, p.Actor, *req.BudgetGrant)
+}
+
+func (s *Service) resumeBudget(ctx context.Context, req ControlRequest, p Principal) (any, error) {
+	if req.DecisionID != "" || req.Answer != "" || req.Version <= 0 {
+		return nil, domain.ErrInvalidRequest
+	}
+	result, err := s.kernel.ResumeBudgetRun(ctx, req.RunID, p.Actor, req.Version)
+	if err != nil {
+		return nil, err
+	}
+	s.signal()
+	return result, nil
 }

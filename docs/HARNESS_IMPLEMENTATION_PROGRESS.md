@@ -28,7 +28,7 @@
 
 ## 다음 작업
 
-다음: 상위 예산 집행/재개와 남은 managed check/report 계약을 구현한다. 검증 결과 조회와 관측 usage 원장은 연결됐다. 이후 I07 통합 근거와 local branch 폐기, P3~P5를 진행한다. 입력/신뢰 snapshot·ContextAssembler와 로컬 실행/보존 어댑터는 구현돼 있으므로 다시 처음부터 작성하지 않는다. 아래 이력의 마지막 항목과 git 상태를 함께 확인한다.
+다음: 남은 managed check/report 계약을 구현한다. 호출/모델 시간 예약·정산·증액/재개는 연결됐다. 검증 결과 조회와 관측 usage 원장은 연결됐다. 이후 I07 통합 근거와 local branch 폐기, P3~P5를 진행한다. 입력/신뢰 snapshot·ContextAssembler와 로컬 실행/보존 어댑터는 구현돼 있으므로 다시 처음부터 작성하지 않는다. 아래 이력의 마지막 항목과 git 상태를 함께 확인한다.
 
 ### 준비 완료
 
@@ -674,3 +674,11 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - 실제 SQLite 경합/재전송/서비스 재구성, stale·본문 충돌·overflow·취소 거부와 실제 HTTP owner/worker 경계 테스트 선작성 Red→Green. 승인 원장(migration024)·증액 counter·Run CAS·event를 함께 저장한다. 증액은 spent/reserved/필수 gate 예비분을 초기화하지 않는다.
 - 인증된 CLI/HTTP `run grant_budget`와 `read budget.grants`를 연결했다. 승인 사유·전후 상한·기존 사용량이 남으며 plan/설정 개정과 분리한다. legacy 시간 counter의 사후 활성화는 거부한다.
 - 증액만으로 cleanup_required 등 대기를 해제하지 않는다. 별도 재개 predicate 구현이 다음 단위다. 관련 integration/protocol race 및 lint 통과. 전체 phase 검증은 아직 반복하지 않음.
+
+### 실행 예산 부족의 한정 재개
+
+- 증액 커밋 `74b9249`. worker/A-B 실제 발급 실패→영속 대기→부족한 증액 거부→충분한 승인→같은 Step 재개 시나리오를 선작성했다. 다른 input budget·미해결 effect·취소·foreign/stale 권한 반례와 dirty finalizer 공통 발급 시나리오 Red→Green.
+- migration025에 다음 발급 전체의 요구량과 Step/revision을 저장한다. Run/Step 전이·workspace 예약 복원과 blocker 제거를 같은 tx에서 적용한다. 재개 자체는 새 Attempt/추가 비용을 만들지 않는다. 실제 발급은 기존 Claim/A-B 경로다.
+- 자기 대조에서 기존 finalizer의 독립 예산 사전 검사가 필요한 양 없이 generic budget 대기를 만들던 불일치를 발견했다. 별도 사전 검사 대신 공통 발급에서 호출/시간을 확인하도록 교정했고 자동 마무리 1회 제한은 보존했다.
+- CLI/HTTP `run resume_budget`는 최신 version과 소유자만 허용한다. 입력 bytes 부족/증거/정리/취소를 예산 증액으로 우회하지 않는다. 기존 candidate/batch·unknown 비용과 plan은 유지한다.
+- 관련 integration/planning/protocol 집중 race 및 lint 통과. 예산 구현 묶음 완료 후 전체 phase 검증과 확정 커밋 독립 리뷰를 진행한다. 전체 하네스/G1/G2 완료는 아님.

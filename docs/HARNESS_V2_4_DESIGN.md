@@ -155,6 +155,8 @@ Run은 intake/planning/active/waiting/stopping/done/failed/cancelled를 구분�
 
 Waiting은 reason·blocker·resume predicate를 갖는다. 결정·승인·예산·스킬 검토·quota·프로세스/정리/증거·Sync·integration·미지원 기능을 구분한다. 해소 불가능한 오류까지 무조건 대기에 넣지 않는다. 제한된 관측·정리 effect는 대기 중에도 가능하다. 상태만 active로 바꾸는 무조건 resume API는 없다.
 
+실행 예산의 증액과 재개를 분리한다. 소유자 증액은 승인 원장과 상한만 변경하며 기존 사용량·unknown 예약·gate 예비분·계획을 보존한다. 실행 발급 부족 시 다음 worker 또는 A/B 전체에 필요한 호출/시간과 현재 Step을 저장한다. 재개는 그 필요량·회수/정리 완료·취소 여부·현재 revision을 확인하며, 입력 스킬 크기 초과나 다른 대기 사유를 대신 해제하지 않는다.
+
 ## 8. 실행 생명주기와 확장 경계
 
 `Start → Observe → Stop → Collect → Cleanup`을 구분한다. 자발 종료도 Collect/Cleanup을 거친다. Start는 started/not_started/unknown, Stop은 종료 확인/unknown을 표현한다. PID 숫자만으로 재시작 후 프로세스를 식별하지 않는다. 실행 marker·세션·시작 식별·소유 자원을 함께 남긴다.

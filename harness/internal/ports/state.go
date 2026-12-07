@@ -26,6 +26,9 @@ type StateStore interface {
 	PendingDecision(context.Context, domain.RunID) (domain.Decision, error)
 }
 type StateTx interface {
+	ReadBudgetWait(context.Context, domain.RunID) (domain.BudgetWait, error)
+	PutBudgetWait(context.Context, domain.BudgetWait) error
+	DeleteBudgetWait(context.Context, domain.RunID) error
 	FindBudgetGrant(context.Context, domain.RunID, string) (domain.BudgetGrantRecord, error)
 	InsertBudgetGrant(context.Context, domain.BudgetGrantRecord) error
 	BudgetGrants(context.Context, domain.RunID) ([]domain.BudgetGrantRecord, error)

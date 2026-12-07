@@ -2,6 +2,7 @@ package kernel
 
 import (
 	"context"
+	"errors"
 	"math"
 
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/domain"
@@ -47,6 +48,7 @@ func settleModelTime(ctx context.Context, tx ports.StateTx, a domain.Attempt) er
 }
 
 type RunBudget struct {
+	Wait            *domain.BudgetWait         `json:"wait,omitempty"`
 	Grants          []domain.BudgetGrantRecord `json:"grants"`
 	Calls           domain.Budget              `json:"calls"`
 	ModelTimeMillis domain.Budget              `json:"model_time_millis"`
@@ -70,6 +72,15 @@ func (s *Service) ReadRunBudget(ctx context.Context, id domain.RunID, actor stri
 		result.ModelTimeMillis, err = tx.ReadModelTimeBudget(ctx, id)
 		if err != nil {
 			return err
+		}
+		if run.Status == domain.RunWaiting && run.WaitReason == "budget" {
+			wait, err := tx.ReadBudgetWait(ctx, id)
+			if err != nil && !errors.Is(err, domain.ErrNotFound) {
+				return err
+			}
+			if err == nil {
+				result.Wait = &wait
+			}
 		}
 		result.Grants, err = tx.BudgetGrants(ctx, id)
 		return err

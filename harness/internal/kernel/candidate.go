@@ -78,17 +78,7 @@ func (s *Service) finalizeSubmission(ctx context.Context, tx ports.StateTx, x ex
 	if x.step.FinalizationsAllocated >= 1 {
 		return s.submissionDecision(ctx, tx, x, decisionID, "마무리 시도 후에도 제출이 미완료입니다. 남은 결과와 추가 작업 범위를 결정해 주세요.")
 	}
-	budget, err := tx.ReadBudget(ctx, x.run.ID)
-	if err != nil {
-		return err
-	}
-	// This is only eligibility; the reservation and durable count occur together at Claim.
-	if err := budget.Reserve(1, false); err != nil {
-		if errors.Is(err, domain.ErrBudgetExhausted) {
-			return s.waitExecution(ctx, tx, x, "budget")
-		}
-		return err
-	}
+	// Capacity is checked and its resumable wait recorded by the common Claim path.
 	facts := domain.TransitionFacts{FinalizationEligible: true, FinalizationsAllocated: x.step.FinalizationsAllocated, ExecutionStopped: true, ExecutionCleanupComplete: true, ReservationHeld: true}
 	if err := domain.CheckStepTransition(x.step.Spec.Kind, x.step.Status, domain.StepReady, facts); err != nil {
 		return err
