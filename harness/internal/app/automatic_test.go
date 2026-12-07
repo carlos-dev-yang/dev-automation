@@ -18,6 +18,7 @@ import (
 
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/api"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/domain"
+	"github.com/carlos-dev-yang/dev-automation/harness/internal/kernel"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/protocol"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/skillset"
 )
@@ -212,6 +213,15 @@ func runAutomaticHTTP(t *testing.T, workflow string) {
 	}
 	if workflow != "inquiry" {
 		assertMutationRetired(t, ctx, runtime, config, repo, receipt.RunID, workflow)
+		response, err := client.Invoke(ctx, "read", api.Request{SchemaVersion: "v2", ProjectID: "project", Read: &api.ReadRequest{ResourceType: "result", RunID: receipt.RunID}})
+		if err != nil || response.Error != nil {
+			t.Fatal("validated result delivery", response, err)
+		}
+		var result kernel.ValidatedResult
+		decodeResult(t, response, &result)
+		if result.RunID != receipt.RunID || result.Verification.Result.Result != domain.Pass || result.Candidate.Target.Kind != domain.TargetCommit {
+			t.Fatal(result)
+		}
 		return
 	}
 	answer, err := client.Invoke(ctx, "read", api.Request{SchemaVersion: "v2", ProjectID: "project", Read: &api.ReadRequest{ResourceType: "result", RunID: receipt.RunID}})

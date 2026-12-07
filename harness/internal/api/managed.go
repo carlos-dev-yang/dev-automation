@@ -89,6 +89,9 @@ func (s *Service) invokeManaged(ctx context.Context, command string, req Request
 			return nil, domain.ErrConflict
 		}
 		if req.Read.ResourceType == "result" {
+			if result.Run.Request.Goal == domain.GoalValidated {
+				return s.kernel.ReadValidatedResult(ctx, req.Read.RunID, p.Actor)
+			}
 			return s.kernel.ReadAnswer(ctx, req.Read.RunID, p.Actor)
 		}
 		return result, nil

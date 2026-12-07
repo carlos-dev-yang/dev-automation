@@ -173,6 +173,9 @@ func verifyScenario(t *testing.T, scenario string) {
 		t.Fatalf("evaluation costs escaped ledger: %+v", budget)
 	}
 	if scenario == "pass" {
+		if _, err := svc.ReadValidatedResult(ctx, run.ID, "owner"); !errors.Is(err, domain.ErrConflict) {
+			t.Fatal("unfinished result disclosed", err)
+		}
 		done, err := svc.FinishRun(ctx, run.ID)
 		if err != nil || done.Status != domain.RunDone {
 			t.Fatalf("terminal: %+v %v", done, err)
@@ -194,6 +197,19 @@ func verifyScenario(t *testing.T, scenario string) {
 		}
 		if count != 1 {
 			t.Fatalf("duplicate finalization: %d", count)
+		}
+		if _, err := svc.ReadValidatedResult(ctx, run.ID, "other"); !errors.Is(err, domain.ErrUnauthorized) {
+			t.Fatal("foreign result disclosed", err)
+		}
+		result, err := svc.ReadValidatedResult(ctx, run.ID, "owner")
+		if err != nil || !result.Candidate.Target.Equal(target) || result.Verification.ID != batch.ID || result.RunID != run.ID {
+			t.Fatal(result, err)
+		}
+		if err := os.Remove(filepath.Join(root, "objects", ref.Hash)); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := svc.ReadValidatedResult(ctx, run.ID, "owner"); !errors.Is(err, domain.ErrEvidenceUnavailable) {
+			t.Fatal("lost evidence reported as valid result", err)
 		}
 	}
 

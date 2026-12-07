@@ -599,3 +599,9 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - 시작/종료 drain에 이미 발급된 검사를 추가했다. pending 검사 실행 금지, Run 취소 의도 변경 금지, 중복 회수 금지, 전체 기한이 adapter detach로 사라지지 않음을 Red→Green으로 검증했다.
 - app/planning/integration 영향 race와 전체 lint 통과. 기존 inquiry 경로도 함께 검증했다. 검증된 변경 결과를 읽는 공개 API는 다음 단위에서 제공한다.
 - 첫 commit hook 전체 패키지 병렬 실행에서 수직 fixture의 15초 전체 대기를 초과했다. 기록상 Run은 done이고 자료 삭제도 진행 중이었다. 처리량 검사가 아니므로 fixture 전체 한도만 60초·종료 drain 10초로 조정하며 개별 Attempt/production 기한은 유지한다. 이 실패를 full 통과로 기록하지 않는다.
+
+### 검증된 변경 결과 조회
+
+- `91f8e86..a1bffc4` 독립 리뷰는 신규 핵심 계약 위반 없음. `a1bffc4..bf682cd`는 별도 읽기 전용 리뷰 진행 중이다.
+- Red→Green: Run 소유자만 완료된 quick-code/document의 고정 후보·검증 batch를 읽는다. 최신 branch HEAD로 바꾸지 않고 candidate/step/plan/generation/계약과 실제 증거 hash·검사/A-B 판정을 확인한다. 아직 미완료·타 actor·증거 파일 손실은 성공 응답을 내지 않는다.
+- `read resource_type=result`가 answer/validated goal에 해당하는 공통 API로 연결된다. 증거 참조 반환이 원격 병합·후처리 성공을 뜻하지 않는다. 실제 HTTP 변경 결과 전달 및 integration 반례 집중 race/lint 통과.
