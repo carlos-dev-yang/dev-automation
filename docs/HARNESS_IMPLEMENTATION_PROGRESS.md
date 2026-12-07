@@ -28,7 +28,7 @@
 
 ## 다음 작업
 
-다음: 남은 managed check/evaluator 제출 계약과 복구·정리 사용자 제어를 구현한다. report는 저장 전용 인박스로 연결됐다. 호출/모델 시간 예약·정산·증액/재개는 연결됐다. 검증 결과 조회와 관측 usage 원장은 연결됐다. 이후 I07 통합 근거와 local branch 폐기, P3~P5를 진행한다. 입력/신뢰 snapshot·ContextAssembler와 로컬 실행/보존 어댑터는 구현돼 있으므로 다시 처음부터 작성하지 않는다. 아래 이력의 마지막 항목과 git 상태를 함께 확인한다.
+다음: 남은 managed advisory check와 복구·정리 사용자 제어를 구현한다. report는 저장 전용 인박스로 연결됐다. 호출/모델 시간 예약·정산·증액/재개는 연결됐다. 검증 결과 조회와 관측 usage 원장은 연결됐다. 이후 I07 통합 근거와 local branch 폐기, P3~P5를 진행한다. 입력/신뢰 snapshot·ContextAssembler와 로컬 실행/보존 어댑터는 구현돼 있으므로 다시 처음부터 작성하지 않는다. 아래 이력의 마지막 항목과 git 상태를 함께 확인한다.
 
 ### 준비 완료
 
@@ -697,3 +697,10 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - 제보는 untriaged 관찰이다. 주장한 evidence ref를 자동 resolve/검증/인수하지 않는다. 제보가 worker 토큰을 폐기하거나 새 실행/Decision/스킬 활성화를 만들지 않음을 검사했다.
 - 공식 SDK 실제 OS helper가 guide→report 2회 재전송→submit을 실행하는 실제 daemon 시나리오를 추가했다. report event 1건, 완료 후 HTTP로 원문·Run/Attempt/InputRef 조회, 추가 AI 호출 없이 정상 종료·정리를 확인했다. 정확한 테스트 이름 재확인 후 Red→Green(처음 no-tests 선택 결과는 근거로 세지 않음).
 - 관련 integration/app race와 lint 통과. 상세/필드 검증 보강 후 집중 일반 테스트도 통과. P4 triage/원인 판정/교정 실행은 아직 미구현이며 인박스 저장을 개선 완료라고 표시하지 않는다.
+
+### 평가자 제출과 MCP 공개 계약 교정
+
+- 제보 커밋 `b1480a2`. `a71d7ac..b1480a2` 리뷰에서 MCP rd_read 공개 schema의 feedback_id 누락 지적 수용. 공식 SDK tools/list의 schema에 실제 API Request DTO를 적용하는 반례를 선작성해 nil guide=null 불일치도 확인했다. 새 필드 선언과 선택 객체 생략을 맞췄다. 이미 설치된 SDK 의존 jsonschema-go v0.4.3을 테스트의 직접 의존으로 표시했다(버전 추가/변경 없음).
+- 평가자 제출 시나리오 Red→Green: token의 영속 역할로 schema를 선택하고 role/target/contract/batch를 재확인한다. receipt·토큰 폐기·stop intent만 기록하며 Step/batch는 검증 중을 유지한다. A만 접수/회수해도 최종 인수하지 않는다.
+- report 저장/동일 receipt 비교와 회수의 원본 출력 보존은 worker와 공통 경로를 사용한다. 실제 SQLite/API 시나리오에서 starting 중 제출·재전송·역할 사칭·본문 교체·양쪽 stop/collect·원본과 제출 보고서 구분·최종 fan-in을 검증했다. OS 경계는 이 평가자 시나리오에서 fake이며 기존 실제 worker SDK/OS 시나리오도 관련 회귀로 함께 통과했다. 실제 유료 A/B provider MCP 인수는 아직 아니다.
+- 관련 integration/planning/mcp/app race 및 lint 통과. 이전 전체 검증 이후의 좁은 API 확장으로 전체 full은 반복하지 않는다.

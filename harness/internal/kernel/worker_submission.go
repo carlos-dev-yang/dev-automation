@@ -41,39 +41,10 @@ func (s *Service) SubmitWorkerReport(ctx context.Context, token, commandID, proj
 		return domain.Receipt{}, err
 	}
 	if existing != nil {
-		var ref domain.ArtifactRef
-		err := s.store.Transact(ctx, func(tx ports.StateTx) error {
-			var readErr error
-			ref, readErr = tx.ReadArtifact(ctx, existing.Submission.ReportRef)
-			return readErr
-		})
-		if err != nil {
-			return domain.Receipt{}, err
-		}
-		if err := s.verifyEvidence(ctx, ref); err != nil {
-			return domain.Receipt{}, err
-		}
-		saved, err := s.evidence.Read(ctx, ref)
-		if err != nil {
-			return domain.Receipt{}, err
-		}
-		if !bytes.Equal(saved, canonical) {
-			return domain.Receipt{}, domain.ErrConflict
-		}
-		return *existing, nil
+		return *existing, s.receiptMatches(ctx, *existing, canonical)
 	}
-	if s.evidence == nil {
-		return domain.Receipt{}, domain.ErrEvidenceUnavailable
-	}
-	staged, err := s.evidence.Stage(ctx, bytes.NewReader(canonical), 1<<20)
+	ref, err := s.storeSubmittedReport(ctx, canonical)
 	if err != nil {
-		return domain.Receipt{}, err
-	}
-	ref, err := s.evidence.Finalize(ctx, staged)
-	if err != nil {
-		return domain.Receipt{}, err
-	}
-	if err := s.RegisterEvidence(ctx, ref); err != nil {
 		return domain.Receipt{}, err
 	}
 	submission, err := report.Submission(ref.ID)
@@ -136,14 +107,13 @@ func (s *Service) canSubmit(x executionState, revision, generation int64) bool {
 func (s *Service) resolveCollectedSubmission(ctx context.Context, id domain.AttemptID, result domain.CollectedResult) (domain.CollectedResult, error) {
 	var ref domain.ArtifactRef
 	var receipt domain.Receipt
+	var batch string
 	err := s.store.Transact(ctx, func(tx ports.StateTx) error {
 		a, err := tx.ReadAttempt(ctx, id)
 		if err != nil {
 			return err
 		}
-		if a.BatchID != "" {
-			return nil
-		}
+		batch = a.BatchID
 		receipt, err = tx.SubmissionForAttempt(ctx, id)
 		if errors.Is(err, domain.ErrNotFound) {
 			return nil
@@ -167,11 +137,7 @@ func (s *Service) resolveCollectedSubmission(ctx context.Context, id domain.Atte
 	if err != nil {
 		return result, err
 	}
-	report, err := domain.ParseWorkerReport(raw)
-	if err != nil {
-		return result, err
-	}
-	observed, err := report.Submission(ref.ID)
+	observed, err := collectedReceiptSubmission(raw, ref.ID, batch)
 	if err != nil {
 		return result, err
 	}

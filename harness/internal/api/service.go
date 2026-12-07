@@ -36,7 +36,7 @@ type ReadRequest struct {
 	SkillID      string        `json:"skill_id"`
 	Path         string        `json:"path"`
 	BundleID     string        `json:"bundle_id"`
-	Guide        *GuideRequest `json:"guide"`
+	Guide        *GuideRequest `json:"guide,omitempty"`
 }
 type Request struct {
 	SchemaVersion string          `json:"schema_version"`

@@ -145,7 +145,7 @@ managed `guide`는 `{"schema_version":"v2"}`로 현재 고정 계약을 요청�
 
 HTTP 인증은 operator와 worker를 구분하고, 커널은 token hash로 찾은 현재 Attempt의 Run/계획/Step 또는 batch/기한/회수·취소/Workspace generation을 확인한다. BeginStart가 이미 발급한 토큰은 starting 중에도 읽기를 허용한다. 파일 로딩 후 같은 권한을 다시 확인해 취소 중 반환을 막는다. 이 토큰으로 사용자 run control/admin을 호출할 수 없다.
 
-stdio MCP의 기존 daemon proxy도 같은 API를 사용한다. daemon은 공식 SDK Streamable HTTP `/mcp`도 제공한다. 실행기의 MCP 사용은 runtime `provider.managed_mcp`와 고정 RolePolicy의 `require_mcp`를 모두 명시했을 때 열린다. 데몬 listener 주소를 dispatch 전에 한 번만 binding하며, endpoint 없는 실행이나 live endpoint 재지정은 거부한다. worker check와 evaluator MCP 제출은 후속 단위이며 성공 stub을 반환하지 않는다. report는 아래 저장 전용 인박스로 연결한다.
+stdio MCP의 기존 daemon proxy도 같은 API를 사용한다. daemon은 공식 SDK Streamable HTTP `/mcp`도 제공한다. 실행기의 MCP 사용은 runtime `provider.managed_mcp`와 고정 RolePolicy의 `require_mcp`를 모두 명시했을 때 열린다. 데몬 listener 주소를 dispatch 전에 한 번만 binding하며, endpoint 없는 실행이나 live endpoint 재지정은 거부한다. worker advisory check는 후속 단위이며 성공 stub을 반환하지 않는다. 평가자 제출은 아래 같은 receipt/회수 경로로 연결한다. report는 아래 저장 전용 인박스로 연결한다.
 
 ### managed worker 제출과 회수
 
@@ -170,3 +170,11 @@ Codex CLI에는 `mcp_servers.rd_harness.url`, `bearer_token_env_var="RD_ATTEMPT_
 migration026의 SQLite feedback 원장에 본문과 출처를 저장한다. `(project, user 또는 attempt identity, command_id)`로 멱등 처리하고, 본문이 달라진 재전송은 conflict다. Run에 연결된 경우 원장과 feedback.received event를 같은 tx에 쓴다. 실패하면 receipt를 반환하지 않는다. 토큰 회수 후에는 동일 제보 receipt만 재조회할 수 있으며 새 제보는 거부한다.
 
 응답은 ID와 `status=untriaged`인 저장 기록이다. 제보만으로 Run/Attempt/Decision을 생성하거나 토큰을 폐기하거나 dispatcher를 깨우지 않는다. 스킬·정책 활성화도 하지 않는다. 소유자는 `read {resource_type:"feedback", feedback_id:"..."}`로 원문/출처를 조회한다. 원인 분류·Finding/Proposal·개선 Run·승인은 I09의 별도 후속이다. 공식 SDK/HTTP·CLI proxy는 같은 API 경로를 사용한다.
+
+### 평가자 submit과 공개 MCP schema
+
+managed submit의 보고서 schema는 token이 가리키는 영속 Attempt에서 선택한다. 일반 작업은 worker-v2, batch member는 evaluation-v2를 받는다. 평가 보고서는 해당 role·고정 target·contract hash·현재 batch/revision/generation과 일치해야 한다. 다른 평가자 역할이나 작업자 보고서로 바꿔 제출할 수 없다.
+
+평가자의 보고서 artifact를 먼저 확정하고 권한을 재확인한 뒤 receipt/revoke/stop effect/event만 같은 tx에 저장한다. Step은 verifying, batch는 evaluating이며 이 시점의 receipt는 게이트 판정이나 회수된 report가 아니다. 동일 command/body 재전송은 회수 후에도 같은 receipt이고 다른 본문은 conflict다. 실제 Stop/Collect 이후 원본 CLI output·usage·exit·dirty를 유지하면서 접수 보고서를 유효 output으로 연결한다. A/B 양쪽 회수 및 실제 후보/검사/증거에 대한 기존 판정이 모두 끝나야 PASS가 가능하다.
+
+MCP `tools/list`가 공개하는 rd_read schema에도 feedback_id를 제공한다. 선택적인 Read.guide는 nil일 때 생략하며 null object를 보내지 않는다. 실제 API Request DTO를 공식 SDK의 공개 스키마로 검증하는 회귀 테스트를 두어 HTTP에서만 되는 요청이 MCP 계약에서 누락되지 않게 한다. 검사에는 SDK가 이미 사용하는 jsonschema-go 동일 버전을 재사용한다.

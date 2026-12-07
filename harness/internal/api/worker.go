@@ -38,7 +38,7 @@ func (s *Service) invokeWorker(ctx context.Context, command string, req Request,
 		if req.Guide != nil || req.Read != nil {
 			return nil, domain.ErrInvalidRequest
 		}
-		receipt, err := s.kernel.SubmitWorkerReport(ctx, principal.AttemptToken, req.CommandID, req.ProjectID, req.Payload)
+		receipt, err := s.kernel.SubmitManagedReport(ctx, principal.AttemptToken, req.CommandID, req.ProjectID, req.Payload)
 		if err == nil && s.wake != nil {
 			s.wake()
 		}
