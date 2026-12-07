@@ -83,7 +83,7 @@ func (s *Service) FinishVerification(ctx context.Context, id string, observed do
 	return outcome, nil
 }
 func (s *Service) evaluateBatch(ctx context.Context, b domain.EvaluationBatch) (domain.EvaluationResult, error) {
-	if b.Status != "evaluating" || len(b.Members) != len(b.Roles) {
+	if (b.Status != "evaluating" && b.Status != "finished") || len(b.Members) != len(b.Roles) {
 		return domain.EvaluationResult{}, domain.ErrConflict
 	}
 	reports := make([]domain.Report, 0, len(b.Members))

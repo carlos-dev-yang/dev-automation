@@ -33,9 +33,15 @@ func (t *transaction) InsertStep(ctx context.Context, s domain.Step) error {
 	return mapError(err)
 }
 func (t *transaction) ReadStep(ctx context.Context, id domain.StepID) (domain.Step, error) {
+	return scanStep(t.tx.QueryRowContext(ctx, stepSQL+" WHERE id=?", id))
+}
+
+const stepSQL = `SELECT id,run_id,plan_revision,version,ordinal,status,spec_json,current_attempt_id,current_batch_id,finalizations_allocated,next_purpose FROM steps`
+
+func scanStep(row scanner) (domain.Step, error) {
 	var s domain.Step
 	var raw string
-	err := t.tx.QueryRowContext(ctx, `SELECT id,run_id,plan_revision,version,ordinal,status,spec_json,current_attempt_id,current_batch_id,finalizations_allocated,next_purpose FROM steps WHERE id=?`, id).Scan(&s.ID, &s.RunID, &s.PlanRevision, &s.Version, &s.Ordinal, &s.Status, &raw, &s.CurrentAttemptID, &s.CurrentBatchID, &s.FinalizationsAllocated, &s.NextPurpose)
+	err := row.Scan(&s.ID, &s.RunID, &s.PlanRevision, &s.Version, &s.Ordinal, &s.Status, &raw, &s.CurrentAttemptID, &s.CurrentBatchID, &s.FinalizationsAllocated, &s.NextPurpose)
 	if err != nil {
 		return s, mapError(err)
 	}
@@ -105,4 +111,21 @@ func (s *Store) ReadWorkspace(ctx context.Context, id domain.WorkspaceID) (domai
 func (t *transaction) ReserveWorkspace(ctx context.Context, id domain.WorkspaceID, owner domain.RunID, generation int64) error {
 	result, err := t.tx.ExecContext(ctx, `UPDATE workspaces SET reservation='held',owner_run_id=?,generation=generation+1 WHERE id=? AND generation=? AND lifecycle='active' AND reservation='free'`, owner, id, generation)
 	return changed(result, err)
+}
+
+func (t *transaction) ReadSteps(ctx context.Context, id domain.RunID, revision int64) ([]domain.Step, error) {
+	rows, err := t.tx.QueryContext(ctx, stepSQL+" WHERE run_id=? AND plan_revision=? ORDER BY ordinal", id, revision)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	result := []domain.Step{}
+	for rows.Next() {
+		step, err := scanStep(rows)
+		if err != nil {
+			return nil, err
+		}
+		result = append(result, step)
+	}
+	return result, rows.Err()
 }

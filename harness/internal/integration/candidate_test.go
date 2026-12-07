@@ -25,7 +25,7 @@ func evidence(t *testing.T, fs *evidencefs.Store, text string) domain.ArtifactRe
 	}
 	return ref
 }
-func finishWorker(t *testing.T, store *sqlite.Store, svc *kernel.Service, step domain.StepID, dirty bool) domain.Attempt {
+func finishWorker(t *testing.T, store *sqlite.Store, svc *kernel.Service, step domain.StepID, dirty bool, output ...domain.ArtifactRef) domain.Attempt {
 	t.Helper()
 	ctx := context.Background()
 	claim, err := svc.Claim(ctx, step)
@@ -51,7 +51,14 @@ func finishWorker(t *testing.T, store *sqlite.Store, svc *kernel.Service, step d
 	if err := svc.RecordStopped(ctx, claim.Attempt.ID); err != nil {
 		t.Fatal(err)
 	}
-	if err := svc.RecordCollected(ctx, claim.Attempt.ID, domain.CollectedResult{CleanupComplete: true, OutputRef: "collection-log", Dirty: dirty}); err != nil {
+	outputRef := "collection-log"
+	if len(output) > 0 {
+		if err := svc.RegisterEvidence(ctx, output[0]); err != nil {
+			t.Fatal(err)
+		}
+		outputRef = output[0].ID
+	}
+	if err := svc.RecordCollected(ctx, claim.Attempt.ID, domain.CollectedResult{CleanupComplete: true, OutputRef: outputRef, Dirty: dirty}); err != nil {
 		t.Fatal(err)
 	}
 	return claim.Attempt

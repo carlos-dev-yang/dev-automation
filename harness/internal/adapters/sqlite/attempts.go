@@ -2,6 +2,7 @@ package sqlite
 
 import (
 	"context"
+	"database/sql"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/domain"
 )
 
@@ -19,7 +20,18 @@ func (t *transaction) RevokeRunTokens(ctx context.Context, id domain.RunID) erro
 	return err
 }
 func (s *Store) Attempts(ctx context.Context, id domain.RunID) ([]domain.Attempt, error) {
-	rows, err := s.db.QueryContext(ctx, "SELECT "+attemptColumns+" FROM attempts WHERE run_id=? ORDER BY id", id)
+	return readAttempts(ctx, s.db, id)
+}
+func (t *transaction) Attempts(ctx context.Context, id domain.RunID) ([]domain.Attempt, error) {
+	return readAttempts(ctx, t.tx, id)
+}
+
+type queryer interface {
+	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
+}
+
+func readAttempts(ctx context.Context, q queryer, id domain.RunID) ([]domain.Attempt, error) {
+	rows, err := q.QueryContext(ctx, "SELECT "+attemptColumns+" FROM attempts WHERE run_id=? ORDER BY id", id)
 	if err != nil {
 		return nil, err
 	}

@@ -106,3 +106,10 @@
 - artifact 후보 Body의 ID/hash/내용을 검증하고 DB에 등록하며, 검증 시작/수락 시 다시 확인한다.
 - 결정 답변의 `decision_resume` 목적을 영속 기록. 자동 finalizer 횟수는 유지하면서 명시적 사용자 범위로 후속 실행을 허용한다.
 - 다음: 다음 Step/독립 gate·terminal과 후처리 의도, dispatcher/재시작, 이후 P2 실제 OS·Git·스킬/인터페이스.
+
+### P1-G terminal·후처리 트리거
+
+- 정상 검증→done과 취소→cancelled 시나리오를 먼저 작성. 현재 Attempt 전부 종료/필수 회수·실제 로그/보고/후보 증거 확인 후 terminal을 기록한다. synced/pr_ready/merged는 Integration 연결 전 명시 미지원이며 supplied boolean으로 통과시키지 않는다.
+- terminal 상태·고정 정리 정책·post_run_finalize unique effect·요약·event를 같은 tx로 기록. DB 실패를 finalization 삽입 지점에 주입하면 Run 전이도 rollback. 파일은 orphan으로 남으며 거짓 완료가 없다.
+- 새 Service의 FinishRun 재전송에도 후처리 의도는 하나. 취소된 Step과 미발급 작업 효과를 함께 정리한다. 기존 결과와 후처리 pending은 별도 상태다.
+- 집중 테스트와 lint 통과. 실제 자원 보존/폐기와 post_run effect 실행은 아직 다음 단위이며 잔여물 정리 완료를 주장하지 않는다.

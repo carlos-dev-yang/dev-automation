@@ -31,8 +31,8 @@ func verifyScenario(t *testing.T, scenario string) {
 	defer fs.Close()
 	svc := kernel.New(store, kernel.WithEvidence(fs))
 	ids, _ := store.FindActionCandidates(ctx, 10)
-	worker := finishWorker(t, store, svc, ids[0], false)
 	ref := evidence(t, fs, "manifest report and test log")
+	worker := finishWorker(t, store, svc, ids[0], false, ref)
 	target := domain.Target{Kind: domain.TargetCommit, Commit: &domain.CommitTarget{RepoID: "r", OID: "head"}}
 	if err := svc.CaptureCandidate(ctx, worker.ID, domain.CandidateObservation{OwnershipKnown: true, Target: target, Manifest: ref, Report: ref}); err != nil {
 		t.Fatal(err)
@@ -154,6 +154,31 @@ func verifyScenario(t *testing.T, scenario string) {
 	if budget.Spent != 3 || budget.Reserved != 0 {
 		t.Fatalf("evaluation costs escaped ledger: %+v", budget)
 	}
+	if scenario == "pass" {
+		done, err := svc.FinishRun(ctx, run.ID)
+		if err != nil || done.Status != domain.RunDone {
+			t.Fatalf("terminal: %+v %v", done, err)
+		}
+		finalization, err := store.ReadFinalization(ctx, run.ID)
+		if err != nil || finalization.Status != "pending" {
+			t.Fatalf("missing cleanup intent: %+v %v", finalization, err)
+		}
+		restarted := kernel.New(store, kernel.WithEvidence(fs))
+		if _, err := restarted.FinishRun(ctx, run.ID); err != nil {
+			t.Fatal(err)
+		}
+		effects, _ := store.PendingEffects(ctx, 100)
+		count := 0
+		for _, effect := range effects {
+			if effect.Kind == "post_run_finalize" {
+				count++
+			}
+		}
+		if count != 1 {
+			t.Fatalf("duplicate finalization: %d", count)
+		}
+	}
+
 }
 
 func TestMutatingFormalCheckCannotAllocateEvaluators(t *testing.T) {

@@ -6,6 +6,7 @@ import (
 )
 
 type StateStore interface {
+	ReadFinalization(context.Context, domain.RunID) (domain.Finalization, error)
 	ReadBatch(context.Context, string) (domain.EvaluationBatch, error)
 	ReadCandidate(context.Context, domain.StepID) (domain.Candidate, error)
 	Transact(context.Context, func(StateTx) error) error
@@ -19,6 +20,14 @@ type StateStore interface {
 	PendingDecision(context.Context, domain.RunID) (domain.Decision, error)
 }
 type StateTx interface {
+	ReadFinalization(context.Context, domain.RunID) (domain.Finalization, error)
+	InsertFinalization(context.Context, domain.Finalization) error
+	ReadCleanupPolicy(context.Context, domain.RunID) (string, error)
+	ReadSteps(context.Context, domain.RunID, int64) ([]domain.Step, error)
+	Attempts(context.Context, domain.RunID) ([]domain.Attempt, error)
+	HasUnsafeEffects(context.Context, domain.RunID) (bool, error)
+	CancelPendingWorkEffects(context.Context, domain.RunID) error
+
 	InsertBatch(context.Context, domain.EvaluationBatch) error
 	ReadBatch(context.Context, string) (domain.EvaluationBatch, error)
 	CASBatch(context.Context, domain.EvaluationBatch, int64) error
