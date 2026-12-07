@@ -98,7 +98,7 @@ func (s *Service) finalizeSubmission(ctx context.Context, tx ports.StateTx, x ex
 	return tx.CASStep(ctx, x.step, x.step.Version)
 }
 func (s *Service) submissionDecision(ctx context.Context, tx ports.StateTx, x executionState, id, question string) error {
-	if err := tx.InsertDecision(ctx, domain.Decision{ID: id, RunID: x.run.ID, StepID: x.step.ID, AttemptID: x.attempt.ID, PlanRevision: x.run.PlanRevision, Question: question, Status: "open"}); err != nil {
+	if err := tx.InsertDecision(ctx, domain.Decision{ID: id, RunID: x.run.ID, StepID: x.step.ID, AttemptID: x.attempt.ID, PlanRevision: x.run.PlanRevision, Details: domain.DecisionDetails{Question: question, Options: []string{}, Impact: "Execution remains paused and existing work is retained pending this decision."}, ProgressRef: "attempt:" + string(x.attempt.ID), Status: "open"}); err != nil {
 		return err
 	}
 	if err := blockWorkspace(ctx, tx, x.attempt); err != nil {

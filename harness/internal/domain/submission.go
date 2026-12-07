@@ -17,19 +17,22 @@ type StartObservation struct {
 	Handle  ExecutionHandle
 }
 type Submission struct {
-	Kind        string `json:"kind"`
-	Question    string `json:"question"`
-	ProgressRef string `json:"progress_ref"`
-	Dirty       bool   `json:"dirty"`
-	ReportRef   string `json:"report_ref"`
-	Target      Target `json:"target"`
+	Kind        string           `json:"kind"`
+	Decision    *DecisionDetails `json:"decision,omitempty"`
+	ProgressRef string           `json:"progress_ref"`
+	Dirty       bool             `json:"dirty"`
+	ReportRef   string           `json:"report_ref"`
+	Target      Target           `json:"target"`
 }
 
 func (s Submission) Validate() error {
 	if s.Kind != "completed" && s.Kind != "needs_decision" {
 		return ErrInvalidRequest
 	}
-	if s.Kind == "needs_decision" && (s.Question == "" || s.ProgressRef == "") {
+	if s.Kind == "needs_decision" && (s.Decision == nil || !s.Decision.Valid() || s.ProgressRef == "") {
+		return ErrInvalidRequest
+	}
+	if s.Kind == "completed" && s.Decision != nil {
 		return ErrInvalidRequest
 	}
 	return nil
@@ -68,11 +71,13 @@ type CollectedResult struct {
 	ExitCode        KnownInt64
 }
 type Decision struct {
-	ResumePurpose            string
-	ID                       string
-	RunID                    RunID
-	StepID                   StepID
-	AttemptID                AttemptID
-	PlanRevision             int64
-	Question, Answer, Status string
+	ResumePurpose  string
+	ID             string
+	RunID          RunID
+	StepID         StepID
+	AttemptID      AttemptID
+	PlanRevision   int64
+	Details        DecisionDetails
+	ProgressRef    string
+	Answer, Status string
 }

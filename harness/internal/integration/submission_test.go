@@ -31,7 +31,16 @@ func TestDecisionReceiptSurvivesRevokeAndResumesSameRun(t *testing.T) {
 	if err := svc.RecordStart(ctx, effects[0].ID, domain.StartObservation{Outcome: "started", Handle: domain.ExecutionHandle{Adapter: "fake", StartIdentity: "owned-process"}}); err != nil {
 		t.Fatal(err)
 	}
-	cmd := domain.SubmitCommand{CommandID: "q1", AttemptID: start.Attempt.ID, Token: start.Token, PlanRevision: run.PlanRevision, Generation: start.Attempt.Generation, Submission: domain.Submission{Kind: "needs_decision", Question: "choose API?", ProgressRef: "dirty worktree retained", Dirty: true}}
+	report, err := domain.ParseWorkerReport([]byte(`{"schema_version":"v2","intent":"needs_decision","summary":"API choice","progress_ref":"dirty worktree retained","checks":[],"risks":[],"evidence_refs":[],"decision":{"question":"choose API?","options":["stable","preview"],"recommendation":"stable","impact":"Preview changes supported runtime."}}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	submission, err := report.Submission("report:fixed")
+	if err != nil {
+		t.Fatal(err)
+	}
+	submission.Dirty = true
+	cmd := domain.SubmitCommand{CommandID: "q1", AttemptID: start.Attempt.ID, Token: start.Token, PlanRevision: run.PlanRevision, Generation: start.Attempt.Generation, Submission: submission}
 	receipt, err := svc.SubmitAttempt(ctx, cmd)
 	if err != nil || receipt.ID == "" {
 		t.Fatalf("receipt before stop: %+v %v", receipt, err)
@@ -40,7 +49,7 @@ func TestDecisionReceiptSurvivesRevokeAndResumesSameRun(t *testing.T) {
 	if err != nil || again.ID != receipt.ID {
 		t.Fatalf("revoked token receipt lost: %+v %v", again, err)
 	}
-	cmd.Submission.Question = "changed"
+	cmd.Submission.Decision.Question = "changed"
 	if _, err := svc.SubmitAttempt(ctx, cmd); !errors.Is(err, domain.ErrConflict) {
 		t.Fatalf("conflicting receipt: %v", err)
 	}
@@ -61,6 +70,9 @@ func TestDecisionReceiptSurvivesRevokeAndResumesSameRun(t *testing.T) {
 	decision, err := store.PendingDecision(ctx, run.ID)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if decision.Details.Question != "choose API?" || len(decision.Details.Options) != 2 || decision.Details.Recommendation != "stable" || decision.Details.Impact == "" || decision.ProgressRef != "dirty worktree retained" {
+		t.Fatalf("decision details lost before answering: %+v", decision)
 	}
 	if err := svc.AnswerDecision(ctx, decision.ID, "owner", waiting.Version, "use stable API"); err != nil {
 		t.Fatal(err)
@@ -115,7 +127,7 @@ func TestAnswerDuringCleanupFailureIsRetainedUntilCollectionRecovers(t *testing.
 	if err := svc.RecordStart(ctx, effects[0].ID, domain.StartObservation{Outcome: "started", Handle: domain.ExecutionHandle{Adapter: "fake", StartIdentity: "process"}}); err != nil {
 		t.Fatal(err)
 	}
-	_, err = svc.SubmitAttempt(ctx, domain.SubmitCommand{CommandID: "question", AttemptID: start.Attempt.ID, Token: start.Token, PlanRevision: run.PlanRevision, Generation: start.Attempt.Generation, Submission: domain.Submission{Kind: "needs_decision", Question: "which API", ProgressRef: "dirty", Dirty: true}})
+	_, err = svc.SubmitAttempt(ctx, domain.SubmitCommand{CommandID: "question", AttemptID: start.Attempt.ID, Token: start.Token, PlanRevision: run.PlanRevision, Generation: start.Attempt.Generation, Submission: domain.Submission{Kind: "needs_decision", Decision: &domain.DecisionDetails{Question: "which API", Options: []string{}, Impact: "Select the API before resuming."}, ProgressRef: "dirty", Dirty: true}})
 	if err != nil {
 		t.Fatal(err)
 	}

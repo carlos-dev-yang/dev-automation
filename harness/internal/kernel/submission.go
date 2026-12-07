@@ -63,7 +63,7 @@ func (s *Service) SubmitAttempt(ctx context.Context, c domain.SubmitCommand) (do
 			return err
 		}
 		if c.Submission.Kind == "needs_decision" {
-			if err := tx.InsertDecision(ctx, domain.Decision{ID: did, RunID: x.run.ID, StepID: x.step.ID, AttemptID: x.attempt.ID, PlanRevision: x.run.PlanRevision, Question: c.Submission.Question, Status: "open"}); err != nil {
+			if err := tx.InsertDecision(ctx, domain.Decision{ID: did, RunID: x.run.ID, StepID: x.step.ID, AttemptID: x.attempt.ID, PlanRevision: x.run.PlanRevision, Details: *c.Submission.Decision, ProgressRef: c.Submission.ProgressRef, Status: "open"}); err != nil {
 				return err
 			}
 		}

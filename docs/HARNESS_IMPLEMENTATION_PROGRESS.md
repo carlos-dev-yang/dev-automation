@@ -250,3 +250,10 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - repositories identity와 project 설정을 같은 tx에 저장하며 기존 등록을 다른 root/owner로 덮지 않는다. PrepareWorktree의 spec도 등록된 repo/common-dir와 해당 Run의 정확한 관리 경로에 바인딩했다.
 - SQLite fake lifecycle fixture에는 명시적인 등록 관측 fake를 사용한다. 실제 OS/Git 등록 경계는 별도 임시 저장소 테스트/race로 확인했다. focused integration/workspace와 lint Green.
 - 새 독립 리뷰에서 worker schema의 needs_decision 질문/선택지/추천/영향 표현 누락을 확인했다. 다음 교정 단위에서 schema→typed report→Submission/Decision의 대응을 고정한다.
+
+### worker 질문 schema 독립 리뷰 교정
+
+- 8f33791..a1fd7ef 리뷰의 needs_decision 표현 누락을 수용. completed/needs_decision을 schema와 typed WorkerReport에서 구분하고, 후자에는 decision.question/options/recommendation/impact 및 progress_ref를 연결했다. 선택 없는 자유 답변은 명시적 빈 options로 표현한다.
+- WorkerReport→Submission→receipt→Decision→답변→같은 Run 새 Attempt 흐름에서 질문·선택지·추천·영향·dirty 진행 참조가 DB 재조회 후에도 유지되는 시나리오로 검증했다. 누락된 질문과 completed에 섞인 decision은 거부한다.
+- 기존 단독 Submission.question은 decision 구조로 통합했다. 개발 중 schema이며 구버전 operating API 호환을 주장하지 않는다. 이전 DB의 세부 맥락 미수집은 migration에서 명시적으로 표시한다.
+- focused domain/contextassembly/integration, lint Green. 실제 provider Collect에서 보고서를 내부 observed submission으로 연결하고 report/log artifact를 구분하는 작업은 입력/실행 연결 단위에서 이어진다. 프로세스 exit 0을 completed/PASS로 바꾸는 우회는 허용하지 않는다.

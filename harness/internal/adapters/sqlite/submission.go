@@ -85,15 +85,32 @@ func (t *transaction) InsertReceipt(ctx context.Context, r domain.Receipt) error
 	return mapError(err)
 }
 
-const decisionColumns = `SELECT id,run_id,step_id,attempt_id,plan_revision,question,answer,status,resume_purpose FROM decisions`
+const decisionColumns = `SELECT id,run_id,step_id,attempt_id,plan_revision,question,answer,status,resume_purpose,details_json,progress_ref FROM decisions`
 
 func scanDecision(row *sql.Row) (domain.Decision, error) {
 	var d domain.Decision
-	err := row.Scan(&d.ID, &d.RunID, &d.StepID, &d.AttemptID, &d.PlanRevision, &d.Question, &d.Answer, &d.Status, &d.ResumePurpose)
-	return d, mapError(err)
+	var question, raw string
+	err := row.Scan(&d.ID, &d.RunID, &d.StepID, &d.AttemptID, &d.PlanRevision, &question, &d.Answer, &d.Status, &d.ResumePurpose, &raw, &d.ProgressRef)
+	if err != nil {
+		return d, mapError(err)
+	}
+	if err := domain.DecodeStrict([]byte(raw), &d.Details); err != nil {
+		return d, err
+	}
+	if d.Details.Question != question || !d.Details.Valid() {
+		return d, domain.ErrEvidenceUnavailable
+	}
+	return d, nil
 }
 func (t *transaction) InsertDecision(ctx context.Context, d domain.Decision) error {
-	_, err := t.tx.ExecContext(ctx, "INSERT INTO decisions(id,run_id,step_id,attempt_id,plan_revision,question,answer,status) VALUES(?,?,?,?,?,?,?,?)", d.ID, d.RunID, d.StepID, d.AttemptID, d.PlanRevision, d.Question, d.Answer, d.Status)
+	if !d.Details.Valid() {
+		return domain.ErrInvalidRequest
+	}
+	raw, err := domain.EncodeStrict(d.Details)
+	if err != nil {
+		return err
+	}
+	_, err = t.tx.ExecContext(ctx, "INSERT INTO decisions(id,run_id,step_id,attempt_id,plan_revision,question,answer,status,details_json,progress_ref) VALUES(?,?,?,?,?,?,?,?,?,?)", d.ID, d.RunID, d.StepID, d.AttemptID, d.PlanRevision, d.Details.Question, d.Answer, d.Status, string(raw), d.ProgressRef)
 	return mapError(err)
 }
 func (t *transaction) ReadDecision(ctx context.Context, id string) (domain.Decision, error) {
