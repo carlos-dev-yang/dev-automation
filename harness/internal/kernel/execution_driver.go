@@ -22,13 +22,11 @@ func (d *ExecutionDriver) StartEffect(ctx context.Context, id domain.EffectID) e
 	if err != nil {
 		return err
 	}
-	request := domain.StartRequest{OperationKey: "attempt:" + string(claim.Attempt.ID), AttemptID: claim.Attempt.ID, RunID: claim.Attempt.RunID, Role: claim.Attempt.Role, Purpose: claim.Attempt.Purpose, Token: claim.Token, InputRef: claim.Attempt.InputRef, SessionPolicy: "fresh", Deadline: claim.Attempt.Deadline}
-	if claim.Attempt.WorkspaceID != "" {
-		workspace, err := d.service.store.ReadWorkspace(ctx, claim.Attempt.WorkspaceID)
-		if err != nil {
-			return errors.Join(err, d.service.RecordStart(ctx, id, domain.StartObservation{Outcome: "not_started"}))
-		}
-		request.CWD = workspace.Path
+	request, err := d.startRequest(ctx, claim)
+	if err != nil {
+		record, cancel := context.WithTimeout(context.WithoutCancel(ctx), d.managementTimeout)
+		defer cancel()
+		return errors.Join(err, d.service.RecordStart(record, id, domain.StartObservation{Outcome: "not_started"}))
 	}
 	startCtx, cancel := context.WithDeadline(ctx, time.UnixMilli(request.Deadline))
 	defer cancel()
@@ -82,7 +80,7 @@ func (d *ExecutionDriver) reconcileAttempt(ctx context.Context, a domain.Attempt
 	if err != nil {
 		return err
 	}
-	identity := domain.ExecutionIdentity{AttemptID: a.ID, OperationKey: "attempt:" + string(a.ID), Handle: a.Handle}
+	identity := domain.ExecutionIdentity{AttemptID: a.ID, OperationKey: "attempt:" + string(a.ID), Handle: a.Handle, NotStartedConfirmed: a.StartOutcome == "not_started"}
 	if a.Status == domain.AttemptAllocated {
 		if !run.CancelRequested {
 			return nil
@@ -90,6 +88,7 @@ func (d *ExecutionDriver) reconcileAttempt(ctx context.Context, a domain.Attempt
 		if err := d.service.CancelAllocation(ctx, a.ID); err != nil {
 			return err
 		}
+		identity.NotStartedConfirmed = true
 		return d.collect(ctx, a, identity)
 	}
 	if a.Status == domain.AttemptCollecting {
@@ -106,6 +105,7 @@ func (d *ExecutionDriver) reconcileAttempt(ctx context.Context, a domain.Attempt
 		if observation.Handle.StartIdentity != "" {
 			identity.Handle = observation.Handle
 		}
+		identity.NotStartedConfirmed = observation.State == "absent_confirmed" && observation.NotStartedConfirmed
 	}
 	switch observation.State {
 	case "unknown":

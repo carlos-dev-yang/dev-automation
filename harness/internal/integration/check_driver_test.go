@@ -71,6 +71,7 @@ func checkFixture(t *testing.T) (*sqlite.Store, *kernel.Service, domain.Run, dom
 	}
 	t.Cleanup(func() { fs.Close() })
 	svc := testService(store, kernel.WithEvidence(fs))
+	seedOwnedResource(t, store, run)
 	ids, _ := store.FindActionCandidates(ctx, 10)
 	ref := evidence(t, fs, "candidate/check evidence")
 	worker := finishWorker(t, store, svc, ids[0], false, ref)
@@ -83,6 +84,12 @@ func checkFixture(t *testing.T) (*sqlite.Store, *kernel.Service, domain.Run, dom
 		t.Fatal(err)
 	}
 
+	return store, svc, run, batch, ref
+}
+
+func seedOwnedResource(t *testing.T, store *sqlite.Store, run domain.Run) {
+	t.Helper()
+	ctx := context.Background()
 	project, err := store.ReadProject(ctx, "p")
 	if err != nil {
 		t.Fatal(err)
@@ -100,8 +107,6 @@ func checkFixture(t *testing.T) (*sqlite.Store, *kernel.Service, domain.Run, dom
 	}); err != nil {
 		t.Fatal(err)
 	}
-	return store, svc, run, batch, ref
-
 }
 
 type partialCheckFailure struct{ handle domain.ExecutionHandle }

@@ -366,3 +366,12 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - RecoverIdentity는 동일 operation의 좁은 starting→PID 저장 공백만 복원한다. birth/group이 다르거나 marker가 없으면 거부하고, 일반 recordFor 일치 검사는 유지한다. CheckRunner 복구도 이 경로를 사용한다. 새 관리자가 종료는 할 수 있지만 flush 증거가 없다면 Collect는 evidence_unavailable이다.
 - diff.ignoreSubmodules=all에서 범위 밖 gitlink가 빈 경로 목록으로 숨겨지는 실제 Red를 확인했다. --ignore-submodules=none을 고정하여 전체 커밋 변경 범위에 포함한다.
 - process/Git/checkrunner focused tests와 lint Green. 앞 단위 pre-commit에서 발견한 OS 종료→Wait flush 사이 테스트 임시 디렉터리 정리 경합도 Collect를 기다리도록 교정했다(운영 종료/회수 계약 완화 없음).
+
+### I03 로컬 CLI executor와 실제 입력→프로세스→완료
+
+- localexec는 Go 공통 process 위에서 Codex exec의 argv/stdin·fresh session·schema 출력만 구성한다. 현재 설치 CLI의 exec --help와 공식 CLI reference를 확인했다. model/effort·role deadline은 확정 입력에서 가져오며 저장된 binding과 다르면 spawn하지 않는다. 부모 환경을 복사하지 않고 명시 환경과 일회 토큰만 전달한다. 요청 정책을 실효 모델/effort로 단정하지 않는다.
+- ExecutionDriver가 현재 실행권·입력 artifact·Run worktree resource를 읽어 전달한다. 입력/소유 자료 준비 실패는 새 관리 context로 not_started를 기록한다. allocated 취소와 확정 not_started의 회수에는 긍정적인 미실행 증거를 전달하며 marker 부재만으로 미실행을 추정하지 않는다.
+- 원문/payload/스킬·계획 compiler→SQLite Claim→실제 Go CLI helper→회수→CandidateDriver→답변 수락→Done 시나리오로 수동 결과 공급을 대체했다. 정상 답변, 비정상 exit, 보고 누락, stdout 잘림, 취소, 조회 소스 변경, foreign 입력/중복 operation 거부를 검증한다. helper는 paid provider를 호출하지 않는다.
+- 보고와 transcript를 별도 evidence로 보존하고 저장/flush 실패는 완료로 넘기지 않는다. 비정상/불완전 실행의 valid-looking 보고는 오류 artifact에 포함하여 completed/PASS로 파싱되지 않게 한다. runtime execution marker에는 토큰을 기록하지 않는다. 조회용 임시 cwd는 운영 root 밖의 테스트 fixture에만 생성했다.
+- managed MCP capability, stable_view, provider usage 정산, runtime 임시 자원의 I13 원장/폐기는 후속 단위다. 현재 실제 AI 호출·daemon 운영·유료 provider 인수 완료를 의미하지 않는다. 다음 교정은 후보 범위 확인이 dirty/보고 누락보다 앞서야 한다는 독립 리뷰 사항이다.
+- focused planning/integration race와 lint Green. 초기 연동 Red에서는 driver가 확정 input ref/binding과 미실행 증거를 전달하지 않아 막혔으며, 이를 커널 계약에 연결했다. mutable workspace fixture도 동일한 resource 소유 자료를 공급하도록 보강했다.

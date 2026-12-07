@@ -5,6 +5,8 @@ import (
 	"context"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/adapters/candidate"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/adapters/evidencefs"
+	"github.com/carlos-dev-yang/dev-automation/harness/internal/adapters/localexec"
+	"github.com/carlos-dev-yang/dev-automation/harness/internal/adapters/process"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/adapters/sqlite"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/contextassembly"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/domain"
@@ -18,6 +20,7 @@ import (
 	"strings"
 	"testing"
 	"testing/fstest"
+	"time"
 )
 
 func save(t *testing.T, store *evidencefs.Store, value any) domain.ArtifactRef {
@@ -180,27 +183,44 @@ func TestKernelActivatesAndClaimsOnlyPersistedCompiledInput(t *testing.T) {
 		t.Fatalf("claim budget: %+v %v", budget, err)
 	}
 	// Exercise actual immutable input → report → candidate → terminal artifacts.
-	// Only the AI process boundary is supplied by the scenario.
+	// The CLI helper is a real OS process; no paid provider is called.
 	effects, err := state.PendingEffects(ctx, 10)
 	if err != nil || len(effects) != 1 {
 		t.Fatalf("start effect: %+v %v", effects, err)
 	}
 	effect := effects[0].ID
-	if _, err := svc.BeginStart(ctx, effect); err != nil {
+	manager, err := process.Open(t.TempDir())
+	if err != nil {
 		t.Fatal(err)
 	}
-	if err := svc.RecordStart(ctx, effect, domain.StartObservation{Outcome: "started", Handle: domain.ExecutionHandle{Adapter: "test", StartIdentity: "test-birth"}}); err != nil {
+	defer manager.Close()
+	executor, err := localexec.Open(t.TempDir(), cliFixtureProcess{manager, "answer"}, nil, evidence, localexec.Config{Executable: "/registered/codex", Version: cap.Version, Models: cap.Models, Efforts: cap.Efforts})
+	if err != nil {
 		t.Fatal(err)
 	}
-	report := save(t, evidence, domain.WorkerReport{SchemaVersion: "v2", Intent: "completed", Summary: "answer ready", ProgressRef: "answer", Checks: []string{}, Risks: []string{}, EvidenceRefs: []string{}, Artifact: &domain.ArtifactDelivery{Format: "markdown", Content: "원문과 payload를 보존한 답변"}})
-	if err := svc.RegisterEvidence(ctx, report); err != nil {
+	defer executor.Close()
+	driver := kernel.NewExecutionDriver(svc, executor)
+	if err := driver.StartEffect(ctx, effect); err != nil {
 		t.Fatal(err)
 	}
-	if err := svc.RecordStopped(ctx, claim.Attempt.ID); err != nil {
-		t.Fatal(err)
-	}
-	if err := svc.RecordCollected(ctx, claim.Attempt.ID, domain.CollectedResult{OutputRef: report.ID, CleanupComplete: true}); err != nil {
-		t.Fatal(err)
+	reconcile, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	for {
+		if err := driver.ReconcileRun(reconcile, run.ID, false); err != nil {
+			t.Fatal(err)
+		}
+		attempts, err := state.Attempts(reconcile, run.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(attempts) == 1 && attempts[0].Status == domain.AttemptExited {
+			break
+		}
+		select {
+		case <-reconcile.Done():
+			t.Fatal(reconcile.Err())
+		case <-time.After(10 * time.Millisecond):
+		}
 	}
 	if err := kernel.NewCandidateDriver(svc, candidate.New(evidence, nil, nil)).Capture(ctx, claim.Attempt.ID); err != nil {
 		t.Fatal(err)

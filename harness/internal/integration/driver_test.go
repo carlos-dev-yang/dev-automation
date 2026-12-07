@@ -16,6 +16,7 @@ type lifecycleExecutor struct {
 	observation             domain.Observation
 	ref                     domain.ArtifactRef
 	onStart                 func()
+	collectedIdentity       domain.ExecutionIdentity
 }
 
 func (e *lifecycleExecutor) Start(context.Context, domain.StartRequest) (domain.StartObservation, error) {
@@ -33,7 +34,8 @@ func (e *lifecycleExecutor) Stop(context.Context, domain.ExecutionIdentity, stri
 	e.observation = domain.Observation{State: "exited"}
 	return e.observation, nil
 }
-func (e *lifecycleExecutor) Collect(context.Context, domain.ExecutionIdentity) (domain.ExecutionCollection, error) {
+func (e *lifecycleExecutor) Collect(_ context.Context, id domain.ExecutionIdentity) (domain.ExecutionCollection, error) {
+	e.collectedIdentity = id
 	e.collects++
 	if e.collectErr != nil {
 		return domain.ExecutionCollection{}, e.collectErr
@@ -62,6 +64,7 @@ func TestDriverCancelRacingStartDoesNotLoseCleanup(t *testing.T) {
 		}
 	}
 	driver := kernel.NewExecutionDriver(svc, executor)
+	seedOwnedResource(t, store, run)
 	effects, _ := store.PendingEffects(ctx, 10)
 	if err := driver.StartEffect(ctx, effects[0].ID); err != nil {
 		t.Fatal(err)
@@ -93,6 +96,7 @@ func TestDriverRestartObservesSpawnGapInsteadOfStartingAgain(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	seedOwnedResource(t, store, run)
 	effects, _ := store.PendingEffects(ctx, 10)
 	if _, err := svc.BeginStart(ctx, effects[0].ID); err != nil {
 		t.Fatal(err)
@@ -149,6 +153,9 @@ func TestDriverCancelsUnstartedAllocationWithoutSpendingCall(t *testing.T) {
 	if budget.Reserved != 0 || budget.Spent != 0 || executor.starts != 0 || executor.stops != 0 {
 		t.Fatalf("unstarted cancellation: %+v %+v", budget, executor)
 	}
+	if !executor.collectedIdentity.NotStartedConfirmed {
+		t.Fatal("kernel lost positive non-execution proof")
+	}
 	if _, err := svc.FinishRun(ctx, run.ID); err != nil {
 		t.Fatal(err)
 	}
@@ -171,6 +178,7 @@ func TestManagementRetriesRemainBoundedAcrossServiceRestart(t *testing.T) {
 	}
 	executor := &lifecycleExecutor{collectErr: errors.New("injected collection failure"), observation: domain.Observation{State: "exited"}}
 	driver := kernel.NewExecutionDriver(svc, executor)
+	seedOwnedResource(t, store, run)
 	effects, _ := store.PendingEffects(ctx, 10)
 	if err := driver.StartEffect(ctx, effects[0].ID); err != nil {
 		t.Fatal(err)
@@ -222,6 +230,7 @@ func TestReviewManagementTimeoutPersistsAndAllowsRemainingRetry(t *testing.T) {
 	}
 	executor := &timeoutCollection{lifecycleExecutor: lifecycleExecutor{ref: evidence(t, fs, "recovered output"), observation: domain.Observation{State: "exited"}}}
 	driver := kernel.NewExecutionDriver(svc, executor)
+	seedOwnedResource(t, store, run)
 	effects, _ := store.PendingEffects(ctx, 10)
 	if err := driver.StartEffect(ctx, effects[0].ID); err != nil {
 		t.Fatal(err)

@@ -1,6 +1,10 @@
 package domain
 
 type StartRequest struct {
+	Input                                              ArtifactRef
+	Binding                                            ExecutionBinding
+	Resource                                           *Resource
+	Mutable                                            bool
 	OperationKey                                       string
 	AttemptID                                          AttemptID
 	RunID                                              RunID
@@ -8,9 +12,10 @@ type StartRequest struct {
 	Deadline                                           int64
 }
 type ExecutionIdentity struct {
-	AttemptID    AttemptID
-	OperationKey string
-	Handle       ExecutionHandle
+	NotStartedConfirmed bool
+	AttemptID           AttemptID
+	OperationKey        string
+	Handle              ExecutionHandle
 }
 type Observation struct {
 	NotStartedConfirmed bool

@@ -178,3 +178,11 @@ Start의 started/not_started/unknown을 Attempt에 영속화한다. handle 부�
 첫 실제 provider는 darwin의 프로세스 그룹과 OS 시작 시각을 확인한다. Linux/Windows의 동등한 실행 식별/종료 구현은 활성화 전 별도 인수가 필요하다. 실행 marker는 operation별로 남기며 unknown spawn을 다시 시작하지 않는다. 종료한 프로세스의 stdout/stderr flush 완료와 물리 종료는 구분한다. 출력 잘림·WaitDelay·기한 초과를 기록해 후속 판정이 이를 정상 보고로 오인하지 않게 한다. leader가 사라진 후 소유 확인할 수 없는 자식은 blocked이며 호스트 전체 프로세스 청소를 시도하지 않는다.
 
 spawn 뒤 marker 저장 실패로 disk에 PID 없는 `starting`이 남았더라도 kernel effect에 부분 identity가 보존됐다면 제한된 복구가 가능하다. 동일 operation marker·저장된 hint·실제 OS birth/group을 함께 대조하고, 그 identity만 복원한 뒤 기존 Stop/Collect를 사용한다. marker 부재, 다른 birth/group, 이미 다른 handle이 있는 경우는 채택하지 않는다. 이 과정은 실행을 다시 시작하거나 출력 flush/exit 정보를 만들어내지 않는다. 관리자 재생성 테스트는 이전 메모리 없이 검증하며 회수 증거가 없으면 계속 blocked다.
+
+### 첫 로컬 CLI 연결
+
+`localexec`는 immutable input artifact와 execution binding, 현재 소유 Resource를 StartRequest로 받는다. 동일 operation의 runtime marker가 있으면 입력 오류가 있더라도 이미 실행됐을 가능성을 없애지 않고 unknown으로 반환한다. `exec --ephemeral`, 명시 model/effort, schema 파일과 stdin을 사용하며 조회/평가는 read-only, 변경 작업은 workspace-write 정책을 요청한다. 기존 execpolicy 규칙을 끄거나 sandbox 우회 플래그를 사용하지 않는다. CLI 버전/기능 인수 없이 설정 문자열만으로 실효 정책 지원을 주장하지 않는다.
+
+보고서 파일과 bounded stdout/stderr를 별도 artifact로 회수한다. 필수 출력 미완료·비정상 exit·시간 초과·잘림이 있으면 출력 JSON이 문법적으로 맞아도 정상 completed/PASS 보고로 전달하지 않는다. 저장 실패는 evidence 대기다. allocated 취소처럼 커널이 start effect 미발급을 확인한 경우에만 NotStartedConfirmed를 전달하여 프로세스 없는 회수를 완료한다. 파일/marker 부재는 그 증거가 아니다.
+
+Go helper 프로세스는 provider의 argv/stdin/환경·출력을 검증하는 인수 경계다. 유료 모델의 실제 능력/인증·MCP 연결 인수와 구분한다. 공식 참고: [CLI reference](https://developers.openai.com/codex/cli/reference/).

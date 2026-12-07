@@ -1,0 +1,214 @@
+//go:build darwin
+
+package planning_test
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"os"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	gitadapter "github.com/carlos-dev-yang/dev-automation/harness/internal/adapters/git"
+	"github.com/carlos-dev-yang/dev-automation/harness/internal/adapters/localexec"
+	"github.com/carlos-dev-yang/dev-automation/harness/internal/adapters/process"
+	"github.com/carlos-dev-yang/dev-automation/harness/internal/domain"
+	"github.com/carlos-dev-yang/dev-automation/harness/internal/workflow"
+)
+
+// The helper consumes the actual provider argv/stdin/environment through an OS
+// process. It never calls a paid model and never changes production dispatch.
+func TestHarnessCLIProcess(t *testing.T) {
+	scenario := os.Getenv("HARNESS_CLI_FIXTURE")
+	if scenario == "" {
+		return
+	}
+	args := os.Args
+	value := func(key string) string {
+		i := slices.Index(args, key)
+		if i < 0 || i+1 >= len(args) {
+			return ""
+		}
+		return args[i+1]
+	}
+	prompt, err := io.ReadAll(io.LimitReader(os.Stdin, 4<<20))
+	if err != nil || !bytes.Contains(prompt, []byte("원문 payload")) || value("-m") != "small" || value("-s") != "read-only" || !slices.Contains(args, "--ephemeral") || !slices.Contains(args, "model_reasoning_effort=\"low\"") || os.Getenv("RD_ATTEMPT_TOKEN") == "" {
+		os.Exit(21)
+	}
+	if _, err := os.Stat(value("--output-schema")); err != nil {
+		os.Exit(22)
+	}
+	if scenario == "wait" {
+		time.Sleep(time.Minute)
+		os.Exit(23)
+	}
+	fmt.Println(`{"type":"thread.started","thread_id":"fixture-session"}`)
+	fmt.Println(`{"type":"turn.completed","usage":{"input_tokens":10,"output_tokens":8}}`)
+	if scenario == "truncated" {
+		fmt.Print(strings.Repeat("x", 2<<20))
+	}
+	if scenario != "missing_report" {
+		raw, _ := json.Marshal(domain.WorkerReport{SchemaVersion: "v2", Intent: "completed", Summary: "Answer ready", ProgressRef: "answer", Checks: []string{}, Risks: []string{}, EvidenceRefs: []string{}, Artifact: &domain.ArtifactDelivery{Format: "markdown", Content: "실제 프로세스가 반환한 답변"}})
+		if err := os.WriteFile(value("-o"), raw, 0600); err != nil {
+			os.Exit(24)
+		}
+	}
+	if scenario == "nonzero" {
+		os.Exit(7)
+	}
+	os.Exit(0)
+}
+
+type cliFixtureProcess struct {
+	*process.Manager
+	scenario string
+}
+
+type localSource struct{ calls int }
+
+func (s *localSource) Inspect(_ context.Context, r domain.Resource) (gitadapter.Snapshot, error) {
+	s.calls++
+	return gitadapter.Snapshot{Path: r.Worktree.Path, CommonDir: r.Worktree.CommonDir, Branch: r.Worktree.Branch, OID: r.Worktree.BaseOID, Dirty: s.calls > 1}, nil
+}
+
+func (p cliFixtureProcess) Start(ctx context.Context, spec process.Spec) (process.StartResult, error) {
+	executable, err := os.Executable()
+	if err != nil {
+		return process.StartResult{Outcome: "not_started"}, err
+	}
+	spec.Executable = executable
+	spec.Args = append([]string{"-test.run=^TestHarnessCLIProcess$", "--"}, spec.Args...)
+	spec.Env = append(spec.Env, "HARNESS_CLI_FIXTURE="+p.scenario, "GORACE=atexit_sleep_ms=0")
+	return p.Manager.Start(ctx, spec)
+}
+
+func TestLocalExecutorConsumesApprovedInputAndCollectsBoundedProcessEvidence(t *testing.T) {
+	for _, scenario := range []string{"answer", "missing_report", "nonzero", "truncated", "wait", "source_changed"} {
+		t.Run(scenario, func(t *testing.T) {
+			compiler, evidence, run, cap, _ := fixture(t)
+			ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+			defer cancel()
+			var workspace domain.WorkspaceID
+			var generation int64
+			if scenario == "source_changed" {
+				workspace = "run:run"
+				generation = 1
+			}
+			plan, err := compiler.Compile(ctx, run, workflow.Assessment{Intent: "inquiry", RequirementsClear: true}, "lean", workspace)
+			if err != nil {
+				t.Fatal(err)
+			}
+			run.Status = domain.RunActive
+			step := domain.Step{ID: "answer", RunID: run.ID, PlanRevision: 1, Spec: plan.Steps[0]}
+			ready, err := compiler.Prepare(ctx, domain.InputScope{Run: run, Plan: plan, Step: step, Role: "reader", Purpose: "work", Generation: generation})
+			if err != nil {
+				t.Fatal(err)
+			}
+			manager, err := process.Open(t.TempDir())
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer manager.Close()
+			executor, err := localexec.Open(t.TempDir(), cliFixtureProcess{manager, scenario}, &localSource{}, evidence, localexec.Config{Executable: "/registered/codex", Version: cap.Version, Models: cap.Models, Efforts: cap.Efforts})
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer executor.Close()
+			request := domain.StartRequest{OperationKey: "attempt:local", AttemptID: "local", RunID: run.ID, Role: "reader", Purpose: "work", Token: "ephemeral-token", InputRef: ready.Manifest.ID, Input: ready.Manifest, SessionPolicy: "fresh", Deadline: time.Now().Add(5 * time.Second).UnixMilli(), Binding: domain.ExecutionBinding{RunID: run.ID, StepID: step.ID, PlanRevision: 1, PlanHash: plan.ContractHash, Role: "reader", Purpose: "work"}}
+			if scenario == "source_changed" {
+				request.Binding.WorkspaceID, request.Binding.Generation = workspace, generation
+				request.CWD = t.TempDir()
+				request.Resource = &domain.Resource{ID: "workspace:run", OwnerRunID: run.ID, WorkspaceID: workspace, Kind: "worktree", Ownership: "exclusive", State: "present", Worktree: domain.WorktreeSpec{Path: request.CWD, RepoPath: "/registered/repo", CommonDir: "/registered/repo/.git", Branch: "refs/heads/codex/run", BaseOID: strings.Repeat("a", 40), OwnerToken: "owned"}}
+			}
+			wrong := request
+			wrong.Binding.StepID = "foreign"
+			if started, err := executor.Start(ctx, wrong); err == nil || started.Outcome != "not_started" {
+				t.Fatal("foreign input execution authorized")
+			}
+			started, err := executor.Start(ctx, request)
+			if err != nil || started.Outcome != "started" {
+				t.Fatalf("start: %+v %v", started, err)
+			}
+			id := domain.ExecutionIdentity{AttemptID: request.AttemptID, OperationKey: request.OperationKey, Handle: started.Handle}
+			defer func() {
+				executor.Stop(context.Background(), id, "test_cleanup")
+				executor.Collect(context.Background(), id)
+			}()
+			if repeated, err := executor.Start(ctx, request); err == nil || (repeated.Outcome != "unknown" && scenario != "source_changed") {
+				t.Fatal("same operation respawned")
+			}
+			if scenario == "wait" {
+				observed, err := executor.Stop(ctx, id, "cancelled")
+				if err != nil || observed.State != "exited" {
+					t.Fatalf("cancel: %+v %v", observed, err)
+				}
+			} else {
+				for {
+					observed, err := executor.Observe(ctx, id)
+					if err != nil {
+						t.Fatal(err)
+					}
+					if observed.State == "exited" {
+						break
+					}
+					select {
+					case <-ctx.Done():
+						t.Fatal(ctx.Err())
+					case <-time.After(10 * time.Millisecond):
+					}
+				}
+			}
+			collected, err := executor.Collect(ctx, id)
+			if err != nil || !collected.CleanupComplete || !collected.Output.Valid() || !collected.Transcript.Valid() {
+				t.Fatalf("collection: %+v %v", collected, err)
+			}
+			raw, err := evidence.Read(ctx, collected.Output)
+			if err != nil {
+				t.Fatal(err)
+			}
+			report, parseErr := domain.ParseWorkerReport(raw)
+			if scenario == "answer" || scenario == "source_changed" {
+				if parseErr != nil || report.Artifact == nil || report.Artifact.Content != "실제 프로세스가 반환한 답변" {
+					t.Fatalf("lost output: %s %v", raw, parseErr)
+				}
+			} else if parseErr == nil {
+				t.Fatal("incomplete/failed execution produced accepted report")
+			}
+			if scenario == "source_changed" && !collected.Dirty {
+				t.Fatal("read-only source modification omitted")
+			}
+			transcript, err := evidence.Read(ctx, collected.Transcript)
+			if err != nil || strings.Contains(string(transcript), "ephemeral-token") {
+				t.Fatal("transcript missing or token persisted")
+			}
+		})
+	}
+}
+
+func TestLocalExecutorRequiresPositiveNonExecutionProof(t *testing.T) {
+	_, evidence, _, cap, _ := fixture(t)
+	manager, err := process.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer manager.Close()
+	executor, err := localexec.Open(t.TempDir(), manager, nil, evidence, localexec.Config{Executable: "/registered/codex", Version: cap.Version, Models: cap.Models, Efforts: cap.Efforts})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer executor.Close()
+	id := domain.ExecutionIdentity{AttemptID: "unstarted", OperationKey: "attempt:unstarted"}
+	if _, err := executor.Collect(context.Background(), id); err == nil {
+		t.Fatal("missing marker treated as not started")
+	}
+	id.NotStartedConfirmed = true
+	result, err := executor.Collect(context.Background(), id)
+	if err != nil || !result.CleanupComplete || !result.Output.Valid() {
+		t.Fatalf("proven unstarted cancellation stuck: %+v %v", result, err)
+	}
+}

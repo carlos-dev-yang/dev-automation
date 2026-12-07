@@ -41,6 +41,7 @@ func TestCollectedWorkerQuestionPersistsBeforeSameRunResume(t *testing.T) {
 			transcript := evidence(t, fs, "stdout and stderr evidence")
 			executor := &reportedExecutor{lifecycleExecutor: lifecycleExecutor{ref: report, observation: domain.Observation{State: "exited"}}, transcript: transcript}
 			driver := kernel.NewExecutionDriver(svc, executor)
+			seedOwnedResource(t, store, run)
 			effects, _ := store.PendingEffects(ctx, 10)
 			if err := driver.StartEffect(ctx, effects[0].ID); err != nil {
 				t.Fatal(err)
