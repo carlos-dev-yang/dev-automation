@@ -278,3 +278,10 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - a1fd7ef..0220130 독립 리뷰의 예약어 충돌을 수용했다. project ID `global`이 등록된 뒤 전역 activation과 같은 키를 쓰는 반례를 Red로 확인했다.
 - project 등록에서 정확한 예약어 `global`을 거부한다. 저장 전 검증하며 다른 프로젝트 식별자의 허용 문자는 그대로다. 현재 문자열 scope 모델에서는 전역과 프로젝트 이름 공간을 혼동하지 않도록 이 제약을 유지한다.
 - 집중 등록 시나리오 Green. 운영 DB의 기존 global 프로젝트 자동 변경/삭제는 수행하지 않는다.
+
+### I06 경량 workflow 선택과 검증 하한
+
+- 조회·비규범 문서·한 Slice 코드의 정상 분기, 모호한 요구/외부 쓰기 위험/규범 문서/상위 경로를 경량 경로로 낮추지 않는 시나리오를 선작성했다. lean 설정에서 B 평가 또는 필수 기계 검사를 제거하거나 gate 예비분을 줄이는 반례도 Green.
+- 순수 Go registry가 inquiry(추가 평가자 0), quick-document(경량 평가자 1), quick-code(독립 평가자 2와 필수 기계 검사)의 초기 하한을 소유한다. P2 quick 경로는 한 work Step만 열고 임의 settings로 extra 단계나 DSL을 추가하지 않는다.
+- Assessment는 명시적인 계획 판단이며 실제 쓰기 권한/격리 보장이 아니다. 변경 결과의 실제 범위 검사는 별도 후보 검증에 연결해야 한다. 파일 수만으로 위험을 판단하지 않는다.
+- focused workflow/lint Green. 실제 snapshot 계획 compiler와 provider 연결은 다음 단위다.
