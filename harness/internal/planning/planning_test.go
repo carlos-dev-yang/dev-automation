@@ -445,6 +445,11 @@ func TestEvaluatorInputUsesPlanHashAndCannotBorrowAnotherBatch(t *testing.T) {
 	target := domain.Target{Kind: domain.TargetCommit, Commit: &domain.CommitTarget{RepoID: "r", OID: "candidate"}}
 	scope := domain.InputScope{Run: run, Plan: plan, Step: domain.Step{ID: "step", RunID: run.ID, PlanRevision: 1, Spec: plan.Steps[0]}, Role: "reviewer-a", Purpose: "evaluate", Generation: 2,
 		Batch: &domain.EvaluationBatch{ID: "batch", RunID: run.ID, StepID: "step", PlanRevision: 1, Generation: 2, Target: target, ContractHash: plan.ContractHash, Roles: plan.Steps[0].RequiredRoles, Requirements: plan.Steps[0].Requirements, Checks: plan.Steps[0].Checks}}
+	scope.Batch.Status = "checks"
+	scope.Batch.CheckResults = []domain.CheckResult{{ID: "test", Target: target, DefinitionHash: "approved-test", Verdict: domain.Pass, Output: save(t, store, map[string]string{"check": "passed"})}}
+	candidateManifest := save(t, store, map[string]string{"changes": "public candidate manifest"})
+	candidateReport := save(t, store, map[string]string{"summary": "submitted worker result"})
+	scope.Candidate = &domain.Candidate{StepID: "step", AttemptID: "worker", PlanRevision: 1, Generation: 2, Target: target, Manifest: candidateManifest, Report: candidateReport}
 	ref, err := compiler.Prepare(ctx, scope)
 	if err != nil {
 		t.Fatal(err)
@@ -453,6 +458,15 @@ func TestEvaluatorInputUsesPlanHashAndCannotBorrowAnotherBatch(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if loaded.Manifest.SummaryKind != "acceptance" || !strings.Contains(string(loaded.Prompt), candidateManifest.ID) || !strings.Contains(string(loaded.Prompt), "public candidate manifest") {
+		t.Fatal("evaluator cannot inspect fixed candidate evidence")
+	}
+	savedCandidate := scope.Candidate
+	scope.Candidate = nil
+	if _, err := compiler.Prepare(ctx, scope); err == nil {
+		t.Fatal("evaluation without candidate evidence accepted")
+	}
+	scope.Candidate = savedCandidate
 	var contract domain.ExecutionContract
 	if err := domain.DecodeStrict(loaded.Contract, &contract); err != nil {
 		t.Fatal(err)

@@ -87,6 +87,14 @@ func evaluatorInputScope(ctx context.Context, tx ports.StateTx, id, role string)
 		return scope, err
 	}
 	scope.Batch = &batch
+	candidate, err := tx.ReadCandidate(ctx, step.ID)
+	if err != nil {
+		return scope, err
+	}
+	if candidate.AttemptID != step.CurrentAttemptID || candidate.PlanRevision != batch.PlanRevision || candidate.Generation != batch.Generation || !candidate.Target.Equal(batch.Target) {
+		return scope, domain.ErrConflict
+	}
+	scope.Candidate = &candidate
 	return scope, nil
 }
 func (s *Service) prepareClaimInput(ctx context.Context, id domain.StepID) (domain.InputScope, domain.ReadyInput, error) {

@@ -584,3 +584,9 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - `91f8e86` full 통과: lint/vet/실제 경계 차단/race/build/JSON fuzz/실제 preview binary smoke. app의 실제 임시 HTTP/OS 시나리오는 race suite에 포함되며 이 결과가 유료 provider나 G1/G2 운영 인수 완료를 뜻하지 않는다. smoke 출력의 오래된 ‘managed runtime 미구현’ 문구를 실제 분리된 검증 범위로 교정했다.
 - 독립 리뷰 `597f665..91f8e86` 지적 수용: 800 KiB stdout은 capture 한도 이내지만 base64 evidence가 1 MiB를 넘어서 정리 parser만 거부했다. 실제 helper 출력으로 Red 재현 후 producer/consumer가 같은 4 MiB 상수를 사용하게 교정했다. 중복 키·필드·깊이 strict 검증은 유지한다.
 - 큰 로그에서도 hash 불일치 삭제 차단, 정상 삭제/관측 복구/멱등과 원본 evidence 보존을 집중 race로 확인하고 lint 통과. 같은 작은 교정 때문에 full을 다시 반복하지 않는다.
+
+### 독립 평가의 공개 후보 증거 입력
+
+- 실제 변경 수직 경로를 조립하며 evaluator 입력에 고정 target만 있고 후보 manifest/보고서 참조가 누락된 것을 확인했다. 참조를 모델이 추측하도록 두지 않고 Red→Green으로 커널의 현재 Candidate와 batch를 함께 authority에 묶었다.
+- 평가 입력에는 공개 후보 manifest·최종 제출 보고서와 target에 결합된 PASS 검사 결과/증거 참조를 제공한다. 다른 평가자의 세션·초안은 공유하지 않는다. 성공 검사 원문을 매 역할마다 복제하지 않으며 참조의 실제 hash는 확인한다. 필수 입력 한도는 그대로 적용한다.
+- planning/integration 영향 시나리오 race 및 전체 lint 통과. Candidate JSON 표현에 snake_case 필드를 명시했으며 SQLite 컬럼 저장 방식은 바뀌지 않는다.

@@ -26,7 +26,10 @@ type verificationEvidence struct {
 }
 
 func (c *Compiler) continuation(ctx context.Context, scope domain.InputScope) (*contextassembly.Summary, error) {
-	if scope.Purpose == "work" || scope.Purpose == "evaluate" {
+	if scope.Purpose == "evaluate" {
+		return c.acceptanceSummary(ctx, scope)
+	}
+	if scope.Purpose == "work" {
 		return nil, nil
 	}
 	a := scope.Previous

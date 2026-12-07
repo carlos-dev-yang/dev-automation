@@ -11,6 +11,7 @@ type InputScope struct {
 	Generation    int64
 	Batch         *EvaluationBatch
 	PreviousBatch *EvaluationBatch
+	Candidate     *Candidate
 	Role, Purpose string
 	Previous      *Attempt
 	Receipt       *Receipt
@@ -21,7 +22,14 @@ func (a InputScope) SameAuthority(b InputScope) bool {
 	if !a.Source.Equal(b.Source) || a.Run.ID != b.Run.ID || a.Run.Version != b.Run.Version || a.Step.ID != b.Step.ID || a.Step.Version != b.Step.Version || a.Run.PlanRevision != b.Run.PlanRevision || a.Workspace != b.Workspace || a.Generation != b.Generation || a.Role != b.Role || a.Purpose != b.Purpose {
 		return false
 	}
-	return sameBatchAuthority(a.Batch, b.Batch) && sameBatchAuthority(a.PreviousBatch, b.PreviousBatch)
+	return sameBatchAuthority(a.Batch, b.Batch) && sameBatchAuthority(a.PreviousBatch, b.PreviousBatch) && sameCandidateAuthority(a.Candidate, b.Candidate)
+}
+
+func sameCandidateAuthority(a, b *Candidate) bool {
+	if a == nil || b == nil {
+		return a == nil && b == nil
+	}
+	return a.StepID == b.StepID && a.AttemptID == b.AttemptID && a.PlanRevision == b.PlanRevision && a.Generation == b.Generation && a.Target.Equal(b.Target) && a.Manifest == b.Manifest && a.Report == b.Report
 }
 
 func sameBatchAuthority(a, b *EvaluationBatch) bool {

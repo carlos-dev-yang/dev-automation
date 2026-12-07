@@ -9,10 +9,11 @@ type CandidateObservation struct {
 	OwnershipKnown bool        `json:"ownership_known"`
 }
 type Candidate struct {
-	StepID           StepID
-	AttemptID        AttemptID
-	PlanRevision     int64
-	Generation       int64
-	Target           Target
-	Manifest, Report ArtifactRef
+	StepID       StepID      `json:"step_id"`
+	AttemptID    AttemptID   `json:"attempt_id"`
+	PlanRevision int64       `json:"plan_revision"`
+	Generation   int64       `json:"generation"`
+	Target       Target      `json:"target"`
+	Manifest     ArtifactRef `json:"manifest"`
+	Report       ArtifactRef `json:"report"`
 }
