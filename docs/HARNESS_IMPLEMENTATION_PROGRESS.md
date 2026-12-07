@@ -667,3 +667,10 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - migration023: 모델 시간 counter와 Attempt별 예약량을 추가했다. worker 및 A/B 전체의 호출/시간/발급을 같은 tx에서 예약한다. 실제 초과 시간은 그대로 정산하고 다음 A/B가 부족하면 부분 발급 없이 rollback한다. 미관측 시간은 예약 유지, 미실행 증명은 반환, 회수 재전송은 중복 차감하지 않는다.
 - 실제 SQLite 시나리오(known/unknown/overrun/not_started), 승인 snapshot·legacy 계약, app 코드/문서/MCP 흐름 집중 race/lint 통과. HTTP budget 조회에서 실제 Attempt elapsed 합계와 집계 원장이 일치함을 확인했다.
 - 자기 대조: 모델 프로세스 실행 시간 admission이며 사용자 대기·기계 검사·Stop/Collect 관리 시간과 분리한다. 모델 청구 시간/금액 hard cap이라고 주장하지 않는다. 토큰/금액은 관측 원장만 있고 상한 집행·예산 확장/재개는 후속이다.
+
+### Run 한정 예산 증액 승인
+
+- 시간 예산 커밋 `14a77a0`. `7da3618..14a77a0` 독립 리뷰에서 새 핵심 계약 위반 없음(정적 검토, 전체 재실행 없음).
+- 실제 SQLite 경합/재전송/서비스 재구성, stale·본문 충돌·overflow·취소 거부와 실제 HTTP owner/worker 경계 테스트 선작성 Red→Green. 승인 원장(migration024)·증액 counter·Run CAS·event를 함께 저장한다. 증액은 spent/reserved/필수 gate 예비분을 초기화하지 않는다.
+- 인증된 CLI/HTTP `run grant_budget`와 `read budget.grants`를 연결했다. 승인 사유·전후 상한·기존 사용량이 남으며 plan/설정 개정과 분리한다. legacy 시간 counter의 사후 활성화는 거부한다.
+- 증액만으로 cleanup_required 등 대기를 해제하지 않는다. 별도 재개 predicate 구현이 다음 단위다. 관련 integration/protocol race 및 lint 통과. 전체 phase 검증은 아직 반복하지 않음.

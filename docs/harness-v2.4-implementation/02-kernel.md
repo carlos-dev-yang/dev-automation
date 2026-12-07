@@ -144,3 +144,9 @@ migration023은 호출 budget과 별도의 모델 시간 counter와 Attempt별 �
 `read resource_type=budget`는 Run 소유자에게 calls와 model_time_millis의 limit/spent/reserved/gate_reserve를 제공한다. 이 시간은 모델 프로세스의 실제 경과 시간이며 사용자 대기·검사/종료 관리 시간·provider 청구 시간과 구분한다. 기계 검사와 Stop/Collect의 별도 기한을 이 예산 부족 때문에 생략하지 않는다. provider 토큰 hard cap·금액 상한 집행은 아직 미지원이고 관측 usage 원장으로만 제공한다.
 
 이전 snapshot에 명시적 시간 한도가 없으면 기존 호출 수·Attempt 기한의 유한 경계를 그대로 유지하며 `legacy_call_deadline_bound`로 표시한다. 새 compiler는 시간 counter를 항상 확정하고 `reserved_elapsed`로 표시한다. 승인 source에 명시된 시간 한도를 snapshot에서 제거하는 것은 허용하지 않는다. 상한 확장/재개는 별도 권한 있는 명령으로 처리하며 현재 counter를 초기화하지 않는다.
+
+### Run 한정 예산 증액
+
+`run grant_budget` / `POST /v1/run/grant_budget`는 소유자의 인증과 `budget_grant.command_id`, `expected_version`, 양수 증액분(`additional_calls`, `additional_model_time_millis`), `reason`을 받는다. Run version CAS, counter 증가, 승인 원장, event를 한 tx에 기록한다. 같은 command와 본문의 재전송은 원래 승인 결과를 반환하고 다른 본문·stale version은 거부한다. 취소/terminal 이후 새 증액은 금지한다.
+
+이 명령은 해당 Run의 유효 상한만 늘린다. spent/reserved/gate reserve, immutable Plan/설정, 대기 이유는 유지한다. `read budget`에서 원래 값과 증액 승인 목록을 확인한다. 증액은 재개 권한이 아니며 별도 재개 명령이 중단 사유·미회수 실행·현재 Step 조건을 확인해야 한다. 기존 모델 시간 원장이 없는 legacy Run에 새 시간 제한을 덧씌우는 것은 미지원이다. 기존 실행의 예약을 만들어 내지 않는다.

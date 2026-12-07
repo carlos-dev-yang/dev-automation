@@ -26,6 +26,9 @@ type StateStore interface {
 	PendingDecision(context.Context, domain.RunID) (domain.Decision, error)
 }
 type StateTx interface {
+	FindBudgetGrant(context.Context, domain.RunID, string) (domain.BudgetGrantRecord, error)
+	InsertBudgetGrant(context.Context, domain.BudgetGrantRecord) error
+	BudgetGrants(context.Context, domain.RunID) ([]domain.BudgetGrantRecord, error)
 	FindAttemptByTokenHash(context.Context, string) (domain.Attempt, error)
 	ReadProject(context.Context, string) (domain.Project, error)
 	InsertProject(context.Context, domain.Project) error

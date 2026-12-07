@@ -47,9 +47,10 @@ func settleModelTime(ctx context.Context, tx ports.StateTx, a domain.Attempt) er
 }
 
 type RunBudget struct {
-	Calls           domain.Budget `json:"calls"`
-	ModelTimeMillis domain.Budget `json:"model_time_millis"`
-	ModelTimeMode   string        `json:"model_time_mode"`
+	Grants          []domain.BudgetGrantRecord `json:"grants"`
+	Calls           domain.Budget              `json:"calls"`
+	ModelTimeMillis domain.Budget              `json:"model_time_millis"`
+	ModelTimeMode   string                     `json:"model_time_mode"`
 }
 
 func (s *Service) ReadRunBudget(ctx context.Context, id domain.RunID, actor string) (RunBudget, error) {
@@ -67,6 +68,10 @@ func (s *Service) ReadRunBudget(ctx context.Context, id domain.RunID, actor stri
 			return err
 		}
 		result.ModelTimeMillis, err = tx.ReadModelTimeBudget(ctx, id)
+		if err != nil {
+			return err
+		}
+		result.Grants, err = tx.BudgetGrants(ctx, id)
 		return err
 	})
 	result.ModelTimeMode = "reserved_elapsed"

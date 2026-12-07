@@ -47,7 +47,7 @@ func (c *Client) Invoke(ctx context.Context, command string, request api.Request
 	return response, err
 }
 func (c *Client) Control(ctx context.Context, action string, request api.ControlRequest) (api.Response, error) {
-	if !slices.Contains([]string{"status", "cancel", "answer"}, action) {
+	if !slices.Contains([]string{"status", "cancel", "answer", "grant_budget"}, action) {
 		return api.Response{}, domain.ErrUnsupported
 	}
 	return c.call(ctx, "/v1/run/"+action, request)

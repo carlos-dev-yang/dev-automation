@@ -39,11 +39,12 @@ type RunStatus struct {
 	Cleanup  *CleanupView  `json:"cleanup,omitempty"`
 }
 type ControlRequest struct {
-	SchemaVersion string       `json:"schema_version"`
-	RunID         domain.RunID `json:"run_id"`
-	DecisionID    string       `json:"decision_id,omitempty"`
-	Version       int64        `json:"version,omitempty"`
-	Answer        string       `json:"answer,omitempty"`
+	BudgetGrant   *domain.BudgetGrantCommand `json:"budget_grant,omitempty"`
+	SchemaVersion string                     `json:"schema_version"`
+	RunID         domain.RunID               `json:"run_id"`
+	DecisionID    string                     `json:"decision_id,omitempty"`
+	Version       int64                      `json:"version,omitempty"`
+	Answer        string                     `json:"answer,omitempty"`
 }
 
 func NewManaged(service *kernel.Service, wake func(), options ...ManagedOption) *Service {
@@ -133,7 +134,12 @@ func (s *Service) Control(ctx context.Context, action string, req ControlRequest
 	if s.kernel == nil {
 		return nil, ErrKernelUnavailable
 	}
+	if action != "grant_budget" && req.BudgetGrant != nil {
+		return nil, domain.ErrInvalidRequest
+	}
 	switch action {
+	case "grant_budget":
+		return s.grantBudget(ctx, req, p)
 	case "status":
 		if req.DecisionID != "" || req.Answer != "" || req.Version != 0 {
 			return nil, domain.ErrInvalidRequest
@@ -162,4 +168,11 @@ func (s *Service) Control(ctx context.Context, action string, req ControlRequest
 	}
 	s.signal()
 	return s.status(ctx, req.RunID, p.Actor)
+}
+
+func (s *Service) grantBudget(ctx context.Context, req ControlRequest, p Principal) (any, error) {
+	if req.BudgetGrant == nil || req.Version != 0 || req.DecisionID != "" || req.Answer != "" {
+		return nil, domain.ErrInvalidRequest
+	}
+	return s.kernel.GrantRunBudget(ctx, req.RunID, p.Actor, *req.BudgetGrant)
 }
