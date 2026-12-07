@@ -1,10 +1,12 @@
+> **보관 문서 — 현재 구현 기준 아님.** 2026-12-07 V2.4로 대체. [현재 설계](../../HARNESS_V2_4_DESIGN.md)를 먼저 읽는다. 아래는 당시 논의·제안이며 현재 지시로 적용하지 않는다.
+
 # 하네스 V2 설계 비교 검토와 채택안
 
 작성일: 2026-12-06
 
 대상: [HARNESS_V2_DESIGN.md](HARNESS_V2_DESIGN.md)
 
-비교 기준: [기존 계획](HARNESS_EVOLUTION_PLAN.md), [외부 리뷰](HARNESS_EVOLUTION_REVIEW.md), [리뷰 응답](HARNESS_EVOLUTION_REVIEW_RESPONSE.md), [확정 의사결정](DECISION_HISTORY.md)
+비교 기준: [기존 계획](HARNESS_EVOLUTION_PLAN.md), [외부 리뷰](HARNESS_EVOLUTION_REVIEW.md), [리뷰 응답](HARNESS_EVOLUTION_REVIEW_RESPONSE.md), [확정 의사결정](../../DECISION_HISTORY.md)
 
 상태: 추가 교차 검토를 위한 제안. 원본 문서와 ADR을 변경하지 않는다. 항목 ID `V-01`~`V-15`로 후속 의견을 연결한다.
 

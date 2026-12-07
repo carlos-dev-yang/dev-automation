@@ -1,0 +1,110 @@
+> **보관 문서 — 현재 구현 기준 아님.** 2026-12-07 V2.4로 대체. [현재 설계](../../../HARNESS_V2_4_DESIGN.md)를 먼저 읽는다. 아래는 당시 논의·제안이며 현재 지시로 적용하지 않는다.
+
+# I07 — Git 동기화와 보호 브랜치 인수
+
+[오버뷰](README.md) · P2/G2-R · 선행 [I00](00-contracts.md)~[I03](03-execution-lifecycle.md), [I05](05-verification.md), [I06](06-quick-workflows.md)
+
+## 1. 책임과 신뢰 범위
+
+예정 위치: `internal/adapters/git/`, `internal/kernel/{sync,integration}.go`, 프로젝트별 baseline 설정. Git 동기화와 PR/서버 검사는 같은 포트 묶음 안에서도 별도 capability로 나눈다. 일반 외부 Operation 엔진은 만들지 않는다.
+
+작업 브랜치는 worker 직접 push를 허용하는 작업 공간이다. 하네스의 검증된 Sync 기록이 존재해도 현재 branch tip 전체가 검증됐다고 추정하지 않는다. 보호 브랜치의 인수 조건이 서버에서 실제 적용된 경우에만 검증된 통합 기준점으로 사용한다.
+
+새 문서를 구현한다는 지시 자체는 remote 추가·push·PR·merge·보호 설정 변경 권한이 아니다. 실제 Run의 actor/action/target 승인 범위를 확인한다.
+
+## 2. 프로젝트 IntegrationPolicy
+
+| 필드 | 의미 |
+|---|---|
+| remote_identity | URL뿐 아니라 접근 대상 저장소 식별. 로그에서 자격 정보 제거 |
+| work_branch_pattern | 허용된 작업 branch prefix/Run 연결 |
+| protected_targets | 기준점으로 사용할 branch 이름/패턴 |
+| baseline_mode | `off`, `manual`, `enforced` |
+| required_checks | 기계 검사·harness acceptance 검사와 신뢰 출처 |
+| approval_policy | 사람의 행동·후보 승인 조건, bypass 처리 |
+| merge_strategy | 첫 제공자가 실제 확인할 merge/squash/rebase 중 선택 |
+| policy_version / checked_at | 검증한 서버 규칙과 유효 조건 |
+
+off는 로컬/작업 브랜치 결과만 제공한다. manual은 사람 인수 운영이며 자동 강제 보장을 주장하지 않는다. enforced는 실제 규칙과 검사 출처 연결을 확인한 상태다. 인증된 actor가 규칙을 우회할 수 있거나 설정을 확인 못하면 자동 승격하지 않는다.
+
+## 3. Sync 상태와 멱등성
+
+SyncSpec: `operation_id, run_id, verdict_id, remote_identity, target_ref, target_oid, expected_remote_oid?, authority_ref`.
+
+`target_ref`는 설정된 작업 브랜치 범위 안이어야 한다. `target_oid`는 Verdict가 참조한 정확한 후보다. 현재 HEAD를 다시 읽어 대신 push하지 않는다. 해당 Verdict가 fast/checkpoint/final 중 무엇인지 표시한다.
+
+```text
+pending -> executing -> succeeded
+                    -> failed -> pending (한도 내)
+                    -> unknown -> remote 확인 -> succeeded/failed/waiting
+pending -> cancelled (발송 전 취소)
+```
+
+발송 의도와 권한·후보 확인을 DB에 저장한 뒤 Git 호출을 수행한다. 정상 push는 force 없이 지정 refspec으로 수행한다. 원격 충돌을 자동 pull/merge로 해결하지 않는다. 그 과정은 후보를 바꾸므로 별도 재계획·재검증이다.
+
+같은 operation의 동일 payload 재전송은 기존 결과를 반환한다. response가 유실되면 remote ref를 조회한다. target tip 일치, 목표가 이력에만 존재, 전혀 다른 tip을 구분한다. 목표가 과거에 있었음을 확인했어도 현재 tip을 검증된 후보라고 보고하지 않는다. 자동 재시도 가능 여부를 명시적 상태로 정한다.
+
+한도 내 실패 뒤 `Waiting(sync_failed)`로 통일한다. Verdict는 유지하되 새 작업은 멈춘다. 동기화 확인·재시도는 관리 effect로 수행할 수 있다. 오프라인 계속 진행은 첫 구현에서 제공하지 않는다.
+
+## 4. 보호 브랜치 인수 흐름
+
+```text
+final Verdict + candidate
+  -> 작업 branch Sync
+  -> 승인된 PR 생성/갱신 (PR identity 저장)
+  -> current head/base 확인
+  -> integration 검사와 harness acceptance 판정 연결
+  -> 현재 대상에 대한 사람 인수 조건 확인
+  -> 서버의 required checks/PR 규칙 확인
+  -> 승인 범위 안에서 merge 요청 또는 사용자의 merge 대기
+  -> 실제 merge 결과 확인
+  -> Integration 기록 + merged goal 평가
+```
+
+`pr_ready` goal은 PR과 현재 후보·검사/승인 준비 상태를 제공하는 단계다. `merged` goal은 실제 결과를 확인해야 한다. PR이 생성됐거나 server가 merge 요청을 접수했다고 merged로 기록하지 않는다.
+
+Integration 기록: PR identity, head_oid, base_oid, tested_target_oid/tree, contract_hash, final_verdict_ids, evidence_manifest, decision_ids, required_check observations, resulting_oid, merge_strategy, policy_version, exception 여부.
+
+## 5. 신뢰하는 acceptance 검사
+
+인수 검사는 최소한 다음을 확인한다.
+
+1. 보고된 final Verdict가 현재 Run·계획·후보와 일치하고 취소/무효화되지 않았다.
+2. required 기계 검사·A/B·증거가 유효하다. checkpoint PASS는 final로 인정하지 않는다.
+3. PR head와 기준 브랜치의 통합 대상이 검사 대상에 대응한다. 후보 갱신 후 과거 상태를 그대로 쓰지 않는다.
+4. 필요한 actor 승인과 보호 경로 확인이 해당 행동·대상에 유효하다.
+5. 결과 출처가 프로젝트가 신뢰한 검사 제공자다. worker의 PR 설명·임의 상태 업데이트가 아니다.
+
+초기 구현 후보는 trusted reporter가 읽기 전용으로 Run/증거를 조회해 지정된 required check를 게시하는 방식이다. 또는 신뢰 환경의 CI가 같은 계약을 확인할 수 있다. 둘 중 하나를 선택하고 실제 연결을 검증하기 전에는 enforced 모드를 열지 않는다. 로컬 runtime이 원격 CI에 자동 접근 가능하다고 가정하지 않는다. 필요한 증거 전달 범위·민감정보·인증을 명시한다.
+
+검사 제공자의 자격 증명을 worker 요청에 전달하지 않는다. 후보의 workflow 파일이 인수 조건 자체를 변경하면 고정된 정책/검사 원본과 비교하고 control-change 절차를 따른다. 같은 사용자 호스트 변조까지 방어하는 원격 서명 체계를 첫 버전에 추가하지는 않는다. 해당 신뢰 한계는 baseline 운영 전제다.
+
+서버는 PR 경유·필수 검사·출처·우회 정책을 집행하고 커널은 후보/계약 대응을 집행한다. 하나가 다른 하나를 대신하지 않는다. 실제 제공자 설정은 [V2.3 §10](../HARNESS_V2_3_DESIGN.md)의 공식 문서 근거와 선택한 API 버전으로 구현한다.
+
+## 6. 기준 브랜치 전진과 SHA 변경
+
+현재 PR head와 base를 읽고 integration 검사 대상을 만든다. base 변경·새 push·충돌 해결이 발생하면 필요한 검증을 재수행하고 오래된 approval/check를 수락하지 않는다. 이미 유효한 evidence 재사용은 추후 별도 입력 일치 계약이 있을 때만 도입한다.
+
+실제 merge 결과는 squash/rebase로 SHA가 달라질 수 있다. 후보 SHA의 단순 일치가 아니라 검사한 통합 내용·기준·전략과 resulting_oid의 관계를 확인한다. 관계를 확인 못하면 `integration_required` 대기로 남긴다. 보호 브랜치의 도달 가능한 모든 중간 commit을 개별 평가했다고 주장하지 않는다.
+
+branch protection 설정이 바뀌었거나 확인 기록이 유효하지 않으면 새 인수 전에 재확인한다. 기존 결과의 당시 policy_version은 보존한다. 사람이 bypass를 사용한 결과는 exception으로 구분하고 정상 강제 경로의 통계에 섞지 않는다.
+
+## 7. 취소·결과 불명·복구
+
+- 취소 확인과 effect 발송 사이의 경합을 줄이기 위해 발송 직전 현재 상태·행동 권한을 확인한다. DB와 원격 요청의 원자성은 없으므로 in-flight 요청이 취소 후 도착할 수 있음을 기록한다.
+- 취소 후 새로운 push/merge 요청은 만들지 않는다. 이미 발송한 요청은 원격 상태를 확인한다. remote merge가 완료됐어도 로컬 취소 이력을 지우지 않는다.
+- PR 생성 응답 유실은 저장한 Run marker/제공자 식별로 기존 PR을 조회한다. 조회가 불확실하면 두 번째 PR을 자동 생성하지 않는다.
+- 공개한 히스토리의 복구는 새 revert/복구 commit으로 쌓고 새 후보를 검증하는 것이 기본이다. 이전 체크포인트로 reset한 뒤 자동 force push하지 않는다.
+- sync 실패는 게이트 FAIL이 아니다. 모델에게 코드를 고치게 보내지 않는다.
+
+## 8. 구현 Slice·테스트
+
+| Slice | 구현 | 인수 |
+|---|---|---|
+| I07-S1 | local Git Sync + effect 저장 | 임시 bare remote, T12 target SHA·응답 유실·충돌 |
+| I07-S2 | PR identity·조회·상태 기록 | 중복 PR 방지, pr_ready/merged 구분 |
+| I07-S3 | acceptance reporter·정책 확인 | T13/T15 누락 gate·worker 주장·출처 거부 |
+| I07-S4 | head/base/result 대응 | T14 새 push·base 전진·선택 merge strategy |
+| I07-S5 | 취소·unknown reconciliation | T16 in-flight 효과·취소 이력·자동 force 없음 |
+
+local bare remote는 Git 동기화 검증일 뿐 서버 보호 증거가 아니다. G2-R에는 승인된 테스트 저장소에서 실제 보호 규칙·검사 출처·정상/거절 경로를 확인한 기록이 필요하다. 운영 저장소 설정을 테스트 중 임의 변경하지 않는다.

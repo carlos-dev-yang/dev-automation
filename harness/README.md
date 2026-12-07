@@ -1,4 +1,4 @@
-# 하네스 v2 재구축 기반
+# 하네스 V2.4 재구축 기반
 
 2026-12-06 사용자의 전체 제거 요청에 따라 v1 Go 구현과 전용 테스트를 모두 제거했습니다. 현재 실행 가능한 하네스, CLI, MCP, HTTP 서버, Telegram 연결은 없습니다. 조회 서비스나 성공 응답용 stub도 남기지 않았습니다.
 
@@ -56,4 +56,4 @@ bash scripts/verify-go.sh full
 - 실행 패키지가 생기면 `full`에 runtime smoke가 필요합니다. `scripts/smoke-harness.sh`는 임시 작업공간·런타임만 사용해야 합니다.
 - 기존 패키지에 고정된 depguard 규칙은 제거했습니다. 새 커널의 포트·의존 관계가 정해질 때 경계 규칙과 반례를 함께 추가해야 합니다.
 
-[v2 설계](../docs/HARNESS_V2_DESIGN.md)와 [통합 반영안](../docs/HARNESS_V2_ADOPTION_PLAN.md)은 합의 후보입니다. 구현 제거는 평가자 축소나 미결 정책에 대한 승인이 아닙니다.
+현재 구현 기준은 [V2.4 설계](../docs/HARNESS_V2_4_DESIGN.md)와 [상세 구현 오버뷰](../docs/harness-v2.4-implementation/README.md)입니다. 과도기 제안은 [보관 목록](../docs/archive/harness/README.md)으로 이동했습니다. 스냅샷의 테스트는 새 기준에 맞는 인수 사례만 이식하며 구버전 정책을 복원하지 않습니다.

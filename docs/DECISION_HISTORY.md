@@ -1,7 +1,6 @@
 # Architecture Decision History (의사결정 히스토리)
 
-> **목적**: 이 문서는 2026-11-15 ~ 2026-11-29 논의 과정에서 **어떤 대안들을 검토했고, 왜 현재 구조로 확정했는지**를 기록합니다.
-> 이 저장소에 참여하는 모든 AI 에이전트(Gemini, Claude, Codex, Grok 등)는 아래 **확정된 결정(Settled Decisions)**을 존중해야 하며, 사용자가 명시적으로 재검토를 요청하지 않는 한 이미 기각된 대안을 반복 제안하지 않습니다.
+> **목적**: 기존 의사결정과 현재 대체 범위를 보존합니다. 2026-12-07 사용자 요청으로 V2.3과 재조정안을 V2.4로 통합했습니다. 현재 구현은 [V2.4](HARNESS_V2_4_DESIGN.md)와 **D-17**을 따릅니다. D-01~D-16은 아래 대체 범위 외에는 유지하며, 과거 상세 구현명·모델 고정값을 현재 요구로 복원하지 않습니다.
 
 ---
 
@@ -25,6 +24,7 @@
 | **D-14** | 외부 프로토콜·2계층 채팅/오케스트레이션·인증 격리 | 단일 채팅 모델(Gemini), Telegram 토큰 코어 `.env` 혼재, Claude 구독 CLI 봇 래핑, 로컬 Mac WIF 선도입 | **외부 송수신 프로토콜(`HTTP+JSON`+`SSE`) 1급 분리** + **앞단 채팅(`codex/gpt-6-luna`) ↔ 중앙 오케스트레이터(`anthropic-api/claude-haiku-5-5`) 2계층 분리** + **코어/어댑터 시크릿 분리** + **메인 비서(1)→오케스트레이터(1)→서브 스레드(N) & SQLite 영속 컨텍스트** |
 | **D-15** | AI 작업 라인 기계적 검증 가드레일·명세 기반 테스트 | 모든 검토를 스킬·AI 리뷰에 의존, 사후 해피패스 테스트, 별도 테스트 설계 스킬 분리 | **Stage 2 작업 라인 내 No-AI 2단 기계적 관문(초고속 린트/경계→전체 `-race`/스모크/감사) + Git 훅(`pre-commit`/`pre-push`, `main` 직접 push 차단)** 강제 + **기존 코어 스킬에 4축 검증 매트릭스(`VR-ID`) 통합 클린 재작성** + **스택별 셋업 스킬(`setup-go-guardrails`) 관리** |
 | **D-16** | 외부 프로젝트 제공 인터페이스(CLI·MCP)·내부 스킬 딜리버리·피드백 격리 | 심볼릭 링크 단독 배포, 벡터 RAG 선도입, 스킬별 MCP 난립, 외부 직접 스킬 수정, MCP 프로토콜 수작업 구현 | **2-Track 격리(내부 `skills/` SSoT 유지 ↔ 외부 Black-Box Capability v1)** + **RAG 없는 4단계 결정론적 스킬 탐색·조합·Progressive Disclosure(`internal/skillset`, `dev`/`prod` 채널 분리, 기본 `dev`)** + **CLI 1급 인터페이스 + 공식 Go MCP SDK(`modelcontextprotocol/go-sdk`, `internal/mcp` 격리, 5개 도메인 툴, `stdio` & `/mcp`)** + **단방향 `evolve` 인박스(외부 쓰기 0)** |
+| **D-17** | V2.4 현재 구현 기준 | 과도기 문서 병렬 적용·초기 풀/강제 훅/다언어 확대 | **Go 통일·단일 커널·공간/점유/보존 분리·committed HEAD·이력 보존형 복구·단계적 강화** |
 
 ---
 
@@ -196,3 +196,24 @@
   * **단일 블랙박스 코어 + 5개 좁은 외부 출입구(`internal/capability`)**: 외부 출입구는 행동 성격별 5개(`guide` 읽기·내부 의도 분기, `check` 기계검증·리뷰, `submit` 작업/결과/교정 인테이크, `read` 레퍼런스/카탈로그/상태 조회, `report` CLI·MCP·스킬 버그/사용성 개선 전용 제보)로 영구 고정하고, 모든 단계·스택·오토메이션 분기는 하네스 내부 라우터(`router.go`)가 담당. (`rd-project.yaml`의 `profile` 자동 반영)
   * **듀얼 외부 인터페이스 + 오토메이션/챗 합류**: 동일 블랙박스를 **HTTP(`/v1/{guide,check,submit,read,report}`) + CLI(`rd-harness guide|check|submit|read|report`)**와 **공식 Go MCP SDK(`github.com/modelcontextprotocol/go-sdk`, `depguard`로 `internal/mcp`에만 엄격 격리, 5개 툴 `rd_guide`/`rd_check`/`rd_submit`/`rd_read`/`rd_report`, `stdio` 및 `POST /mcp` Streamable HTTP 동시 지원)**로 노출.
   * **단방향 `report` 피드백 루프 & 주기적 트리아지**: 외부 프로젝트·CLI·챗 워커가 제기한 버그/불편/개선 제안은 `cli`/`mcp`/`skill`/`harness`로 자동 분류되어 SQLite `feedback_reports`에 누적(외부 쓰기 권한 0)되고, 중앙에서 CLI(`report list`/`report triage --decision accept|drop`) 또는 챗 명령(`/reports [accept|drop]`)으로 주기적 검토 후 개선 백로그(`orchestrator_tasks`)에 적재하거나 드랍.
+
+
+### D-17. V2.4 현재 구현 기준
+
+- 결정일: 2026-12-07. 근거: 사용자의 Go 통일 및 V2.3/재조정안 통합·과도기 문서 정리 요청.
+- 현재 기준: [V2.4 설계](HARNESS_V2_4_DESIGN.md), [상세 구현 문서](harness-v2.4-implementation/README.md). V2.1~V2.3과 리뷰는 [보관](archive/harness/README.md)이며 현재 지시가 아니다.
+- 결정: Go 단일 모듈/바이너리, SQLite·단일 커널/dispatcher. Rust/Python helper·범용 플러그인/DSL·분산 큐·강제 격리는 초기 미도입. 기존 Node 검증은 Go 대체 검증의 동등성 확인 후 전환한다. 실제 교체 시 AGENTS.md 4항·관련 ADR(D-15/D-17 적용 내용)·검증 스크립트/훅·rd-project.yaml·안내를 같은 변경에서 맞춘다. 그 전에는 기존 Node 필수 명령을 유지한다.
+- 결정: Workspace identity·현재 reservation·Run 결과 보존을 구분한다. 관리 공간 하나 또는 프로젝트별 worktree로 시작하며 풀은 필수가 아니다. 종료 불명/미보존 진행 공간은 재사용하지 않는다.
+- 결정: 변경 결과는 committed HEAD를 후보로 받고 임의 파일 선별 자동 커밋을 하지 않는다. 자동 복구는 영향 범위를 새 커밋으로 적용한다. fresh 세션·구조화된 요약이 기본이며 resume은 후속 capability다.
+- 결정: needs_decision과 quota를 같은 Run의 유한 대기/재개로 처리한다. 상태 전이·입력 조립/실효 설정·신뢰 출처·증거를 처음부터 기록한다. 강화는 원인 확인과 관련 사례 검증 후 적용한다.
+
+| 기존 결정 | 유지 | 대체·구체화 |
+|---|---|---|
+| D-05/D-06 | 코드 결과의 독립 A/B·Fan-in, CRITICAL 과락 | inquiry/비규범 문서는 V2.4 workflow별 평가. A/B를 매 Slice에 반복하지 않음 |
+| D-07 | 스킬 결함 확인 시 교정/승인 선행 | 모든 실패를 스킬 문제로 단정하지 않고 원인별 스킬/프로세스/하네스 개선 |
+| D-09 | Go·작은 AgentExecutor·컨테이너 보류 | 초기 다른 언어 helper 없음, 전역 repo lease 대신 공통 Workspace reservation, OS 강제 격리 보장 없음 |
+| D-13/D-14 | 같은 레포·외부 runtime, 채널/시크릿 분리, 채팅 역할 | 고정 벤더/모델은 설정으로 이동. AI는 제안, 커널이 실행권/상태/완료 집행 |
+| D-15 | fast/full·기계 검증·인수 반례·개발 훅 | 초당 성능 숫자는 실측 대상. 서버 보호와 로컬 훅 구분, 모든 Slice 전체 Golden 없음 |
+| D-16 | frontmatter 원본·No-RAG·공식 Go MCP SDK·5개 출입구 | old Capability/Store/큐 복원 안 함. 공통 api/커널, managed/assist, 고정 스킬 snapshot·ContextAssembler |
+
+스킬 flat 구조·draft/official·official 개정 PR/사람 검토·skills 전용 교정과 하네스 변경 경계는 유지한다. 설계 정리는 스킬 원문이나 원격 보호 설정을 자동 변경하지 않는다. V2.4 구현, DB 이전, 운영 전환은 별도 완료 근거가 필요하다.

@@ -1,8 +1,10 @@
+> **보관 문서 — 현재 구현 기준 아님.** 2026-12-07 V2.4로 대체. [현재 설계](../../HARNESS_V2_4_DESIGN.md)를 먼저 읽는다. 아래는 당시 논의·제안이며 현재 지시로 적용하지 않는다.
+
 # 하네스 v2 설계안: 결정이 쌓이는 강제형 개발 하네스
 
 - 작성일: 2026-12-05
 - 상태: 처음부터 다시 설계한 제안. 현재 구현과 [HARNESS_EVOLUTION_PLAN.md](HARNESS_EVOLUTION_PLAN.md)에서는 필요한 부분만 가져왔다.
-- 함께 읽을 문서: [설계 재평가](HARNESS_EVOLUTION_REVIEW.md), [의사결정 이력](DECISION_HISTORY.md)
+- 함께 읽을 문서: [설계 재평가](HARNESS_EVOLUTION_REVIEW.md), [의사결정 이력](../../DECISION_HISTORY.md)
 - 다이어그램은 Mermaid로 작성했다. GitHub과 공유 페이지 양쪽에서 그대로 렌더링된다.
 
 ## 0. 한 문장 정의
@@ -357,7 +359,7 @@ flowchart LR
   SNAP --> ATT["Attempt"]
 ```
 
-- **섹션 등급 표기.** 스킬 본문의 각 섹션을 `must`(항상 전달), `should`(예산 안에서 전달), `ref`(요청 시 조회)로 표시한다. 앞부분만 잘라 내는 방식은 없앤다. 스킬 작성 규범([SKILL_AUTHORING_GUIDE.md](../SKILL_AUTHORING_GUIDE.md))을 개정해야 하는 항목이다.
+- **섹션 등급 표기.** 스킬 본문의 각 섹션을 `must`(항상 전달), `should`(예산 안에서 전달), `ref`(요청 시 조회)로 표시한다. 앞부분만 잘라 내는 방식은 없앤다. 스킬 작성 규범([SKILL_AUTHORING_GUIDE.md](../../../SKILL_AUTHORING_GUIDE.md))을 개정해야 하는 항목이다.
 - **결정 출처.** 스킬 규칙에 그 규칙을 만든 결정 ID를 붙인다. 규칙이 왜 있는지 추적할 수 있고, 오래된 결정을 다시 검토할 때 영향 범위를 알 수 있다.
 - **두 가지 MCP 모드.** 같은 5개 출입구(`rd_guide`, `rd_read`, `rd_check`, `rd_submit`, `rd_report`)를 두 모드로 쓴다.
 

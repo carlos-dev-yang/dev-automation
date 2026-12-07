@@ -1,18 +1,20 @@
 # rd-skills
 
-여러 개발 프로젝트가 공유하는 중앙 AI 스킬 저장소이며, Go 기반 개발 하네스 v2를 준비하고 있습니다.
+여러 개발 프로젝트가 공유하는 중앙 AI 스킬 저장소이며, Go 기반 개발 하네스 V2.4를 준비하고 있습니다.
 
-**현재 상태(2026-12-06): 구버전 하네스 구현을 전체 제거했습니다.** CLI, MCP, HTTP 서버, Telegram, 스킬 조회 서비스도 제공하지 않습니다. 임시 실행기나 호환 서버는 두지 않으며, 새 커널 계약부터 구현합니다.
+**현재 상태(2026-12-07): 구버전 하네스 구현을 전체 제거했습니다.** CLI, MCP, HTTP 서버, Telegram, 스킬 조회 서비스도 제공하지 않습니다. 임시 실행기나 호환 서버는 두지 않으며, 새 커널 계약부터 구현합니다.
 
 스킬은 계속 `skills/<name>/SKILL.md` 단일 플랫 구조로 관리합니다. Frontmatter가 탐색 메타데이터와 상태의 단일 원본입니다.
 
 ## 설계와 보존 기준
 
-- [v2 설계안](docs/HARNESS_V2_DESIGN.md)과 [통합 반영안](docs/HARNESS_V2_ADOPTION_PLAN.md): 구현 전 검토할 합의 후보. 모든 제안이 승인된 것은 아닙니다.
-- [의사결정 이력](docs/DECISION_HISTORY.md): 기존 결정과 기각된 대안. 구현 제거가 원칙 폐기를 뜻하지 않습니다.
+- [V2.4 현재 설계](docs/HARNESS_V2_4_DESIGN.md): Go 통일·작은 커널·실패/취소/정리·단계적 강화의 기준.
+- [V2.4 상세 구현 오버뷰](docs/harness-v2.4-implementation/README.md): I00~I11 목차, 선행 관계, 구현 Slice와 완료 게이트. 다른 AI도 이 문서부터 시작합니다.
+- [문서 안내](docs/README.md): 현재 문서와 과거 보관 문서를 구분합니다.
+- [의사결정 이력](docs/DECISION_HISTORY.md): D-17에 현재 결정과 과거 ADR의 대체 범위를 명시했습니다.
 - [하네스 재구축 기준](harness/README.md): 제거 범위, 보존 자산, 이식할 인수 사례와 검증 상태.
 - [스킬 작성 가이드](SKILL_AUTHORING_GUIDE.md), [에이전트 지침](AGENTS.md): 스킬 작성·개정·승인 규칙.
-- [기존 아키텍처](ARCHITECTURE.md), [작업 이력](docs/WORK_HISTORY.md): 구버전의 설계·운영 기록.
+- [기존 아키텍처](docs/archive/harness/LEGACY_ARCHITECTURE.md), [작업 이력](docs/WORK_HISTORY.md): 구버전의 설계·운영 기록.
 - [프로젝트 연결 안내](docs/PROJECT_SETUP_GUIDE.md), [라우팅 템플릿 상태](templates/PROJECT_AGENTS_ROUTING.md): 재구축 기간의 연결 제한.
 
 제거 직전 전체 스냅샷은 `03e7be3aad9c7b19617c488947050a5571d0e7fb`입니다. 구버전 코드와 전용 테스트는 이 커밋에서 확인할 수 있습니다.

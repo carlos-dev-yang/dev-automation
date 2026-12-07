@@ -1,0 +1,157 @@
+# I03 — 실행·취소·정리·재시작
+
+[오버뷰](README.md) · P1 fake / P2 실제 · 선행 [I00](00-contracts.md), [I01](01-storage.md), [I02](02-kernel.md) · 연결 [I05](05-verification.md)
+
+## 1. 범위
+
+예정 위치: `internal/kernel/lifecycle.go`, 공유 `internal/adapters/process/`, AI 어댑터 `internal/adapters/localexec/`, `internal/adapters/workspace/`, 자원별 cleanup 구현.
+
+AgentExecutor는 작업 결과를 만드는 어댑터다. 자체 workflow·완료 판정·무제한 재시도를 갖지 않는다. 첫 구현은 fake와 로컬 CLI 하나다. 컨테이너·원격 agent pool·도구별 훅은 보류한다.
+
+## 2. 실행 요청과 핸들
+
+StartRequest에는 operation key, Attempt ID, role, cwd, 계약/실행 입력 manifest 참조, 요청/실효 모델·effort, session_policy(fresh 기본), summary 참조, deadline, 전달할 환경·입출력 경로가 있다. 비밀 값은 로그·원문 계약에 넣지 않는다. 셸 문자열 조립 대신 명령과 argv를 분리하고, 셸이 필요한 프로젝트 검사는 그 사실을 trusted check 정의에 기록한다.
+
+ExecutionHandle에는 adapter/version, session marker, PID/프로세스 그룹, 시작 식별, runtime 경로가 들어간다. PID 숫자만으로 재시작 후 실행을 식별하지 않는다. 필드는 어댑터별 차이를 허용하되 Observe가 `running, exited, absent_confirmed, unknown`을 구분할 수 있어야 한다.
+
+Start는 다음 중 하나를 반환한다.
+
+- `started`: 실행 식별과 핸들이 있음.
+- `not_started`: 외부 실행이 없었음을 확인. 안전한 제한 재시도 가능.
+- `unknown`: 호출 중 장애로 실행 여부를 확정 못함. 먼저 Observe/운영 확인.
+
+## 3. 정상 생명주기
+
+1. 커널이 claim·budget·start effect를 저장한다.
+2. WorkspaceProvider가 관리 경로·브랜치·기준 커밋과 소유권을 확인한다. 부분 생성 결과도 resource로 남긴다.
+3. 계약·입출력 파일을 준비하고 CLI를 시작한다. 실행 식별을 저장한다.
+4. Observe가 종료·기한·취소를 확인한다. 출력은 제한된 크기로 runtime 파일에 수집하고 잘림 여부를 표시한다.
+5. worker가 SubmitAttempt를 호출하면 커널은 receipt를 먼저 반환한다. 그 뒤 추가 변경 권한을 닫고 종료/회수한다.
+6. worker가 자발 종료하면 exit 0을 암묵적 제출 계기로 회수한다. 필수 보고·후보 요건은 그대로 검사한다. 변경 작업의 dirty 소스·필수 보고 누락은 submission_incomplete이며 I05 §2의 P2 기본 정책(조건 충족 시 같은 Step의 자동 마무리 Attempt 1회, 재실패/불명확 시 대기)으로 연결한다. exit 0 자체가 PASS는 아니다. needs_decision은 종료·회수 뒤 검증 대신 결정 대기로 연결한다.
+7. 로그·사용량·보고·수정 결과를 회수하고 필수 자원을 정리한다.
+8. 종료 확인과 기록이 끝나면 Step은 검증으로 이동한다. **Workspace reservation은 유지한다.** 후보 확정·검사·평가가 끝난 뒤 커널이 해제한다.
+
+## 4. Stop·Collect·Cleanup 분리
+
+| 단계 | 입력 | 결과 |
+|---|---|---|
+| Stop | 핸들, 이유, 협력 종료 기한, 강제 종료 기한 | 종료 확인 또는 unknown |
+| Collect | 종료된 핸들, 출력 manifest | exit 정보, 사용량, artifact, 잘림·누락 정보 |
+| Cleanup | owner resource 목록, 보존 정책 | 정리 완료/필수 blocked/비필수 warning |
+
+Stop이 성공해도 Collect가 실패할 수 있다. Collect가 성공해도 Cleanup이 실패할 수 있다. 각 결과를 별도로 저장하고, 원래 작업을 재실행하지 않고 실패한 관리 단계만 재시도한다.
+
+취소된 context를 그대로 cleanup에 넘겨 즉시 실패하게 하지 않는다. 커널은 제한된 별도 관리 기한으로 회수·정리한다. 그 기한도 끝나면 미완료 자원을 기록하고 대기한다. 무제한 background 정리는 없다.
+
+## 5. 자원 소유·보존 표
+
+| 자원 | 소유·정리 원칙 | 실패 시 |
+|---|---|---|
+| worker/child 프로세스 | Attempt 핸들로 확인한 대상만 종료 | 생존/불명은 Workspace 재사용 차단 |
+| CLI 임시 세션·입출력 | 작업용 tmp는 소유 확인 후 삭제, 결과는 먼저 보존 | 결과 회수 실패는 evidence 대기 |
+| 관리 공간/worktree | 프로젝트 자원, Run별 branch·진행·후보는 별도 보존. Attempt 종료 때 자동 삭제 안 함 | 손상/불명·미보존 진행은 해당 공간 보류 |
+| 검사용 포트·서버 | 해당 operation이 생성한 resource만 종료 | 충돌 가능 자원은 blocked |
+| 사용자 캐시·DB·원본 파일 | cleanup 대상 아님 | 추정 삭제 금지 |
+| 로그·증거 | 유효 기록이 참조하면 보존 | 보존 실패는 완료 차단, 비필수 tmp 청소는 warning |
+| 원격 브랜치·PR | 일반 cleanup 대상 아님 | 취소로 자동 삭제·닫기 금지; 별도 행동 권한 |
+
+자원 분류는 코드의 자원 정책으로 정한다. AI에게 ‘이 파일은 필요 없어 보이니 삭제’라고 맡기지 않는다. 같은 cleanup 재호출에서 이미 없고 소유 확인이 된 자원은 완료로 처리한다. 경로가 바뀌었거나 소유가 불명확하면 삭제하지 않는다.
+
+## 6. WorkspaceProvider
+
+프로젝트 등록으로 관리 디렉터리 또는 Run별 worktree를 선택한다. 초기에는 관리 공간 하나로 충분하며 풀 관리자를 만들지 않는다. identity(project/repo/canonical path/mode)와 현재 reservation owner/generation, Run의 branch·base/progress/checkpoint/candidate 보존 참조를 구분한다. repo common dir와 허용 경로를 확인한다.
+
+작업 브랜치는 설정 prefix와 Run 연결로 생성한다. 같은 이름이 있다고 소유로 간주하지 않는다. 재사용 시 이전 실행 종료·필수 정리·이전 결과 보존·dirty 상태를 확인하고 준비 의도를 기록한 뒤 branch/base를 설정한다. 사용자 원본 변경은 자동 포함하지 않고 reset/clean하지 않는다. Run별 worktree는 선택 제공자이지 보안 격리 기능이 아니다.
+
+bootstrap은 등록된 명령·입력/버전·시간 한도로 실행한다. 준비 중에도 취소·부분 실패 자원·비용을 기록한다. 지정한 캐시는 재사용 가능하되 ignored 파일 전체를 캐시로 취급하지 않는다. 환경 ERROR와 작업 품질 FAIL을 구분한다. 캐시 자동 무효화/풀 관리자는 나중에 추가한다.
+
+결정/quota 대기 시 프로세스 슬롯을 돌려주더라도 공간은 별도다. 진행 commit·필요 입력이 보존돼 재구성 가능한 경우에만 free로 바꾸고, 그렇지 않으면 해당 공간을 blocked로 남긴다. 재개 때 저장한 branch/진행/입력 기준을 검증한다. 종료 불명은 시간 만료만으로 해제하지 않는다.
+
+검증까지 같은 reservation generation을 유지한다. worktree 생성/삭제 등 짧은 공통 관리 작업만 직렬화하며 전체 작업의 전역 repo lease는 만들지 않는다. 자동 GC는 초기 비활성이다. 명시적 정리도 활성 Run·복구/증거 참조·미보존 변경·보존 기간을 확인하고 remote branch/PR은 삭제하지 않는다.
+
+## 7. 재시작 시 확인 순서
+
+```text
+daemon start
+  acquire singleton ownership
+  load nonterminal attempts/effects/reservations/resources
+  for each record:
+    allocated + spawn가 없다는 증거 있음 -> 취소/재예약 가능
+    starting/running/unknown -> adapter Observe
+    alive -> 복구 정책으로 Stop, 확인 전 새 writer 금지
+    exited -> Collect/Cleanup 이어 실행
+    unknown -> Waiting(process_unknown), reservation 유지
+  reconcile missing evidence and pending remote effects
+  open dispatcher for unblocked workspaces
+```
+
+‘start effect 저장 후 spawn 여부 기록 전’ 장애는 존재한다. 이 구간을 안전하게 판별할 실행 marker가 없다면 자동 재실행하지 않는 것이 첫 구현의 fallback이다. false negative로 중복 실행하는 것보다 한 번의 운영 확인을 선택한다.
+
+프로세스 그룹 종료는 알려진 실행 범위의 보장이다. 새 세션으로 분리된 외부 프로세스·원격 작업까지 모두 끝났다고 주장하지 않는다. 첫 어댑터는 자식 종료·분리 프로세스의 관측 한계를 테스트하고 지원 범위에 기록한다. 확인할 수 없는 managed writer가 의심되면 대기한다.
+
+세션 기본값은 fresh이며 재작업 요약을 입력으로 받는다. resume은 후속 capability다. 추가 시 역할/Step/계약 호환성·세션 출처와 요청/실효 정책을 기록하고 새 Attempt 토큰을 주입한다. 평가자 간 세션 재사용은 허용하지 않는다. 지원하지 않는 resume을 적용했다고 보고하지 않는다.
+
+## 8. 검증과 취소 경합
+
+- 제출 접수가 먼저면 새 변경성 요청은 닫히고 제출 이후 로그 수집은 가능하다.
+- 취소가 먼저면 늦은 제출은 상태를 진행시키지 못한다. 동일 receipt 재조회는 허용할 수 있다.
+- 검증 중 취소는 checker/evaluator에도 Stop을 전달한다. workspace를 즉시 release하지 않는다.
+- A/B 중 하나의 품질 FAIL은 다른 평가의 취소 사유가 아니다. Run 취소·상위 한도·후보 변조는 전체 batch 중단 사유다.
+- 자원 정리 완료와 Run cancelled 확정 사이 장애는 재시작 때 멱등적으로 마무리한다.
+
+## Go 구현 명세
+
+### 공유 process primitive와 AI 어댑터
+
+OS 동작은 `internal/adapters/process/{spawn,child,output,signal_darwin,signal_linux}.go`에 모은다. AI 전용 `localexec/{executor,provider,result}.go`는 계약→argv/입력 파일과 provider 출력→실행 결과 변환만 추가한다. Git/checker도 같은 process primitive를 사용한다. 이 공통 코드에는 DB·Run 완료·자동 재시도 기능이 없다. 파일명·lint 예외는 [I12 §7](12-go-foundation.md#7-기존-guardrail과-맞춰야-할-부분)과 함께 구현한다.
+
+```go
+// process 패키지의 OS 수명 객체 모양. ports에는 exec.Cmd를 노출하지 않는다.
+type Spec struct {
+    Executable string
+    Args []string
+    Dir string
+    Env []string
+    Deadline time.Time
+    StdoutLimit, StderrLimit int64
+}
+type Exit struct {
+    Code *int
+    WaitErr error
+    StdoutTruncated, StderrTruncated bool
+}
+```
+
+Spec은 검증한 절대 executable/cwd와 argv다. default shell 실행은 하지 않는다. trusted CheckSpec이 shell을 요구할 때만 등록된 shell과 args로 실행한다. child environment는 부모 전체 환경을 무조건 복사하지 않고 adapter가 요구하는 값과 명시적으로 허용한 값으로 구성한다.
+
+### Start·Wait·Stop 구현 순서
+
+1. effect/operation identity와 입력 snapshot·로그 경로를 확보한다. 아직 spawn하지 않은 marker는 프로세스 부재 증거가 아니다.
+2. process 경계에서 Cmd를 만들고 Unix process group 설정·출력 writer·기한·cancel 동작을 구성한 뒤 Start한다. 성공하면 PID/PGID·시작 식별을 반환하고 즉시 저장한다. Start 이전 실패의 부분 파일도 소유 자원으로 반환한다.
+3. Cmd.Wait를 호출하는 goroutine은 정확히 하나다. 완료 결과를 불변 값으로 저장하고 done channel을 닫는다. Observe/Stop/Collect는 이 값을 읽으며 Wait를 재호출하지 않는다.
+4. Stop은 식별한 group에 협력 종료를 요청하고 grace 동안 done/관측을 기다린다. 기한 초과면 같은 소유 group을 강제 종료하고 force 확인 기한까지 기다린다. PID/PGID 재사용·식별 불명은 다른 프로세스를 kill하지 않고 unknown으로 돌린다.
+5. leader 종료와 그룹/알려진 writer 종료를 구분한다. 분리 세션·외부 원격 작업까지 종료했다고 선언하지 않는다. runtime 지문과 실제 시작 식별을 확인할 OS 기능이 없는 경우 재시작 자동 회수 지원 범위를 낮추고 process_unknown으로 남긴다.
+
+Go의 CommandContext 기본 cancel은 해당 Process.Kill이고 자식 전체 종료 계약이 아니다. Cancel은 중단 신호만 보내며 Wait/DB 처리로 block하지 않는다. WaitDelay는 exit 후 열린 pipe 등에 대한 대기를 제한하지만 process group 회수를 대신하지 않는다. group 강제 종료는 관리 driver가 별도로 수행한다. [os/exec 계약](https://pkg.go.dev/os/exec)
+
+출력 writer는 한도까지만 저장하고 이후 bytes도 계속 소비하면서 truncation을 표시한다. cap 도달 후 reader를 멈춰 child가 pipe에서 막히게 하지 않는다. 로그 저장 실패는 I/O 오류로 기록하고 유한 Stop/회수로 연결한다. 실시간 출력에 필요한 최소 parser와 최종 결과 parser를 구분하며 잘린 필수 JSON을 복구 없이 PASS로 읽지 않는다.
+
+### 재시작·실효 설정·fixture
+
+메모리 Child가 없는 재시작은 저장된 핸들/OS 관측으로만 판단한다. 커널 프로세스가 죽었다고 이전 worker가 죽었다고 보지 않는다. 첫 버전은 임의 CLI 세션 재접속을 구현하지 않으며, 소유가 확인된 생존 실행을 중단·회수하거나 unknown으로 대기한다. session resume과 OS 생존 관측은 다른 기능이다.
+
+provider는 실행한 model/effort/session과 usage를 확인한 범위만 보고한다. 요청값·관측값을 분리하고 일반 stderr 문장 하나를 무조건 quota로 해석하지 않는다. 구조화 코드 우선, 검증된 parser fixture, 인식 실패는 일반 ERROR/unknown을 사용한다.
+
+테스트 child는 Go 테스트 바이너리의 helper 모드로 생성해 exit, stdin 대기, TERM 무시, 자식 생성, 출력 초과, pipe 유지 상황을 재현한다. 테스트마다 임시 경로·소유 group만 정리하고 t.Cleanup에서 join한다. Linux 지원은 Linux에서 같은 fixture를 실행한 뒤 표시한다.
+
+## 9. 구현 Slice·테스트
+
+| Slice | 작업 | 인수 |
+|---|---|---|
+| I03-S1 | fake start/observe/stop/collect | started/not_started/unknown을 분리, T03 |
+| I03-S2 | 자원 목록·cleanup driver | T05/T07 부분 준비 실패·반복 cleanup·사용자 파일 보존 |
+| I03-S3 | 로컬 subprocess·기한·로그 수집 | T06 자식 프로세스·취소·출력 잘림, 사용량 unknown 표시 |
+| I03-S4 | 관리 공간/worktree 준비·예약·복구 연결 | T22 재사용·bootstrap 실패, 다른 Run 경로·기존 branch 충돌·dirty 원본 보존 |
+| I03-S5 | restart reconciliation | spawn 중간 장애·PID 재사용/불명·stale 결과, 실제 임시 프로세스 검증 |
+
+테스트는 임시 저장소·짧은 fixture 프로세스로 한다. 실제 AI 호출 없이도 대부분 검증 가능하다. 첫 provider의 live smoke는 I06에서 소량 수행한다. 사용자의 실제 실행 중 프로세스·원본 저장소를 장애 주입 대상으로 삼지 않는다.
