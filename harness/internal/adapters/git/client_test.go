@@ -138,3 +138,42 @@ func TestGitWorktreeIdentityAndExpectedOldRefDeletion(t *testing.T) {
 		t.Fatal("deleted ref remains")
 	}
 }
+
+func TestReviewRefEffectsNeverFollowSymbolicBranchAliases(t *testing.T) {
+	for _, action := range []string{"delete", "create"} {
+		t.Run(action, func(t *testing.T) {
+			client, repo, manager := gitFixture(t)
+			ctx := context.Background()
+			base, err := client.ResolveCommit(ctx, repo, "refs/heads/main")
+			if err != nil {
+				t.Fatal(err)
+			}
+			alias := "refs/heads/codex/alias"
+			target := "refs/heads/main"
+			if action == "create" {
+				target = "refs/heads/unowned"
+			}
+			output, err := manager.Run(ctx, process.Spec{OperationKey: rand.Text(), Executable: "/usr/bin/git", Args: []string{"symbolic-ref", alias, target}, CWD: repo, Timeout: time.Second, MaxOutputBytes: 65536})
+			if err != nil || output.ExitCode != 0 || !output.ExitKnown {
+				t.Fatalf("symbolic ref fixture: %+v %v", output, err)
+			}
+			if action == "delete" {
+				err = client.DeleteRef(ctx, "delete-alias", repo, alias, base)
+			} else {
+				err = client.CreateRef(ctx, "create-alias", repo, alias, base)
+			}
+			if err == nil {
+				t.Fatal("symbolic ref redirected effect to another branch")
+			}
+			still, err := client.ResolveCommit(ctx, repo, "refs/heads/main")
+			if err != nil || still != base {
+				t.Fatal("stable branch altered")
+			}
+			if action == "create" {
+				if _, err := client.ResolveCommit(ctx, repo, target); err == nil {
+					t.Fatal("unowned target created")
+				}
+			}
+		})
+	}
+}

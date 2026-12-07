@@ -57,13 +57,13 @@ func (c *Client) CreateRef(ctx context.Context, key, repo, ref, oid string) erro
 	if !ValidOID(oid) {
 		return domain.ErrInvalidRequest
 	}
-	if err := c.checkRef(ctx, repo, ref); err != nil {
+	if err := c.directRef(ctx, repo, ref); err != nil {
 		return err
 	}
 	if _, err := c.ResolveCommit(ctx, repo, oid); err != nil {
 		return err
 	}
-	return c.effect(ctx, key, repo, "update-ref", ref, oid, zeroOID(oid))
+	return c.effect(ctx, key, repo, "update-ref", "--no-deref", ref, oid, zeroOID(oid))
 }
 func (c *Client) AddWorktree(ctx context.Context, key, repo, path, ref string, detached bool) error {
 	if !filepath.IsAbs(path) || filepath.Clean(path) != path {
@@ -76,7 +76,7 @@ func (c *Client) AddWorktree(ctx context.Context, key, repo, path, ref string, d
 		if !ValidOID(ref) {
 			return domain.ErrInvalidRequest
 		}
-	} else if err := c.checkRef(ctx, repo, ref); err != nil {
+	} else if err := c.directRef(ctx, repo, ref); err != nil {
 		return err
 	}
 	args := []string{"worktree", "add"}
@@ -112,7 +112,7 @@ func (c *Client) DeleteRef(ctx context.Context, key, repo, ref, expected string)
 	if !ValidOID(expected) {
 		return domain.ErrInvalidRequest
 	}
-	if err := c.checkRef(ctx, repo, ref); err != nil {
+	if err := c.directRef(ctx, repo, ref); err != nil {
 		return err
 	}
 	trees, err := c.Worktrees(ctx, repo)
@@ -124,5 +124,19 @@ func (c *Client) DeleteRef(ctx context.Context, key, repo, ref, expected string)
 			return domain.ErrConflict
 		}
 	}
-	return c.effect(ctx, key, repo, "update-ref", "-d", ref, expected)
+	return c.effect(ctx, key, repo, "update-ref", "--no-deref", "-d", ref, expected)
+}
+
+func (c *Client) directRef(ctx context.Context, repo, ref string) error {
+	if err := c.checkRef(ctx, repo, ref); err != nil {
+		return err
+	}
+	observed, err := c.command(ctx, "git-read-symref:"+randomKey(), repo, "symbolic-ref", "-q", ref)
+	if err != nil {
+		return err
+	}
+	if observed.ExitCode != 1 {
+		return domain.ErrConflict
+	}
+	return nil
 }

@@ -213,3 +213,9 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - provider marker는 worktree 밖 runtime에 저장한다. branch_pending→tree_pending→ready의 증거와 exact spec을 유지한다. 경로·common-dir·branch·Git worktree 등록·owner token이 맞아야 Inspect가 성공한다. 디렉터리 이름만으로 소유를 부여하지 않는다.
 - WorkspaceDriver는 SQLite 발급 후 I/O를 수행하고 새 유한 context로 결과/unknown을 저장한다. 재시작 복구는 ObserveCreated만 호출하며 Create를 반복하지 않는다. 실제 확인 전 계속 blocked다.
 - focused 실제 workspace race, kernel 복구 시나리오, lint 통과. stable_view·프로젝트 등록·결과 보존/최종 폐기는 후속 단위이며 현재 자동 삭제 기능은 열지 않았다.
+
+### 실제 실행/작업 공간 주요 검증과 Git 리뷰 교정
+
+- 8f33791에서 `bash scripts/verify-go.sh full` 전체 통과: 기계 경계 negative fixture, lint/vet/race/build, domain·skillset fuzz, 실제 CLI smoke. 실제 provider 운영·원격 보호 검증을 포함한 결과는 아니다.
+- b3f779e..8f33791 독립 리뷰의 symbolic ref 대상 확장 지적을 수용했다. 실제 임시 저장소에서 삭제가 main으로 향하고 생성이 다른 unborn ref로 향하는 두 Red를 재현했다.
+- CreateRef/DeleteRef는 symbolic ref를 거부하며 실제 update-ref에도 --no-deref를 지정한다. expected-old 값과 정확한 ref 이름 경계를 함께 지킨다. 집중 Git/workspace 검사와 lint Green.
