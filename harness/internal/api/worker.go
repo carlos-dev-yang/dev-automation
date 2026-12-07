@@ -31,6 +31,16 @@ func (s *Service) invokeWorker(ctx context.Context, command string, req Request,
 	if principal.Actor != "" || principal.AttemptToken == "" {
 		return nil, domain.ErrUnauthorized
 	}
+	if command == "submit" {
+		if req.Guide != nil || req.Read != nil {
+			return nil, domain.ErrInvalidRequest
+		}
+		receipt, err := s.kernel.SubmitWorkerReport(ctx, principal.AttemptToken, req.CommandID, req.ProjectID, req.Payload)
+		if err == nil && s.wake != nil {
+			s.wake()
+		}
+		return receipt, err
+	}
 	if command != "guide" && command != "read" {
 		return nil, domain.ErrUnsupported
 	}

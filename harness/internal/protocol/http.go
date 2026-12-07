@@ -178,7 +178,7 @@ func write(w http.ResponseWriter, response api.Response, status int) {
 }
 
 // WorkerAuth keeps operator and Attempt identities disjoint. The callback checks
-// current kernel authority, so a bearer string alone never selects worker mode.
+// kernel identity; the common API authorizes each action (including receipt retries).
 func WorkerAuth(operator Authenticate, authorize func(context.Context, string) error) (Authenticate, error) {
 	if operator == nil || authorize == nil {
 		return nil, domain.ErrInvalidRequest

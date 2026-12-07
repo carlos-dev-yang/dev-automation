@@ -41,7 +41,7 @@ func (s *Service) SubmitAttempt(ctx context.Context, c domain.SubmitCommand) (do
 		if !errors.Is(err, domain.ErrNotFound) {
 			return err
 		}
-		if !x.current() || x.run.CancelRequested || x.attempt.TokenRevoked || x.attempt.Status != domain.AttemptRunning || x.attempt.Deadline < s.now().UTC().UnixMilli() || c.PlanRevision != x.attempt.PlanRevision || c.Generation != x.attempt.Generation {
+		if !s.canSubmit(x, c.PlanRevision, c.Generation) {
 			return domain.ErrConflict
 		}
 		if err := checkLease(ctx, tx, x.attempt); err != nil {
@@ -67,7 +67,10 @@ func (s *Service) SubmitAttempt(ctx context.Context, c domain.SubmitCommand) (do
 				return err
 			}
 		}
-		return tx.InsertEffect(ctx, domain.Effect{ID: domain.EffectID(eid), RunID: x.run.ID, AttemptID: x.attempt.ID, Kind: "stop_attempt", Key: "stop:" + string(x.attempt.ID), State: "pending", Payload: "{}", CreatedAt: s.now().UTC().UnixMilli()})
+		if err := tx.InsertEffect(ctx, domain.Effect{ID: domain.EffectID(eid), RunID: x.run.ID, AttemptID: x.attempt.ID, Kind: "stop_attempt", Key: "stop:" + string(x.attempt.ID), State: "pending", Payload: "{}", CreatedAt: s.now().UTC().UnixMilli()}); err != nil {
+			return err
+		}
+		return tx.AppendEvent(ctx, domain.Event{RunID: x.run.ID, Kind: "attempt.submitted", EntityID: string(x.attempt.ID), Payload: c.CommandID, CreatedAt: s.now().UTC().UnixMilli()})
 	})
 	if err != nil {
 		return domain.Receipt{}, err

@@ -219,6 +219,13 @@ func (d *ExecutionDriver) collectedResult(ctx context.Context, a domain.Attempt,
 			return result, err
 		}
 	}
+	resolved, err := d.service.resolveCollectedSubmission(ctx, a.ID, result)
+	if err != nil {
+		return result, err
+	}
+	if resolved.OutputRef != result.OutputRef {
+		return resolved, nil
+	}
 	if a.BatchID == "" {
 		raw, err := d.service.evidence.Read(ctx, collection.Output)
 		if err != nil {

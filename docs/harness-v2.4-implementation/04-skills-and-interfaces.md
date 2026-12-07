@@ -145,4 +145,12 @@ managed `guide`는 `{"schema_version":"v2"}`로 현재 고정 계약을 요청�
 
 HTTP 인증은 operator와 worker를 구분하고, 커널은 token hash로 찾은 현재 Attempt의 Run/계획/Step 또는 batch/기한/회수·취소/Workspace generation을 확인한다. BeginStart가 이미 발급한 토큰은 starting 중에도 읽기를 허용한다. 파일 로딩 후 같은 권한을 다시 확인해 취소 중 반환을 막는다. 이 토큰으로 사용자 run control/admin을 호출할 수 없다.
 
-stdio MCP의 기존 daemon proxy도 같은 API를 사용한다. 이 연결만으로 provider의 `RequireMCP` capability를 켜지 않는다. 실제 CLI에 endpoint·도구 설정을 주입하고 MCP 호출을 관찰하는 후속 수직 검증 전까지 자동 실행 어댑터의 managed MCP 지원값은 false다. worker check/submit/report는 각 공통 서비스에 연결되는 별도 구현 단위이며 성공 stub을 반환하지 않는다.
+stdio MCP의 기존 daemon proxy도 같은 API를 사용한다. 이 연결만으로 provider의 `RequireMCP` capability를 켜지 않는다. 실제 CLI에 endpoint·도구 설정을 주입하고 MCP 호출을 관찰하는 후속 수직 검증 전까지 자동 실행 어댑터의 managed MCP 지원값은 false다. worker check/report와 evaluator MCP 제출은 후속 단위이며 성공 stub을 반환하지 않는다.
+
+### managed worker 제출과 회수
+
+worker `submit`은 stable `command_id`와 `payload`의 worker-v2 보고서를 보낸다. caller가 Attempt ID·보고서 artifact ID·PASS 판정을 지정하지 않는다. 커널은 token의 Attempt/프로젝트/plan/generation을 찾고 보고서의 strict schema·크기를 확인한다. 증거 확정/등록 뒤 현재성을 다시 검사하여 receipt·Step submitting·revoke·stop 의도·제출 event를 같은 tx에서 기록한다. HTTP/SDK 응답은 접수만 뜻한다.
+
+프로세스는 BeginStart에서 발급된 토큰으로 부모의 RecordStart보다 먼저 요청할 수 있다. 따라서 starting에서도 제출은 접수할 수 있지만 실제 종료/회수는 handle 관측 후 기존 driver가 담당한다. 토큰의 신원 확인과 행동 권한 확인을 분리해 revoke 뒤 동일 command/payload의 기존 receipt만 반환한다. 새 제출·guide/read·사용자 제어는 허용하지 않는다.
+
+접수 후 종료 신호로 CLI 마지막 보고서 파일이 생략될 수 있다. local executor는 실제 종료 코드·dirty·usage·원본 출력 artifact를 transcript에 보존하고, 커널은 검증한 receipt의 보고서를 후보 입력으로 선택한다. 접수 보고서 유실/불일치는 evidence_unavailable 회수 대기이며 CLI 보고서로 덮어쓰지 않는다. 이 선택은 종료 성공이나 PASS를 만들지 않는다. 후보의 실제 작업 공간/범위·기계 검사·workflow별 인수 기준은 그대로 적용한다. 별도 마무리 Attempt를 무조건 발생시키지 않는다.

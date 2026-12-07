@@ -28,7 +28,7 @@ func New(service Invoker, principal api.Principal, logs io.Writer) *Server {
 		"guide":  "Get the current Attempt fixed skill bundle (omit guide/payload fields), or an explicitly unapproved standalone preview with guide selection fields.",
 		"read":   "Read the fixed bundle reference or authorized state. Standalone mode supports catalog and preview reference only.",
 		"check":  "Request checks through the active kernel. Unavailable in standalone preview mode.",
-		"submit": "Submit a user goal or current Attempt report through the active kernel. Accepted means receipt, not completion; unavailable in standalone mode.",
+		"submit": "Submit a user goal, or a managed worker-v2 report in payload with a stable command_id. A receipt stops the worker for collection; it is not completion or PASS.",
 		"report": "Record feedback through the active kernel. Unavailable in standalone mode; does not approve edits or activate skills.",
 	}
 	for _, command := range []string{"guide", "read", "check", "submit", "report"} {

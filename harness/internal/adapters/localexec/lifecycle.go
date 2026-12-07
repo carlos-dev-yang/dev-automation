@@ -103,6 +103,7 @@ func (e *Executor) Collect(ctx context.Context, id domain.ExecutionIdentity) (do
 		return result, err
 	}
 	transcript, err := json.Marshal(struct {
+		Output          domain.ArtifactRef    `json:"output"`
 		Usage           domain.ExecutionUsage `json:"usage"`
 		SchemaVersion   string                `json:"schema_version"`
 		OperationKey    string                `json:"operation_key"`
@@ -116,7 +117,7 @@ func (e *Executor) Collect(ctx context.Context, id domain.ExecutionIdentity) (do
 		ExitCode        int                   `json:"exit_code"`
 		Truncated       bool                  `json:"truncated"`
 		TimedOut        bool                  `json:"timed_out"`
-	}{result.Usage, "v2", record.OperationKey, record.Input, record.Requested, domain.KnownString{}, domain.KnownString{}, out.Stdout, out.Stderr, out.ExitKnown, out.ExitCode, out.Truncated, out.TimedOut})
+	}{result.Output, result.Usage, "v2", record.OperationKey, record.Input, record.Requested, domain.KnownString{}, domain.KnownString{}, out.Stdout, out.Stderr, out.ExitKnown, out.ExitCode, out.Truncated, out.TimedOut})
 	if err != nil {
 		return result, err
 	}

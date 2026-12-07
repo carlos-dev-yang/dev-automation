@@ -47,7 +47,7 @@ DispatchTick:
 
 ## 4. 제출·결과·상태 경합
 
-SubmitAttempt는 현재 token, plan, Attempt, Workspace generation을 확인한다. 제출 receipt와 submitting 전이를 먼저 저장하고 응답한다. 이미 동일 제출을 접수했다면 동일 receipt를 반환한다. 다른 payload로 재제출하면 충돌이다. 그 뒤 lifecycle driver가 종료와 회수를 진행한다. needs_decision도 같은 접수/종료 경로를 사용하되 후보 검증 대신 Decision 생성과 blocked 전이로 연결한다. 종료 확인 전 정상 종료나 공간 해제를 선언하지 않는다.
+SubmitAttempt는 현재 token, plan, Attempt, Workspace generation을 확인한다. BeginStart 토큰으로 starting 중 들어온 제출도 접수하되 종료 확정은 관측/회수 driver를 기다린다. 제출 receipt와 submitting 전이를 먼저 저장하고 응답한다. 이미 동일 제출을 접수했다면 동일 receipt를 반환한다. 다른 payload로 재제출하면 충돌이다. 그 뒤 lifecycle driver가 종료와 회수를 진행한다. needs_decision도 같은 접수/종료 경로를 사용하되 후보 검증 대신 Decision 생성과 blocked 전이로 연결한다. 종료 확인 전 정상 종료나 공간 해제를 선언하지 않는다.
 
 재전송은 caller 인증과 기존 command/receipt의 actor·scope·payload hash를 먼저 대조한다. 이미 접수한 동일 명령의 receipt 반환은 새 행동이 아니므로 token revoke 이후에도 가능하다. 신규 명령은 반드시 현재 token 권한을 확인한다. 조회/계획처럼 Workspace가 없는 Attempt는 generation을 위조된 임의 값으로 채우지 않고 해당 계약의 optional 필드 규칙을 적용한다.
 

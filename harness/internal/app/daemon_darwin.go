@@ -171,10 +171,7 @@ func openRuntime(ctx context.Context, config RuntimeConfig, logs io.Writer) (res
 	if err != nil {
 		return nil, err
 	}
-	auth, err = protocol.WorkerAuth(auth, func(ctx context.Context, token string) error {
-		_, err := service.ReadWorkerInput(ctx, token)
-		return err
-	})
+	auth, err = protocol.WorkerAuth(auth, service.AuthenticateWorkerToken)
 	if err != nil {
 		return nil, err
 	}

@@ -627,3 +627,11 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - Red→Green: 공식 Go MCP SDK의 Streamable HTTP를 daemon `/mcp`에 연결했다. 매 요청 Bearer 인증을 수행하며 세션에 이전 worker 권한을 유지하지 않는다. SDK stateless/JSON 응답과 본문 한도·동일 출처 보호를 사용한다. 별도 JSON-RPC 구현이나 상태 저장소를 추가하지 않는다.
 - 공식 SDK client가 같은 연결에서 다른 worker 토큰을 사용했을 때 새 권한이 적용되고, revoke 후 공통 API가 호출되지 않는 시나리오를 race로 확인했다. 기존 공통 API/HTTP 인증 테스트와 lint 통과.
 - provider 설정 자동 주입 및 실제 CLI↔MCP 실행 인수는 아직 별도다. 전송 지원만으로 ManagedMCP capability를 활성화하지 않는다.
+
+### managed worker 제출·멱등 receipt·수집 보고서 연결
+
+- 테스트 선작성의 미구현 API Red 후 공통 submit을 연결했다. 실제 SQLite/인증 HTTP/불변 evidence/후보 collector 시나리오에서 저장 실패 시 revoke·stop 없음, starting 중 접수, revoke 후 동일 receipt 재전송, 새 명령/변경 payload 거부를 확인했다.
+- 설계 빈틈 교정: child가 부모 RecordStart보다 먼저 제출할 수 있어 starting의 발급 토큰도 접수한다. 인증은 신원 인식이고 각 API가 행동을 재검증한다. receipt·Step/revoke/stop/event는 원자적이며 재시도는 새 실행권을 만들지 않는다.
+- 실제 종료 출력과 제출 보고서를 분리했다. local transcript가 수집 출력 artifact를 참조하며 공통 회수 driver는 고정 receipt 보고서를 후보 입력으로 선택한다. CLI 마지막 파일 누락 때문에 접수된 결과를 불완전 보고로 바꾸지 않는다. 종료 코드·dirty/usage 관측은 유지한다.
+- 수집 중 제출 증거 읽기 실패는 Waiting(evidence_unavailable)·Attempt 회수 보류로 남고 복구 뒤 동일 Attempt의 답변 후보가 인수된다. 불필요한 finalizer가 추가되지 않는다. fake 프로세스 수명주기와 실제 SQLite/후보 증거를 검증했으며 provider 자동 MCP 연결/실제 CLI 호출 인수는 다음 단위다.
+- 초기 추가 복구 fixture가 1초 management backoff 전에 즉시 재시도해 conflict로 실패했고 commit hook도 차단했다. production 한도는 유지하고 테스트 clock을 명시적으로 전진시켜 검증한다. evaluator MCP 제출과 advisory check/report는 미구현이며 작업자 경로로 우회시키지 않는다.
