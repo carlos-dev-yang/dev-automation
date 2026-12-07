@@ -359,3 +359,10 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - 코드 후보는 실제 소유 worktree 관측→clean HEAD→base ancestry/전체 변경 경로와 계약 범위 대조→manifest 저장→소스 재관측 순서다. 범위/소유 불명은 사용자 결정으로, dirty/보고 누락은 기존 한 번의 마무리 정책으로 연결한다. artifact 저장 실패나 관측 경합은 후보로 확정하지 않는다.
 - inquiry는 보고서의 실제 artifact.content를 보존한다. 실제 승인 source/계획 compiler/입력 manifest/evidencefs/SQLite를 거쳐 Claim→보고 수집→CandidateDriver→답변 수락→Done까지 연결했다. AI 프로세스 경계만 시나리오가 공급하며, 추가 평가자를 만들지 않는다.
 - focused candidate/planning/integration 및 lint Green. stable_view가 필요한 조회는 아직 명시적 미지원이며 실제 CLI executor/daemon 연결도 계속 구현 중이다. 독립 리뷰의 관리자 재시작 부분 identity 복구와 submodule diff 누락 2건은 다음 단위에서 교정한다.
+
+### 관리자 재생성 복구·submodule 관측 리뷰 교정
+
+- e7ebc07..50bd75d 독립 리뷰 2건을 수용했다. 같은 process.Manager를 재사용한 기존 partial-handle 테스트는 disk marker 복원 공백을 놓쳤다. 실제 새 Manager와 PID 없는 starting marker/저장 hint/살아 있는 프로세스로 시나리오를 보강했다.
+- RecoverIdentity는 동일 operation의 좁은 starting→PID 저장 공백만 복원한다. birth/group이 다르거나 marker가 없으면 거부하고, 일반 recordFor 일치 검사는 유지한다. CheckRunner 복구도 이 경로를 사용한다. 새 관리자가 종료는 할 수 있지만 flush 증거가 없다면 Collect는 evidence_unavailable이다.
+- diff.ignoreSubmodules=all에서 범위 밖 gitlink가 빈 경로 목록으로 숨겨지는 실제 Red를 확인했다. --ignore-submodules=none을 고정하여 전체 커밋 변경 범위에 포함한다.
+- process/Git/checkrunner focused tests와 lint Green. 앞 단위 pre-commit에서 발견한 OS 종료→Wait flush 사이 테스트 임시 디렉터리 정리 경합도 Collect를 기다리도록 교정했다(운영 종료/회수 계약 완화 없음).

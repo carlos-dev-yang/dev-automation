@@ -176,3 +176,5 @@ Start의 started/not_started/unknown을 Attempt에 영속화한다. handle 부�
 ### 첫 OS provider의 지원 경계
 
 첫 실제 provider는 darwin의 프로세스 그룹과 OS 시작 시각을 확인한다. Linux/Windows의 동등한 실행 식별/종료 구현은 활성화 전 별도 인수가 필요하다. 실행 marker는 operation별로 남기며 unknown spawn을 다시 시작하지 않는다. 종료한 프로세스의 stdout/stderr flush 완료와 물리 종료는 구분한다. 출력 잘림·WaitDelay·기한 초과를 기록해 후속 판정이 이를 정상 보고로 오인하지 않게 한다. leader가 사라진 후 소유 확인할 수 없는 자식은 blocked이며 호스트 전체 프로세스 청소를 시도하지 않는다.
+
+spawn 뒤 marker 저장 실패로 disk에 PID 없는 `starting`이 남았더라도 kernel effect에 부분 identity가 보존됐다면 제한된 복구가 가능하다. 동일 operation marker·저장된 hint·실제 OS birth/group을 함께 대조하고, 그 identity만 복원한 뒤 기존 Stop/Collect를 사용한다. marker 부재, 다른 birth/group, 이미 다른 handle이 있는 경우는 채택하지 않는다. 이 과정은 실행을 다시 시작하거나 출력 flush/exit 정보를 만들어내지 않는다. 관리자 재생성 테스트는 이전 메모리 없이 검증하며 회수 증거가 없으면 계속 blocked다.

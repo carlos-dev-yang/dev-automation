@@ -216,3 +216,30 @@ func TestChangedPathsIncludesBothRenameSidesAndRejectsUnrelatedBase(t *testing.T
 		t.Fatal("unrelated history accepted as bounded change")
 	}
 }
+
+func TestReviewChangedPathsCannotHideGitlinksThroughRepositoryConfig(t *testing.T) {
+	client, repo, manager := gitFixture(t)
+	ctx := context.Background()
+	base, err := client.ResolveCommit(ctx, repo, "HEAD")
+	if err != nil {
+		t.Fatal(err)
+	}
+	command := func(args ...string) {
+		t.Helper()
+		out, err := manager.Run(ctx, process.Spec{OperationKey: rand.Text(), Executable: "/usr/bin/git", Args: args, CWD: repo, Env: []string{"PATH=/usr/bin:/bin", "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_NOSYSTEM=1"}, Timeout: 3 * time.Second, MaxOutputBytes: 1 << 20})
+		if err != nil || !out.ExitKnown || out.ExitCode != 0 {
+			t.Fatalf("fixture: %v %+v", err, out)
+		}
+	}
+	command("config", "diff.ignoreSubmodules", "all")
+	command("update-index", "--add", "--cacheinfo", "160000,"+base+",vendor-module")
+	command("-c", "commit.gpgsign=false", "commit", "-m", "gitlink")
+	head, err := client.ResolveCommit(ctx, repo, "HEAD")
+	if err != nil {
+		t.Fatal(err)
+	}
+	paths, err := client.ChangedPaths(ctx, repo, base, head)
+	if err != nil || len(paths) != 1 || paths[0] != "vendor-module" || domain.ChangesWithinScope(paths, []string{"source.txt"}) {
+		t.Fatalf("gitlink escaped declared scope: %v %v", paths, err)
+	}
+}

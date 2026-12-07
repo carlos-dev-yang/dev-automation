@@ -20,6 +20,7 @@ type Process interface {
 	Stop(context.Context, process.Handle, time.Duration) (process.Observation, error)
 	Collect(context.Context, process.Handle) (process.Output, error)
 	Lookup(context.Context, string) (process.Handle, error)
+	RecoverIdentity(context.Context, string, process.Handle) (process.Handle, error)
 }
 type Source interface {
 	Inspect(context.Context, domain.Resource) (gitadapter.Snapshot, error)
@@ -126,6 +127,10 @@ func (r *Runner) Recover(ctx context.Context, req domain.CheckExecution) (domain
 		h.PID = hint.PID
 		h.GroupID = hint.GroupID
 		h.StartIdentity = hint.StartIdentity
+		h, err = r.process.RecoverIdentity(ctx, req.OperationKey, h)
+		if err != nil {
+			return domain.CheckResult{}, err
+		}
 	}
 	return r.recoverHandle(ctx, req, h)
 }

@@ -18,7 +18,7 @@ func (c *Client) ChangedPaths(ctx context.Context, repo, base, head string) ([]s
 	if ancestry.ExitCode != 0 {
 		return nil, domain.ErrConflict
 	}
-	raw, err := c.read(ctx, repo, "diff", "--no-ext-diff", "--no-textconv", "--name-only", "--no-renames", "-z", base, head, "--")
+	raw, err := c.read(ctx, repo, "diff", "--no-ext-diff", "--no-textconv", "--ignore-submodules=none", "--name-only", "--no-renames", "-z", base, head, "--")
 	if err != nil {
 		return nil, err
 	}
