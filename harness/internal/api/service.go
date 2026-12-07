@@ -71,11 +71,12 @@ type CatalogEntry struct {
 	Scopes      []string `json:"scopes"`
 }
 type Service struct {
-	adminEvidence ports.EvidenceStore
-	workspaceRoot string
-	catalog       *skillset.Catalog
-	kernel        *kernel.Service
-	wake          func()
+	workerEvidence ports.EvidenceStore
+	adminEvidence  ports.EvidenceStore
+	workspaceRoot  string
+	catalog        *skillset.Catalog
+	kernel         *kernel.Service
+	wake           func()
 }
 
 func NewPreview(catalog *skillset.Catalog) *Service { return &Service{catalog: catalog} }
@@ -90,6 +91,9 @@ func (s *Service) Invoke(ctx context.Context, command string, req Request, princ
 		return nil, domain.ErrUnauthorized
 	}
 	if s.kernel != nil {
+		if principal.AttemptToken != "" {
+			return s.invokeWorker(ctx, command, req, principal)
+		}
 		return s.invokeManaged(ctx, command, req, principal)
 	}
 	// A transport-authenticated worker cannot downgrade to standalone preview through request fields.

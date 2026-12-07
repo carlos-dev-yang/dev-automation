@@ -138,3 +138,11 @@ Worker 출력의 `worker-v2`는 completed와 needs_decision을 구분한다. 후
 `SetPlan`은 이 snapshot과 승인 설정/Run source의 대응을 확인한 뒤 활성화한다. `Claim`/평가자 할당은 DB 밖에서 입력 manifest를 준비하고, 원자적 할당 tx에서 버전·소유·세대·목적을 다시 확인한다. 준비가 실패하거나 그 사이 취소되면 실행권/예산을 발급하지 않는다. 테스트용 lifecycle fake와 production provider를 구분하며 production에서 opaque 문자열 입력을 허용하는 fallback을 두지 않는다.
 
 입력의 `binding`에는 Run/Step/revision/PlanHash/workspace generation/role/purpose/batch를 기록한다. 단계 입력 계약 artifact의 hash와 평가 보고서가 제출할 전체 PlanHash는 별개이며 prompt에서 구분한다. 질문 재개는 명시적인 Decision 답변/진행 참조를 새 세션 입력으로 조립한다. receipt 없이 끝난 불완전 제출도 관측된 이전 Attempt/보고 참조를 기반으로 허용된 1회 마무리를 준비할 수 있다. 역사 증거의 무결성 검증과 현재 adapter의 실행 가능성 검사는 구분한다.
+
+### 현재 Attempt의 guide/read 연결
+
+managed `guide`는 `{"schema_version":"v2"}`로 현재 고정 계약을 요청한다. preview용 guide 선택 필드로 역할·등급·필수 스킬을 다시 고를 수 없다. 응답의 binding/contract/bundle은 worker 시작 입력과 동일하다. managed reference는 응답의 bundle_id와 skill_id/path를 사용하고 최신 catalog로 대체하지 않는다.
+
+HTTP 인증은 operator와 worker를 구분하고, 커널은 token hash로 찾은 현재 Attempt의 Run/계획/Step 또는 batch/기한/회수·취소/Workspace generation을 확인한다. BeginStart가 이미 발급한 토큰은 starting 중에도 읽기를 허용한다. 파일 로딩 후 같은 권한을 다시 확인해 취소 중 반환을 막는다. 이 토큰으로 사용자 run control/admin을 호출할 수 없다.
+
+stdio MCP의 기존 daemon proxy도 같은 API를 사용한다. 이 연결만으로 provider의 `RequireMCP` capability를 켜지 않는다. 실제 CLI에 endpoint·도구 설정을 주입하고 MCP 호출을 관찰하는 후속 수직 검증 전까지 자동 실행 어댑터의 managed MCP 지원값은 false다. worker check/submit/report는 각 공통 서비스에 연결되는 별도 구현 단위이며 성공 stub을 반환하지 않는다.

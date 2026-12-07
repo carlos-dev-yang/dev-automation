@@ -170,7 +170,14 @@ func openRuntime(ctx context.Context, config RuntimeConfig, logs io.Writer) (res
 	if err != nil {
 		return nil, err
 	}
-	r.handler, err = protocol.NewHandler(api.NewManaged(service, r.dispatcher.Wake, api.WithAdministration(evidence, filepath.Join(config.StateDir, "workspaces"))), auth)
+	auth, err = protocol.WorkerAuth(auth, func(ctx context.Context, token string) error {
+		_, err := service.ReadWorkerInput(ctx, token)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	r.handler, err = protocol.NewHandler(api.NewManaged(service, r.dispatcher.Wake, api.WithManagedInputs(evidence), api.WithAdministration(evidence, filepath.Join(config.StateDir, "workspaces"))), auth)
 	if err != nil {
 		return nil, err
 	}

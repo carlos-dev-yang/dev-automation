@@ -613,3 +613,10 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - 실제 OS 경과 시간을 종료 record에 고정하고 재오픈 Collect에서도 동일하게 읽는다. SQLite migration 020의 Attempt usage는 회수/호출 예산 정산과 같은 tx에서 저장하며 같은 요청 재전송은 중복 차감하지 않고 변경 usage/transcript는 conflict다. legacy 행의 미관측 값을 0 비용으로 보정하지 않는다.
 - 소유자용 `read resource_type=usage`는 Attempt별 역할/상태/usage/증거 참조만 제공한다. 실행 토큰·비공개 transcript 본문을 노출하지 않는다. token/cost 상위 예산 집행·quota 재개는 후속이며 호출 횟수만으로 이를 구현했다고 주장하지 않는다.
 - process/localexec/integration 영향 race, 실제 HTTP 변경 사용량 조회 race, 전체 lint 통과. `bf682cd..17f68a6` 결과 조회 독립 리뷰도 신규 핵심 계약 위반 없음으로 종료했다.
+
+### 현재 Attempt의 고정 스킬 조회 권한
+
+- `17f68a6..d46cfc0` usage 독립 리뷰는 신규 핵심 계약 위반 없음. 금액/token 예산 집행은 관측 원장과 별도 범위로 유지한다.
+- Red→Green: token hash의 유일 인덱스(migration021)로 현재 실행을 찾고 Run/plan/Step 또는 batch/기한/reservation을 검증한다. 시작 전 allocation 토큰·취소/revoke·다른 project·임의 역할/bundle·reference 경로 탈출을 거부한다.
+- 공통 API의 managed guide/read가 실제 입력 manifest와 동일한 bundle을 공급한다. 파일 로딩 중 취소 반례에서도 반환 전 재검증으로 접근을 닫는다. HTTP는 operator와 worker principal을 혼합하지 않으며 worker의 사용자 cancel 권한을 거부한다.
+- 실제 SQLite/불변 스킬 snapshot/인증 HTTP 시나리오와 기존 API·HTTP 경계 집중 race/lint 통과. provider MCP 자동 설정 주입과 worker submit/check/report는 후속이다. 기존 stdio proxy를 활용하며 새 DB/dispatcher를 만들지 않는다.

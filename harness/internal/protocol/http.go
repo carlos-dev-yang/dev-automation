@@ -168,3 +168,24 @@ func write(w http.ResponseWriter, response api.Response, status int) {
 	// A disconnected caller cannot roll back an already committed command.
 	_, _ = w.Write(raw)
 }
+
+// WorkerAuth keeps operator and Attempt identities disjoint. The callback checks
+// current kernel authority, so a bearer string alone never selects worker mode.
+func WorkerAuth(operator Authenticate, authorize func(context.Context, string) error) (Authenticate, error) {
+	if operator == nil || authorize == nil {
+		return nil, domain.ErrInvalidRequest
+	}
+	return func(ctx context.Context, token string) (api.Principal, error) {
+		principal, err := operator(ctx, token)
+		if err == nil {
+			return principal, nil
+		}
+		if !errors.Is(err, domain.ErrUnauthorized) {
+			return api.Principal{}, err
+		}
+		if err := authorize(ctx, token); err != nil {
+			return api.Principal{}, err
+		}
+		return api.Principal{AttemptToken: token}, nil
+	}, nil
+}

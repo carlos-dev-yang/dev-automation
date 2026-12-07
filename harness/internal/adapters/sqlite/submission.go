@@ -144,3 +144,10 @@ func (t *transaction) FindStartEffect(ctx context.Context, id domain.AttemptID) 
 	}
 	return t.ReadEffect(ctx, effectID)
 }
+
+func (t *transaction) FindAttemptByTokenHash(ctx context.Context, hash string) (domain.Attempt, error) {
+	if len(hash) != 64 {
+		return domain.Attempt{}, domain.ErrUnauthorized
+	}
+	return scanAttempt(t.tx.QueryRowContext(ctx, "SELECT "+attemptColumns+" FROM attempts WHERE token_hash=?", hash))
+}

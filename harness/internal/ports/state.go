@@ -26,6 +26,7 @@ type StateStore interface {
 	PendingDecision(context.Context, domain.RunID) (domain.Decision, error)
 }
 type StateTx interface {
+	FindAttemptByTokenHash(context.Context, string) (domain.Attempt, error)
 	ReadProject(context.Context, string) (domain.Project, error)
 	InsertProject(context.Context, domain.Project) error
 	ReadActivation(context.Context, string, string) (domain.Activation, error)
