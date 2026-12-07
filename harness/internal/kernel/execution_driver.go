@@ -153,8 +153,15 @@ func (d *ExecutionDriver) collect(ctx context.Context, a domain.Attempt, identit
 	if err != nil {
 		return err
 	}
-	defer func() { outErr = errors.Join(outErr, d.service.EndManagement(ctx, effect.ID, outErr == nil)) }()
+	defer func() {
+		recordCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), d.managementTimeout)
+		defer cancel()
+		outErr = errors.Join(outErr, d.service.EndManagement(recordCtx, effect.ID, outErr == nil))
+	}()
 	collection, err := d.executor.Collect(ctx, identity)
+	recordCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), d.managementTimeout)
+	defer cancel()
+	ctx = recordCtx
 	if err != nil {
 		return errors.Join(err, d.service.BlockCollection(ctx, a.ID, "evidence_unavailable"))
 	}
@@ -177,6 +184,9 @@ func (d *ExecutionDriver) stopOwned(ctx context.Context, a domain.Attempt, ident
 		return false, err
 	}
 	stopped, err := d.executor.Stop(ctx, identity, reason)
+	recordCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), d.managementTimeout)
+	defer cancel()
+	ctx = recordCtx
 	success := err == nil && (stopped.State == "exited" || stopped.State == "absent_confirmed")
 	if recordErr := d.service.EndManagement(ctx, effect.ID, success); recordErr != nil {
 		return false, errors.Join(err, recordErr)

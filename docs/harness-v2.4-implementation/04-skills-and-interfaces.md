@@ -30,7 +30,7 @@ mtime cache는 재탐색 최적화에만 쓴다. 계약의 identity는 실제 co
 
 dev는 draft를 포함하고 prod는 official만 선택한다. 섹션 등급 표기가 없는 기존 공식 스킬은 필수 내용이 없다고 추정하지 않는다. 초기에는 본문 전체를 보수적으로 필수로 취급하고, 예산에 안 맞으면 조합/작업 재구성을 요청한다. 공식 스킬을 이 구현 작업에서 무단 개정하지 않는다.
 
-reference는 skill root 내부의 canonical 경로만 허용한다. `..`, 절대경로, symlink 탈출을 차단한다. bundle의 reference ID가 지목한 버전의 내용을 제공한다. 원본이 바뀌었는데 최신 파일을 대신 반환하지 않는다. 필요한 content를 snapshot하거나 hash가 맞는 버전을 읽지 못하면 unavailable이다.
+reference는 skill root 내부의 canonical 경로만 허용한다. `..`, 절대경로, symlink 탈출을 차단한다. bundle의 reference ID가 지목한 버전의 내용을 제공한다. 원본이 바뀌었는데 최신 파일을 대신 반환하지 않는다. 필요한 content를 snapshot하거나 hash가 맞는 버전을 읽지 못하면 unavailable이다. 초기 snapshot은 SKILL.md와 references뿐 아니라 assets/scripts 등 스킬 루트의 일반 파일 전체를 제한 안에서 고정한다(파일당 1 MiB, 스킬당 1,024개/16 MiB, catalog 64 MiB). 로컬 symlink는 거부한다. 참조 bytes 제공은 스크립트 실행 권한이 아니며 본문에 모든 파일을 주입하지 않는다.
 
 스냅샷 원본은 Core가 고정한 계약이다. 시작 때 push한 내용과 managed rd_guide가 pull한 내용은 같은 contract hash를 가리킨다. 수신 확인을 규칙 준수 증거로 쓰지 않는다.
 

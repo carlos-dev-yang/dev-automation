@@ -191,3 +191,54 @@ func TestManagementRetriesRemainBoundedAcrossServiceRestart(t *testing.T) {
 		t.Fatalf("retry exhausted without retained blocker: %+v", waiting)
 	}
 }
+
+// A timed-out adapter must not consume the context used to persist its failure.
+type timeoutCollection struct {
+	lifecycleExecutor
+	calls int
+}
+
+func (e *timeoutCollection) Collect(ctx context.Context, id domain.ExecutionIdentity) (domain.ExecutionCollection, error) {
+	e.calls++
+	if e.calls == 1 {
+		<-ctx.Done()
+		return domain.ExecutionCollection{}, ctx.Err()
+	}
+	return e.lifecycleExecutor.Collect(ctx, id)
+}
+func TestReviewManagementTimeoutPersistsAndAllowsRemainingRetry(t *testing.T) {
+	store, _, run := plannedRun(t)
+	ctx := context.Background()
+	fs, err := evidencefs.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer fs.Close()
+	now := time.Now()
+	svc := kernel.New(store, kernel.WithEvidence(fs), kernel.WithClock(func() time.Time { return now }))
+	ids, _ := store.FindActionCandidates(ctx, 10)
+	if _, err := svc.Claim(ctx, ids[0]); err != nil {
+		t.Fatal(err)
+	}
+	executor := &timeoutCollection{lifecycleExecutor: lifecycleExecutor{ref: evidence(t, fs, "recovered output"), observation: domain.Observation{State: "exited"}}}
+	driver := kernel.NewExecutionDriver(svc, executor)
+	effects, _ := store.PendingEffects(ctx, 10)
+	if err := driver.StartEffect(ctx, effects[0].ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := driver.ReconcileRun(ctx, run.ID, false); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("missing timeout: %v", err)
+	}
+	waiting, _ := store.ReadRun(ctx, run.ID)
+	if waiting.WaitReason != "evidence_unavailable" {
+		t.Fatalf("lost timeout blocker: %+v", waiting)
+	}
+	now = now.Add(2 * time.Second)
+	if err := driver.ReconcileRun(ctx, run.ID, false); err != nil {
+		t.Fatal(err)
+	}
+	attempts, _ := store.Attempts(ctx, run.ID)
+	if executor.calls != 2 || attempts[0].Status != domain.AttemptExited {
+		t.Fatalf("retry stuck: %d %+v", executor.calls, attempts)
+	}
+}

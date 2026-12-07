@@ -39,22 +39,25 @@ func names(fsys fs.FS) ([]string, error) {
 	return result, nil
 }
 func referencePath(name string) bool {
-	return fs.ValidPath(name) && !strings.Contains(name, "\\") && (name == "SKILL.md" || strings.HasPrefix(name, "references/"))
+	return fs.ValidPath(name) && !strings.Contains(name, "\\") && name != "."
 }
 func files(fsys fs.FS) ([]string, error) {
-	result := []string{"SKILL.md"}
-	err := fs.WalkDir(fsys, "references", func(path string, entry fs.DirEntry, err error) error {
-		if errors.Is(err, fs.ErrNotExist) && path == "references" {
-			return nil
-		}
+	result := []string{}
+	err := fs.WalkDir(fsys, ".", func(path string, entry fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
-		if !entry.IsDir() {
-			if !referencePath(path) {
-				return domain.ErrInvalidRequest
-			}
-			result = append(result, path)
+		if entry.IsDir() {
+			return nil
+		}
+		// Freeze the entire bounded skill package, including assets and scripts. A bundle
+		// exposes bytes, never execution authority, and cannot cross the skill root.
+		if !referencePath(path) || entry.Type()&fs.ModeSymlink != 0 {
+			return domain.ErrInvalidRequest
+		}
+		result = append(result, path)
+		if len(result) > 1024 {
+			return domain.ErrInvalidRequest
 		}
 		return nil
 	})

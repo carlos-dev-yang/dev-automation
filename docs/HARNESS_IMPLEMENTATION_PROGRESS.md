@@ -170,3 +170,10 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - 전송 인증 문맥의 worker token은 body로 assist로 낮출 수 없다. CLI도 RD_ATTEMPT_TOKEN이 있으면 managed 경계를 유지한다. 조회만을 위해 DB/dispatcher를 초기화하지 않는다.
 - 첫 main과 함께 scripts/smoke-harness.sh를 추가. 실제 임시 바이너리로 guide·catalog read·실행 미지원 확인. `bash scripts/verify-go.sh full`에서 lint/vet/boundary/race/build/두 fuzz/실제 smoke 모두 통과했다.
 - harness/README와 오버뷰를 현재 부분 구현 상태로 맞췄다. CLI 성공을 전체 하네스 운영 가능으로 표시하지 않는다.
+
+### 세 번째 독립 리뷰 교정
+
+- 고정 범위 1923d1b..1ac3e74의 두 지적을 모두 실제 Red로 확인했다. 관리 timeout 뒤 evidence blocker 유실과 재시도 정체, 스킬 assets 의존 누락이 재현됐다.
+- Stop/Collect 호출 후 결과 저장과 effect 종료 기록은 각각 새 유한 context로 수행한다. 외부 호출 5초 한도를 넘겨도 실패와 기존 재시도 횟수는 남는다. 정상 reconcile에서 남은 1회 재시도로 회수가 끝나는 테스트 Green.
+- 스킬 루트 일반 파일 전체를 제한 내 snapshot/hash에 포함한다. assets 변경은 bundle ID를 바꾸며 이미 제공한 bundle 내용은 유지된다. 경로 이탈·symlink는 거부하고 파일을 실행하지 않는다.
+- 집중 테스트/lint 통과. I03/I04에 구현 결정을 반영했다. OS 프로세스 primitive는 다음 별도 커밋으로 검증 중이다.

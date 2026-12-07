@@ -120,3 +120,40 @@ func TestRepositoryCatalogCanBeLoadedThroughConfinedSource(t *testing.T) {
 		t.Fatal("explicit workflow selection imported unrelated skills")
 	}
 }
+
+func TestReviewReferencedAssetIsFrozenAndChangesBundleIdentity(t *testing.T) {
+	source := fstest.MapFS{
+		"base/SKILL.md":            {Data: skill("base", "official", "core", "See references/guide.md")},
+		"base/references/guide.md": {Data: []byte("Use [template](../assets/template.md)")},
+		"base/assets/template.md":  {Data: []byte("original template")},
+	}
+	query := skillset.Query{Role: "implementer", Channel: "prod", RequiredIDs: []string{"base"}, ContextBudgetBytes: 4096}
+	catalog, err := skillset.Load(context.Background(), skillset.FromFS(source))
+	if err != nil {
+		t.Fatal(err)
+	}
+	bundle, err := catalog.Select(query)
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := bundle.ReadReference("base", "assets/template.md")
+	if err != nil || string(data) != "original template" {
+		t.Fatalf("lost local dependency: %q %v", data, err)
+	}
+	source["base/assets/template.md"].Data = []byte("changed template")
+	next, err := skillset.Load(context.Background(), skillset.FromFS(source))
+	if err != nil {
+		t.Fatal(err)
+	}
+	changed, err := next.Select(query)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if changed.ID == bundle.ID {
+		t.Fatal("asset change did not alter bundle identity")
+	}
+	data, err = bundle.ReadReference("base", "assets/template.md")
+	if err != nil || string(data) != "original template" {
+		t.Fatal("frozen dependency mutated")
+	}
+}
