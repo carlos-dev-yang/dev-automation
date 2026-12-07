@@ -315,3 +315,10 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - 보고서 Output과 별도 Transcript 참조를 Attempt에 보존한다(migration 014). 둘 중 필수 제출된 artifact의 저장/검증이 실패하면 collected 성공으로 진행하지 않는다. terminal 증거 검증에도 transcript를 포함한다.
 - 실제 evidencefs+SQLite로 최종 질문→대기→답변→동일 Run 재개, 로그 파일 유실 시 종료 수집 차단 시나리오 Red→Green. 기존 integration/SQLite와 lint 통과.
 - invalid/missing WorkerReport는 원문 증거로 남고 completed/PASS로 변환하지 않는다. 후보 수집에서 필요한 보고가 없으면 기존 유한 마무리/decision 정책을 적용한다. 실제 CLI adapter와 후보/검사 driver 연결은 계속 진행 중이다.
+
+### I05 실제 기계 검사 driver/provider
+
+- 실제 임시 Git·OS 프로세스로 PASS/비정상 exit FAIL/exit 0이지만 소스 변경 ERROR/미등록 명령 ERROR를 검증했다. 재시작 복구는 기존 operation marker의 프로세스만 종료·수집하며 같은 검사를 다시 실행하지 않고 interrupted ERROR를 남긴다.
+- 명령 executable/env는 운영 등록 allowlist에서만 해석하고 검증된 check의 args/기한을 사용한다. 검사 전후 committed target·dirty 상태를 관측한다. 로그 bytes는 evidence artifact로 보존하고 저장 실패/프로세스 종료 불명은 결과 성공으로 반환하지 않는다.
+- CheckDriver는 DB 검사 effect를 먼저 발급하고 I/O를 수행한다. 취소가 경합해도 결과 기록은 별도 유한 context로 완료하며, 취소된 Run이 A/B로 넘어가지 않는 SQLite 시나리오를 확인했다. 미해결 실행 effect는 그대로 남기며 Recover는 재실행하지 않는다. daemon의 유한 복구/대기 표시는 후속 조립에서 연결해야 한다.
+- 집중 integration 및 실제 checkrunner race/lint Green. race helper의 Go 종료 대기 때문에 1초 한도에 걸리는 테스트 환경 문제는 helper의 GORACE 종료 대기만 0으로 지정해 교정했다. production timeout을 완화하지 않았다.

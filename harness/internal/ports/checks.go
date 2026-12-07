@@ -1,0 +1,13 @@
+package ports
+
+import (
+	"context"
+	"github.com/carlos-dev-yang/dev-automation/harness/internal/domain"
+)
+
+// CheckRunner returns a result only after execution is quiescent and evidence is
+// durable. An error leaves the issued effect unresolved; Recover never starts it.
+type CheckRunner interface {
+	Execute(context.Context, domain.CheckExecution) (domain.CheckResult, error)
+	Recover(context.Context, domain.CheckExecution) (domain.CheckResult, error)
+}
