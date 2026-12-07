@@ -146,3 +146,5 @@ G2 완료는 실제 첫 어댑터 기준이다. 나머지 모델을 동시에 �
 초기 Router는 명시한 goal=answer를 inquiry로 처리한다. default_grade는 운영 설정(생략 시 standard)이며 실제 승인 settings의 동일 workflow/grade를 요구한다. source resolver는 등록 프로젝트 identity·stable ref를 관측하고, PlanningDriver는 준비 의도→공통 reservation→확정 source→컴파일된 Plan을 연결한다. 이미 준비한 source를 재시작/branch 전진으로 교체하지 않는다.
 
 현재 미지원 변경 목표는 조회로 축소하지 않고 unsupported_workflow 대기를 기록한다. 이후 변경 workflow/모호한 분류를 연결할 때 이 Router capability를 확장하며 별도 queue/직접 모델 호출을 만들지 않는다. 완료 조회는 read(resource_type=result)에서 인수한 후보의 실제 증거·답변·출처를 반환한다.
+
+초기 inquiry는 추가 Checks가 있는 설정을 지원하지 않는다. 승인 설정에 있는 검사를 제거하지 않고 실행 전에 unsupported로 대기한다. 첫 Attempt 발급 전 스킬 또는 최종 prompt의 bytes 한도 초과도 비재시도 계약 오류로 기록한다. Waiting(budget)에는 bundle_budget_exceeded code를 붙여 호출 예산 소진과 구별하며, 미실행·안전한 공유 view의 예약은 반환한다. 같은 불변 입력을 매 dispatcher 주기마다 다시 컴파일하지 않는다.

@@ -3,14 +3,13 @@ package skillset
 import (
 	"bytes"
 	"encoding/json"
-	"errors"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/domain"
 	"slices"
 	"sort"
 	"strings"
 )
 
-var ErrBundleBudget = errors.New("bundle_budget_exceeded")
+var ErrBundleBudget = domain.ErrInputBudget
 
 type Query struct {
 	AutoSelect                                        bool

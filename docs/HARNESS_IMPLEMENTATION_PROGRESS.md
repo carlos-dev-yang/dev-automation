@@ -539,3 +539,10 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - 자동 조회가 complete여도 Git 관측용 process 디렉터리가 남는 반례를 Red로 확인했다. app의 동기 Git 경로에 CommandRunner를 연결해 bounded output/종료 또는 확실한 미시작을 관측한 뒤 소유 capture를 정리한다. AI/기계 검사의 증거 회수 경로는 그대로 둔다.
 - 실제 CLI 수직 테스트에서 process 하위 작업 디렉터리가 사라지고 retired 멱등 영수증만 남는 것을 확인했다. 정상·nonzero 출력 의미 유지, 같은 operation 재시작 차단, 불명 collision 실행/자료 보존, 확실한 미시작 정리도 실제 OS/race로 검증했다. unknown 자료를 무조건 삭제하지 않는다.
 - 독립 리뷰 `36f22fc..80758fc`의 inquiry 추가 검사 미지원·필수 bundle budget 초과 대기 누락 2건을 수용했다. 다음 단위에서 실행 전 차단/공유 view 반환을 반례로 교정한다.
+
+### inquiry 계약 오류의 실행 전 대기 교정
+
+- 독립 리뷰의 두 반례를 Red로 재현: inquiry에 추가 검사 설정이 있으면 실행 후 완료 불가, 필수 스킬 budget 초과는 planning/view held에서 반복. 추가로 스킬은 맞지만 최종 prompt가 넘는 경우도 첫 Claim에서 같은 정체가 발생함을 재현했다.
+- 현재 inquiry 완료 경로가 지원하지 않는 Checks는 workflow 설정 검증에서 unsupported로 거부한다. 승인된 검사를 삭제하거나 무시하지 않는다. 이미 저장된 동일 설정도 컴파일 때 막힌다.
+- 입력 bytes budget 오류를 domain의 공통 sentinel로 연결했다(기존 bundle_budget_exceeded API code 유지). 첫 실행 전 계획/입력 준비에서 고정 계약 오류를 만나면 원자적으로 Waiting 사유·구조화 code를 기록하고 clean 공유 view 예약을 반환한다. Attempt/예산은 발급하지 않는다.
+- 세 시나리오와 정상 HTTP 자동 조회를 집중 race로 검증하고 lint 통과. 실행 후의 복구/재계획은 기존 증거·소유 경계를 따르며 이 ‘미실행 계약 대기’ 경로로 간주하지 않는다.

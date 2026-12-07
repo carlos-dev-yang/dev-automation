@@ -3,6 +3,7 @@ package domain
 import "errors"
 
 var (
+	ErrInputBudget           = errors.New("bundle_budget_exceeded")
 	ErrPreparationNotStarted = errors.New("preparation_not_started")
 	ErrInvalidTransition     = errors.New("invalid_transition")
 	ErrInvalidRequest        = errors.New("invalid_request")

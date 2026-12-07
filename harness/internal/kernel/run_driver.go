@@ -143,6 +143,9 @@ func (d *RunDriver) advancePlan(ctx context.Context, run domain.Run) error {
 			return d.service.AdvancePlan(ctx, run.ID)
 		case domain.StepReady:
 			_, err := d.service.Claim(ctx, step.ID)
+			if reason := planningWaitReason(err); reason != "" {
+				return d.service.suspendUnstarted(ctx, run, reason, planningWaitCode(err))
+			}
 			return err
 		case domain.StepSubmitting:
 			return d.submit(ctx, step)

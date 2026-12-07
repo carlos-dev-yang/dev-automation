@@ -95,6 +95,9 @@ func ValidateSettings(w domain.WorkflowSettings) error {
 		return domain.ErrUnsupported
 	}
 	step := w.Steps[0]
+	if w.Name == "inquiry" && len(step.Checks) > 0 {
+		return domain.ErrUnsupported
+	}
 	if step.Kind != domain.StepWork || step.Mutable != d.Mutable || len(step.RequiredRoles) != d.Evaluators {
 		return domain.ErrInvalidRequest
 	}

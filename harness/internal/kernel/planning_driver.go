@@ -27,7 +27,7 @@ func (d *PlanningDriver) Advance(ctx context.Context, id domain.RunID) error {
 		return domain.ErrConflict
 	}
 	if d.builder == nil || !d.builder.Supports(run) {
-		return d.suspend(ctx, run, "unsupported_workflow")
+		return d.service.suspendUnstarted(ctx, run, "unsupported_workflow", domain.ErrUnsupported.Error())
 	}
 	if d.resolver == nil {
 		return domain.ErrUnsupported
@@ -40,7 +40,7 @@ func (d *PlanningDriver) Advance(ctx context.Context, id domain.RunID) error {
 		case "succeeded":
 			return d.activate(ctx, run)
 		case "cancelled":
-			return d.suspend(ctx, run, "evidence_unavailable")
+			return d.service.suspendUnstarted(ctx, run, "evidence_unavailable", domain.ErrEvidenceUnavailable.Error())
 		default:
 			return nil // lifecycle driver observes the existing intent; no duplicate preparation.
 		}
@@ -83,11 +83,8 @@ func (d *PlanningDriver) activate(ctx context.Context, run domain.Run) error {
 		return err
 	}
 	plan, err := d.builder.ProposePlan(ctx, run, domain.WorkspaceID("stable:"+run.Request.ProjectID), source)
-	if errors.Is(err, domain.ErrUnsupported) {
-		return d.suspend(ctx, run, "unsupported_workflow")
-	}
-	if errors.Is(err, domain.ErrEvidenceUnavailable) || errors.Is(err, domain.ErrNotFound) {
-		return d.suspend(ctx, run, "evidence_unavailable")
+	if reason := planningWaitReason(err); reason != "" {
+		return d.service.suspendUnstarted(ctx, run, reason, planningWaitCode(err))
 	}
 	if err != nil {
 		return err
@@ -95,13 +92,13 @@ func (d *PlanningDriver) activate(ctx context.Context, run domain.Run) error {
 	_, err = d.service.SetPlan(ctx, run.ID, run.Request.Actor, run.Version, plan)
 	return err
 }
-func (d *PlanningDriver) suspend(ctx context.Context, expected domain.Run, reason string) error {
-	return d.service.store.Transact(ctx, func(tx ports.StateTx) error {
+func (s *Service) suspendUnstarted(ctx context.Context, expected domain.Run, reason, code string) error {
+	return s.store.Transact(ctx, func(tx ports.StateTx) error {
 		run, err := tx.ReadRun(ctx, expected.ID)
 		if err != nil {
 			return err
 		}
-		if run.Version != expected.Version || run.Status != domain.RunPlanning || run.CancelRequested {
+		if run.Version != expected.Version || (run.Status != domain.RunPlanning && run.Status != domain.RunActive) || run.CancelRequested {
 			return domain.ErrConflict
 		}
 		attempts, err := tx.Attempts(ctx, run.ID)
@@ -131,10 +128,31 @@ func (d *PlanningDriver) suspend(ctx context.Context, expected domain.Run, reaso
 		}
 		raw, err := domain.EncodeStrict(struct {
 			Reason string `json:"reason"`
-		}{reason})
+			Code   string `json:"code"`
+		}{reason, code})
 		if err != nil {
 			return err
 		}
-		return tx.AppendEvent(ctx, domain.Event{RunID: run.ID, Kind: "planning.suspended", EntityID: string(run.ID), Payload: string(raw), CreatedAt: d.service.now().UnixMilli()})
+		return tx.AppendEvent(ctx, domain.Event{RunID: run.ID, Kind: "planning.suspended", EntityID: string(run.ID), Payload: string(raw), CreatedAt: s.now().UnixMilli()})
 	})
+}
+
+func planningWaitReason(err error) string {
+	switch {
+	case errors.Is(err, domain.ErrInputBudget):
+		return "budget"
+	case errors.Is(err, domain.ErrUnsupported), errors.Is(err, domain.ErrInvalidRequest):
+		return "unsupported_workflow"
+	case errors.Is(err, domain.ErrEvidenceUnavailable), errors.Is(err, domain.ErrNotFound):
+		return "evidence_unavailable"
+	default:
+		return ""
+	}
+}
+
+func planningWaitCode(err error) string {
+	if errors.Is(err, domain.ErrInputBudget) {
+		return domain.ErrInputBudget.Error()
+	}
+	return planningWaitReason(err)
 }
