@@ -26,6 +26,17 @@ type Collector struct {
 func New(store ports.EvidenceStore, source Source, changes Changes) *Collector {
 	return &Collector{store: store, source: source, changes: changes}
 }
+
+func (c *Collector) ObserveTarget(ctx context.Context, resource domain.Resource, repoID string) (domain.TargetObservation, error) {
+	if c.source == nil || repoID == "" || resource.Kind != "worktree" || resource.State != "present" {
+		return domain.TargetObservation{}, domain.ErrUnsupported
+	}
+	snapshot, err := c.source.Inspect(ctx, resource)
+	if err != nil {
+		return domain.TargetObservation{}, err
+	}
+	return domain.TargetObservation{Target: domain.Target{Kind: domain.TargetCommit, Commit: &domain.CommitTarget{RepoID: repoID, OID: snapshot.OID}}, Dirty: snapshot.Dirty}, nil
+}
 func (c *Collector) Capture(ctx context.Context, r domain.CandidateCapture) (domain.CandidateObservation, error) {
 	contract, err := c.inputContract(ctx, r)
 	if err != nil {

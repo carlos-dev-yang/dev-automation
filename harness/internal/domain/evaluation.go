@@ -26,6 +26,13 @@ type Target struct {
 	Artifact *ArtifactTarget `json:"artifact,omitempty"`
 }
 
+// TargetObservation is collected by the harness after owned execution stops.
+// A worker's declared target is not a physical source observation.
+type TargetObservation struct {
+	Target Target `json:"target"`
+	Dirty  bool   `json:"dirty"`
+}
+
 func (t Target) Valid() bool {
 	switch t.Kind {
 	case TargetCommit:

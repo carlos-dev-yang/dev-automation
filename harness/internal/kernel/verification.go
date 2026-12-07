@@ -173,6 +173,20 @@ func (s *Service) RecordCheck(ctx context.Context, batchID string, result domain
 			return err
 		}
 		b.CheckResults = append(b.CheckResults, result)
+		if result.SourceChanged {
+			b.SourceChanged = true
+			for _, remaining := range b.Checks {
+				e, err := tx.ReadEffect(ctx, checkEffectID(batchID, remaining.ID))
+				if err != nil {
+					return err
+				}
+				if e.State == "pending" {
+					if err := tx.SetEffectState(ctx, e.ID, "pending", "cancelled"); err != nil {
+						return err
+					}
+				}
+			}
+		}
 		return tx.CASBatch(ctx, b, b.Version)
 	})
 }

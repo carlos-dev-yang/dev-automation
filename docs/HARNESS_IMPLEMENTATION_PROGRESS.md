@@ -28,7 +28,7 @@
 
 ## 다음 작업
 
-다음: stable source 연결 독립 리뷰, usage 비용 기록과 단일 dispatcher/daemon, CLI·HTTP·managed MCP, I07 통합 근거와 local branch 폐기. 이후 P3~P5를 진행한다. 입력/신뢰 snapshot·ContextAssembler와 로컬 실행/보존 어댑터는 구현돼 있으므로 다시 처음부터 작성하지 않는다. 아래 이력의 마지막 항목과 git 상태를 함께 확인한다.
+다음: 변경 workflow의 공통 검증/실패 대기와 자동 계획을 daemon에 연결한다. 이후 usage 비용 기록·managed MCP, I07 통합 근거와 local branch 폐기, P3~P5를 진행한다. 입력/신뢰 snapshot·ContextAssembler와 로컬 실행/보존 어댑터는 구현돼 있으므로 다시 처음부터 작성하지 않는다. 아래 이력의 마지막 항목과 git 상태를 함께 확인한다.
 
 ### 준비 완료
 
@@ -546,3 +546,11 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - 현재 inquiry 완료 경로가 지원하지 않는 Checks는 workflow 설정 검증에서 unsupported로 거부한다. 승인된 검사를 삭제하거나 무시하지 않는다. 이미 저장된 동일 설정도 컴파일 때 막힌다.
 - 입력 bytes budget 오류를 domain의 공통 sentinel로 연결했다(기존 bundle_budget_exceeded API code 유지). 첫 실행 전 계획/입력 준비에서 고정 계약 오류를 만나면 원자적으로 Waiting 사유·구조화 code를 기록하고 clean 공유 view 예약을 반환한다. Attempt/예산은 발급하지 않는다.
 - 세 시나리오와 정상 HTTP 자동 조회를 집중 race로 검증하고 lint 통과. 실행 후의 복구/재계획은 기존 증거·소유 경계를 따르며 이 ‘미실행 계약 대기’ 경로로 간주하지 않는다.
+
+### 변경 작업의 공통 검증 coordinator
+
+- `80758fc..5d6f22b` 독립 리뷰는 신규 핵심 계약 위반 없음. 조회 계약 오류와 관리 capture 정리를 고정 커밋으로 확인했다.
+- 테스트 선작성 Red 후 VerificationDriver를 추가했다. 발급된 기계 검사→공통 A/B Attempt 할당→둘 다 종료/증거 회수→실제 후보 관측→판정 순서다. 별도 evaluator 실행기/큐를 만들지 않는다.
+- A만 완료하면 관측/수락하지 않으며, 평가 시작 전 HEAD 변경은 A/B 비용을 쓰지 않고 ERROR, 종료 후 HEAD/dirty 변경도 ERROR다. 최종 실제 관측을 불변 evidence와 event로 저장하고 batch version/계약/소유를 tx에서 다시 확인한다. caller가 기대 target을 그대로 관측값으로 재사용하지 않는다.
+- 추가 Red 반례: 첫 기계 검사가 소스를 바꿔도 두 번째 검사를 실행했다. 이제 결과 기록 tx에서 아직 미시작인 같은 batch 검사를 취소하고 source_changed를 보존한다. 필수 검사 미실행을 PASS로 면제하지 않고 batch ERROR로 종료한다.
+- coordinator의 실제 RunDriver/daemon 연결과 실패 후 명시적 재작업 입력은 다음 단위다. 이 단위만으로 quick-code 운영 완료를 주장하지 않는다.

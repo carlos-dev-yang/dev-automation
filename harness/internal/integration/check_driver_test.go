@@ -63,7 +63,11 @@ func TestCheckDriverIssuesBeforeIOAndRecordsAfterCancellation(t *testing.T) {
 
 func checkFixture(t *testing.T) (*sqlite.Store, *kernel.Service, domain.Run, domain.EvaluationBatch, domain.ArtifactRef) {
 	t.Helper()
-	store, _, run := plannedRunWithChecks(t, []domain.CheckSpec{{ID: "test", Version: "1", Command: "go", Required: true, TimeoutMillis: 1000, DefinitionHash: "trusted"}})
+	return checkFixtureWithSpecs(t, []domain.CheckSpec{{ID: "test", Version: "1", Command: "go", Required: true, TimeoutMillis: 1000, DefinitionHash: "trusted"}})
+}
+func checkFixtureWithSpecs(t *testing.T, specs []domain.CheckSpec) (*sqlite.Store, *kernel.Service, domain.Run, domain.EvaluationBatch, domain.ArtifactRef) {
+	t.Helper()
+	store, _, run := plannedRunWithChecks(t, specs)
 	ctx := context.Background()
 	fs, err := evidencefs.Open(t.TempDir())
 	if err != nil {

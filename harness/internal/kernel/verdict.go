@@ -1,6 +1,7 @@
 package kernel
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/domain"
@@ -15,24 +16,38 @@ func (s *Service) FinishVerification(ctx context.Context, id string, observed do
 	if b.Status == "finished" || !b.Target.Equal(observed) {
 		return domain.EvaluationResult{}, domain.ErrConflict
 	}
-	outcome, complete := b.CheckOutcome()
-	if !complete {
-		return domain.EvaluationResult{}, domain.ErrConflict
+	return s.finishVerification(ctx, b, domain.TargetObservation{Target: observed}, domain.ArtifactRef{})
+}
+
+// The coordinator supplies a fresh physical observation bound to this batch version.
+func (s *Service) finishObservedVerification(ctx context.Context, b domain.EvaluationBatch, observation domain.TargetObservation) (domain.EvaluationResult, error) {
+	if !observation.Target.Valid() || s.evidence == nil {
+		return domain.EvaluationResult{}, domain.ErrEvidenceUnavailable
 	}
-	for _, check := range b.CheckResults {
-		if err := s.verifyEvidence(ctx, check.Output); err != nil {
-			return domain.EvaluationResult{}, err
-		}
+	raw, err := domain.EncodeStrict(struct {
+		BatchID     string                   `json:"batch_id"`
+		Version     int64                    `json:"version"`
+		Observation domain.TargetObservation `json:"observation"`
+	}{b.ID, b.Version, observation})
+	if err != nil {
+		return domain.EvaluationResult{}, err
 	}
-	if b.SourceChanged {
-		outcome = domain.EvaluationResult{Result: domain.Error, Reasons: []string{"evaluator_mutated_source"}}
+	staged, err := s.evidence.Stage(ctx, bytes.NewReader(raw), domain.MaxArtifactBytes)
+	if err != nil {
+		return domain.EvaluationResult{}, err
 	}
-	if outcome.Result == domain.Pass && len(b.Roles) > 0 {
-		evaluated, err := s.evaluateBatch(ctx, b)
-		if err != nil {
-			return domain.EvaluationResult{}, err
-		}
-		outcome = evaluated
+	ref, err := s.evidence.Finalize(ctx, staged)
+	if err != nil {
+		return domain.EvaluationResult{}, err
+	}
+	return s.finishVerification(ctx, b, observation, ref)
+}
+
+func (s *Service) finishVerification(ctx context.Context, b domain.EvaluationBatch, observation domain.TargetObservation, observationRef domain.ArtifactRef) (domain.EvaluationResult, error) {
+	changed := observation.Dirty || !observation.Target.Equal(b.Target)
+	outcome, err := s.verificationOutcome(ctx, b, changed)
+	if err != nil {
+		return domain.EvaluationResult{}, err
 	}
 	candidate, err := s.store.ReadCandidate(ctx, b.StepID)
 	if err != nil {
@@ -42,7 +57,7 @@ func (s *Service) FinishVerification(ctx context.Context, id string, observed do
 		return domain.EvaluationResult{}, err
 	}
 	err = s.store.Transact(ctx, func(tx ports.StateTx) error {
-		current, step, err := activeBatch(ctx, tx, id)
+		current, step, err := activeBatch(ctx, tx, b.ID)
 		if err != nil {
 			return err
 		}
@@ -53,7 +68,7 @@ func (s *Service) FinishVerification(ctx context.Context, id string, observed do
 		if err != nil {
 			return err
 		}
-		if !candidate.Target.Equal(observed) || candidate.PlanRevision != b.PlanRevision || candidate.Generation != b.Generation {
+		if !candidate.Target.Equal(b.Target) || candidate.PlanRevision != b.PlanRevision || candidate.Generation != b.Generation {
 			return domain.ErrConflict
 		}
 		if err := batchQuiescent(ctx, tx, b); err != nil {
@@ -70,6 +85,15 @@ func (s *Service) FinishVerification(ctx context.Context, id string, observed do
 			return err
 		}
 		step.Status = status
+		if observationRef.Valid() {
+			if err := tx.PutArtifact(ctx, observationRef); err != nil {
+				return err
+			}
+			if err := tx.AppendEvent(ctx, domain.Event{RunID: b.RunID, Kind: "verification.observed", EntityID: b.ID, Payload: observationRef.ID, CreatedAt: s.now().UTC().UnixMilli()}); err != nil {
+				return err
+			}
+		}
+		b.SourceChanged = b.SourceChanged || changed
 		b.Status = "finished"
 		b.Result = outcome
 		if err := tx.CASBatch(ctx, b, b.Version); err != nil {
@@ -82,6 +106,33 @@ func (s *Service) FinishVerification(ctx context.Context, id string, observed do
 	})
 	if err != nil {
 		return domain.EvaluationResult{}, err
+	}
+	return outcome, nil
+}
+func (s *Service) verificationOutcome(ctx context.Context, b domain.EvaluationBatch, changed bool) (domain.EvaluationResult, error) {
+	outcome, complete := b.CheckOutcome()
+	if !complete && !b.SourceChanged {
+		return domain.EvaluationResult{}, domain.ErrConflict
+	}
+	for _, check := range b.CheckResults {
+		if err := s.verifyEvidence(ctx, check.Output); err != nil {
+			return domain.EvaluationResult{}, err
+		}
+	}
+	if b.SourceChanged {
+		outcome.Result = domain.Error
+		outcome.Reasons = append(outcome.Reasons, "verification_mutated_source")
+	}
+	if outcome.Result == domain.Pass && len(b.Roles) > 0 && (!changed || b.Status == "evaluating") {
+		evaluated, err := s.evaluateBatch(ctx, b)
+		if err != nil {
+			return domain.EvaluationResult{}, err
+		}
+		outcome = evaluated
+	}
+	if changed {
+		outcome.Result = domain.Error
+		outcome.Reasons = append(outcome.Reasons, "candidate_changed_after_verification")
 	}
 	return outcome, nil
 }
@@ -138,7 +189,7 @@ func batchQuiescent(ctx context.Context, tx ports.StateTx, b domain.EvaluationBa
 		if err != nil {
 			return err
 		}
-		if e.State == "executing" || e.State == "unknown" {
+		if e.State != "succeeded" && e.State != "cancelled" {
 			return domain.ErrConflict
 		}
 	}

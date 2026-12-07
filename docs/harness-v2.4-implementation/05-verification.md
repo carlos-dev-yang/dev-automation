@@ -151,3 +151,9 @@ artifact 후보는 manifest/보고서 외에 대상 본체의 ready ID·내용 h
 검사 요청에는 고정 target뿐 아니라 등록 project에서 확인한 Run workspace resource identity를 함께 전달한다. 실행 전후 WorkspaceProvider의 marker·owner token·canonical path/common-dir·branch·Git 등록 관측을 사용하며 동일 OID의 다른 clone은 후보 증거로 인정하지 않는다.
 
 검사 spawn 이후 오류에서도 확보한 PID/birth/group identity를 버리지 않는다. 즉시 유한 회수를 시도하고, 미해결이면 동일 effect의 recovery payload에 부분 handle을 남긴다. 복구는 기존 operation marker와 저장된 handle을 대조하며 Start를 재호출하지 않는다. 종료/증거가 불명확하면 검사 effect를 성공 처리하지 않는다.
+
+### 공통 검증 진행과 실제 후보 재관측
+
+VerificationDriver는 발급된 check effect를 순서대로 실행/회수하고 공통 AllocateEvaluators로 평가 Attempt를 할당한다. 평가 시작 전과 모든 평가 종료·회수 후에 TargetInspector가 소유 workspace의 실제 HEAD/dirty를 읽는다. 기대 target을 관측값으로 대체하지 않는다. 마지막 관측은 batch ID/version에 묶인 불변 evidence로 저장한 뒤 동일 tx에서 event와 판정을 기록한다.
+
+기계 검사가 소스를 변경하면 RecordCheck tx에서 같은 batch의 미시작 check effect를 cancelled로 기록한다. 실행된 검사 결과·변경 이유는 유지하고, 아직 수행하지 않은 필수 검사를 PASS로 간주하지 않으며 batch ERROR로 종료한다. 이미 실행 중인 작업의 종료/회수는 생략하지 않는다. 취소된 Run의 기존 검사 회수는 가능하지만 새 평가 발급/수락은 불가능하다.

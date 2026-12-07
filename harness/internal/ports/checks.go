@@ -11,3 +11,7 @@ type CheckRunner interface {
 	Execute(context.Context, domain.CheckExecution) (domain.CheckResult, error)
 	Recover(context.Context, domain.CheckExecution) (domain.CheckResult, error)
 }
+
+type TargetInspector interface {
+	ObserveTarget(context.Context, domain.Resource, string) (domain.TargetObservation, error)
+}
