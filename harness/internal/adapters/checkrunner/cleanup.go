@@ -10,21 +10,23 @@ const checkEvidenceMaxBytes = 4 << 20
 
 // Bytes remain base64, preserving non-UTF8 check logs without silent truncation.
 type checkEvidence struct {
-	SchemaVersion string         `json:"schema_version"`
-	OperationKey  string         `json:"operation_key"`
-	Handle        process.Handle `json:"handle"`
-	CheckID       string         `json:"check_id"`
-	Reason        string         `json:"reason"`
-	Stdout        []byte         `json:"stdout"`
-	Stderr        []byte         `json:"stderr"`
-	ExitKnown     bool           `json:"exit_known"`
-	ExitCode      int            `json:"exit_code"`
-	Truncated     bool           `json:"truncated"`
-	TimedOut      bool           `json:"timed_out"`
+	Advisory       bool                      `json:"advisory,omitempty"`
+	ObservedSource *domain.TargetObservation `json:"observed_source,omitempty"`
+	SchemaVersion  string                    `json:"schema_version"`
+	OperationKey   string                    `json:"operation_key"`
+	Handle         process.Handle            `json:"handle"`
+	CheckID        string                    `json:"check_id"`
+	Reason         string                    `json:"reason"`
+	Stdout         []byte                    `json:"stdout"`
+	Stderr         []byte                    `json:"stderr"`
+	ExitKnown      bool                      `json:"exit_known"`
+	ExitCode       int                       `json:"exit_code"`
+	Truncated      bool                      `json:"truncated"`
+	TimedOut       bool                      `json:"timed_out"`
 }
 
 func (r *Runner) DescribeCheckCapture(req domain.CheckExecution) (domain.CheckCapture, error) {
-	spec := domain.CheckCapture{BatchID: req.BatchID, CheckID: req.Spec.ID, OperationKey: req.OperationKey}
+	spec := domain.CheckCapture{AdvisoryID: req.AdvisoryID, BatchID: req.BatchID, CheckID: req.Spec.ID, OperationKey: req.OperationKey}
 	if !spec.Valid() {
 		return spec, domain.ErrInvalidRequest
 	}
@@ -48,6 +50,9 @@ func (r *Runner) cleanupEvidence(ctx context.Context, req domain.RuntimeCleanup)
 		return evidence, err
 	}
 	if evidence.SchemaVersion != "v2" || evidence.OperationKey != x.Check.OperationKey || evidence.CheckID != x.Check.CheckID {
+		return evidence, domain.ErrConflict
+	}
+	if evidence.Advisory != req.Check.Advisory || evidence.Advisory != (x.Check.AdvisoryID != "") {
 		return evidence, domain.ErrConflict
 	}
 	if evidence.Handle.ID == "" {

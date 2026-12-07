@@ -44,7 +44,8 @@ func run() error {
 		}
 		return os.Args[i+1]
 	}
-	if value("-s") != "read-only" {
+	advisoryOnly := os.Getenv("HARNESS_ADVISORY_ONLY") == "1"
+	if value("-s") != "read-only" && !(advisoryOnly && value("-s") == "workspace-write") {
 		return fmt.Errorf("unexpected sandbox")
 	}
 	if _, err := io.Copy(io.Discard, io.LimitReader(os.Stdin, 4<<20)); err != nil {
@@ -92,6 +93,9 @@ func run() error {
 	if envelope.Result.Binding.RunID == "" || envelope.Result.Preview || !strings.Contains(envelope.Result.Bundle.Must, "Read the fixed source.") {
 		return fmt.Errorf("wrong fixed guide")
 	}
+	if advisoryOnly {
+		return checkDirtyWork(ctx, session)
+	}
 	if err := sendFeedback(ctx, session); err != nil {
 		return err
 	}
@@ -110,6 +114,33 @@ func run() error {
 	}
 	if result.IsError {
 		return fmt.Errorf("submission rejected: %v", result.Content)
+	}
+	return nil
+}
+
+func checkDirtyWork(ctx context.Context, session *sdk.ClientSession) error {
+	for range 2 {
+		result, err := session.CallTool(ctx, &sdk.CallToolParams{Name: "rd_check", Arguments: api.Request{SchemaVersion: "v2", CommandID: "dirty-check", Payload: []byte(`{"check_id":"content"}`)}})
+		if err != nil {
+			return err
+		}
+		if result.IsError {
+			return fmt.Errorf("check rejected: %v", result.Content)
+		}
+		raw, err := json.Marshal(result.StructuredContent)
+		if err != nil {
+			return err
+		}
+		var response struct {
+			Result domain.AdvisoryCheck `json:"result"`
+		}
+		if err := json.Unmarshal(raw, &response); err != nil {
+			return err
+		}
+		c := response.Result
+		if c.Status != "succeeded" || c.Result == nil || !c.Result.Advisory || c.Result.Verdict != domain.Pass || c.Result.Target.Valid() || c.Result.ObservedSource == nil || !c.Result.ObservedSource.Dirty {
+			return fmt.Errorf("wrong advisory result: %s", raw)
+		}
 	}
 	return nil
 }

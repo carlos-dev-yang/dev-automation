@@ -13,6 +13,9 @@ func checkCaptureCleanup(ctx context.Context, tx ports.StateTx, r domain.Resourc
 	if c == nil || !c.Valid() || r.Ownership != "exclusive" || r.CleanupPhase != "post_run" || r.ID != "check:"+c.OperationKey || string(r.EffectID) != c.OperationKey {
 		return request, domain.ErrConflict
 	}
+	if c.AdvisoryID != "" {
+		return advisoryCaptureCleanup(ctx, tx, r)
+	}
 	b, err := tx.ReadBatch(ctx, c.BatchID)
 	if err != nil {
 		return request, err
@@ -37,6 +40,30 @@ func checkCaptureCleanup(ctx context.Context, tx ports.StateTx, r domain.Resourc
 		return request, domain.ErrEvidenceUnavailable
 	}
 	return domain.RuntimeCleanup{Resource: r, Check: &result, Output: ref}, nil
+}
+
+func advisoryCaptureCleanup(ctx context.Context, tx ports.StateTx, r domain.Resource) (domain.RuntimeCleanup, error) {
+	var request domain.RuntimeCleanup
+	e, err := tx.ReadEffect(ctx, r.EffectID)
+	if err != nil {
+		return request, err
+	}
+	p, err := decodeAdvisory(e)
+	if err != nil {
+		return request, err
+	}
+	result := p.Receipt.Result
+	if e.State != "succeeded" || e.RunID != r.OwnerRunID || result == nil || !result.Advisory || result.ID != r.Check.CheckID {
+		return request, domain.ErrConflict
+	}
+	ref, err := tx.ReadArtifact(ctx, result.Output.ID)
+	if err != nil {
+		return request, err
+	}
+	if ref != result.Output {
+		return request, domain.ErrEvidenceUnavailable
+	}
+	return domain.RuntimeCleanup{Resource: r, Check: result, Output: ref}, nil
 }
 
 func cleanupAttempt(r domain.Resource) domain.AttemptID {

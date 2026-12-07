@@ -56,6 +56,9 @@ func New(p Process, source Source, store ports.EvidenceStore, commands map[strin
 	return r, nil
 }
 func valid(r domain.CheckExecution) bool {
+	if r.AdvisoryID != "" && (r.BatchID != "" || string(r.AdvisoryID) != r.OperationKey) {
+		return false
+	}
 	return r.OperationKey != "" && filepath.IsAbs(r.CWD) && r.Spec.Valid() && r.Target.Valid() && r.Target.Kind == domain.TargetCommit && r.Resource.State == "present" && r.Resource.Worktree.Valid(r.Resource.OwnerRunID) && r.CWD == r.Resource.Worktree.Path
 }
 func (r *Runner) Execute(ctx context.Context, req domain.CheckExecution) (domain.CheckResult, error) {
@@ -66,16 +69,16 @@ func (r *Runner) Execute(ctx context.Context, req domain.CheckExecution) (domain
 	if err != nil {
 		return domain.CheckResult{}, err
 	}
-	if before.Dirty || before.OID != req.Target.Commit.OID {
-		return r.saveResult(ctx, req, process.Output{}, domain.Error, true, "source_not_candidate")
+	if req.AdvisoryID == "" && (before.Dirty || before.OID != req.Target.Commit.OID) {
+		return r.saveUnstartedResult(ctx, req, true, "source_not_candidate")
 	}
 	command, ok := r.commands[req.Spec.Command]
 	if !ok {
-		return r.saveResult(ctx, req, process.Output{}, domain.Error, false, "unsupported_command")
+		return r.saveUnstartedResult(ctx, req, false, "unsupported_command")
 	}
 	started, err := r.process.Start(ctx, process.Spec{OperationKey: req.OperationKey, Executable: command.Executable, Args: slices.Clone(req.Spec.Args), CWD: req.CWD, Env: command.Env, Timeout: time.Duration(req.Spec.TimeoutMillis) * time.Millisecond, MaxOutputBytes: 1 << 20})
 	if started.Outcome == "not_started" {
-		return r.saveResult(ctx, req, process.Output{}, domain.Error, false, "not_started")
+		return r.saveUnstartedResult(ctx, req, false, "not_started")
 	}
 	if err != nil || started.Outcome != "started" {
 		cause := errors.Join(err, domain.ErrConflict)
@@ -150,7 +153,7 @@ func (r *Runner) recoverHandle(ctx context.Context, req domain.CheckExecution, h
 		return domain.CheckResult{}, domain.ErrConflict
 	}
 	if observed.NotStartedConfirmed {
-		return r.saveResult(management, req, process.Output{}, domain.Error, false, "recovered_not_started")
+		return r.saveUnstartedResult(management, req, false, "recovered_not_started")
 	}
 	out, err := r.process.Collect(management, h)
 	if err != nil {
@@ -169,7 +172,7 @@ func (r *Runner) finish(ctx context.Context, req domain.CheckExecution, out proc
 	verdict := domain.Pass
 	reason := "completed"
 	switch {
-	case changed:
+	case changed && req.AdvisoryID == "":
 		verdict = domain.Error
 		reason = "check_mutated_source"
 	case interrupted:
@@ -182,16 +185,26 @@ func (r *Runner) finish(ctx context.Context, req domain.CheckExecution, out proc
 		verdict = domain.Fail
 		reason = "check_failed"
 	}
-	return r.saveResult(management, req, out, verdict, changed, reason)
+	var observation *domain.TargetObservation
+	if req.AdvisoryID != "" {
+		observation = &domain.TargetObservation{Target: domain.Target{Kind: domain.TargetCommit, Commit: &domain.CommitTarget{RepoID: req.Target.Commit.RepoID, OID: after.OID}}, Dirty: after.Dirty}
+	}
+	return r.saveObservedResult(management, req, out, verdict, changed, reason, observation)
 }
-func (r *Runner) saveResult(ctx context.Context, req domain.CheckExecution, out process.Output, verdict domain.Verdict, changed bool, reason string) (domain.CheckResult, error) {
+func (r *Runner) saveUnstartedResult(ctx context.Context, req domain.CheckExecution, changed bool, reason string) (domain.CheckResult, error) {
+	return r.saveObservedResult(ctx, req, process.Output{}, domain.Error, changed, reason, nil)
+}
+func (r *Runner) saveObservedResult(ctx context.Context, req domain.CheckExecution, out process.Output, verdict domain.Verdict, changed bool, reason string, observation *domain.TargetObservation) (domain.CheckResult, error) {
 	result := domain.CheckResult{ID: req.Spec.ID, Target: req.Target, DefinitionHash: req.Spec.DefinitionHash, Verdict: verdict, SourceChanged: changed}
+	if req.AdvisoryID != "" {
+		result.Advisory, result.Target, result.ObservedSource = true, domain.Target{}, observation
+	}
 	// Capture identity is persisted with the output before any cleanup can occur.
 	handle, err := r.process.Lookup(ctx, req.OperationKey)
 	if err != nil && (!errors.Is(err, os.ErrNotExist) || !unstartedReason(reason)) {
 		return result, err
 	}
-	raw, err := json.Marshal(checkEvidence{SchemaVersion: "v2", OperationKey: req.OperationKey, Handle: handle, CheckID: req.Spec.ID, Reason: reason, Stdout: out.Stdout, Stderr: out.Stderr, ExitKnown: out.ExitKnown, ExitCode: out.ExitCode, Truncated: out.Truncated, TimedOut: out.TimedOut})
+	raw, err := json.Marshal(checkEvidence{SchemaVersion: "v2", Advisory: result.Advisory, ObservedSource: observation, OperationKey: req.OperationKey, Handle: handle, CheckID: req.Spec.ID, Reason: reason, Stdout: out.Stdout, Stderr: out.Stderr, ExitKnown: out.ExitKnown, ExitCode: out.ExitCode, Truncated: out.Truncated, TimedOut: out.TimedOut})
 	if err != nil {
 		return result, err
 	}

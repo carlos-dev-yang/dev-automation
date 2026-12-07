@@ -33,7 +33,7 @@ func (t *transaction) HasUnsafeEffects(ctx context.Context, id domain.RunID) (bo
 	return n > 0, err
 }
 func (t *transaction) CancelPendingWorkEffects(ctx context.Context, id domain.RunID) error {
-	_, err := t.tx.ExecContext(ctx, `UPDATE effects SET state='cancelled' WHERE run_id=? AND kind IN ('start_attempt','stop_attempt','stop_run','run_check','sync','merge','create_pr','prepare_workspace','prepare_stable_view') AND state='pending'`, id)
+	_, err := t.tx.ExecContext(ctx, `UPDATE effects SET state='cancelled' WHERE run_id=? AND kind IN ('start_attempt','stop_attempt','stop_run','run_check','advisory_check','sync','merge','create_pr','prepare_workspace','prepare_stable_view') AND state='pending'`, id)
 	return err
 }
 

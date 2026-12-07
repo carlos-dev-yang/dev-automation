@@ -38,12 +38,16 @@ type Resource struct {
 }
 
 type CheckCapture struct {
-	BatchID      string `json:"batch_id"`
-	CheckID      string `json:"check_id"`
-	OperationKey string `json:"operation_key"`
+	AdvisoryID   EffectID `json:"advisory_id,omitempty"`
+	BatchID      string   `json:"batch_id"`
+	CheckID      string   `json:"check_id"`
+	OperationKey string   `json:"operation_key"`
 }
 
 func (c CheckCapture) Valid() bool {
+	if c.AdvisoryID != "" {
+		return c.BatchID == "" && c.CheckID != "" && strings.HasPrefix(string(c.AdvisoryID), "advisory:") && c.OperationKey == string(c.AdvisoryID) && len(c.OperationKey) <= 256
+	}
 	return c.BatchID != "" && c.CheckID != "" && c.OperationKey == c.BatchID+":"+c.CheckID && len(c.OperationKey) <= 256
 }
 

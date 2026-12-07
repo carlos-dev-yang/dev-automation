@@ -42,6 +42,14 @@ func runMutationProvider(t *testing.T, prompt []byte, value func(string) string)
 		if err := os.WriteFile(filepath.Join(value("-C"), "source.txt"), []byte("changed source answer\n"), 0600); err != nil {
 			t.Fatal(err)
 		}
+		if helper := os.Getenv("HARNESS_ADVISORY_HELPER"); helper != "" {
+			cmd := exec.Command(helper, os.Args[1:]...)
+			cmd.Env = append(os.Environ(), "HARNESS_ADVISORY_ONLY=1")
+			cmd.Stdin = bytes.NewReader(prompt)
+			if out, err := cmd.CombinedOutput(); err != nil {
+				t.Fatal("advisory MCP", string(out), err)
+			}
+		}
 		for _, args := range [][]string{{"add", "source.txt"}, {"-c", "user.name=Fixture", "-c", "user.email=fixture@invalid", "-c", "commit.gpgsign=false", "commit", "-m", "update source"}} {
 			cmd := exec.Command("/usr/bin/git", args...)
 			cmd.Dir = value("-C")
@@ -99,7 +107,7 @@ func runMutationProvider(t *testing.T, prompt []byte, value func(string) string)
 	fmt.Println(`{"type":"turn.completed","usage":{"input_tokens":12,"output_tokens":4}}`)
 	os.Exit(0)
 }
-func assertMutationRetired(t *testing.T, ctx context.Context, runtime *daemonRuntime, config RuntimeConfig, repo string, id domain.RunID, workflow string) {
+func assertMutationRetired(t *testing.T, ctx context.Context, runtime *daemonRuntime, config RuntimeConfig, repo string, id domain.RunID, workflow string, advisory bool) {
 	t.Helper()
 	attempts, err := runtime.store.Attempts(ctx, id)
 	expected := 3
@@ -148,7 +156,11 @@ func assertMutationRetired(t *testing.T, ctx context.Context, runtime *daemonRun
 			}
 		}
 	}
-	if count != expected+1 {
+	expectedCaptures := expected + 1
+	if advisory {
+		expectedCaptures++
+	}
+	if count != expectedCaptures {
 		t.Fatal("missing execution/check ownership", count)
 	}
 	data, err := os.ReadFile(filepath.Join(repo, "source.txt"))

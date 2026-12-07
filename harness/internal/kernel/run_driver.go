@@ -49,6 +49,11 @@ func (d *RunDriver) Advance(ctx context.Context, id domain.RunID, recovering boo
 	if handled, err := d.recoverChecks(ctx, run.ID); handled || err != nil {
 		return false, err
 	}
+	if d.drivers.Verification != nil && d.drivers.Verification.checks != nil {
+		if handled, err := d.drivers.Verification.checks.AdvanceAdvisory(ctx, run.ID, recovering); handled || err != nil {
+			return false, err
+		}
+	}
 	if run.Status == domain.RunActive {
 		if err := d.requireSupportedPlan(ctx, run); err != nil {
 			return false, err

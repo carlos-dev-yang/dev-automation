@@ -27,6 +27,9 @@ func (s *Service) BeginVerification(ctx context.Context, id domain.StepID) (doma
 		if err != nil {
 			return err
 		}
+		if err := settledAdvisoryChecks(ctx, tx, x.run.ID); err != nil {
+			return err
+		}
 		x.step, err = tx.ReadStep(ctx, id)
 		if err != nil {
 			return err
@@ -154,7 +157,7 @@ func (s *Service) beginCheck(ctx context.Context, batchID, id string, capture *d
 	return spec, err
 }
 func (s *Service) RecordCheck(ctx context.Context, batchID string, result domain.CheckResult) error {
-	if !result.Verdict.Valid() {
+	if result.Advisory || result.ObservedSource != nil || !result.Verdict.Valid() {
 		return domain.ErrInvalidRequest
 	}
 	if err := s.verifyEvidence(ctx, result.Output); err != nil {

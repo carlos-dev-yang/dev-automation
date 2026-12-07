@@ -18,12 +18,14 @@ func (c CheckSpec) Valid() bool {
 }
 
 type CheckResult struct {
-	ID             string      `json:"id"`
-	Target         Target      `json:"target"`
-	DefinitionHash string      `json:"definition_hash"`
-	Verdict        Verdict     `json:"verdict"`
-	Output         ArtifactRef `json:"output"`
-	SourceChanged  bool        `json:"source_changed"`
+	Advisory       bool               `json:"advisory,omitempty"`
+	ObservedSource *TargetObservation `json:"observed_source,omitempty"`
+	ID             string             `json:"id"`
+	Target         Target             `json:"target"`
+	DefinitionHash string             `json:"definition_hash"`
+	Verdict        Verdict            `json:"verdict"`
+	Output         ArtifactRef        `json:"output"`
+	SourceChanged  bool               `json:"source_changed"`
 }
 type EvaluationMember struct {
 	Role      string      `json:"role"`
@@ -61,7 +63,9 @@ func (b EvaluationBatch) CheckOutcome() (EvaluationResult, bool) {
 			continue
 		}
 		r := b.CheckResults[index]
-		if r.SourceChanged {
+		if r.Advisory {
+			result.add(Error, "advisory_not_formal: "+r.ID)
+		} else if r.SourceChanged {
 			result.add(Error, "check_mutated_source: "+r.ID)
 		} else if r.Verdict != Pass && spec.Required {
 			result.add(r.Verdict, "check: "+r.ID)

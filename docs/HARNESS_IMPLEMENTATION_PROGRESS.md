@@ -28,7 +28,7 @@
 
 ## 다음 작업
 
-다음: 로컬 통합/후처리 phase 전체 검사와 독립 리뷰를 마무리한 뒤 남은 managed advisory check와 복구·정리 사용자 제어를 구현한다. report는 저장 전용 인박스로 연결됐다. 호출/모델 시간 예약·정산·증액/재개는 연결됐다. 검증 결과 조회와 관측 usage 원장은 연결됐다. 이후 I07 통합 근거와 local branch 폐기, P3~P5를 진행한다. 입력/신뢰 snapshot·ContextAssembler와 로컬 실행/보존 어댑터는 구현돼 있으므로 다시 처음부터 작성하지 않는다. 아래 이력의 마지막 항목과 git 상태를 함께 확인한다.
+다음: managed advisory check의 확정 커밋 독립 리뷰를 수집하고 복구·정리 사용자 제어를 이어간다. 로컬 stable 통합과 branch 폐기는 연결됐다. 원격 sync/PR/최초 merged goal, P3~P5는 후속이다. 입력/신뢰 snapshot·ContextAssembler·조회/변경 기본 실행·예산·제보 인박스·보존/정리를 다시 처음부터 작성하지 않는다. 아래 이력 마지막 항목과 git 상태를 함께 확인한다.
 
 ### 준비 완료
 
@@ -733,3 +733,17 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - 기존 daemon HTTP 시나리오를 ‘통합됐지만 awaiting_integration 잔여 branch가 남음’으로 Red 재현했다. 기존 FinalizationDriver/effects/resources에 remove_branch를 연결하고 stable 포함 관계·expected tip·worktree 부재·bundle 복원 증거를 검사한 후 Green. 결과·안정 branch는 보존하고 Run 소유 자원 모두 removed와 finalization complete를 관측한다.
 - 실제 Git+SQLite 장애 주입에서 삭제 성공 후 DB commit 실패→startup 부재 관측→최종 완료를 확인했다. 삭제 호출은 1회이며 이미 성공한 보존/워크트리 제거를 반복하지 않는다. 통합 성공 tx는 기존 부모 관리 기한을 한 번만 연장하고 새 단계 재평가를 예약한다. 일반 cleanup retry에도 통합이 확인된 branch action만 포함한다.
 - 관련 workspace/integration 집중 race·lint 통과, 실제 HTTP/OS 최종 연결 시나리오 race 통과. 이 로컬 묶음 커밋 이후 phase full을 수행한다. Docker·원격 squash/rebase·cancelled 결과 폐기·미관측 이름 재사용의 새 승인 경로는 구현 완료로 표시하지 않는다.
+
+
+### 로컬 통합/정리 phase 검증
+
+- `55c96fd`의 전체 검사에서 23개 스킬·lint/vet·실제 경계 반례·전체 race 통과를 확인했다(app 104.1초, integration 95.7초, workspace 87.5초). 컨텍스트 복구 후 마지막 프로세스 결과를 가져올 수 없어 완료 여부가 남은 build/fuzz/smoke만 다시 실행해 통과했다. 이미 확인한 전체 race는 반복하지 않았다.
+- `8183898..55c96fd` 독립 리뷰: 원본 보존·workspace/branch ownership·통합 근거·generation·삭제 전 marker 및 기록 실패 후 관측 복구에 새 핵심 계약 위반 없음. 실제 유료 모델·원격 서비스 검증은 포함하지 않는다.
+
+### 작업 중 유한 참고 검사와 최종 게이트 분리
+
+- 실제 Git/프로세스 테스트 선작성 Red→Green: dirty 상태에서도 승인 검사 PASS/FAIL·관측/출력 증거를 남기되 후보 target을 주장하지 않는다. 참고 결과가 정식 CheckOutcome/RecordCheck로 인수되지 않으며 capture 정리는 작업 파일을 변경하지 않는다.
+- 실제 SQLite/API 시나리오 선작성 Red→Green: 현재 mutable worker·고정 check ID, command 멱등성/본문 충돌/다른 프로젝트 거부, Attempt당 3회, 실행 전 effect/capture 등록, 불명 spawn identity 보존/서비스 재구성 후 회수, 취소 후 동일 결과 조회. 입력/출력 증거 실패·pending 복구/취소의 미실행도 확인했다.
+- 기존 Run dispatcher/CheckDriver/process/resource를 확장했다. 새 큐·검증 batch·모델 호출 없음. 완료 결과는 같은 Run/Step/Attempt에 정보만 추가하고 gate/상태 인수를 수행하지 않는다. daemon 도구 요청은 최대 20초 대기로 불필요한 모델 polling을 줄인다. 실행은 승인 검사 timeout·Attempt 남은 기한·30초 중 최소값이다.
+- 실제 공식 MCP SDK/daemon/OS helper가 dirty 작업 중 check를 요청·재전송하고, 이어 commit→정식 검사→평가→보존/후처리로 진행했다. 참고 실행 1회·정식 검사 별도 유지·추가 Attempt 없음·모든 검사 capture 제거를 race로 확인했다(13.3초). 실제 유료 AI는 아니다.
+- I04에 초기 policy와 비보장 범위(검사 중 파일 불변 증명 없음)를 명시했다. assist/evaluator 검사·일반 셸/인자 지정은 미지원이며 권한을 넓히지 않았다. 영향 integration/checkrunner/domain race와 lint를 실행하고 단계 커밋 후 독립 리뷰한다.

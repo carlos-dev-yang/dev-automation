@@ -145,7 +145,7 @@ managed `guide`는 `{"schema_version":"v2"}`로 현재 고정 계약을 요청�
 
 HTTP 인증은 operator와 worker를 구분하고, 커널은 token hash로 찾은 현재 Attempt의 Run/계획/Step 또는 batch/기한/회수·취소/Workspace generation을 확인한다. BeginStart가 이미 발급한 토큰은 starting 중에도 읽기를 허용한다. 파일 로딩 후 같은 권한을 다시 확인해 취소 중 반환을 막는다. 이 토큰으로 사용자 run control/admin을 호출할 수 없다.
 
-stdio MCP의 기존 daemon proxy도 같은 API를 사용한다. daemon은 공식 SDK Streamable HTTP `/mcp`도 제공한다. 실행기의 MCP 사용은 runtime `provider.managed_mcp`와 고정 RolePolicy의 `require_mcp`를 모두 명시했을 때 열린다. 데몬 listener 주소를 dispatch 전에 한 번만 binding하며, endpoint 없는 실행이나 live endpoint 재지정은 거부한다. worker advisory check는 후속 단위이며 성공 stub을 반환하지 않는다. 평가자 제출은 아래 같은 receipt/회수 경로로 연결한다. report는 아래 저장 전용 인박스로 연결한다.
+stdio MCP의 기존 daemon proxy도 같은 API를 사용한다. daemon은 공식 SDK Streamable HTTP `/mcp`도 제공한다. 실행기의 MCP 사용은 runtime `provider.managed_mcp`와 고정 RolePolicy의 `require_mcp`를 모두 명시했을 때 열린다. 데몬 listener 주소를 dispatch 전에 한 번만 binding하며, endpoint 없는 실행이나 live endpoint 재지정은 거부한다. worker advisory check는 아래의 제한된 참고 검사 경로를 사용한다. assist 검사와 평가자 검사는 아직 이 경로를 사용하지 않는다. 평가자 제출은 아래 같은 receipt/회수 경로로 연결한다. report는 아래 저장 전용 인박스로 연결한다.
 
 ### managed worker 제출과 회수
 
@@ -178,3 +178,14 @@ managed submit의 보고서 schema는 token이 가리키는 영속 Attempt에서
 평가자의 보고서 artifact를 먼저 확정하고 권한을 재확인한 뒤 receipt/revoke/stop effect/event만 같은 tx에 저장한다. Step은 verifying, batch는 evaluating이며 이 시점의 receipt는 게이트 판정이나 회수된 report가 아니다. 동일 command/body 재전송은 회수 후에도 같은 receipt이고 다른 본문은 conflict다. 실제 Stop/Collect 이후 원본 CLI output·usage·exit·dirty를 유지하면서 접수 보고서를 유효 output으로 연결한다. A/B 양쪽 회수 및 실제 후보/검사/증거에 대한 기존 판정이 모두 끝나야 PASS가 가능하다.
 
 MCP `tools/list`가 공개하는 rd_read schema에도 feedback_id를 제공한다. 선택적인 Read.guide는 nil일 때 생략하며 null object를 보내지 않는다. 실제 API Request DTO를 공식 SDK의 공개 스키마로 검증하는 회귀 테스트를 두어 HTTP에서만 되는 요청이 MCP 계약에서 누락되지 않게 한다. 검사에는 SDK가 이미 사용하는 jsonschema-go 동일 버전을 재사용한다.
+
+
+### 작업 중 managed advisory check (`advisory-v1`)
+
+`rd_check`/HTTP·CLI 공통 `check`는 현재 mutable worker의 토큰으로 요청한다. payload는 `{"check_id":"승인된 검사 ID"}`만 허용한다. Run·Attempt·명령·인자·경로·PASS를 호출자가 지정하지 않는다. 현재 Step의 고정 CheckSpec과 입력 증거, Run worktree 소유·generation을 확인하고 기존 effects에 `advisory_check`를 저장한다. 별도 검증 batch·큐·AI 호출은 만들지 않는다. 초기 정책은 **Attempt당 새 요청 3회, Run당 미완료 참고 검사 1개, 회당 승인 timeout·남은 Attempt 기한·30초 중 최소값**이다. 같은 command/check 재전송은 같은 receipt/결과이며 횟수가 늘지 않는다. 기존 요청의 check ID 변경은 conflict다. 이 초기 상한은 별도 모델 비용 예산과 구분하며 향후 승인 정책으로 조정할 때 policy version을 남긴다.
+
+미커밋 작업에서도 실행할 수 있다. 결과의 `advisory=true`와 빈 candidate `target`은 정식 후보 검증이 아님을 뜻한다. `observed_source`는 회수 시점 HEAD/dirty 관측일 뿐 검사 중 전체 파일 내용의 불변 증명은 아니다. `PASS`는 해당 프로세스의 정상 종료 결과이며 Step 인수·최종 gate·정식 검사 재사용을 허용하지 않는다. 정식 RecordCheck와 CheckOutcome 양쪽에서 참고 결과를 거부한다. 최종 committed 후보 검사는 기존 경로로 별도 수행한다.
+
+기존 Run dispatcher 슬롯과 CheckDriver/process 어댑터를 사용한다. 실제 시작 전에 effect executing과 check capture 소유 자원을 같은 tx에 기록하고, 출력 증거 확정 뒤 결과/아티팩트/event를 함께 저장한다. 입력·출력 저장 실패를 성공으로 반환하지 않는다. spawn 불명은 원래 identity를 보존해 회수하며 같은 요청을 다시 실행하지 않는다. 취소·제출·기한 종료로 권한이 끝난 pending은 실행 없이 cancelled가 된다. 실행 중인 검사는 회수 후 결과를 남기며 미회수 상태는 terminal/정식 검증을 막는다. shutdown/startup drain은 발급된 검사만 회수하고 pending을 새로 시작하지 않는다.
+
+daemon의 한 도구 호출은 최대 20초 동안 결과를 기다린다. 한도 내 완료되지 않으면 pending/executing receipt를 돌려주며 동일 command로 조회한다. 연결 취소는 새 요청이나 실행 취소로 오해하지 않는다. 토큰 revoke 후에도 같은 요청의 기존 receipt만 조회할 수 있다. 최종 후처리는 기존 check_capture 자원 경로에서 참고 결과의 증거를 확인하고 임시 capture만 제거한다. 원본 작업·증거는 보존한다. 이 경로는 임의 셸 실행이나 evaluator의 추가 쓰기 권한을 제공하지 않는다.

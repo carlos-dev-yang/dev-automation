@@ -179,7 +179,7 @@ func openRuntime(ctx context.Context, config RuntimeConfig, logs io.Writer) (res
 	if err != nil {
 		return nil, err
 	}
-	common := api.NewManaged(service, r.dispatcher.Wake, api.WithManagedInputs(evidence), api.WithAdministration(evidence, filepath.Join(config.StateDir, "workspaces")))
+	common := api.NewManaged(service, r.dispatcher.Wake, api.WithManagedInputs(evidence), api.WithAdministration(evidence, filepath.Join(config.StateDir, "workspaces")), api.WithAdvisoryWait())
 	jsonHandler, err := protocol.NewHandler(common, auth)
 	if err != nil {
 		return nil, err

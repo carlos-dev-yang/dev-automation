@@ -77,9 +77,16 @@ func runAutomaticHTTP(t *testing.T, workflow string) {
 }
 func runAutomaticHTTPMode(t *testing.T, workflow string, managedMCP bool, integrate ...bool) {
 	t.Helper()
+	runAutomaticScenario(t, workflow, managedMCP, len(integrate) > 0 && integrate[0], false)
+}
+func TestDaemonManagedAdvisoryCheckKeepsFormalValidationAndCleansCapture(t *testing.T) {
+	runAutomaticScenario(t, "quick-document", false, false, true)
+}
+func runAutomaticScenario(t *testing.T, workflow string, managedMCP, integrate, advisory bool) {
+	t.Helper()
 	config := daemonFixture(t)
 	config.DefaultGrade = "lean"
-	config.Provider.ManagedMCP = managedMCP
+	config.Provider.ManagedMCP = managedMCP || advisory
 	// This checks a full multi-process lifecycle, not throughput. Leave room for
 	// concurrent package/race suites without changing individual Attempt limits.
 	config.ShutdownMillis = 10000
@@ -88,16 +95,27 @@ func runAutomaticHTTPMode(t *testing.T, workflow string, managedMCP bool, integr
 	if err != nil {
 		t.Fatal(err)
 	}
-	if managedMCP {
-		binary = filepath.Join(t.TempDir(), "mcp-worker")
-		build := exec.Command("go", "build", "-o", binary, "../mcp/testdata/worker")
+	var advisoryBinary string
+	if managedMCP || advisory {
+		compiled := filepath.Join(t.TempDir(), "mcp-worker")
+		build := exec.Command("go", "build", "-o", compiled, "../mcp/testdata/worker")
 		if output, err := build.CombinedOutput(); err != nil {
 			t.Fatal(string(output), err)
+		}
+		if managedMCP {
+			binary = compiled
+		}
+		if advisory {
+			advisoryBinary = compiled
 		}
 	}
 	t.Setenv("HARNESS_PROVIDER_HELPER", binary)
 	t.Setenv("GORACE", "atexit_sleep_ms=0")
 	config.Provider.EnvNames = []string{"HARNESS_PROVIDER_HELPER", "GORACE"}
+	if advisory {
+		t.Setenv("HARNESS_ADVISORY_HELPER", advisoryBinary)
+		config.Provider.EnvNames = append(config.Provider.EnvNames, "HARNESS_ADVISORY_HELPER")
+	}
 	script, err := os.ReadFile(config.Provider.Executable)
 	if err != nil {
 		t.Fatal(err)
@@ -166,7 +184,7 @@ func runAutomaticHTTPMode(t *testing.T, workflow string, managedMCP bool, integr
 	}
 	activate("skills", imported)
 	settings := domain.SettingsSnapshot{SchemaVersion: "v2", Kind: "settings", Scope: "global", Workflows: []domain.WorkflowSettings{{Name: "inquiry", Version: "v2.4", Grade: "lean", BudgetCalls: 2, Roles: []domain.RolePolicy{{Role: "reader", Mode: "inquiry", Adapter: "local", Model: "fixture", Effort: "low", SessionPolicy: "fresh", ReportSchema: "worker-v2", RequiredSkills: []string{"base"}, ContextBudgetBytes: 16384, TimeoutMillis: 10000}}, Steps: []domain.WorkflowStep{{Name: "answer", Kind: domain.StepWork, Role: "reader", Requirements: []string{"answer from source"}, RequiredRoles: []string{}, Checks: []domain.CheckSpec{}}}}}}
-	settings.Workflows[0].Roles[0].RequireMCP = managedMCP
+	settings.Workflows[0].Roles[0].RequireMCP = managedMCP || advisory
 	goal := domain.GoalAnswer
 	var routing *domain.RoutingRequest
 	if workflow != "inquiry" {
@@ -234,7 +252,10 @@ func runAutomaticHTTPMode(t *testing.T, workflow string, managedMCP bool, integr
 		}
 	}
 	if workflow != "inquiry" {
-		assertMutationRetired(t, ctx, runtime, config, repo, receipt.RunID, workflow)
+		assertMutationRetired(t, ctx, runtime, config, repo, receipt.RunID, workflow, advisory)
+		if advisory {
+			assertAdvisoryCollected(t, ctx, runtime, receipt.RunID)
+		}
 		response, err := client.Invoke(ctx, "read", api.Request{SchemaVersion: "v2", ProjectID: "project", Read: &api.ReadRequest{ResourceType: "result", RunID: receipt.RunID}})
 		if err != nil || response.Error != nil {
 			t.Fatal("validated result delivery", response, err)
@@ -269,7 +290,7 @@ func runAutomaticHTTPMode(t *testing.T, workflow string, managedMCP bool, integr
 		if result.RunID != receipt.RunID || result.Verification.Result.Result != domain.Pass || result.Candidate.Target.Kind != domain.TargetCommit {
 			t.Fatal(result)
 		}
-		if len(integrate) > 0 && integrate[0] {
+		if integrate {
 			assertLocalIntegrationHTTP(t, ctx, runtime, client, repo, result)
 		}
 		return

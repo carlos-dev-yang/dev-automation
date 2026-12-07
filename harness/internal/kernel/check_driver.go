@@ -189,6 +189,12 @@ func (d *CheckDriver) DrainRun(ctx context.Context, id domain.RunID) error {
 		if err := ctx.Err(); err != nil {
 			return errors.Join(append(failures, err)...)
 		}
+		if effect.Kind == "advisory_check" && effect.State == "executing" {
+			if err := d.RecoverAdvisory(ctx, effect.ID); err != nil {
+				failures = append(failures, err)
+			}
+			continue
+		}
 		if effect.Kind != "run_check" || effect.State != "executing" {
 			continue
 		}

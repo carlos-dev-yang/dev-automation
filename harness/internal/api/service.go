@@ -8,6 +8,7 @@ import (
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/kernel"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/ports"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/skillset"
+	"time"
 	"unicode/utf8"
 )
 
@@ -72,6 +73,7 @@ type CatalogEntry struct {
 	Scopes      []string `json:"scopes"`
 }
 type Service struct {
+	advisoryWait   time.Duration
 	workerEvidence ports.EvidenceStore
 	adminEvidence  ports.EvidenceStore
 	workspaceRoot  string

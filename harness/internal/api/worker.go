@@ -34,6 +34,9 @@ func (s *Service) invokeWorker(ctx context.Context, command string, req Request,
 	if command == "report" {
 		return s.reportFeedback(ctx, req, principal)
 	}
+	if command == "check" {
+		return s.advisoryCheck(ctx, req, principal)
+	}
 	if command == "submit" {
 		if req.Guide != nil || req.Read != nil {
 			return nil, domain.ErrInvalidRequest
@@ -47,6 +50,10 @@ func (s *Service) invokeWorker(ctx context.Context, command string, req Request,
 	if command != "guide" && command != "read" {
 		return nil, domain.ErrUnsupported
 	}
+	return s.readWorker(ctx, command, req, principal)
+}
+
+func (s *Service) readWorker(ctx context.Context, command string, req Request, principal Principal) (any, error) {
 	if s.workerEvidence == nil {
 		return nil, ErrKernelUnavailable
 	}
