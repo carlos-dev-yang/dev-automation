@@ -54,3 +54,10 @@
 - 리뷰 지적 3건 모두 수용: JSON case alias 덮어쓰기, waiting→planning 미해소 우회, gate ready→verifying 실행권 누락.
 - `TestReviewRegressionsCannotBypassAcceptanceOrWait` Red에서 세 반례 모두 재현, 교정 뒤 domain 테스트 Green.
 - wire key는 소문자 snake_case로 고정해 encoding/json의 case-insensitive alias를 거부하도록 I00도 명확화했다. 기존 판정/상태 기준을 낮추지 않음.
+
+### P1-A 접수 저장
+
+- modernc.org/sqlite v1.64.0 고정(최소 Go 1.26.0, 현재 module 1.26.3 유지). SQL/driver는 adapter 밖에 노출하지 않음.
+- Red: 실제 SQLite+kernel 접수 테스트 선작성 후 미구현 import 실패. Green: 8개 동시 재전송→한 Run/한 event, 변경 본문 conflict, DB 재오픈 후 원문/payload/첨부 유지, 중간 오류 rollback.
+- 파일 DB WAL/FULL/foreign_keys, 연결 수 1, tx 기한/제한 busy 재시도. tx는 짧은 쓰기 예약을 위해 driver의 immediate 방식을 사용하며 외부 I/O는 없음.
+- 실제 app singleton·인증·워크플로우/실행은 아직 미연결. P1 전체 완료 아님.

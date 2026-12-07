@@ -1,0 +1,81 @@
+package sqlite
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"github.com/carlos-dev-yang/dev-automation/harness/internal/domain"
+)
+
+const runColumns = `r.id,r.status,r.version,r.plan_revision,r.wait_reason,r.cancel_requested,r.created_at,i.input_hash,i.request_json`
+const runJoin = ` FROM runs r JOIN intakes i ON i.run_id=r.id`
+
+func scanRun(row *sql.Row) (domain.Run, error) {
+	var r domain.Run
+	var raw string
+	if err := row.Scan(&r.ID, &r.Status, &r.Version, &r.PlanRevision, &r.WaitReason, &r.CancelRequested, &r.CreatedAt, &r.InputHash, &raw); err != nil {
+		return r, mapError(err)
+	}
+	if err := domain.DecodeStrict([]byte(raw), &r.Request); err != nil {
+		return r, err
+	}
+	return r, nil
+}
+func (s *Store) ReadRun(ctx context.Context, id domain.RunID) (domain.Run, error) {
+	return scanRun(s.db.QueryRowContext(ctx, "SELECT "+runColumns+runJoin+" WHERE r.id=?", id))
+}
+func (t *transaction) ReadRun(ctx context.Context, id domain.RunID) (domain.Run, error) {
+	return scanRun(t.tx.QueryRowContext(ctx, "SELECT "+runColumns+runJoin+" WHERE r.id=?", id))
+}
+func (t *transaction) FindIntake(ctx context.Context, scope, key string) (domain.Run, error) {
+	return scanRun(t.tx.QueryRowContext(ctx, "SELECT "+runColumns+runJoin+" WHERE i.scope=? AND i.external_key=?", scope, key))
+}
+func (t *transaction) InsertRun(ctx context.Context, r domain.Run) error {
+	raw, err := json.Marshal(r.Request)
+	if err != nil {
+		return err
+	}
+	_, err = t.tx.ExecContext(ctx, `INSERT INTO runs(id,status,version,plan_revision,wait_reason,cancel_requested,created_at) VALUES(?,?,?,?,?,?,?)`, r.ID, r.Status, r.Version, r.PlanRevision, r.WaitReason, r.CancelRequested, r.CreatedAt)
+	if err != nil {
+		return mapError(err)
+	}
+	_, err = t.tx.ExecContext(ctx, `INSERT INTO intakes(run_id,scope,external_key,input_hash,request_json) VALUES(?,?,?,?,?)`, r.ID, r.Request.Scope(), r.Request.ExternalKey, r.InputHash, string(raw))
+	return mapError(err)
+}
+func (t *transaction) CASRun(ctx context.Context, r domain.Run, expected int64) error {
+	result, err := t.tx.ExecContext(ctx, `UPDATE runs SET status=?,version=version+1,plan_revision=?,wait_reason=?,cancel_requested=? WHERE id=? AND version=?`, r.Status, r.PlanRevision, r.WaitReason, r.CancelRequested, r.ID, expected)
+	return changed(result, err)
+}
+func changed(result sql.Result, err error) error {
+	if err != nil {
+		return mapError(err)
+	}
+	n, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if n != 1 {
+		return domain.ErrConflict
+	}
+	return nil
+}
+func (t *transaction) AppendEvent(ctx context.Context, e domain.Event) error {
+	_, err := t.tx.ExecContext(ctx, `INSERT INTO events(run_id,kind,entity_id,payload,created_at) VALUES(?,?,?,?,?)`, e.RunID, e.Kind, e.EntityID, e.Payload, e.CreatedAt)
+	return mapError(err)
+}
+func (s *Store) Events(ctx context.Context, id domain.RunID, after int64) ([]domain.Event, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT sequence,run_id,kind,entity_id,payload,created_at FROM events WHERE run_id=? AND sequence>? ORDER BY sequence LIMIT 1000`, id, after)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	events := []domain.Event{}
+	for rows.Next() {
+		var e domain.Event
+		if err := rows.Scan(&e.Sequence, &e.RunID, &e.Kind, &e.EntityID, &e.Payload, &e.CreatedAt); err != nil {
+			return nil, err
+		}
+		events = append(events, e)
+	}
+	return events, rows.Err()
+}

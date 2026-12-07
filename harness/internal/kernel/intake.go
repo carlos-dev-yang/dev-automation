@@ -1,0 +1,61 @@
+package kernel
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"errors"
+	"github.com/carlos-dev-yang/dev-automation/harness/internal/domain"
+	"github.com/carlos-dev-yang/dev-automation/harness/internal/ports"
+	"time"
+)
+
+type Service struct {
+	store ports.StateStore
+	now   func() time.Time
+}
+
+func New(store ports.StateStore) *Service { return &Service{store: store, now: time.Now} }
+func newID() (string, error) {
+	var b [16]byte
+	if _, err := rand.Read(b[:]); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(b[:]), nil
+}
+func (s *Service) Submit(ctx context.Context, req domain.IntakeRequest) (domain.Run, error) {
+	if err := req.Validate(); err != nil {
+		return domain.Run{}, err
+	}
+	id, err := newID()
+	if err != nil {
+		return domain.Run{}, err
+	}
+	run := domain.Run{ID: domain.RunID(id), Request: req, InputHash: req.Hash(), Status: domain.RunPlanning, Version: 1, PlanRevision: 1, CreatedAt: s.now().UTC().UnixMilli()}
+	var result domain.Run
+	err = s.store.Transact(ctx, func(tx ports.StateTx) error {
+		previous, err := tx.FindIntake(ctx, req.Scope(), req.ExternalKey)
+		if err == nil {
+			if previous.InputHash != run.InputHash {
+				return domain.ErrConflict
+			}
+			result = previous
+			return nil
+		}
+		if !errors.Is(err, domain.ErrNotFound) {
+			return err
+		}
+		if err := tx.InsertRun(ctx, run); err != nil {
+			return err
+		}
+		if err := tx.AppendEvent(ctx, domain.Event{RunID: run.ID, Kind: "run.accepted", EntityID: string(run.ID), Payload: "{}", CreatedAt: run.CreatedAt}); err != nil {
+			return err
+		}
+		result = run
+		return nil
+	})
+	if err != nil {
+		return domain.Run{}, err
+	}
+	return result, nil
+}
