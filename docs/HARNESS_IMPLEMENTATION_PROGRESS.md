@@ -711,3 +711,9 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - 실제 SQLite/API 시나리오 선작성 Red→Green: 자동 2회 실패 뒤 owner 승인, 서비스 재구성/동일 command 재전송, 추가 2회 한도, stale·foreign·worker 거부, unknown 삭제의 재발송 금지, 최종 성공까지 기존 effect·실패 횟수·terminal Run 유지.
 - migration027의 승인 영수증과 effect 한도/기한을 원자적으로 저장한다. 재시도는 AI/Run 재실행이나 실패 이력 초기화가 아니다. CLI `run cleanup status|retry`도 공통 control 경로로 연결했다(전송 시나리오 Red→Green).
 - 실제 Git 보존/삭제 시나리오에서 retry가 취소 결과 폐기와 미머지 branch의 통합 대기를 우회하지 못함을 확인했다. 관련 integration/workspace/app 집중 race와 lint 통과. 삭제 성공 후 기록 불명은 기존 singleton 관측 복구가 선행하며 retry 자체에 별도 삭제/복구 실행기를 추가하지 않는다.
+
+### 정리 retry 독립 리뷰의 회수 완료 unknown 교정
+
+- `e7fa470` 리뷰 P2 수용: 실제 시작 관측 unknown 뒤 종료/회수가 완료되어도 start effect의 역사적 unknown은 남는다. 모든 unknown을 막는 retry 조건 때문에 이후 cleanup 실패의 owner 승인이 영구 거부되는 반례를 실제 SQLite 시작→unknown→회수→terminal→정리 한도 소진 흐름으로 Red 재현했다.
+- 종료/회수된 같은 Run/Attempt의 start effect만 예외로 인정한다. 불명 start의 해당 Attempt에 대해 terminal 증거 수집 경로로 입력·원본·출력·transcript를 다시 검증하며 누락 시 승인을 거부한다. 시작의 unknown 이력을 성공으로 덮지 않는다. 실제 삭제 불명은 기존처럼 관측 선행이다.
+- 집중 integration race와 lint 통과. 진행 중 I07 테스트/어댑터 파일은 교정 커밋 동안 명명된 stash에 보존했으며 이후 즉시 복구해 이어간다.

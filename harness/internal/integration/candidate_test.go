@@ -27,6 +27,10 @@ func evidence(t *testing.T, fs *evidencefs.Store, text string) domain.ArtifactRe
 }
 func finishWorker(t *testing.T, store *sqlite.Store, svc *kernel.Service, step domain.StepID, dirty bool, output ...domain.ArtifactRef) domain.Attempt {
 	t.Helper()
+	return finishWorkerWithOutcome(t, store, svc, step, dirty, "started", output...)
+}
+func finishWorkerWithOutcome(t *testing.T, store *sqlite.Store, svc *kernel.Service, step domain.StepID, dirty bool, outcome string, output ...domain.ArtifactRef) domain.Attempt {
+	t.Helper()
 	ctx := context.Background()
 	claim, err := svc.Claim(ctx, step)
 	if err != nil {
@@ -45,7 +49,7 @@ func finishWorker(t *testing.T, store *sqlite.Store, svc *kernel.Service, step d
 	if _, err := svc.BeginStart(ctx, effect.ID); err != nil {
 		t.Fatal(err)
 	}
-	if err := svc.RecordStart(ctx, effect.ID, domain.StartObservation{Outcome: "started", Handle: domain.ExecutionHandle{Adapter: "fake", StartIdentity: string(claim.Attempt.ID)}}); err != nil {
+	if err := svc.RecordStart(ctx, effect.ID, domain.StartObservation{Outcome: outcome, Handle: domain.ExecutionHandle{Adapter: "fake", StartIdentity: string(claim.Attempt.ID)}}); err != nil {
 		t.Fatal(err)
 	}
 	if err := svc.RecordStopped(ctx, claim.Attempt.ID); err != nil {

@@ -42,6 +42,9 @@ func (s *Service) RetryFinalization(ctx context.Context, id domain.RunID, actor 
 	if err := s.verifyEvidence(ctx, final.Manifest); err != nil {
 		return result, err
 	}
+	if err := s.verifyCleanupAttempts(ctx, id); err != nil {
+		return result, err
+	}
 	resources, err := s.store.Resources(ctx, id)
 	if err != nil {
 		return result, err
@@ -124,7 +127,21 @@ func cleanupRetryQuiescent(ctx context.Context, tx ports.StateTx, id domain.RunI
 		return err
 	}
 	for _, e := range effects {
-		if e.ID != parent && (e.State == "executing" || e.State == "unknown") {
+		if e.ID == parent || (e.State != "executing" && e.State != "unknown") {
+			continue
+		}
+		// Start outcome remains historical. Positive exit/collection and verified
+		// artifacts supersede its uncertainty, never an in-flight deletion.
+		settledStart := false
+		if e.Kind == "start_attempt" {
+			for _, a := range attempts {
+				if a.ID == e.AttemptID && a.RunID == id {
+					settledStart = true
+					break
+				}
+			}
+		}
+		if !settledStart {
 			return domain.ErrConflict
 		}
 	}
@@ -210,4 +227,32 @@ func cleanupRetryOwner(ctx context.Context, tx ports.StateTx, id domain.RunID, a
 		return current, nil, err
 	}
 	return current, nil, nil
+}
+
+func (s *Service) verifyCleanupAttempts(ctx context.Context, id domain.RunID) error {
+	var snapshot terminalSnapshot
+	err := s.store.Transact(ctx, func(tx ports.StateTx) error {
+		effects, err := tx.EffectsForRun(ctx, id)
+		if err != nil {
+			return err
+		}
+		for _, effect := range effects {
+			if effect.Kind != "start_attempt" || (effect.State != "unknown" && effect.State != "executing") {
+				continue
+			}
+			attempt, err := tx.ReadAttempt(ctx, effect.AttemptID)
+			if err != nil {
+				return err
+			}
+			if attempt.RunID != id {
+				return domain.ErrConflict
+			}
+			snapshot.attempts = append(snapshot.attempts, attempt)
+		}
+		return snapshot.collectAttemptEvidence(ctx, tx)
+	})
+	if err != nil {
+		return err
+	}
+	return s.verifyTerminalEvidence(ctx, snapshot)
 }

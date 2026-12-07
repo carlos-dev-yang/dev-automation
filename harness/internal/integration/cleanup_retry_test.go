@@ -13,7 +13,13 @@ import (
 )
 
 func TestCleanupRetryGrantsBoundedCapacityWithoutErasingFailureHistory(t *testing.T) {
-	state, fs, run := terminalRuntime(t)
+	for _, outcome := range []string{"started", "unknown"} {
+		t.Run(outcome, func(t *testing.T) { cleanupRetryScenario(t, outcome) })
+	}
+}
+func cleanupRetryScenario(t *testing.T, outcome string) {
+	t.Helper()
+	state, fs, run := terminalRuntime(t, outcome)
 	ctx := context.Background()
 	now := time.Now()
 	svc := testService(state, kernel.WithEvidence(fs), kernel.WithClock(func() time.Time { return now }))
@@ -38,6 +44,17 @@ func TestCleanupRetryGrantsBoundedCapacityWithoutErasingFailureHistory(t *testin
 	}
 	if _, err := svc.RetryFinalization(ctx, run.ID, "foreign", command); !errors.Is(err, domain.ErrUnauthorized) {
 		t.Fatal(err)
+	}
+	if outcome == "unknown" {
+		attemptsBefore, err := state.Attempts(ctx, run.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		unavailable := testService(state, kernel.WithEvidence(rejectCleanupEvidence{EvidenceStore: fs, id: attemptsBefore[0].OutputRef}), kernel.WithClock(func() time.Time { return now }))
+		if _, err := unavailable.RetryFinalization(ctx, run.ID, "owner", command); !errors.Is(err, domain.ErrEvidenceUnavailable) {
+			t.Fatal("unverified collected evidence authorized retry", err)
+		}
+
 	}
 	response, err := apiService.Control(ctx, "retry_cleanup", request, api.Principal{Actor: "owner"})
 	if err != nil {
@@ -132,4 +149,16 @@ func TestCleanupRetryCannotReissueAnUnknownRemoval(t *testing.T) {
 	if !errors.Is(err, domain.ErrConflict) || cleaner.calls != 1 {
 		t.Fatal("unknown cleanup reissued", err, cleaner)
 	}
+}
+
+type rejectCleanupEvidence struct {
+	ports.EvidenceStore
+	id string
+}
+
+func (e rejectCleanupEvidence) Verify(ctx context.Context, ref domain.ArtifactRef) error {
+	if ref.ID == e.id {
+		return domain.ErrEvidenceUnavailable
+	}
+	return e.EvidenceStore.Verify(ctx, ref)
 }

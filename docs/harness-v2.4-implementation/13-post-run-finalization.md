@@ -125,7 +125,7 @@ ReadRun에 `finalization.status, removed/pending counts, blocker, retained resul
 
 `cleanup_retries` 승인 원장과 effect별 `cleanup_try_limit`을 같은 tx에서 저장한다. 승인 한 번당 아직 끝나지 않은 현재 자원 action에 추가 시도 2회·30초를 부여하고 부모 관리 기한은 승인 시점부터 최소 5분으로 연장한다. 사용한 ExecutionTries, 성공한 effect, 결과 증거와 terminal Run은 그대로 유지한다. 아직 action이 생성되지 않았다면 부모 기한만 복구하고 공통 driver가 최초 action을 만든다. 실패를 지워 새 effect나 AI Attempt로 우회하지 않는다.
 
-실행/삭제 상태가 executing 또는 unknown이면 재발송을 승인하지 않는다. singleton 복구의 부재 관측을 먼저 거쳐야 한다. 미머지 branch의 통합 조건, 취소/실패 결과의 명시적 폐기 결정, 공유/외부 자원은 retry로 해제하지 않는다. 일부 runtime 자원만 재시도할 수 있는 경우 다른 blocker는 유지하고 후처리 상태를 다시 집계한다. 명령 성공은 정리 완료가 아니라 유한 재시도 승인이다.
+미해결 실행/삭제 상태가 executing 또는 unknown이면 재발송을 승인하지 않는다. 단, 과거 start_attempt의 불명 기록은 해당 Attempt가 exited/CleanupComplete이고 입력·원본·출력·transcript 증거를 다시 확인한 경우에만 회수 완료로 인정한다. 시작 당시 unknown 이력을 지우거나 미해결 삭제에 이 예외를 적용하지 않는다. singleton 복구의 부재 관측을 먼저 거쳐야 한다. 미머지 branch의 통합 조건, 취소/실패 결과의 명시적 폐기 결정, 공유/외부 자원은 retry로 해제하지 않는다. 일부 runtime 자원만 재시도할 수 있는 경우 다른 blocker는 유지하고 후처리 상태를 다시 집계한다. 명령 성공은 정리 완료가 아니라 유한 재시도 승인이다.
 
 ## 9. 구현 Slice·인수
 

@@ -38,7 +38,7 @@ func (c *runtimeCleaner) ObserveRuntimeRemoved(context.Context, domain.RuntimeCl
 	return nil
 }
 
-func terminalRuntime(t *testing.T) (*sqlite.Store, *evidencefs.Store, domain.Run) {
+func terminalRuntime(t *testing.T, outcome ...string) (*sqlite.Store, *evidencefs.Store, domain.Run) {
 	t.Helper()
 	store, _, run := plannedRun(t)
 	fs, err := evidencefs.Open(t.TempDir())
@@ -53,7 +53,11 @@ func terminalRuntime(t *testing.T) (*sqlite.Store, *evidencefs.Store, domain.Run
 		t.Fatal(err)
 	}
 	output := evidence(t, fs, "durable output and transcript")
-	a := finishWorker(t, store, svc, steps[0], false, output)
+	startOutcome := "started"
+	if len(outcome) > 0 {
+		startOutcome = outcome[0]
+	}
+	a := finishWorkerWithOutcome(t, store, svc, steps[0], false, startOutcome, output)
 	err = store.Transact(ctx, func(tx ports.StateTx) error {
 		current, err := tx.ReadAttempt(ctx, a.ID)
 		if err != nil {
