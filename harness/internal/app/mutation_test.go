@@ -1,0 +1,164 @@
+//go:build darwin
+
+package app
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/carlos-dev-yang/dev-automation/harness/internal/domain"
+)
+
+// Separate real OS helper invocation for each worker/evaluator; it examines the
+// supplied source and public evidence. No production branch knows this fixture.
+func runMutationProvider(t *testing.T, prompt []byte, value func(string) string) {
+	t.Helper()
+	line := func(prefix string, out any) {
+		t.Helper()
+		for _, row := range strings.Split(string(prompt), "\n") {
+			if tail, ok := strings.CutPrefix(row, prefix); ok {
+				if err := json.Unmarshal([]byte(tail), out); err != nil {
+					t.Fatal(err)
+				}
+				return
+			}
+		}
+		t.Fatalf("missing %s", prefix)
+	}
+	var policy domain.RolePolicy
+	line("Role policy: ", &policy)
+	var report any
+	if policy.Mode == "work" {
+		if value("-s") != "workspace-write" {
+			t.Fatal("worker mode")
+		}
+		if err := os.WriteFile(filepath.Join(value("-C"), "source.txt"), []byte("changed source answer\n"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		for _, args := range [][]string{{"add", "source.txt"}, {"-c", "user.name=Fixture", "-c", "user.email=fixture@invalid", "-c", "commit.gpgsign=false", "commit", "-m", "update source"}} {
+			cmd := exec.Command("/usr/bin/git", args...)
+			cmd.Dir = value("-C")
+			if out, err := cmd.CombinedOutput(); err != nil {
+				t.Fatal(string(out), err)
+			}
+		}
+		report = domain.WorkerReport{SchemaVersion: "v2", Intent: "completed", Summary: "updated source", ProgressRef: "committed", Checks: []string{}, Risks: []string{}, EvidenceRefs: []string{}}
+	} else {
+		if policy.Mode != "evaluate" || value("-s") != "read-only" {
+			t.Fatal("evaluator mode")
+		}
+		data, err := os.ReadFile(filepath.Join(value("-C"), "source.txt"))
+		if err != nil || string(data) != "changed source answer\n" {
+			t.Fatal("wrong candidate", err)
+		}
+		var target domain.Target
+		line("Frozen target: ", &target)
+		var binding domain.ExecutionBinding
+		line("Execution binding: ", &binding)
+		var requirements []string
+		line("Acceptance requirements: ", &requirements)
+		marker := []byte("Explicit progress/evidence summary (acceptance):\n")
+		_, tail, ok := bytes.Cut(prompt, marker)
+		if !ok {
+			t.Fatal("no acceptance evidence")
+		}
+		var summaryText string
+		if err := json.Unmarshal(bytes.SplitN(tail, []byte("\n"), 2)[0], &summaryText); err != nil {
+			t.Fatal(err)
+		}
+		var summary struct {
+			Candidate domain.Candidate     `json:"candidate"`
+			Checks    []domain.CheckResult `json:"checks"`
+			Evidence  []struct {
+				Ref  domain.ArtifactRef `json:"ref"`
+				Text string             `json:"text"`
+			} `json:"evidence"`
+		}
+		if err := json.Unmarshal([]byte(summaryText), &summary); err != nil {
+			t.Fatal(err)
+		}
+		if !summary.Candidate.Target.Equal(target) || len(summary.Evidence) != 2 || len(summary.Checks) != 1 || summary.Checks[0].Verdict != domain.Pass {
+			t.Fatal("unverified input")
+		}
+		report = domain.Report{SchemaVersion: "v2", Role: policy.Role, Target: target, ContractHash: binding.PlanHash, Result: domain.Pass, Coverage: domain.Coverage{Reviewed: requirements, Unreviewed: []string{}}, Findings: []domain.Finding{}, EvidenceRefs: []string{summary.Candidate.Manifest.ID, summary.Checks[0].Output.ID}}
+	}
+	raw, err := json.Marshal(report)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(value("-o"), raw, 0600); err != nil {
+		t.Fatal(err)
+	}
+	fmt.Println(`{"type":"turn.completed","usage":{"input_tokens":12,"output_tokens":4}}`)
+	os.Exit(0)
+}
+func assertMutationRetired(t *testing.T, ctx context.Context, runtime *daemonRuntime, config RuntimeConfig, repo string, id domain.RunID, workflow string) {
+	t.Helper()
+	attempts, err := runtime.store.Attempts(ctx, id)
+	expected := 3
+	if workflow == "quick-document" {
+		expected = 2
+	}
+	if err != nil || len(attempts) != expected {
+		t.Fatal(attempts, err)
+	}
+	seenBatches := map[string]bool{}
+	for _, a := range attempts {
+		if a.BatchID != "" && !seenBatches[a.BatchID] {
+			batch, err := runtime.store.ReadBatch(ctx, a.BatchID)
+			if err != nil || batch.Status != "finished" || batch.Result.Result != domain.Pass || len(batch.Members) != expected-1 || len(batch.CheckResults) != 1 {
+				t.Fatal(batch, err)
+			}
+			seenBatches[a.BatchID] = true
+		}
+		if !a.CleanupComplete || a.Status != domain.AttemptExited {
+			t.Fatal(a)
+		}
+	}
+	if len(seenBatches) != 1 {
+		t.Fatal("verification not connected", seenBatches)
+	}
+	resources, err := runtime.store.Resources(ctx, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	count := 0
+	for _, resource := range resources {
+		if resource.Kind == "worktree" {
+			if _, err := os.Stat(resource.Worktree.Path); !os.IsNotExist(err) {
+				t.Fatal("worktree remains", err)
+			}
+			if resource.State != "retiring" {
+				t.Fatal(resource)
+			} // branch kept until actual integration
+		} else {
+			count++
+			if resource.State != "removed" {
+				t.Fatal("runtime remains", resource)
+			}
+		}
+	}
+	if count != expected+1 {
+		t.Fatal("missing execution/check ownership", count)
+	}
+	data, err := os.ReadFile(filepath.Join(repo, "source.txt"))
+	if err != nil || string(data) != "fixed source answer" {
+		t.Fatal("stable source changed", string(data), err)
+	}
+	entries, err := os.ReadDir(filepath.Join(config.StateDir, "processes"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, entry := range entries {
+		if entry.Name() != "retired" {
+			t.Fatal("capture remains", entry.Name())
+		}
+	}
+}

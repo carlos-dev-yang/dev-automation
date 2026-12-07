@@ -14,17 +14,33 @@ import (
 )
 
 type Compiler struct {
-	store        ports.EvidenceStore
-	capabilities map[string]domain.ExecutorCapability
+	checkCommands map[string]bool
+	store         ports.EvidenceStore
+	capabilities  map[string]domain.ExecutorCapability
 }
 
-func New(store ports.EvidenceStore, capabilities []domain.ExecutorCapability) *Compiler {
+type Option func(*Compiler)
+
+// WithCheckCommands restricts compilation to the runtime's registered command
+// names. An empty list disables all checks; omitted is for independent compilers.
+func WithCheckCommands(names []string) Option {
+	return func(c *Compiler) {
+		c.checkCommands = map[string]bool{}
+		for _, name := range names {
+			c.checkCommands[name] = true
+		}
+	}
+}
+func New(store ports.EvidenceStore, capabilities []domain.ExecutorCapability, options ...Option) *Compiler {
 	c := &Compiler{store: store, capabilities: map[string]domain.ExecutorCapability{}}
 	for _, cap := range capabilities {
 		cap.Models = slices.Clone(cap.Models)
 		cap.Efforts = slices.Clone(cap.Efforts)
 		cap.ReportSchemas = slices.Clone(cap.ReportSchemas)
 		c.capabilities[cap.Adapter] = cap
+	}
+	for _, option := range options {
+		option(c)
 	}
 	return c
 }
@@ -146,6 +162,11 @@ func (c *Compiler) compile(ctx context.Context, run domain.Run, a workflow.Asses
 		return domain.Plan{}, err
 	}
 	for _, step := range settings.Steps {
+		for _, check := range step.Checks {
+			if c.checkCommands != nil && !c.checkCommands[check.Command] {
+				return domain.Plan{}, domain.ErrUnsupported
+			}
+		}
 		bound, err := c.bindStep(ctx, run, settings, step, a.Paths, workspace, input, skills, catalog, pinned)
 		if err != nil {
 			return domain.Plan{}, err

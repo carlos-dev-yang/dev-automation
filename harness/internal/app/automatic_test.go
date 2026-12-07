@@ -34,8 +34,15 @@ func TestDaemonProviderProcess(t *testing.T) {
 		return os.Args[i+1]
 	}
 	prompt, err := io.ReadAll(io.LimitReader(os.Stdin, 1<<20))
-	if err != nil || !bytes.Contains(prompt, []byte("original payload")) || value("-s") != "read-only" || value("-m") != "fixture" || os.Getenv("RD_ATTEMPT_TOKEN") == "" {
+	if err != nil || !bytes.Contains(prompt, []byte("original payload")) || value("-m") != "fixture" || os.Getenv("RD_ATTEMPT_TOKEN") == "" {
 		os.Exit(41)
+	}
+	if !bytes.Contains(prompt, []byte(`"mode":"inquiry"`)) {
+		runMutationProvider(t, prompt, value)
+		return
+	}
+	if value("-s") != "read-only" {
+		os.Exit(45)
 	}
 	source, err := os.ReadFile(filepath.Join(value("-C"), "source.txt"))
 	if err != nil {
@@ -53,8 +60,21 @@ func TestDaemonProviderProcess(t *testing.T) {
 	os.Exit(0)
 }
 func TestDaemonAcceptsPlansExecutesAndCleansInquiryThroughHTTP(t *testing.T) {
+	runAutomaticHTTP(t, "inquiry")
+}
+func TestDaemonVerifiesAndRetiresChangesThroughHTTP(t *testing.T) {
+	for _, workflow := range []string{"quick-code", "quick-document"} {
+		t.Run(workflow, func(t *testing.T) { runAutomaticHTTP(t, workflow) })
+	}
+}
+func runAutomaticHTTP(t *testing.T, workflow string) {
+	t.Helper()
 	config := daemonFixture(t)
 	config.DefaultGrade = "lean"
+	// This checks a full multi-process lifecycle, not throughput. Leave room for
+	// concurrent package/race suites without changing individual Attempt limits.
+	config.ShutdownMillis = 10000
+	config.CheckCommands = map[string]CheckCommandConfig{"content": {Executable: "/usr/bin/grep"}}
 	binary, err := os.Executable()
 	if err != nil {
 		t.Fatal(err)
@@ -106,7 +126,7 @@ func TestDaemonAcceptsPlansExecutesAndCleansInquiryThroughHTTP(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer client.Close()
-	ctx, stop := context.WithTimeout(context.Background(), 15*time.Second)
+	ctx, stop := context.WithTimeout(context.Background(), 60*time.Second)
 	defer stop()
 	admin := func(action string, req api.AdminRequest) api.Response {
 		t.Helper()
@@ -126,8 +146,34 @@ func TestDaemonAcceptsPlansExecutesAndCleansInquiryThroughHTTP(t *testing.T) {
 	}
 	activate("skills", imported)
 	settings := domain.SettingsSnapshot{SchemaVersion: "v2", Kind: "settings", Scope: "global", Workflows: []domain.WorkflowSettings{{Name: "inquiry", Version: "v2.4", Grade: "lean", BudgetCalls: 2, Roles: []domain.RolePolicy{{Role: "reader", Mode: "inquiry", Adapter: "local", Model: "fixture", Effort: "low", SessionPolicy: "fresh", ReportSchema: "worker-v2", RequiredSkills: []string{"base"}, ContextBudgetBytes: 16384, TimeoutMillis: 10000}}, Steps: []domain.WorkflowStep{{Name: "answer", Kind: domain.StepWork, Role: "reader", Requirements: []string{"answer from source"}, RequiredRoles: []string{}, Checks: []domain.CheckSpec{}}}}}}
+	goal := domain.GoalAnswer
+	var routing *domain.RoutingRequest
+	if workflow != "inquiry" {
+		goal = domain.GoalValidated
+		intent := "code"
+		if workflow == "quick-document" {
+			intent = "document"
+		}
+		routing = &domain.RoutingRequest{Grade: "lean", RiskReviewed: true, Assessment: domain.TaskAssessment{Intent: intent, RequirementsClear: true, SingleSlice: true, NonNormativeConfirmed: intent == "document", Paths: []string{"source.txt"}}}
+		w := &settings.Workflows[0]
+		w.Name, w.BudgetCalls, w.GateReserve = workflow, 4, 2
+		w.Roles[0].Role, w.Roles[0].Mode = "writer", "work"
+		w.Steps[0].Role, w.Steps[0].Mutable = "writer", true
+		w.Steps[0].Requirements = []string{"update source"}
+		w.Steps[0].Checks = []domain.CheckSpec{{ID: "content", Version: "1", Command: "content", Args: []string{"-qx", "changed source answer", "source.txt"}, Required: true, TimeoutMillis: 10000, DefinitionHash: "approved-content-v1"}}
+		roles := []string{"reviewer-a"}
+		if workflow == "quick-code" {
+			roles = append(roles, "reviewer-b")
+		}
+		w.Steps[0].RequiredRoles = roles
+		for _, role := range roles {
+			policy := w.Roles[0]
+			policy.Role, policy.Mode, policy.ReportSchema = role, "evaluate", "evaluation-v2"
+			w.Roles = append(w.Roles, policy)
+		}
+	}
 	activate("settings", admin("import-settings", api.AdminRequest{SchemaVersion: "v2", Settings: &settings}))
-	payload, _ := json.Marshal(api.UserGoal{Source: "cli", ExternalKey: "request-1", RepoID: "repo", Text: "explain the source", Payload: "original payload", Goal: domain.GoalAnswer})
+	payload, _ := json.Marshal(api.UserGoal{Source: "cli", ExternalKey: "request-1", RepoID: "repo", Text: "explain the source", Payload: "original payload", Goal: goal, Routing: routing})
 	request := api.Request{SchemaVersion: "v2", CommandID: "request-1", ProjectID: "project", Payload: payload}
 	accepted, err := client.Invoke(ctx, "submit", request)
 	if err != nil || accepted.Error != nil {
@@ -154,14 +200,19 @@ func TestDaemonAcceptsPlansExecutesAndCleansInquiryThroughHTTP(t *testing.T) {
 		if status.Run.Status == domain.RunWaiting {
 			t.Fatal("automatic path paused", status)
 		}
-		if status.Run.Status == domain.RunDone && status.Cleanup != nil && status.Cleanup.Status == "complete" {
+		if status.Run.Status == domain.RunDone && status.Cleanup != nil && (status.Cleanup.Status == "complete" || (workflow != "inquiry" && status.Cleanup.Blocker == "workspace:"+string(receipt.RunID)+":awaiting_integration")) {
 			break
 		}
 		select {
 		case <-ctx.Done():
-			t.Fatal("automatic path stalled", status)
+			resources, _ := runtime.store.Resources(context.Background(), receipt.RunID)
+			t.Fatalf("automatic path stalled: run=%+v cleanup=%+v resources=%+v", status.Run, status.Cleanup, resources)
 		case <-time.After(10 * time.Millisecond):
 		}
+	}
+	if workflow != "inquiry" {
+		assertMutationRetired(t, ctx, runtime, config, repo, receipt.RunID, workflow)
+		return
 	}
 	answer, err := client.Invoke(ctx, "read", api.Request{SchemaVersion: "v2", ProjectID: "project", Read: &api.ReadRequest{ResourceType: "result", RunID: receipt.RunID}})
 	if err != nil || answer.Error != nil {

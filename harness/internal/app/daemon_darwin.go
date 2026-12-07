@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/adapters/candidate"
+	"github.com/carlos-dev-yang/dev-automation/harness/internal/adapters/checkrunner"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/adapters/daemonlock"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/adapters/evidencefs"
 	gitadapter "github.com/carlos-dev-yang/dev-automation/harness/internal/adapters/git"
@@ -40,6 +41,7 @@ type daemonRuntime struct {
 	log          *slog.Logger
 	closers      []io.Closer
 	store        *sqlite.Store
+	checks       *kernel.CheckDriver
 	execution    *kernel.ExecutionDriver
 	finalization *kernel.FinalizationDriver
 	dispatcher   *kernel.Dispatcher
@@ -143,15 +145,27 @@ func openRuntime(ctx context.Context, config RuntimeConfig, logs io.Writer) (res
 		return nil, err
 	}
 	r.closers = append(r.closers, executor)
-	compiler := planning.New(evidence, []domain.ExecutorCapability{executor.Capability()})
+	commands := map[string]checkrunner.Command{}
+	var commandNames []string
+	for name, command := range config.CheckCommands {
+		commands[name] = checkrunner.Command{Executable: command.Executable, Env: selectedEnvironment(command.EnvNames)}
+		commandNames = append(commandNames, name)
+	}
+	checks, err := checkrunner.New(manager, spaces, evidence, commands)
+	if err != nil {
+		return nil, err
+	}
+	compiler := planning.New(evidence, []domain.ExecutorCapability{executor.Capability()}, planning.WithCheckCommands(commandNames))
 	service := kernel.New(state, kernel.WithEvidence(evidence), kernel.WithExecutionInputs(compiler), kernel.WithOperators([]string{config.Operator}), kernel.WithTrustValidator(trust.New(evidence)), kernel.WithProjectInspector(workspace.NewProjectInspector(git)))
-	router, err := planning.NewRouter(compiler, config.defaultGrade())
+	router, err := planning.NewRouter(compiler, config.defaultGrade(), planning.WithQuickWorkflows(), planning.WithProtectedPaths(config.ProtectedPaths))
 	if err != nil {
 		return nil, err
 	}
 	r.execution = kernel.NewExecutionDriver(service, executor)
-	r.finalization = kernel.NewFinalizationDriver(service, executor, kernel.WithResultPreservation(archives, spaces))
-	driver := kernel.NewRunDriver(service, kernel.RunDrivers{Planning: kernel.NewPlanningDriver(service, router, spaces), Execution: r.execution, Candidate: kernel.NewCandidateDriver(service, candidate.New(evidence, spaces, git)), Finalization: r.finalization, Workspace: kernel.NewWorkspaceDriver(service, spaces), StableView: kernel.NewStableViewDriver(service, spaces)})
+	r.finalization = kernel.NewFinalizationDriver(service, runtimeCleaners{execution: executor, checks: checks}, kernel.WithResultPreservation(archives, spaces))
+	r.checks = kernel.NewCheckDriver(service, checks)
+	collector := candidate.New(evidence, spaces, git)
+	driver := kernel.NewRunDriver(service, kernel.RunDrivers{Verification: kernel.NewVerificationDriver(service, r.checks, collector), Planning: kernel.NewPlanningDriver(service, router, spaces), Execution: r.execution, Candidate: kernel.NewCandidateDriver(service, collector), Finalization: r.finalization, Workspace: kernel.NewWorkspaceDriver(service, spaces), StableView: kernel.NewStableViewDriver(service, spaces)})
 	r.dispatcher, err = kernel.NewDispatcher(state, kernel.DispatchConfig{PollInterval: time.Duration(config.PollMillis) * time.Millisecond, Concurrency: config.ManagementConcurrency, PageSize: 100, OnError: r.report}, driver.Advance)
 	if err != nil {
 		return nil, err
@@ -263,8 +277,13 @@ func (r *daemonRuntime) scan(ctx context.Context, visit func(context.Context, do
 		}
 	}
 }
+func (r *daemonRuntime) drainRun(ctx context.Context, id domain.RunID) error {
+	executionErr := r.execution.DrainRun(ctx, id)
+	checkErr := r.checks.DrainRun(ctx, id)
+	return errors.Join(executionErr, checkErr)
+}
 func (r *daemonRuntime) recover(ctx context.Context, id domain.RunID) error {
-	if err := r.execution.DrainRun(ctx, id); err != nil {
+	if err := r.drainRun(ctx, id); err != nil {
 		return err
 	}
 	run, err := r.store.ReadRun(ctx, id)
@@ -299,7 +318,7 @@ func (r *daemonRuntime) serve(ctx context.Context, ready func(string)) (outErr e
 	if ready != nil {
 		ready(listener.Addr().String())
 	}
-	r.log.Info("daemon ready", "address", listener.Addr().String(), "execution_workflows", []string{"inquiry"}, "automatic_planning", true)
+	r.log.Info("daemon ready", "address", listener.Addr().String(), "execution_workflows", []string{"inquiry", "quick-document", "quick-code"}, "automatic_planning", true)
 	var serveErr, dispatchErr error
 	var serverDone, dispatchDone bool
 	select {
@@ -319,7 +338,7 @@ func (r *daemonRuntime) serve(ctx context.Context, ready func(string)) (outErr e
 	if !dispatchDone {
 		dispatchErr = <-dispatched
 	}
-	drainErr := r.scan(drain, r.execution.DrainRun)
+	drainErr := r.scan(drain, r.drainRun)
 	shutdownErr := server.Shutdown(drain)
 	if shutdownErr != nil {
 		shutdownErr = errors.Join(shutdownErr, server.Close())

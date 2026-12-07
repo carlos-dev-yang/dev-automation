@@ -441,6 +441,15 @@ func TestEvaluatorInputUsesPlanHashAndCannotBorrowAnotherBatch(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	assessment := workflow.Assessment{Intent: "code", RequirementsClear: true, SingleSlice: true, Paths: []string{"main.go"}}
+	unsupported := planning.New(store, []domain.ExecutorCapability{cap}, planning.WithCheckCommands([]string{}))
+	if _, err := unsupported.Compile(ctx, run, assessment, "lean", "w"); err == nil {
+		t.Fatal("unregistered check reached execution plan")
+	}
+	supported := planning.New(store, []domain.ExecutorCapability{cap}, planning.WithCheckCommands([]string{"go"}))
+	if _, err := supported.Compile(ctx, run, assessment, "lean", "w"); err != nil {
+		t.Fatal(err)
+	}
 	run.Status = domain.RunActive
 	target := domain.Target{Kind: domain.TargetCommit, Commit: &domain.CommitTarget{RepoID: "r", OID: "candidate"}}
 	scope := domain.InputScope{Run: run, Plan: plan, Step: domain.Step{ID: "step", RunID: run.ID, PlanRevision: 1, Spec: plan.Steps[0]}, Role: "reviewer-a", Purpose: "evaluate", Generation: 2,

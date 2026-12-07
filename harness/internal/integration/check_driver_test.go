@@ -2,12 +2,14 @@ package integration_test
 
 import (
 	"context"
+	"errors"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/adapters/evidencefs"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/adapters/sqlite"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/domain"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/kernel"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/ports"
 	"testing"
+	"time"
 )
 
 type issuedCheckRunner struct {
@@ -149,4 +151,54 @@ func TestCheckPartialIdentitySurvivesNewDriverRecovery(t *testing.T) {
 	if err != nil || len(saved.CheckResults) != 1 || saved.CheckResults[0].Verdict != domain.Error {
 		t.Fatalf("recovery outcome: %+v %v", saved, err)
 	}
+}
+
+func TestCheckDrainRecoversIssuedWorkWithoutStartingPendingChecks(t *testing.T) {
+	specs := []domain.CheckSpec{}
+	for _, id := range []string{"pending", "issued"} {
+		specs = append(specs, domain.CheckSpec{ID: id, Version: "1", Command: "go", Required: true, TimeoutMillis: 1000, DefinitionHash: "trusted"})
+	}
+	state, svc, run, batch, ref := checkFixtureWithSpecs(t, specs)
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	if _, err := svc.BeginCheck(ctx, batch.ID, "issued"); err != nil {
+		t.Fatal(err)
+	}
+	runner := &passCheck{ref: ref}
+	driver := kernel.NewCheckDriver(svc, runner)
+	if err := driver.DrainRun(ctx, run.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := driver.DrainRun(ctx, run.ID); err != nil {
+		t.Fatal(err)
+	}
+	saved, err := state.ReadBatch(ctx, batch.ID)
+	if err != nil || len(saved.CheckResults) != 1 || saved.CheckResults[0].ID != "issued" || runner.calls != 1 {
+		t.Fatal(saved, err)
+	}
+	current, err := state.ReadRun(ctx, run.ID)
+	if err != nil || current.CancelRequested {
+		t.Fatal("shutdown changed Run intent", current, err)
+	}
+	blocker := &deadlineCheck{}
+	_, svc2, run2, batch2, _ := checkFixture(t)
+	if _, err := svc2.BeginCheck(context.Background(), batch2.ID, "test"); err != nil {
+		t.Fatal(err)
+	}
+	deadline, stop := context.WithTimeout(context.Background(), 20*time.Millisecond)
+	defer stop()
+	started := time.Now()
+	if err := kernel.NewCheckDriver(svc2, blocker).DrainRun(deadline, run2.ID); !errors.Is(err, context.DeadlineExceeded) || time.Since(started) > time.Second {
+		t.Fatal("drain lost parent deadline", err)
+	}
+}
+
+type deadlineCheck struct{}
+
+func (*deadlineCheck) Execute(context.Context, domain.CheckExecution) (domain.CheckResult, error) {
+	return domain.CheckResult{}, domain.ErrUnsupported
+}
+func (*deadlineCheck) Recover(ctx context.Context, _ domain.CheckExecution) (domain.CheckResult, error) {
+	<-ctx.Done()
+	return domain.CheckResult{}, ctx.Err()
 }

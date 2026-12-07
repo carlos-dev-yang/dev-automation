@@ -18,17 +18,23 @@ type ProviderConfig struct {
 	Efforts    []string `json:"efforts"`
 	EnvNames   []string `json:"env_names"`
 }
+type CheckCommandConfig struct {
+	Executable string   `json:"executable"`
+	EnvNames   []string `json:"env_names,omitempty"`
+}
 type RuntimeConfig struct {
-	DefaultGrade          string         `json:"default_grade,omitempty"`
-	SchemaVersion         string         `json:"schema_version"`
-	StateDir              string         `json:"state_dir"`
-	Listen                string         `json:"listen"`
-	Operator              string         `json:"operator"`
-	TokenEnv              string         `json:"token_env"`
-	PollMillis            int64          `json:"poll_millis"`
-	ShutdownMillis        int64          `json:"shutdown_millis"`
-	ManagementConcurrency int            `json:"management_concurrency"`
-	Provider              ProviderConfig `json:"provider"`
+	CheckCommands         map[string]CheckCommandConfig `json:"check_commands,omitempty"`
+	ProtectedPaths        map[string][]string           `json:"protected_paths,omitempty"`
+	DefaultGrade          string                        `json:"default_grade,omitempty"`
+	SchemaVersion         string                        `json:"schema_version"`
+	StateDir              string                        `json:"state_dir"`
+	Listen                string                        `json:"listen"`
+	Operator              string                        `json:"operator"`
+	TokenEnv              string                        `json:"token_env"`
+	PollMillis            int64                         `json:"poll_millis"`
+	ShutdownMillis        int64                         `json:"shutdown_millis"`
+	ManagementConcurrency int                           `json:"management_concurrency"`
+	Provider              ProviderConfig                `json:"provider"`
 }
 
 var environmentName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
@@ -60,14 +66,41 @@ func (c RuntimeConfig) Validate() error {
 	if ip == nil || !ip.IsLoopback() || err != nil || number < 0 || number > 65535 {
 		return domain.ErrInvalidRequest
 	}
+	if err := c.validateCommandsAndPaths(); err != nil {
+		return err
+	}
 	return c.Provider.validate(c.TokenEnv)
+}
+func (c RuntimeConfig) validateCommandsAndPaths() error {
+	for name, command := range c.CheckCommands {
+		if name == "" || strings.ContainsAny(name, "\x00\r\n") || !filepath.IsAbs(command.Executable) || filepath.Clean(command.Executable) != command.Executable {
+			return domain.ErrInvalidRequest
+		}
+		if err := validateEnvNames(command.EnvNames, c.TokenEnv); err != nil {
+			return err
+		}
+	}
+	for project, paths := range c.ProtectedPaths {
+		if project == "" {
+			return domain.ErrInvalidRequest
+		}
+		for _, path := range paths {
+			if !domain.ValidSourcePath(strings.TrimSuffix(path, "/")) {
+				return domain.ErrInvalidRequest
+			}
+		}
+	}
+	return nil
 }
 func (p ProviderConfig) validate(operatorTokenEnv string) error {
 	if !filepath.IsAbs(p.Executable) || filepath.Clean(p.Executable) != p.Executable || p.Version == "" || !uniqueNames(p.Models) || !uniqueNames(p.Efforts) {
 		return domain.ErrInvalidRequest
 	}
+	return validateEnvNames(p.EnvNames, operatorTokenEnv)
+}
+func validateEnvNames(names []string, operatorTokenEnv string) error {
 	seen := map[string]bool{}
-	for _, name := range p.EnvNames {
+	for _, name := range names {
 		if !environmentName.MatchString(name) || seen[name] || name == operatorTokenEnv || strings.HasPrefix(name, "RD_") {
 			return domain.ErrInvalidRequest
 		}

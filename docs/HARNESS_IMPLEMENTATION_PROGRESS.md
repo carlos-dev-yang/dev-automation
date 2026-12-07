@@ -6,7 +6,7 @@
 
 - 메인 에이전트가 구현. 서브에이전트 없음. 주요 phase별 읽기 전용 리뷰는 별도 채팅.
 - 테스트 선작성→실패 확인→구현→영향 검사→커밋. 주요 phase에서 전체 검증·설계 대조.
-- 현재: P0 계약, P1 접수/실행권/제출·검증·terminal, P2 스킬 조회 CLI·MCP preview, 실제 macOS 프로세스/로컬 CLI 입력·후보 회수, Run worktree 소유·결과 보존·후처리와 프로젝트 stable_view 고정 출처 조회를 구현했다. 단일 daemon과 조회의 자동 경로는 연결했으며 실제 유료 AI·변경 workflow 자동 진행·원격 인수는 진행 전이다. 전체 구현 완료 전이다.
+- 현재: P0 계약, P1 접수/실행권/제출·검증·terminal, P2 스킬 조회 CLI·MCP preview, 실제 macOS 프로세스/로컬 CLI 입력·후보 회수, Run worktree 소유·결과 보존·후처리와 프로젝트 stable_view 고정 출처 조회를 구현했다. 단일 daemon에 조회와 명시 분류된 변경 작업의 자동 경로를 연결했다. 실제 유료 AI·managed worker MCP·원격 인수는 진행 전이다. 전체 구현 완료 전이다.
 - 기존 Go 1.26.3 최소 버전, 로컬 Go 1.27.4 / golangci-lint 2.15.0. Node 스킬 검증기는 유지.
 - 외부 runtime·임시 테스트 자원만 사용. 운영 DB/원격 설정/실제 작업 브랜치를 변경하지 않는다.
 
@@ -28,7 +28,7 @@
 
 ## 다음 작업
 
-다음: 변경 workflow의 공통 검증/실패 대기와 자동 계획을 daemon에 연결한다. 이후 usage 비용 기록·managed MCP, I07 통합 근거와 local branch 폐기, P3~P5를 진행한다. 입력/신뢰 snapshot·ContextAssembler와 로컬 실행/보존 어댑터는 구현돼 있으므로 다시 처음부터 작성하지 않는다. 아래 이력의 마지막 항목과 git 상태를 함께 확인한다.
+다음: 검증된 변경 결과 전달 API와 usage 비용 기록·managed MCP를 연결한다. 이후 I07 통합 근거와 local branch 폐기, P3~P5를 진행한다. 입력/신뢰 snapshot·ContextAssembler와 로컬 실행/보존 어댑터는 구현돼 있으므로 다시 처음부터 작성하지 않는다. 아래 이력의 마지막 항목과 git 상태를 함께 확인한다.
 
 ### 준비 완료
 
@@ -590,3 +590,12 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - 실제 변경 수직 경로를 조립하며 evaluator 입력에 고정 target만 있고 후보 manifest/보고서 참조가 누락된 것을 확인했다. 참조를 모델이 추측하도록 두지 않고 Red→Green으로 커널의 현재 Candidate와 batch를 함께 authority에 묶었다.
 - 평가 입력에는 공개 후보 manifest·최종 제출 보고서와 target에 결합된 PASS 검사 결과/증거 참조를 제공한다. 다른 평가자의 세션·초안은 공유하지 않는다. 성공 검사 원문을 매 역할마다 복제하지 않으며 참조의 실제 hash는 확인한다. 필수 입력 한도는 그대로 적용한다.
 - planning/integration 영향 시나리오 race 및 전체 lint 통과. Candidate JSON 표현에 snake_case 필드를 명시했으며 SQLite 컬럼 저장 방식은 바뀌지 않는다.
+
+### daemon 변경 작업의 실제 수직 조립
+
+- 테스트 선작성 Red 후 runtime 검사 명령 등록/환경 공급·프로젝트 보호 경로와 quick Router, CheckDriver/VerificationDriver, 종류별 RuntimeCleaner를 조립했다. 미등록 검사는 계획 단계에서 거부하며 실행 후 기준을 버리지 않는다.
+- 실제 임시 Git·인증 HTTP·독립 OS helper로 코드(worker+A+B)와 비규범 문서(worker+A)를 실행했다. 실제 내용 검사와 후보/증거를 읽은 평가가 모두 PASS여야 완료한다. 원래 stable checkout은 유지하고 결과 bundle 보존→Run worktree 제거→AI/검사 capture 제거까지 확인한다. 유료 AI 검증이 아니다.
+- 초기 수직 fixture가 구조화 blocker의 resource 접두사를 빠뜨려 완료를 놓쳤다. 실제 자료는 정리돼 있었으며 계약에 맞춰 관측 조건을 수정했다. local branch는 I07 실제 통합 확인 전이므로 `workspace:<run>:awaiting_integration`으로 남는다. 완전 정리를 주장하지 않는다.
+- 시작/종료 drain에 이미 발급된 검사를 추가했다. pending 검사 실행 금지, Run 취소 의도 변경 금지, 중복 회수 금지, 전체 기한이 adapter detach로 사라지지 않음을 Red→Green으로 검증했다.
+- app/planning/integration 영향 race와 전체 lint 통과. 기존 inquiry 경로도 함께 검증했다. 검증된 변경 결과를 읽는 공개 API는 다음 단위에서 제공한다.
+- 첫 commit hook 전체 패키지 병렬 실행에서 수직 fixture의 15초 전체 대기를 초과했다. 기록상 Run은 done이고 자료 삭제도 진행 중이었다. 처리량 검사가 아니므로 fixture 전체 한도만 60초·종료 drain 10초로 조정하며 개별 Attempt/production 기한은 유지한다. 이 실패를 full 통과로 기록하지 않는다.

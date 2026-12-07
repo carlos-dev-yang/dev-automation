@@ -142,3 +142,9 @@ macOS `serve --config`은 위 순서로 OS 잠금·DB·evidencefs·process·work
 `ExecutionDriver.DrainRun`은 dispatcher가 join된 뒤 호출한다. 이미 발급된 실행을 Observe/Stop/Collect하고 allocation을 새로 실행하지 않는다. Run 사용자 취소는 생성하지 않는다. 종료 기한이 소진되면 미확인 실행과 관리 의도를 남겨 복구하며, detached 기록 context도 이 바깥 기한을 넘기지 않는다. startup 실패 시 열린 자원은 역순으로 닫고 OS 잠금은 마지막에 해제한다.
 
 종료의 전체 기한은 dispatcher join **이전**에 확정한다. 개별 요청 취소에서 분리하는 관리 context도 이 daemon lifetime을 유지한다. 관리 작업/기록/HTTP handler의 join을 확인하지 못한 경우 DB/OS singleton부터 닫는 것을 금지한다. close 실패 시 남은 소유 자원을 보존한 fatal 상태로 반환하고 CLI 프로세스가 종료되어 OS가 잠금을 회수한다. 같은 프로세스 안에서 새 daemon을 띄우는 fallback은 하지 않는다. HTTP 연결 종료와 handler 반환은 별도 관측이다.
+
+### 현재 daemon의 검사 등록과 종료 회수
+
+`RuntimeConfig.check_commands`는 검사 이름별 `{executable, env_names}`를 등록한다. executable은 절대 경로이고 환경 변수는 공급 이름만 명시한다. operator 토큰 변수와 `RD_*`는 검사/provider로 전달하지 않는다. 승인된 CheckSpec은 이 이름과 인자·기한·기준 hash를 고정하며, 등록되지 않은 검사가 있으면 계획 컴파일에서 대기하고 worker 비용을 쓰지 않는다. `protected_paths`는 프로젝트 ID별 상대 경로 목록이며 quick 경로의 위험 하한에 추가된다.
+
+daemon은 inquiry와 명시 분류된 quick-document/quick-code에 같은 PlanningDriver/RunDriver를 사용한다. 기계 검사와 평가 입력·판정, runtime capture 후처리는 공통 서비스에 연결한다. 시작 복구와 종료 drain은 이미 발급된 Attempt뿐 아니라 run_check effect도 회수하고 새 검사를 발급하지 않는다. 회수 중 detached context도 전체 관리 기한을 보존한다. 실제 유료 provider·managed worker MCP 및 I07 운영 인수는 별도 검증이다.

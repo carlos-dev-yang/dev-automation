@@ -172,3 +172,34 @@ func ownedWorktree(ctx context.Context, tx ports.StateTx, run domain.Run, w doma
 	}
 	return r, nil
 }
+
+// DrainRun recovers only already issued effects after dispatcher join. The
+// caller's finite management boundary survives adapter cancellation detachment.
+func (d *CheckDriver) DrainRun(ctx context.Context, id domain.RunID) error {
+	if _, ok := ctx.Deadline(); !ok {
+		return domain.ErrInvalidRequest
+	}
+	ctx = lifecycle.Bind(ctx, ctx)
+	effects, err := d.service.store.RunEffects(ctx, id)
+	if err != nil {
+		return err
+	}
+	var failures []error
+	for _, effect := range effects {
+		if err := ctx.Err(); err != nil {
+			return errors.Join(append(failures, err)...)
+		}
+		if effect.Kind != "run_check" || effect.State != "executing" {
+			continue
+		}
+		var recovery checkRecovery
+		if err := domain.DecodeStrict([]byte(effect.Payload), &recovery); err != nil {
+			failures = append(failures, err)
+			continue
+		}
+		if err := d.Recover(ctx, recovery.BatchID, recovery.CheckID); err != nil {
+			failures = append(failures, err)
+		}
+	}
+	return errors.Join(failures...)
+}
