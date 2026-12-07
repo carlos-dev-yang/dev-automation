@@ -12,6 +12,7 @@ import (
 )
 
 type ProviderConfig struct {
+	ManagedMCP bool     `json:"managed_mcp,omitempty"`
 	Executable string   `json:"executable"`
 	Version    string   `json:"version"`
 	Models     []string `json:"models"`

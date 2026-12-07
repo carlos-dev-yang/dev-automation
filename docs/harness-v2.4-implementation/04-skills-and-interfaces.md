@@ -145,7 +145,7 @@ managed `guide`는 `{"schema_version":"v2"}`로 현재 고정 계약을 요청�
 
 HTTP 인증은 operator와 worker를 구분하고, 커널은 token hash로 찾은 현재 Attempt의 Run/계획/Step 또는 batch/기한/회수·취소/Workspace generation을 확인한다. BeginStart가 이미 발급한 토큰은 starting 중에도 읽기를 허용한다. 파일 로딩 후 같은 권한을 다시 확인해 취소 중 반환을 막는다. 이 토큰으로 사용자 run control/admin을 호출할 수 없다.
 
-stdio MCP의 기존 daemon proxy도 같은 API를 사용한다. 이 연결만으로 provider의 `RequireMCP` capability를 켜지 않는다. 실제 CLI에 endpoint·도구 설정을 주입하고 MCP 호출을 관찰하는 후속 수직 검증 전까지 자동 실행 어댑터의 managed MCP 지원값은 false다. worker check/report와 evaluator MCP 제출은 후속 단위이며 성공 stub을 반환하지 않는다.
+stdio MCP의 기존 daemon proxy도 같은 API를 사용한다. daemon은 공식 SDK Streamable HTTP `/mcp`도 제공한다. 실행기의 MCP 사용은 runtime `provider.managed_mcp`와 고정 RolePolicy의 `require_mcp`를 모두 명시했을 때 열린다. 데몬 listener 주소를 dispatch 전에 한 번만 binding하며, endpoint 없는 실행이나 live endpoint 재지정은 거부한다. worker check/report와 evaluator MCP 제출은 후속 단위이며 성공 stub을 반환하지 않는다.
 
 ### managed worker 제출과 회수
 
@@ -154,3 +154,9 @@ worker `submit`은 stable `command_id`와 `payload`의 worker-v2 보고서를 �
 프로세스는 BeginStart에서 발급된 토큰으로 부모의 RecordStart보다 먼저 요청할 수 있다. 따라서 starting에서도 제출은 접수할 수 있지만 실제 종료/회수는 handle 관측 후 기존 driver가 담당한다. 토큰의 신원 확인과 행동 권한 확인을 분리해 revoke 뒤 동일 command/payload의 기존 receipt만 반환한다. 새 제출·guide/read·사용자 제어는 허용하지 않는다.
 
 접수 후 종료 신호로 CLI 마지막 보고서 파일이 생략될 수 있다. local executor는 실제 종료 코드·dirty·usage·원본 출력 artifact를 transcript에 보존하고, 커널은 검증한 receipt의 보고서를 후보 입력으로 선택한다. 접수 보고서 유실/불일치는 evidence_unavailable 회수 대기이며 CLI 보고서로 덮어쓰지 않는다. 이 선택은 종료 성공이나 PASS를 만들지 않는다. 후보의 실제 작업 공간/범위·기계 검사·workflow별 인수 기준은 그대로 적용한다. 별도 마무리 Attempt를 무조건 발생시키지 않는다.
+
+### local provider의 MCP 연결 설정
+
+Codex CLI에는 `mcp_servers.rd_harness.url`, `bearer_token_env_var="RD_ATTEMPT_TOKEN"`, `required=true`를 argv의 개별 `-c` 설정으로 공급한다. 토큰 값은 환경에만 있고 argv/config snapshot에 쓰지 않는다. endpoint는 자격정보/쿼리 없는 loopback HTTP `/mcp`로 제한한다. 사용자 설정을 무시하는 기존 실행 옵션을 유지한다. 설정 필드 근거는 [공식 config reference](https://learn.chatgpt.com/docs/config-file/config-reference)다.
+
+실제 OS 테스트용 provider는 공식 MCP SDK client로 현재 bundle을 읽고 보고서를 제출하며 마지막 CLI 파일을 쓰지 않는다. 이 경로의 receipt→회수→결과 전달→runtime 정리를 검증한다. 실제 설치 Codex의 모델 호출·인증·MCP 운용(G2)은 별도이며, helper 통과를 유료 provider 운영 인수라고 표현하지 않는다. MCP가 필수인 정책을 미설정 runtime에서 조용히 파일 출력 모드로 낮추지 않는다.

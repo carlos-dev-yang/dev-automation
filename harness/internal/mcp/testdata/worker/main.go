@@ -1,0 +1,112 @@
+// This test-only provider consumes real argv/env and uses the official SDK. It
+// deliberately emits no CLI report file: the receipt must survive child stop.
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/carlos-dev-yang/dev-automation/harness/internal/api"
+	"github.com/carlos-dev-yang/dev-automation/harness/internal/domain"
+	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
+)
+
+type authTransport struct {
+	base  http.RoundTripper
+	token string
+}
+
+func (t authTransport) RoundTrip(r *http.Request) (*http.Response, error) {
+	r = r.Clone(r.Context())
+	r.Header.Set("Authorization", "Bearer "+t.token)
+	return t.base.RoundTrip(r)
+}
+func main() {
+	if err := run(); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+}
+func run() error {
+	value := func(key string) string {
+		i := slices.Index(os.Args, key)
+		if i < 0 || i+1 >= len(os.Args) {
+			return ""
+		}
+		return os.Args[i+1]
+	}
+	if value("-s") != "read-only" {
+		return fmt.Errorf("unexpected sandbox")
+	}
+	if _, err := io.Copy(io.Discard, io.LimitReader(os.Stdin, 4<<20)); err != nil {
+		return err
+	}
+	var endpoint, bearerEnv string
+	for _, arg := range os.Args {
+		if v, ok := strings.CutPrefix(arg, "mcp_servers.rd_harness.url="); ok {
+			endpoint, _ = strconv.Unquote(v)
+		}
+		if v, ok := strings.CutPrefix(arg, "mcp_servers.rd_harness.bearer_token_env_var="); ok {
+			bearerEnv, _ = strconv.Unquote(v)
+		}
+	}
+	if endpoint == "" || bearerEnv != "RD_ATTEMPT_TOKEN" || os.Getenv(bearerEnv) == "" {
+		return fmt.Errorf("managed MCP config missing")
+	}
+	transport := &http.Transport{}
+	defer transport.CloseIdleConnections()
+	client := sdk.NewClient(&sdk.Implementation{Name: "fixture-provider", Version: "1"}, nil)
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	session, err := client.Connect(ctx, &sdk.StreamableClientTransport{Endpoint: endpoint, HTTPClient: &http.Client{Transport: authTransport{transport, os.Getenv(bearerEnv)}}}, nil)
+	if err != nil {
+		return err
+	}
+	defer session.Close()
+	guide, err := session.CallTool(ctx, &sdk.CallToolParams{Name: "rd_guide", Arguments: api.Request{SchemaVersion: "v2"}})
+	if err != nil {
+		return err
+	}
+	if guide.IsError {
+		return fmt.Errorf("guide rejected: %v", guide.Content)
+	}
+	raw, err := json.Marshal(guide.StructuredContent)
+	if err != nil {
+		return err
+	}
+	var envelope struct {
+		Result api.ManagedGuideResult `json:"result"`
+	}
+	if err := json.Unmarshal(raw, &envelope); err != nil {
+		return err
+	}
+	if envelope.Result.Binding.RunID == "" || envelope.Result.Preview || !strings.Contains(envelope.Result.Bundle.Must, "Read the fixed source.") {
+		return fmt.Errorf("wrong fixed guide")
+	}
+	source, err := os.ReadFile(filepath.Join(value("-C"), "source.txt"))
+	if err != nil {
+		return err
+	}
+	report := domain.WorkerReport{SchemaVersion: "v2", Intent: "completed", Summary: "MCP source answer", ProgressRef: "answer", Checks: []string{}, Risks: []string{}, EvidenceRefs: []string{}, Artifact: &domain.ArtifactDelivery{Format: "text", Content: string(source)}}
+	payload, err := domain.EncodeStrict(report)
+	if err != nil {
+		return err
+	}
+	result, err := session.CallTool(ctx, &sdk.CallToolParams{Name: "rd_submit", Arguments: api.Request{SchemaVersion: "v2", CommandID: "mcp-worker-result", Payload: payload}})
+	if err != nil {
+		return err
+	}
+	if result.IsError {
+		return fmt.Errorf("submission rejected: %v", result.Content)
+	}
+	return nil
+}

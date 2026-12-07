@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	gitadapter "github.com/carlos-dev-yang/dev-automation/harness/internal/adapters/git"
@@ -35,16 +36,18 @@ type Source interface {
 	Inspect(context.Context, domain.Resource) (gitadapter.Snapshot, error)
 }
 type Config struct {
+	ManagedMCP           bool
 	Executable, Version  string
 	Models, Efforts, Env []string
 }
 type Executor struct {
-	root     *os.Root
-	path     string
-	process  Process
-	source   Source
-	evidence ports.EvidenceStore
-	config   Config
+	mcpEndpoint atomic.Pointer[string]
+	root        *os.Root
+	path        string
+	process     Process
+	source      Source
+	evidence    ports.EvidenceStore
+	config      Config
 }
 
 func Open(path string, p Process, source Source, evidence ports.EvidenceStore, config Config) (*Executor, error) {
@@ -75,7 +78,7 @@ func Open(path string, p Process, source Source, evidence ports.EvidenceStore, c
 }
 func (e *Executor) Close() error { return e.root.Close() }
 func (e *Executor) Capability() domain.ExecutorCapability {
-	return domain.ExecutorCapability{Adapter: "local", Version: e.config.Version, Models: slices.Clone(e.config.Models), Efforts: slices.Clone(e.config.Efforts), ReportSchemas: []string{"worker-v2", "evaluation-v2"}, FreshSession: true}
+	return domain.ExecutorCapability{Adapter: "local", Version: e.config.Version, Models: slices.Clone(e.config.Models), Efforts: slices.Clone(e.config.Efforts), ReportSchemas: []string{"worker-v2", "evaluation-v2"}, FreshSession: true, ManagedMCP: e.config.ManagedMCP}
 }
 func operationID(key string) string {
 	sum := sha256.Sum256([]byte(key))
@@ -149,7 +152,7 @@ func (e *Executor) input(ctx context.Context, r domain.StartRequest) (contextass
 	if b == nil || *b != r.Binding || b.RunID != r.RunID || b.Role != r.Role || b.Purpose != r.Purpose || (r.Mutable && (input.Manifest.Requested.Mode != "work" || b.WorkspaceID == "")) {
 		return empty, domain.ErrConflict
 	}
-	if input.Manifest.Requested.RequireMCP {
+	if !e.mcpReady(input.Manifest.Requested) {
 		return empty, domain.ErrUnsupported
 	}
 	return input, nil
@@ -161,6 +164,12 @@ func (e *Executor) arguments(r domain.StartRequest, policy domain.RolePolicy, re
 	}
 	base := filepath.Join(e.path, operationID(r.OperationKey))
 	args := []string{"exec", "--ephemeral", "--ignore-user-config", "--json", "--color", "never", "-m", policy.Model, "-c", "model_reasoning_effort=" + strconv.Quote(policy.Effort), "-s", sandbox, "--output-schema", filepath.Join(base, "schema.json"), "-o", filepath.Join(base, "report.json"), "-C", record.CWD}
+	if policy.RequireMCP {
+		// The immutable endpoint was checked before runtime preparation; bearer
+		// values are environment-only, never argv or a persisted config file.
+		endpoint := e.mcpEndpoint.Load()
+		args = append(args, "-c", "mcp_servers.rd_harness.url="+strconv.Quote(*endpoint), "-c", `mcp_servers.rd_harness.bearer_token_env_var="RD_ATTEMPT_TOKEN"`, "-c", "mcp_servers.rd_harness.required=true")
+	}
 	if r.Resource == nil {
 		args = append(args, "--skip-git-repo-check")
 	}

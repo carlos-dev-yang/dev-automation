@@ -6,7 +6,7 @@
 
 - 메인 에이전트가 구현. 서브에이전트 없음. 주요 phase별 읽기 전용 리뷰는 별도 채팅.
 - 테스트 선작성→실패 확인→구현→영향 검사→커밋. 주요 phase에서 전체 검증·설계 대조.
-- 현재: P0 계약, P1 접수/실행권/제출·검증·terminal, P2 스킬 조회 CLI·MCP preview, 실제 macOS 프로세스/로컬 CLI 입력·후보 회수, Run worktree 소유·결과 보존·후처리와 프로젝트 stable_view 고정 출처 조회를 구현했다. 단일 daemon에 조회와 명시 분류된 변경 작업의 자동 경로를 연결했다. 실제 유료 AI·managed worker MCP·원격 인수는 진행 전이다. 전체 구현 완료 전이다.
+- 현재: P0 계약, P1 접수/실행권/제출·검증·terminal, P2 스킬 조회 CLI·MCP preview, 실제 macOS 프로세스/로컬 CLI 입력·후보 회수, Run worktree 소유·결과 보존·후처리와 프로젝트 stable_view 고정 출처 조회를 구현했다. 단일 daemon에 조회와 명시 분류된 변경 작업의 자동 경로를 연결했다. managed worker MCP의 실제 SDK/OS helper 경로도 연결했다. 실제 유료 AI·원격 인수는 진행 전이다. 전체 구현 완료 전이다.
 - 기존 Go 1.26.3 최소 버전, 로컬 Go 1.27.4 / golangci-lint 2.15.0. Node 스킬 검증기는 유지.
 - 외부 runtime·임시 테스트 자원만 사용. 운영 DB/원격 설정/실제 작업 브랜치를 변경하지 않는다.
 
@@ -28,7 +28,7 @@
 
 ## 다음 작업
 
-다음: managed MCP의 worker 제출/회수와 provider 자동 연결, 상위 예산 집행을 구현한다. 검증 결과 조회와 관측 usage 원장은 연결됐다. 이후 I07 통합 근거와 local branch 폐기, P3~P5를 진행한다. 입력/신뢰 snapshot·ContextAssembler와 로컬 실행/보존 어댑터는 구현돼 있으므로 다시 처음부터 작성하지 않는다. 아래 이력의 마지막 항목과 git 상태를 함께 확인한다.
+다음: 상위 예산 집행/재개와 남은 managed check/report 계약을 구현한다. 검증 결과 조회와 관측 usage 원장은 연결됐다. 이후 I07 통합 근거와 local branch 폐기, P3~P5를 진행한다. 입력/신뢰 snapshot·ContextAssembler와 로컬 실행/보존 어댑터는 구현돼 있으므로 다시 처음부터 작성하지 않는다. 아래 이력의 마지막 항목과 git 상태를 함께 확인한다.
 
 ### 준비 완료
 
@@ -641,3 +641,10 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - `1fb0e4e..577bc7a` 리뷰의 원본 출력 검증 누락을 수용했다. MCP receipt 보고서를 후보로 선택한 뒤 원본만 손상시키면 terminal과 실제 runtime 삭제가 통과하는 두 반례를 Red로 재현했다.
 - migration022로 RawOutputRef를 회수 tx에 별도 기록하고 terminal snapshot·정리 요청·삭제 receipt에 연결했다. 둘 모두 실제 원본 hash/크기를 검증하며 원본 손실 시 capture를 보존한다. 실제 exit/dirty/usage와 제출 보고서는 바꾸지 않는다. 과거 실행된 local 행의 미관측 원본 참조는 추정하지 않고 자동 완료/삭제를 차단한다.
 - planning 실제 OS 삭제/SQLite terminal 두 반례 Green, 영향 integration race/lint 통과. 이 교정은 transcript 존재만으로 그 안의 참조까지 보존됐다고 간주하지 않는 계약을 명확히 한다.
+
+### 실행기의 MCP 설정과 실제 SDK/OS 호출
+
+- 테스트 선작성 Red 후 provider.managed_mcp 설정과 실행기 endpoint 단일 binding을 구현했다. RequireMCP 역할은 승인 입력에서 그대로 유지하며 endpoint 미준비는 실행 불가다. 유효한 loopback 주소 외 리다이렉션 목적·자격정보/쿼리·live rebind를 거부한다.
+- 실제 임시 daemon/SQLite/Git stable source/독립 OS helper에서 공식 SDK로 guide→submit을 호출했다. 별도 CLI 보고서 파일 없이 receipt 보고서로 결과를 전달하고 process capture/Run 실행 자료가 삭제되며 공유 stable view는 보존된다. actual 원격 AI가 아니라 SDK/프로세스 전송 경계 검증이다.
+- argv에는 endpoint·환경 변수 이름·required 설정만 전달한다. 토큰 값은 환경 전용이다. SDK는 internal/mcp 및 그 testdata 경계 안에 유지했다. 입력 loader 복잡도 lint를 넘긴 조건은 MCP 준비 검사 함수로 분리하고 기준을 완화하지 않았다.
+- app/localexec 영향 race와 lint, 앞선 커밋 hook에서 전체 fast 회귀 통과. 다음은 공통 제출/증거/정리 phase full 검사이며 G1/G2 전체 완료는 아직 아니다.

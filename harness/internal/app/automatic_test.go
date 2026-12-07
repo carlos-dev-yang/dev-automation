@@ -19,6 +19,7 @@ import (
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/api"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/domain"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/kernel"
+	"github.com/carlos-dev-yang/dev-automation/harness/internal/ports"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/protocol"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/skillset"
 )
@@ -68,10 +69,17 @@ func TestDaemonVerifiesAndRetiresChangesThroughHTTP(t *testing.T) {
 		t.Run(workflow, func(t *testing.T) { runAutomaticHTTP(t, workflow) })
 	}
 }
+func TestDaemonManagedMCPGuideSubmitAndCleanup(t *testing.T) {
+	runAutomaticHTTPMode(t, "inquiry", true)
+}
 func runAutomaticHTTP(t *testing.T, workflow string) {
+	runAutomaticHTTPMode(t, workflow, false)
+}
+func runAutomaticHTTPMode(t *testing.T, workflow string, managedMCP bool) {
 	t.Helper()
 	config := daemonFixture(t)
 	config.DefaultGrade = "lean"
+	config.Provider.ManagedMCP = managedMCP
 	// This checks a full multi-process lifecycle, not throughput. Leave room for
 	// concurrent package/race suites without changing individual Attempt limits.
 	config.ShutdownMillis = 10000
@@ -80,6 +88,13 @@ func runAutomaticHTTP(t *testing.T, workflow string) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if managedMCP {
+		binary = filepath.Join(t.TempDir(), "mcp-worker")
+		build := exec.Command("go", "build", "-o", binary, "../mcp/testdata/worker")
+		if output, err := build.CombinedOutput(); err != nil {
+			t.Fatal(string(output), err)
+		}
+	}
 	t.Setenv("HARNESS_PROVIDER_HELPER", binary)
 	t.Setenv("GORACE", "atexit_sleep_ms=0")
 	config.Provider.EnvNames = []string{"HARNESS_PROVIDER_HELPER", "GORACE"}
@@ -87,7 +102,11 @@ func runAutomaticHTTP(t *testing.T, workflow string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	script = bytes.Replace(script, []byte("exit 80"), []byte(`exec "$HARNESS_PROVIDER_HELPER" -test.run=^TestDaemonProviderProcess$ -- "$@"`), 1)
+	invocation := `exec "$HARNESS_PROVIDER_HELPER" -test.run=^TestDaemonProviderProcess$ -- "$@"`
+	if managedMCP {
+		invocation = `exec "$HARNESS_PROVIDER_HELPER" "$@"`
+	}
+	script = bytes.Replace(script, []byte("exit 80"), []byte(invocation), 1)
 	if err := os.WriteFile(config.Provider.Executable, script, 0700); err != nil {
 		t.Fatal(err)
 	}
@@ -147,6 +166,7 @@ func runAutomaticHTTP(t *testing.T, workflow string) {
 	}
 	activate("skills", imported)
 	settings := domain.SettingsSnapshot{SchemaVersion: "v2", Kind: "settings", Scope: "global", Workflows: []domain.WorkflowSettings{{Name: "inquiry", Version: "v2.4", Grade: "lean", BudgetCalls: 2, Roles: []domain.RolePolicy{{Role: "reader", Mode: "inquiry", Adapter: "local", Model: "fixture", Effort: "low", SessionPolicy: "fresh", ReportSchema: "worker-v2", RequiredSkills: []string{"base"}, ContextBudgetBytes: 16384, TimeoutMillis: 10000}}, Steps: []domain.WorkflowStep{{Name: "answer", Kind: domain.StepWork, Role: "reader", Requirements: []string{"answer from source"}, RequiredRoles: []string{}, Checks: []domain.CheckSpec{}}}}}}
+	settings.Workflows[0].Roles[0].RequireMCP = managedMCP
 	goal := domain.GoalAnswer
 	var routing *domain.RoutingRequest
 	if workflow != "inquiry" {
@@ -244,6 +264,21 @@ func runAutomaticHTTP(t *testing.T, workflow string) {
 	attempts, err := runtime.store.Attempts(ctx, receipt.RunID)
 	if err != nil || len(attempts) != 1 || !attempts[0].CleanupComplete {
 		t.Fatal("extra AI planning/evaluation or missing collection", attempts, err)
+	}
+	if managedMCP {
+		err := runtime.store.Transact(ctx, func(tx ports.StateTx) error {
+			submitted, err := tx.SubmissionForAttempt(ctx, attempts[0].ID)
+			if err != nil {
+				return err
+			}
+			if submitted.ID != "mcp-worker-result" {
+				return domain.ErrConflict
+			}
+			return nil
+		})
+		if err != nil {
+			t.Fatal("CLI file fallback replaced MCP submission", err)
+		}
 	}
 	resources, err := runtime.store.Resources(ctx, receipt.RunID)
 	if err != nil || len(resources) != 1 || resources[0].State != "removed" {

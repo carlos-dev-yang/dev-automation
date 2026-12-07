@@ -35,6 +35,7 @@ import (
 )
 
 type daemonRuntime struct {
+	executor     *localexec.Executor
 	httpJoined   <-chan struct{}
 	lifetime     context.Context
 	endLifetime  context.CancelFunc
@@ -141,11 +142,12 @@ func openRuntime(ctx context.Context, config RuntimeConfig, logs io.Writer) (res
 			env = append(env, key+"="+value)
 		}
 	}
-	executor, err := localexec.Open(filepath.Join(config.StateDir, "executions"), manager, spaces, evidence, localexec.Config{Executable: provider.Executable, Version: provider.Version, Models: provider.Models, Efforts: provider.Efforts, Env: env})
+	executor, err := localexec.Open(filepath.Join(config.StateDir, "executions"), manager, spaces, evidence, localexec.Config{ManagedMCP: provider.ManagedMCP, Executable: provider.Executable, Version: provider.Version, Models: provider.Models, Efforts: provider.Efforts, Env: env})
 	if err != nil {
 		return nil, err
 	}
 	r.closers = append(r.closers, executor)
+	r.executor = executor
 	commands := map[string]checkrunner.Command{}
 	var commandNames []string
 	for name, command := range config.CheckCommands {
@@ -320,6 +322,11 @@ func (r *daemonRuntime) serve(ctx context.Context, ready func(string)) (outErr e
 	listener, err := (&net.ListenConfig{}).Listen(ctx, "tcp", r.config.Listen)
 	if err != nil {
 		return err
+	}
+	if r.config.Provider.ManagedMCP {
+		if err := r.executor.BindMCP("http://" + listener.Addr().String() + "/mcp"); err != nil {
+			return errors.Join(err, listener.Close())
+		}
 	}
 	activity := newHTTPLifetime(r.handler)
 	server := &http.Server{BaseContext: func(net.Listener) context.Context { return lifecycle.Bind(r.lifetime, r.lifetime) }, Handler: activity, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second, WriteTimeout: 30 * time.Second, IdleTimeout: 30 * time.Second, MaxHeaderBytes: 16 << 10}
