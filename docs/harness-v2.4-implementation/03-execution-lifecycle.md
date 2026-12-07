@@ -172,3 +172,7 @@ provider는 실행한 model/effort/session과 usage를 확인한 범위만 보�
 ### 회수 복구와 비용 확정
 
 Start의 started/not_started/unknown을 Attempt에 영속화한다. handle 부재나 Stop 성공을 미실행·무과금 근거로 해석하지 않는다. not_started만 호출 0회, started는 실제 호출 예약 정산, unknown은 명시적인 사용량 관측 전까지 예약을 보존한다. process_unknown/cleanup_required 해소 시 현재 Attempt를 다시 실행하지 않고 회수 후 제출/검증으로 돌아간다. 평가 Attempt도 같은 복구를 쓰며 다른 미해소 실행이 남으면 workspace 차단을 유지한다.
+
+### 첫 OS provider의 지원 경계
+
+첫 실제 provider는 darwin의 프로세스 그룹과 OS 시작 시각을 확인한다. Linux/Windows의 동등한 실행 식별/종료 구현은 활성화 전 별도 인수가 필요하다. 실행 marker는 operation별로 남기며 unknown spawn을 다시 시작하지 않는다. 종료한 프로세스의 stdout/stderr flush 완료와 물리 종료는 구분한다. 출력 잘림·WaitDelay·기한 초과를 기록해 후속 판정이 이를 정상 보고로 오인하지 않게 한다. leader가 사라진 후 소유 확인할 수 없는 자식은 blocked이며 호스트 전체 프로세스 청소를 시도하지 않는다.

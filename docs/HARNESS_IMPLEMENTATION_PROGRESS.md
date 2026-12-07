@@ -177,3 +177,11 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - Stop/Collect 호출 후 결과 저장과 effect 종료 기록은 각각 새 유한 context로 수행한다. 외부 호출 5초 한도를 넘겨도 실패와 기존 재시도 횟수는 남는다. 정상 reconcile에서 남은 1회 재시도로 회수가 끝나는 테스트 Green.
 - 스킬 루트 일반 파일 전체를 제한 내 snapshot/hash에 포함한다. assets 변경은 bundle ID를 바꾸며 이미 제공한 bundle 내용은 유지된다. 경로 이탈·symlink는 거부하고 파일을 실행하지 않는다.
 - 집중 테스트/lint 통과. I03/I04에 구현 결정을 반영했다. OS 프로세스 primitive는 다음 별도 커밋으로 검증 중이다.
+
+### I03 실제 macOS 프로세스 primitive
+
+- 실제 /bin/sh·sleep으로 출력 제한/exit 7, 프로세스 그룹 종료, 잘못된 birth identity 거부, 저장 marker 재조회, deadline, 요청 취소 후 종료·회수 시나리오를 먼저 작성했다. 초기 macOS PID 조회 EIO와 종료/출력 flush 경합을 실제 Red로 확인 후 교정했다.
+- exec.Command는 process/spawn.go 한 곳만 사용한다. argv 분리, 별도 process group, bounded stdout/stderr, WaitDelay, 임시 marker와 원자 갱신, PID+OS 시작 시각 확인을 적용한다. 동일 operation은 재시작하지 않는다. Lookup의 부재는 과거 미실행 증거가 아니다.
+- Stop은 검증한 그룹과 시작 식별이 일치하는 자식만 종료한다. leader 소멸 뒤 미확인 자식·spawn 기록 공백·회수 파일 불명은 unknown/blocked로 남긴다. 임의 daemonized 자식/호스트 모든 자원 정리 보장은 없다.
+- 집중 race·lint Green. 이 OS provider는 현재 darwin만 구현했다. Linux/Windows 지원과 실제 AI provider 연동을 완료로 표시하지 않는다. Run은 trusted Git/check용 유한 명령 실행이며 workflow/retry 정책을 소유하지 않는다.
+- 다음: 실제 Git identity/stable_view/Run worktree, immutable 입력/공급 활성화, kernel·dispatcher 연결. 운영 runtime에는 접근하지 않았다.
