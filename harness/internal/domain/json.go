@@ -50,7 +50,7 @@ func checkJSON(d *json.Decoder, depth int) error {
 				return readErr
 			}
 			name, valid := key.(string)
-			if !valid || seen[name] {
+			if !valid || !validMemberName(name) || seen[name] {
 				return fmt.Errorf("duplicate or invalid key")
 			}
 			seen[name] = true
@@ -69,4 +69,21 @@ func checkJSON(d *json.Decoder, depth int) error {
 	}
 	_, err = d.Token()
 	return err
+}
+
+// Wire schemas use lowercase snake_case; encoding/json's case-folded aliases
+// must not create a second spelling for a field (for example result/RESULT).
+func validMemberName(name string) bool {
+	if name == "" {
+		return false
+	}
+	for _, c := range name {
+		switch {
+		case c >= 'a' && c <= 'z', c >= '0' && c <= '9', c == '_':
+			continue
+		default:
+			return false
+		}
+	}
+	return true
 }

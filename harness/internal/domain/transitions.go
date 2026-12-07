@@ -68,7 +68,7 @@ func CheckRunTransition(from, to RunStatus, f TransitionFacts) error {
 	allowed := false
 	switch to {
 	case RunPlanning:
-		allowed = from == RunIntake || (slices.Contains([]RunStatus{RunActive, RunWaiting}, from) && f.ReplanAuthorized && f.quiescent())
+		allowed = from == RunIntake || canReplan(from, f)
 	case RunActive:
 		allowed = (from == RunPlanning && f.PlanReady) || (from == RunWaiting && f.WaitResolved && f.PlanReady && f.quiescent())
 	case RunWaiting:
@@ -111,7 +111,7 @@ func CheckStepTransition(kind StepKind, from, to StepStatus, f TransitionFacts) 
 	case StepSubmitting:
 		allowed = kind != StepGate && from == StepRunning
 	case StepVerifying:
-		allowed = verificationSource(kind, from) && f.verificationReady()
+		allowed = canVerify(kind, from, f)
 	case StepBlocked:
 		allowed = slices.Contains([]StepStatus{StepRunning, StepSubmitting, StepVerifying}, from) && ValidWaitReason(f.WaitReason)
 	case StepAccepted, StepRejected, StepErrored:
@@ -143,4 +143,11 @@ func readyTransition(from StepStatus, f TransitionFacts) bool {
 
 func verificationSource(kind StepKind, from StepStatus) bool {
 	return slices.Contains([]StepStatus{StepSubmitting, StepBlocked}, from) || (kind == StepGate && from == StepReady)
+}
+
+func canReplan(from RunStatus, f TransitionFacts) bool {
+	return (from == RunActive || (from == RunWaiting && f.WaitResolved)) && f.ReplanAuthorized && f.quiescent()
+}
+func canVerify(kind StepKind, from StepStatus, f TransitionFacts) bool {
+	return verificationSource(kind, from) && f.verificationReady() && (from != StepReady || f.ExecutionAuthorized)
 }

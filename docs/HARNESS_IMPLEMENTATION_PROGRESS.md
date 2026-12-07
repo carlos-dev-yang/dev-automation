@@ -46,3 +46,11 @@
 - `bash scripts/verify-go.sh full`: lint/실제 경계 반례/vet/race/build/JSON fuzz 통과. executable 없음으로 smoke 미대상.
 - 설계 대조: 도메인은 순수 계약만 소유. SQL/실제 증거 검증/실행 권한의 진실값은 후속 커널/어댑터가 구성한다. 순수 테스트 통과를 실제 실행 보장으로 표시하지 않음.
 - 다음: 확정 커밋 독립 리뷰, I01/I02 실제 SQLite 접수·claim·결정·취소·검증 주기. 세부 DTO/포트는 호출자가 생기는 Slice에 추가.
+
+- P0 커밋: `db2a2ff`. 독립 리뷰 채팅: `01a250f8-6514-7733-8247-ce46ae2331d9` (host `local`), 읽기 전용·확정 커밋 기준. 이후 phase도 이 채팅에 인계. 리뷰 결과는 wait_threads로 수집한다.
+
+### P0 독립 리뷰 교정
+
+- 리뷰 지적 3건 모두 수용: JSON case alias 덮어쓰기, waiting→planning 미해소 우회, gate ready→verifying 실행권 누락.
+- `TestReviewRegressionsCannotBypassAcceptanceOrWait` Red에서 세 반례 모두 재현, 교정 뒤 domain 테스트 Green.
+- wire key는 소문자 snake_case로 고정해 encoding/json의 case-insensitive alias를 거부하도록 I00도 명확화했다. 기존 판정/상태 기준을 낮추지 않음.

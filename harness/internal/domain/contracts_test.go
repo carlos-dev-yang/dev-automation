@@ -190,3 +190,20 @@ func TestCompletionGoalDoesNotConflatePRWithMerge(t *testing.T) {
 		t.Fatal("lost evidence accepted")
 	}
 }
+
+func TestReviewRegressionsCannotBypassAcceptanceOrWait(t *testing.T) {
+	raw := []byte(`{"schema_version":"v2","role":"a","target":{"kind":"commit","commit":{"repo_id":"r","oid":"c"}},"contract_hash":"h","result":"FAIL","RESULT":"PASS","coverage":{"reviewed":[],"unreviewed":[]},"findings":[],"evidence_refs":[]}`)
+	if _, err := domain.ParseReport(raw); err == nil {
+		t.Error("case alias overwrote FAIL")
+	}
+	f := domain.TransitionFacts{ReplanAuthorized: true, ExecutionStopped: true, ExecutionCleanupComplete: true, PlanReady: true}
+	if err := domain.CheckRunTransition(domain.RunWaiting, domain.RunPlanning, f); err == nil {
+		t.Error("unresolved wait escaped through planning")
+	}
+	f.EvidenceReady = true
+	f.TargetValid = true
+	f.CycleRecorded = true
+	if err := domain.CheckStepTransition(domain.StepGate, domain.StepReady, domain.StepVerifying, f); err == nil {
+		t.Error("gate entered verification without execution authorization")
+	}
+}

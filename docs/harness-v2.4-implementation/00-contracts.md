@@ -230,7 +230,7 @@ type ExecutionUsage struct {
 
 ID는 `crypto/rand`로 생성한 opaque 문자열이며 서로 다른 ID 타입을 인자에서 구분한다. SQL INTEGER와 Go int64를 사용하고 시간 저장은 UTC Unix milliseconds, API는 RFC3339Nano로 일관되게 변환한다. 금액은 통화+정수 micros, 토큰/횟수는 비음수 int64이며 float 비교를 상태 판단에 쓰지 않는다. 미관측을 0으로 초기화하지 않는다.
 
-외부 JSON DTO와 domain 타입은 분리한다. 필수 입력은 pointer 또는 명시적 presence 검사를 사용하고, decode → unknown/duplicate key·trailing JSON 검사 → Validate → domain 변환 순으로 처리한다. `omitempty`는 출력 생략이지 입력 유효성 검사가 아니다. Verdict 원문의 result/role/candidate/coverage/evidence 누락이 빈 값·0값으로 통과하지 않게 한다.
+외부 JSON DTO와 domain 타입은 분리한다. wire schema의 필드 이름은 소문자 snake_case이며 대소문자를 바꾼 alias도 거부한다. encoding/json의 case-insensitive 매칭을 유효 입력 규칙으로 사용하지 않는다. 필수 입력은 pointer 또는 명시적 presence 검사를 사용하고, decode → unknown/duplicate key·trailing JSON 검사 → Validate → domain 변환 순으로 처리한다. `omitempty`는 출력 생략이지 입력 유효성 검사가 아니다. Verdict 원문의 result/role/candidate/coverage/evidence 누락이 빈 값·0값으로 통과하지 않게 한다.
 
 계약 hash는 schema_version과 typed DTO의 명시적 필드 순서로 만든다. 순서 없는 집합은 정렬하고, 의미 있는 Slice/명령 인자 순서는 유지한다. 줄바꿈/본문을 임의로 정규화해 서로 다른 요청을 합치지 않는다. arbitrary map/float/raw JSON을 그대로 hash 원본에 넣지 않고 허용된 값으로 해석한다. 동일 입력 golden fixture로 JSON bytes/hash를 고정한다.
 
