@@ -1,0 +1,169 @@
+package kernel
+
+import (
+	"context"
+	"errors"
+	"reflect"
+	"time"
+
+	"github.com/carlos-dev-yang/dev-automation/harness/internal/domain"
+	"github.com/carlos-dev-yang/dev-automation/harness/internal/lifecycle"
+	"github.com/carlos-dev-yang/dev-automation/harness/internal/ports"
+)
+
+type LocalIntegrationDriver struct {
+	service *Service
+	local   ports.LocalIntegrator
+}
+
+func NewLocalIntegrationDriver(s *Service, local ports.LocalIntegrator) *LocalIntegrationDriver {
+	return &LocalIntegrationDriver{s, local}
+}
+
+// Advance observes the durable intent during recovery; it never repeats a ref update whose
+// completion is unknown. Initial support offers one explicit action per Run.
+func (d *LocalIntegrationDriver) Advance(ctx context.Context, id domain.RunID, recovering bool) error {
+	var record domain.LocalIntegration
+	var effect domain.Effect
+	err := d.service.store.Transact(ctx, func(tx ports.StateTx) error {
+		var err error
+		record, effect, err = readLocalIntegration(ctx, tx, id)
+		return err
+	})
+	if errors.Is(err, domain.ErrNotFound) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	pending := effect.State == "pending"
+	if pending && recovering {
+		return nil
+	}
+	if !pending && (!recovering || (effect.State != "unknown" && effect.State != "executing")) {
+		return nil
+	}
+	if d.local == nil {
+		return domain.ErrUnsupported
+	}
+	accepted, err := d.service.ReadValidatedResult(ctx, id, record.Actor)
+	if err != nil {
+		return err
+	}
+	if !reflect.DeepEqual(record.Candidate, accepted.Candidate) || record.BatchID != accepted.Verification.ID || record.ContractHash != accepted.Verification.ContractHash {
+		return domain.ErrConflict
+	}
+	if pending {
+		effect, record, err = d.claim(ctx, effect, record)
+		if err != nil {
+			return err
+		}
+	}
+	work, cancel := context.WithTimeout(lifecycle.Detach(ctx), 30*time.Second)
+	var oid string
+	if pending {
+		oid, err = d.local.IntegrateLocal(work, record)
+	} else {
+		oid, err = d.local.ObserveLocalIntegration(work, record)
+	}
+	cancel()
+	status := "unknown"
+	var notSent *domain.LocalIntegrationNotSent
+	if pending && errors.As(err, &notSent) {
+		status = "failed"
+	}
+	if err == nil && oid == record.Command.CandidateOID {
+		status = "succeeded"
+	}
+	if err == nil && status != "succeeded" {
+		err = domain.ErrConflict
+	}
+	save, done := context.WithTimeout(lifecycle.Detach(ctx), 5*time.Second)
+	defer done()
+	recordErr := d.record(save, effect, record, status, oid)
+	if !pending {
+		return recordErr
+	} // A recorded unknown observation is a wait, not a retry loop.
+	return errors.Join(err, recordErr)
+}
+func (d *LocalIntegrationDriver) claim(ctx context.Context, e domain.Effect, r domain.LocalIntegration) (domain.Effect, domain.LocalIntegration, error) {
+	err := d.service.store.Transact(ctx, func(tx ports.StateTx) error {
+		current, stored, err := readLocalIntegration(ctx, tx, r.RunID)
+		if err != nil {
+			return err
+		}
+		if stored.State != "pending" || stored.Payload != e.Payload {
+			return domain.ErrConflict
+		}
+		run, err := tx.ReadRun(ctx, r.RunID)
+		if err != nil {
+			return err
+		}
+		if run.Status != domain.RunDone || run.CancelRequested || run.Version != r.Command.ExpectedRunVersion || run.PlanRevision != r.PlanRevision {
+			return domain.ErrConflict
+		}
+		project, err := tx.ReadProject(ctx, r.Project.ID)
+		if err != nil {
+			return err
+		}
+		if project != r.Project {
+			return domain.ErrConflict
+		}
+		r = current
+		r.Status = "executing"
+		raw, err := domain.EncodeStrict(r)
+		if err != nil {
+			return err
+		}
+		e.State = "executing"
+		e.Payload = string(raw)
+		e.ExecutionTries++
+		e.ManagementDeadline = d.service.now().UTC().UnixMilli() + 30000
+		return tx.WriteManagedEffect(ctx, e, "pending")
+	})
+	return e, r, err
+}
+func (d *LocalIntegrationDriver) record(ctx context.Context, e domain.Effect, r domain.LocalIntegration, status, oid string) error {
+	return d.service.store.Transact(ctx, func(tx ports.StateTx) error {
+		current, stored, err := readLocalIntegration(ctx, tx, r.RunID)
+		if err != nil {
+			return err
+		}
+		if stored.State != e.State || stored.Payload != e.Payload {
+			return domain.ErrConflict
+		}
+		current.Status = status
+		current.ObservedOID = oid
+		current.ObservedAt = d.service.now().UTC().UnixMilli()
+		if status == "succeeded" {
+			current.ResultingOID = oid
+		}
+		raw, err := domain.EncodeStrict(current)
+		if err != nil {
+			return err
+		}
+		stored.State = status
+		stored.Payload = string(raw)
+		if err := tx.WriteManagedEffect(ctx, stored, e.State); err != nil {
+			return err
+		}
+		return tx.AppendEvent(ctx, domain.Event{RunID: r.RunID, Kind: "integration.local_" + status, EntityID: string(e.ID), Payload: string(raw), CreatedAt: current.ObservedAt})
+	})
+}
+
+func (d *LocalIntegrationDriver) settled(ctx context.Context, id domain.RunID) (bool, error) {
+	settled := false
+	err := d.service.store.Transact(ctx, func(tx ports.StateTx) error {
+		r, _, err := readLocalIntegration(ctx, tx, id)
+		if errors.Is(err, domain.ErrNotFound) {
+			settled = true
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		settled = r.Status == "succeeded" || r.Status == "cancelled" || r.Status == "failed"
+		return nil
+	})
+	return settled, err
+}

@@ -39,13 +39,14 @@ type RunStatus struct {
 	Cleanup  *CleanupView  `json:"cleanup,omitempty"`
 }
 type ControlRequest struct {
-	CleanupRetry  *domain.CleanupRetryCommand `json:"cleanup_retry,omitempty"`
-	BudgetGrant   *domain.BudgetGrantCommand  `json:"budget_grant,omitempty"`
-	SchemaVersion string                      `json:"schema_version"`
-	RunID         domain.RunID                `json:"run_id"`
-	DecisionID    string                      `json:"decision_id,omitempty"`
-	Version       int64                       `json:"version,omitempty"`
-	Answer        string                      `json:"answer,omitempty"`
+	LocalIntegration *domain.LocalIntegrationCommand `json:"local_integration,omitempty"`
+	CleanupRetry     *domain.CleanupRetryCommand     `json:"cleanup_retry,omitempty"`
+	BudgetGrant      *domain.BudgetGrantCommand      `json:"budget_grant,omitempty"`
+	SchemaVersion    string                          `json:"schema_version"`
+	RunID            domain.RunID                    `json:"run_id"`
+	DecisionID       string                          `json:"decision_id,omitempty"`
+	Version          int64                           `json:"version,omitempty"`
+	Answer           string                          `json:"answer,omitempty"`
 }
 
 func NewManaged(service *kernel.Service, wake func(), options ...ManagedOption) *Service {
@@ -147,6 +148,8 @@ func (s *Service) Control(ctx context.Context, action string, req ControlRequest
 		return nil, err
 	}
 	switch action {
+	case "integrate_local", "integration_status", "cancel_integration":
+		return s.localIntegrationControl(ctx, action, req, p)
 	case "retry_cleanup":
 		return s.retryCleanup(ctx, req, p)
 	case "grant_budget":
@@ -215,6 +218,9 @@ func (s *Service) retryCleanup(ctx context.Context, req ControlRequest, p Princi
 }
 
 func validateControlPayload(action string, req ControlRequest) error {
+	if action != "integrate_local" && req.LocalIntegration != nil {
+		return domain.ErrInvalidRequest
+	}
 	if action != "grant_budget" && req.BudgetGrant != nil {
 		return domain.ErrInvalidRequest
 	}
@@ -222,4 +228,27 @@ func validateControlPayload(action string, req ControlRequest) error {
 		return domain.ErrInvalidRequest
 	}
 	return nil
+}
+
+func (s *Service) localIntegrationControl(ctx context.Context, action string, req ControlRequest, p Principal) (any, error) {
+	if action == "cancel_integration" {
+		if req.DecisionID != "" || req.Answer != "" || req.Version <= 0 {
+			return nil, domain.ErrInvalidRequest
+		}
+		return s.kernel.CancelLocalIntegration(ctx, req.RunID, p.Actor, req.Version)
+	}
+	if req.Version != 0 || req.DecisionID != "" || req.Answer != "" {
+		return nil, domain.ErrInvalidRequest
+	}
+	if action == "integration_status" {
+		return s.kernel.ReadLocalIntegration(ctx, req.RunID, p.Actor)
+	}
+	if req.LocalIntegration == nil {
+		return nil, domain.ErrInvalidRequest
+	}
+	result, err := s.kernel.RequestLocalIntegration(ctx, req.RunID, p.Actor, *req.LocalIntegration)
+	if err == nil {
+		s.signal()
+	}
+	return result, err
 }

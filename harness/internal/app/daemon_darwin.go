@@ -35,6 +35,7 @@ import (
 )
 
 type daemonRuntime struct {
+	integration  *kernel.LocalIntegrationDriver
 	executor     *localexec.Executor
 	httpJoined   <-chan struct{}
 	lifetime     context.Context
@@ -164,11 +165,12 @@ func openRuntime(ctx context.Context, config RuntimeConfig, logs io.Writer) (res
 	if err != nil {
 		return nil, err
 	}
+	r.integration = kernel.NewLocalIntegrationDriver(service, git)
 	r.execution = kernel.NewExecutionDriver(service, executor)
 	r.finalization = kernel.NewFinalizationDriver(service, runtimeCleaners{execution: executor, checks: checks}, kernel.WithResultPreservation(archives, spaces))
 	r.checks = kernel.NewCheckDriver(service, checks)
 	collector := candidate.New(evidence, spaces, git)
-	driver := kernel.NewRunDriver(service, kernel.RunDrivers{Verification: kernel.NewVerificationDriver(service, r.checks, collector), Planning: kernel.NewPlanningDriver(service, router, spaces), Execution: r.execution, Candidate: kernel.NewCandidateDriver(service, collector), Finalization: r.finalization, Workspace: kernel.NewWorkspaceDriver(service, spaces), StableView: kernel.NewStableViewDriver(service, spaces)})
+	driver := kernel.NewRunDriver(service, kernel.RunDrivers{Integration: r.integration, Verification: kernel.NewVerificationDriver(service, r.checks, collector), Planning: kernel.NewPlanningDriver(service, router, spaces), Execution: r.execution, Candidate: kernel.NewCandidateDriver(service, collector), Finalization: r.finalization, Workspace: kernel.NewWorkspaceDriver(service, spaces), StableView: kernel.NewStableViewDriver(service, spaces)})
 	r.dispatcher, err = kernel.NewDispatcher(state, kernel.DispatchConfig{PollInterval: time.Duration(config.PollMillis) * time.Millisecond, Concurrency: config.ManagementConcurrency, PageSize: 100, OnError: r.report}, driver.Advance)
 	if err != nil {
 		return nil, err
@@ -307,6 +309,9 @@ func (r *daemonRuntime) recover(ctx context.Context, id domain.RunID) error {
 		return err
 	}
 	if run.Status.Terminal() {
+		if err := r.integration.Advance(ctx, id, true); err != nil {
+			return err
+		}
 		return r.finalization.Recover(ctx, id)
 	}
 	return nil

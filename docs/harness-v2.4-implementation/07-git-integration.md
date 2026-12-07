@@ -34,6 +34,16 @@ stable은 프로젝트가 지정한 조회 기준 branch이며 작업 branch와 
 
 ref 반영과 stable_view 갱신은 별개다. 실행 중 조회는 기존 detached OID를 유지하고, 다음 조회는 공간 점유를 확보한 뒤 새 OID로 준비한다. 반영 성공/응답 유실/취소 경합은 effect 재관측으로 확인하고 resulting_oid·관측 시각을 Integration에 남긴다. local은 PR 필드가 없으며 서버 보호를 뜻하지 않는다. baseline_mode는 원격 보호의 보장 수준이고 local stable 설정을 자동으로 enforced로 만들지 않는다.
 
+### 2.2 최초 로컬 반영 capability와 명령
+
+첫 수직 구현은 완료된 `validated` quick-code/quick-document Run의 정확한 후보에 대해 소유자가 **별도 로컬 반영 행동**을 승인하는 경로다. `run integrate_local`은 `local_integration: {command_id, expected_run_version, stable_ref, expected_stable_oid, candidate_oid, reason}`을 받는다. 지정 ref는 등록 프로젝트의 `refs/heads/...` stable과 정확히 일치해야 한다. 임의 원격/branch/HEAD 또는 원격 보호 대신 로컬로 자동 전환하는 요청은 받지 않는다. 이는 원래 Run의 goal을 merged로 소급 변경하지 않으며, 최초 접수부터 merged 목표로 자동 진행하는 경로는 통합 goal 원장 연결 시 별도 인수한다.
+
+기존 effects의 `local_integrate:<run>`이 승인·후보·project identity·plan revision·batch/contract·관측 원장이다. 단일 kernel/dispatcher가 pending→executing을 claim한 뒤 실제 Git 동작을 한다. 최종 후보와 gate evidence를 다시 확인하고, Git adapter는 동일 repository/common dir·직접 ref·fast-forward 관계·다른 worktree에서 사용 중인지 검사한 뒤 expected-old CAS를 적용한다. 검증 이후 작업 branch에 추가 commit이 있어도 승인 OID만 반영한다. stable_view와 사용자 checkout은 이동하지 않는다. 같은 호스트에서 외부 프로그램이 동시에 checkout/config를 변경하는 것까지 OS 격리로 막는 보장은 아니다.
+
+`run integration_status`는 원래 승인, 현재 status, 실제 resulting_oid, observed_oid/at을 반환한다. 전송 전 거절은 failed이며 원격 전송/쓰기 성공을 주장하지 않는다. 실제 호출 뒤 결과/DB 기록이 불명확하면 unknown/executing을 남기고 singleton 복구에서 읽기 전용 관측으로 확인한다. 정확한 candidate tip이 확인될 때만 succeeded다. 다른 tip·base 유지·관측 실패는 unknown 대기이며 Git 쓰기를 반복하지 않는다. 정리가 먼저 완료돼도 미해결 integration을 dispatcher 스캔에서 잃지 않는다. 관측된 unknown을 오류 재시도 루프로 돌리지 않는다.
+
+`run cancel_integration`은 현재 Run version으로 아직 pending인 별도 행동만 취소한다. 발송된 행동을 취소 성공으로 꾸미지 않는다. worker 토큰에는 세 control 모두 허용하지 않는다. 첫 capability는 Run당 한 승인 동작이며 failed/unknown을 다른 command로 덮어 재발송하지 않는다. 추가 유한 재승인/명시 재관측과 처음부터 merged goal 진행은 후속이며 현재 지원으로 표시하지 않는다. 통합 성공에 따른 branch 폐기는 I13-S3의 별도 소유·보존 검증을 연결해야 하며, 이 초기 반영 기능만으로 후처리 전체 완료를 주장하지 않는다.
+
 ## 3. Sync 상태와 멱등성
 
 SyncSpec: `operation_id, run_id, verdict_id, remote_identity, target_ref, target_oid, expected_remote_oid?, authority_ref`.

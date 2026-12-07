@@ -75,7 +75,7 @@ func TestDaemonManagedMCPGuideSubmitAndCleanup(t *testing.T) {
 func runAutomaticHTTP(t *testing.T, workflow string) {
 	runAutomaticHTTPMode(t, workflow, false)
 }
-func runAutomaticHTTPMode(t *testing.T, workflow string, managedMCP bool) {
+func runAutomaticHTTPMode(t *testing.T, workflow string, managedMCP bool, integrate ...bool) {
 	t.Helper()
 	config := daemonFixture(t)
 	config.DefaultGrade = "lean"
@@ -268,6 +268,9 @@ func runAutomaticHTTPMode(t *testing.T, workflow string, managedMCP bool) {
 		decodeResult(t, response, &result)
 		if result.RunID != receipt.RunID || result.Verification.Result.Result != domain.Pass || result.Candidate.Target.Kind != domain.TargetCommit {
 			t.Fatal(result)
+		}
+		if len(integrate) > 0 && integrate[0] {
+			assertLocalIntegrationHTTP(t, ctx, runtime, client, repo, result)
 		}
 		return
 	}

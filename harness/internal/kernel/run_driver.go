@@ -9,6 +9,7 @@ import (
 
 // RunDrivers provides the existing lifecycle drivers used by the coordinator.
 type RunDrivers struct {
+	Integration  *LocalIntegrationDriver
 	Planning     *PlanningDriver
 	Verification *VerificationDriver
 	Execution    *ExecutionDriver
@@ -33,16 +34,7 @@ func (d *RunDriver) Advance(ctx context.Context, id domain.RunID, recovering boo
 		return false, err
 	}
 	if run.Status.Terminal() {
-		if d.drivers.Finalization == nil {
-			return false, domain.ErrUnsupported
-		}
-		if recovering {
-			if err := d.drivers.Finalization.Recover(ctx, id); err != nil {
-				return false, err
-			}
-		}
-		result, err := d.drivers.Finalization.Advance(ctx, id)
-		return result.Status == "complete", err
+		return d.advanceTerminal(ctx, id, recovering)
 	}
 	if d.drivers.Execution == nil {
 		return false, domain.ErrUnsupported
@@ -226,4 +218,31 @@ func (d *RunDriver) recoverChecks(ctx context.Context, id domain.RunID) (bool, e
 		return true, d.drivers.Verification.checks.Recover(ctx, recovery.BatchID, recovery.CheckID)
 	}
 	return false, nil
+}
+
+func (d *RunDriver) advanceTerminal(ctx context.Context, id domain.RunID, recovering bool) (bool, error) {
+	if d.drivers.Integration != nil {
+		if recovering {
+			if err := d.drivers.Integration.Advance(ctx, id, true); err != nil {
+				return false, err
+			}
+		}
+		if err := d.drivers.Integration.Advance(ctx, id, false); err != nil {
+			return false, err
+		}
+	}
+	if d.drivers.Finalization == nil {
+		return false, domain.ErrUnsupported
+	}
+	if recovering {
+		if err := d.drivers.Finalization.Recover(ctx, id); err != nil {
+			return false, err
+		}
+	}
+	result, err := d.drivers.Finalization.Advance(ctx, id)
+	complete := result.Status == "complete"
+	if complete && err == nil && d.drivers.Integration != nil {
+		return d.drivers.Integration.settled(ctx, id)
+	}
+	return complete, err
 }

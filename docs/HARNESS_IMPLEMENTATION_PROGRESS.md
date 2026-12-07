@@ -28,7 +28,7 @@
 
 ## 다음 작업
 
-다음: 남은 managed advisory check와 복구·정리 사용자 제어를 구현한다. report는 저장 전용 인박스로 연결됐다. 호출/모델 시간 예약·정산·증액/재개는 연결됐다. 검증 결과 조회와 관측 usage 원장은 연결됐다. 이후 I07 통합 근거와 local branch 폐기, P3~P5를 진행한다. 입력/신뢰 snapshot·ContextAssembler와 로컬 실행/보존 어댑터는 구현돼 있으므로 다시 처음부터 작성하지 않는다. 아래 이력의 마지막 항목과 git 상태를 함께 확인한다.
+다음: I07 로컬 통합 근거를 I13의 branch 폐기와 연결한다. 이후 남은 managed advisory check와 복구·정리 사용자 제어를 구현한다. report는 저장 전용 인박스로 연결됐다. 호출/모델 시간 예약·정산·증액/재개는 연결됐다. 검증 결과 조회와 관측 usage 원장은 연결됐다. 이후 I07 통합 근거와 local branch 폐기, P3~P5를 진행한다. 입력/신뢰 snapshot·ContextAssembler와 로컬 실행/보존 어댑터는 구현돼 있으므로 다시 처음부터 작성하지 않는다. 아래 이력의 마지막 항목과 git 상태를 함께 확인한다.
 
 ### 준비 완료
 
@@ -717,3 +717,11 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - `e7fa470` 리뷰 P2 수용: 실제 시작 관측 unknown 뒤 종료/회수가 완료되어도 start effect의 역사적 unknown은 남는다. 모든 unknown을 막는 retry 조건 때문에 이후 cleanup 실패의 owner 승인이 영구 거부되는 반례를 실제 SQLite 시작→unknown→회수→terminal→정리 한도 소진 흐름으로 Red 재현했다.
 - 종료/회수된 같은 Run/Attempt의 start effect만 예외로 인정한다. 불명 start의 해당 Attempt에 대해 terminal 증거 수집 경로로 입력·원본·출력·transcript를 다시 검증하며 누락 시 승인을 거부한다. 시작의 unknown 이력을 성공으로 덮지 않는다. 실제 삭제 불명은 기존처럼 관측 선행이다.
 - 집중 integration race와 lint 통과. 진행 중 I07 테스트/어댑터 파일은 교정 커밋 동안 명명된 stash에 보존했으며 이후 즉시 복구해 이어간다.
+
+### 명시적 로컬 stable 반영의 첫 수직 경로
+
+- unknown start 교정 커밋 `d43f7c5`; 독립 재검토에서 교정 확인 및 신규 핵심 계약 위반 없음. I07 작업 파일 stash는 복구·삭제 완료했다.
+- 실제 Git 테스트 선작성 Red→Green: exact candidate 반영, 이후 작업 HEAD 비혼입, stale base/non-FF/symbolic ref/사용 중 checkout/다른 common dir 거부. SQL·권한 시나리오 선작성 Red→Green: 검증된 terminal 결과만 owner 승인, worker/foreign/다른 후보 거부, 같은 승인 재전송, 실행 전 의도, 응답 유실/DB 기록 실패 뒤 관측 복구, 증거 누락 시 미실행, pending 취소, Run goal/version·Attempt 수 유지.
+- effect 자체에 `local-ff-v1` 승인·후보·batch/contract·repository identity·실제 관측을 저장한다. 새 큐/Job/상태 DB를 만들지 않는다. 결과 불명은 쓰기 재발송 없이 관측하며, unknown 관측은 대기로 남겨 재시도 루프나 terminal dispatch 누락을 피한다. 전송 전 거절은 failed로 구분한다.
+- 실제 임시 daemon/HTTP/Git/OS provider helper의 quick-document worker→검사→평가→validated→owner 승인→local stable 반영 시나리오 race 통과. 사용자 checkout을 fixture에서 명시적으로 detach한 뒤 기존 checkout OID가 그대로이고 stable만 승인 후보로 전진하는지 확인했다. 실제 유료 AI/원격 PR 또는 보호 설정 검증은 아니다.
+- 초기 capability는 완료된 validated Run의 별도 로컬 반영이다. 최초 merged goal·sync/PR/remote 보호·재승인·branch 폐기는 아직 미연결이다. 원래 goal을 소급 변경하지 않으며 지원 범위를 I07 §2.2에 명시했다. 관련 integration/Git/app 집중 race·lint 통과. 전체 phase 검사는 I07/I13 연결 경계에서 수행한다.
