@@ -6,6 +6,7 @@ import (
 )
 
 type StateStore interface {
+	ReadBatch(context.Context, string) (domain.EvaluationBatch, error)
 	ReadCandidate(context.Context, domain.StepID) (domain.Candidate, error)
 	Transact(context.Context, func(StateTx) error) error
 	ReadRun(context.Context, domain.RunID) (domain.Run, error)
@@ -18,6 +19,9 @@ type StateStore interface {
 	PendingDecision(context.Context, domain.RunID) (domain.Decision, error)
 }
 type StateTx interface {
+	InsertBatch(context.Context, domain.EvaluationBatch) error
+	ReadBatch(context.Context, string) (domain.EvaluationBatch, error)
+	CASBatch(context.Context, domain.EvaluationBatch, int64) error
 	PutArtifact(context.Context, domain.ArtifactRef) error
 	ReadArtifact(context.Context, string) (domain.ArtifactRef, error)
 	PutCandidate(context.Context, domain.Candidate) error

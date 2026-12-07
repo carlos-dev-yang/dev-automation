@@ -7,14 +7,14 @@ import (
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/domain"
 )
 
-const attemptColumns = `id,run_id,step_id,plan_revision,coalesce(workspace_id,''),coalesce(generation,0),status,role,purpose,token_hash,token_revoked,deadline,input_ref,mutable,handle_json,output_ref,cleanup_complete,dirty`
+const attemptColumns = `id,run_id,step_id,plan_revision,coalesce(workspace_id,''),coalesce(generation,0),status,role,purpose,token_hash,token_revoked,deadline,input_ref,mutable,handle_json,output_ref,cleanup_complete,dirty,batch_id`
 
 type scanner interface{ Scan(...any) error }
 
 func scanAttempt(row scanner) (domain.Attempt, error) {
 	var a domain.Attempt
 	var handle string
-	err := row.Scan(&a.ID, &a.RunID, &a.StepID, &a.PlanRevision, &a.WorkspaceID, &a.Generation, &a.Status, &a.Role, &a.Purpose, &a.TokenHash, &a.TokenRevoked, &a.Deadline, &a.InputRef, &a.Mutable, &handle, &a.OutputRef, &a.CleanupComplete, &a.Dirty)
+	err := row.Scan(&a.ID, &a.RunID, &a.StepID, &a.PlanRevision, &a.WorkspaceID, &a.Generation, &a.Status, &a.Role, &a.Purpose, &a.TokenHash, &a.TokenRevoked, &a.Deadline, &a.InputRef, &a.Mutable, &handle, &a.OutputRef, &a.CleanupComplete, &a.Dirty, &a.BatchID)
 	if err != nil {
 		return a, mapError(err)
 	}

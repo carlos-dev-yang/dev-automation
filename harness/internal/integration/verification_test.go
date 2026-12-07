@@ -1,0 +1,183 @@
+package integration_test
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/carlos-dev-yang/dev-automation/harness/internal/adapters/evidencefs"
+	"github.com/carlos-dev-yang/dev-automation/harness/internal/domain"
+	"github.com/carlos-dev-yang/dev-automation/harness/internal/kernel"
+	"github.com/carlos-dev-yang/dev-automation/harness/internal/ports"
+)
+
+// T09/T10/T21: check -> independent evaluator attempts -> complete fan-in, all bound to the candidate.
+func TestVerificationBatchWaitsForChecksAndBothCollectedEvaluators(t *testing.T) {
+	for _, scenario := range []string{"pass", "cancel", "missing_evidence", "stale_candidate", "invalid_b"} {
+		t.Run(scenario, func(t *testing.T) { verifyScenario(t, scenario) })
+	}
+}
+func verifyScenario(t *testing.T, scenario string) {
+	store, _, run := plannedRunWithChecks(t, []domain.CheckSpec{{ID: "test", Version: "1", Command: "go", Args: []string{"test", "./..."}, TimeoutMillis: 1000, Required: true, DefinitionHash: "trusted-check"}})
+	ctx := context.Background()
+	root := t.TempDir()
+	fs, err := evidencefs.Open(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer fs.Close()
+	svc := kernel.New(store, kernel.WithEvidence(fs))
+	ids, _ := store.FindActionCandidates(ctx, 10)
+	worker := finishWorker(t, store, svc, ids[0], false)
+	ref := evidence(t, fs, "manifest report and test log")
+	target := domain.Target{Kind: domain.TargetCommit, Commit: &domain.CommitTarget{RepoID: "r", OID: "head"}}
+	if err := svc.CaptureCandidate(ctx, worker.ID, domain.CandidateObservation{OwnershipKnown: true, Target: target, Manifest: ref, Report: ref}); err != nil {
+		t.Fatal(err)
+	}
+	batch, err := svc.BeginVerification(ctx, ids[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.AllocateEvaluators(ctx, batch.ID); !errors.Is(err, domain.ErrConflict) {
+		t.Fatalf("evaluators bypassed check: %v", err)
+	}
+	if _, err := svc.BeginCheck(ctx, batch.ID, "test"); err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.RecordCheck(ctx, batch.ID, domain.CheckResult{ID: "test", Target: target, DefinitionHash: "trusted-check", Verdict: domain.Pass, Output: ref}); err != nil {
+		t.Fatal(err)
+	}
+	allocated, err := svc.AllocateEvaluators(ctx, batch.ID)
+	if err != nil || len(allocated) != 2 {
+		t.Fatalf("A/B allocation: %v %v", allocated, err)
+	}
+	if allocated[0].ID == allocated[1].ID || allocated[0].Mutable || allocated[1].Mutable {
+		t.Fatal("A/B share execution identity or mutate")
+	}
+	for i, a := range allocated {
+		effects, _ := store.PendingEffects(ctx, 100)
+		var start domain.Effect
+		for _, e := range effects {
+			if e.AttemptID == a.ID && e.Kind == "start_attempt" {
+				start = e
+			}
+		}
+		if _, err := svc.BeginStart(ctx, start.ID); err != nil {
+			t.Fatal(err)
+		}
+		if err := svc.RecordStart(ctx, start.ID, domain.StartObservation{Outcome: "started", Handle: domain.ExecutionHandle{Adapter: "fake", StartIdentity: string(a.ID)}}); err != nil {
+			t.Fatal(err)
+		}
+		report := domain.Report{SchemaVersion: "v2", Role: a.Role, Target: target, ContractHash: "sha256:contract", Result: domain.Pass, Coverage: domain.Coverage{Reviewed: []string{}, Unreviewed: []string{}}, Findings: []domain.Finding{}, EvidenceRefs: []string{ref.ID}}
+		raw, _ := json.Marshal(report)
+		if scenario == "invalid_b" && i == 1 {
+			raw = []byte(`{"result":"PASS"}`)
+		}
+		reportRef := evidence(t, fs, string(raw))
+		if err := svc.RecordEvaluationOutput(ctx, a.ID, reportRef); err == nil {
+			t.Fatal("uncollected evaluator accepted")
+		}
+		if err := svc.RecordStopped(ctx, a.ID); err != nil {
+			t.Fatal(err)
+		}
+		if err := svc.RecordCollected(ctx, a.ID, domain.CollectedResult{CleanupComplete: true, OutputRef: reportRef.ID}); err != nil {
+			t.Fatal(err)
+		}
+		if err := svc.RecordEvaluationOutput(ctx, a.ID, reportRef); err != nil {
+			t.Fatal(err)
+		}
+		if i == 0 {
+			if _, err := svc.FinishVerification(ctx, batch.ID, target); !errors.Is(err, domain.ErrConflict) {
+				t.Fatalf("accepted without B: %v", err)
+			}
+		}
+	}
+	switch scenario {
+	case "cancel":
+		if err := svc.Cancel(ctx, run.ID, "owner"); err != nil {
+			t.Fatal(err)
+		}
+	case "missing_evidence":
+		if err := os.Remove(filepath.Join(root, "objects", ref.Hash)); err != nil {
+			t.Fatal(err)
+		}
+	case "stale_candidate":
+		target.Commit.OID = "different"
+	}
+	result, err := svc.FinishVerification(ctx, batch.ID, target)
+	if scenario == "cancel" || scenario == "stale_candidate" || scenario == "missing_evidence" {
+		if err == nil {
+			t.Fatalf("%s accepted: %+v", scenario, result)
+		}
+		if err := store.Transact(ctx, func(tx ports.StateTx) error {
+			step, e := tx.ReadStep(ctx, ids[0])
+			if step.Status == domain.StepAccepted {
+				t.Fatal("failed acceptance persisted")
+			}
+			return e
+		}); err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
+	expected := domain.Pass
+	stepStatus := domain.StepAccepted
+	if scenario == "invalid_b" {
+		expected = domain.Error
+		stepStatus = domain.StepErrored
+	}
+	if err != nil || result.Result != expected {
+		t.Fatalf("fan-in: %+v %v", result, err)
+	}
+	if err := store.Transact(ctx, func(tx ports.StateTx) error {
+		step, err := tx.ReadStep(ctx, ids[0])
+		if err == nil && step.Status != stepStatus {
+			t.Fatalf("step not accepted: %+v", step)
+		}
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	budget, _ := store.ReadBudget(ctx, run.ID)
+	if budget.Spent != 3 || budget.Reserved != 0 {
+		t.Fatalf("evaluation costs escaped ledger: %+v", budget)
+	}
+}
+
+func TestMutatingFormalCheckCannotAllocateEvaluators(t *testing.T) {
+	store, _, _ := plannedRunWithChecks(t, []domain.CheckSpec{{ID: "test", Version: "1", Command: "go", TimeoutMillis: 1000, Required: true, DefinitionHash: "trusted"}})
+	ctx := context.Background()
+	fs, err := evidencefs.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer fs.Close()
+	svc := kernel.New(store, kernel.WithEvidence(fs))
+	ids, _ := store.FindActionCandidates(ctx, 10)
+	a := finishWorker(t, store, svc, ids[0], false)
+	ref := evidence(t, fs, "changed source evidence")
+	target := domain.Target{Kind: domain.TargetCommit, Commit: &domain.CommitTarget{RepoID: "r", OID: "head"}}
+	if err := svc.CaptureCandidate(ctx, a.ID, domain.CandidateObservation{OwnershipKnown: true, Target: target, Manifest: ref, Report: ref}); err != nil {
+		t.Fatal(err)
+	}
+	batch, err := svc.BeginVerification(ctx, ids[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.BeginCheck(ctx, batch.ID, "test"); err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.RecordCheck(ctx, batch.ID, domain.CheckResult{ID: "test", Target: target, DefinitionHash: "trusted", Verdict: domain.Pass, Output: ref, SourceChanged: true}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.AllocateEvaluators(ctx, batch.ID); err == nil {
+		t.Fatal("source-mutating check treated as PASS")
+	}
+	result, err := svc.FinishVerification(ctx, batch.ID, target)
+	if err != nil || result.Result != domain.Error {
+		t.Fatalf("mutation error lost: %+v %v", result, err)
+	}
+}

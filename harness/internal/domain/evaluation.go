@@ -112,8 +112,8 @@ type EvaluationContract struct {
 	Roles, Requirements []string
 }
 type EvaluationResult struct {
-	Result  Verdict
-	Reasons []string
+	Result  Verdict  `json:"result"`
+	Reasons []string `json:"reasons"`
 }
 
 func Evaluate(c EvaluationContract, reports []Report, evidence map[string]bool) EvaluationResult {

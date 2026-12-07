@@ -90,3 +90,10 @@
 - dirty/필수 보고 누락은 같은 Step의 submission_finalize 최대 1회. 횟수 증가·예산 예약·Attempt·start 의도는 Claim tx에서 함께 확정한다. 새 Service로 재개해도 한도가 되살아나지 않음.
 - 두 번째 incomplete와 소유 불명은 질문을 남기고 worktree를 보존한다. 예산 부족은 budget 대기. 이 후보 API는 trusted workspace 관측 경계이며 worker 제출을 후보 진실로 사용하는 공개 API가 아니다.
 - 실제 Git 관측·검증 batch/A/B·최종 수락은 아직 미연결. 현재 P1 전체 완료 아님.
+
+### P1-F 검증 배치·독립 평가
+
+- 테스트 선작성 Red 후 evaluation_batches·check effect·평가 Attempt를 연결. 후보·계약·역할·검사 정의를 배치에 고정한다. 기계 검사 완료 전 A/B 발급 불가, 각 평가의 별도 Attempt/토큰/종료·회수/예산을 기존 경로로 처리한다.
+- SQLite+실제 evidencefs 시나리오: 정상 checks→A/B→수락, A만 도착하면 대기, 수락 직전 취소·증거 삭제·후보 변경은 수락 차단, B schema 오류는 ERROR, 소스 변경 기계 검사는 ERROR 및 A/B 발급 차단. 관련 테스트/lint Green.
+- 이 단위는 Step 판정까지다. 다음 Step/독립 gate·terminal/I13 후처리·실제 CheckRunner/OS는 다음 단위에서 연결한다. P1 전체 완료 아님.
+- 별도 리뷰 채팅에 83ee6c8..91f2269를 전달했다. 이전 단위의 저장 JSON 크기·unknown 비용·artifact 본체·결정 후 행동·process_unknown 복구 지적 5건을 수신했으며 다음 교정 단위에서 재현·수용한다.

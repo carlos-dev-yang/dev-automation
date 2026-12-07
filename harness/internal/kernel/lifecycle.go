@@ -36,7 +36,13 @@ func readExecution(ctx context.Context, tx ports.StateTx, id domain.AttemptID) (
 	return state, err
 }
 func (x executionState) current() bool {
-	return x.step.CurrentAttemptID == x.attempt.ID && x.run.PlanRevision == x.attempt.PlanRevision
+	if x.run.PlanRevision != x.attempt.PlanRevision {
+		return false
+	}
+	if x.attempt.BatchID != "" {
+		return x.step.CurrentBatchID == x.attempt.BatchID
+	}
+	return x.step.CurrentAttemptID == x.attempt.ID
 }
 func (s *Service) BeginStart(ctx context.Context, id domain.EffectID) (domain.Claim, error) {
 	token, err := newID()
@@ -247,7 +253,7 @@ func (s *Service) RecordCollected(ctx context.Context, id domain.AttemptID, resu
 		if err := tx.WriteBudget(ctx, x.run.ID, b); err != nil {
 			return err
 		}
-		if !x.current() || x.run.CancelRequested {
+		if !x.current() || x.run.CancelRequested || x.attempt.BatchID != "" {
 			return nil
 		}
 		if err := restoreWorkspace(ctx, tx, x.attempt); err != nil {

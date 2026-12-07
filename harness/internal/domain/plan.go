@@ -3,6 +3,8 @@ package domain
 import "slices"
 
 type StepSpec struct {
+	Checks        []CheckSpec `json:"checks"`
+	Requirements  []string    `json:"requirements"`
 	Name          string      `json:"name"`
 	Kind          StepKind    `json:"kind"`
 	Role          string      `json:"role"`
@@ -32,6 +34,20 @@ func (p Plan) Validate() error {
 		}
 		if s.Mutable && (s.WorkspaceID == "" || s.Kind == StepGate) {
 			return ErrInvalidRequest
+		}
+		checkNames := map[string]bool{}
+		for _, check := range s.Checks {
+			if !check.Valid() || checkNames[check.ID] {
+				return ErrInvalidRequest
+			}
+			checkNames[check.ID] = true
+		}
+		roles := map[string]bool{}
+		for _, role := range s.RequiredRoles {
+			if role == "" || roles[role] {
+				return ErrInvalidRequest
+			}
+			roles[role] = true
 		}
 		names[s.Name] = true
 	}
@@ -63,6 +79,7 @@ type Workspace struct {
 	Generation                                            int64
 }
 type Attempt struct {
+	BatchID                  string
 	Handle                   ExecutionHandle
 	OutputRef                string
 	CleanupComplete, Dirty   bool
