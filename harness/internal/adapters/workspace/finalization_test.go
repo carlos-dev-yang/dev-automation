@@ -38,7 +38,8 @@ func (p *failingPreserver) Preserve(ctx context.Context, r domain.WorktreePreser
 
 type lostRemovalStore struct {
 	ports.StateStore
-	fail bool
+	fail       bool
+	failBranch bool
 }
 
 func (s *lostRemovalStore) Transact(ctx context.Context, fn func(ports.StateTx) error) error {
@@ -48,6 +49,13 @@ func (s *lostRemovalStore) Transact(ctx context.Context, fn func(ports.StateTx) 
 type lostRemovalTx struct {
 	ports.StateTx
 	parent *lostRemovalStore
+}
+
+func (t lostRemovalTx) CASResource(ctx context.Context, r domain.Resource, version int64) error {
+	if t.parent.failBranch && r.Kind == "worktree" && r.State == "removed" {
+		return errors.New("lost branch deletion DB commit")
+	}
+	return t.StateTx.CASResource(ctx, r, version)
 }
 
 func (t lostRemovalTx) MarkWorkspaceRemoved(ctx context.Context, id domain.WorkspaceID, owner domain.EffectID, generation int64) error {
@@ -215,6 +223,84 @@ func TestFinalizationPreservesBeforeDeletingAndKeepsUnmergedBranch(t *testing.T)
 			if err != nil || !strings.Contains(final.Blocker, "awaiting_integration") {
 				t.Fatalf("completed cleanup deadline hid integration wait: %+v %v", final, err)
 			}
+			// This fixture starts at the trusted terminal/integration ledger.
+			// The HTTP scenario independently exercises the real approval path.
+			seedLocalIntegrationForCleanup(t, state, current, now)
+			branches := &countingBranchRemover{BranchRemover: provider}
+			finalizer = kernel.NewFinalizationDriver(svc, nil, kernel.WithResultPreservation(preserver, provider), kernel.WithBranchRemoval(branches))
+			store.failBranch = true
+			if _, err := finalizer.Advance(ctx, r.OwnerRunID); err == nil {
+				t.Fatal("branch removal commit loss hidden")
+			}
+			if absent, err := git.RefAbsent(ctx, repo, r.Worktree.Branch); err != nil || !absent {
+				t.Fatal("branch was not removed", absent, err)
+			}
+			store.failBranch = false
+			if err := finalizer.Recover(ctx, r.OwnerRunID); err != nil {
+				t.Fatal(err)
+			}
+			final, err = finalizer.Advance(ctx, r.OwnerRunID)
+			if err != nil || final.Status != "complete" || branches.calls != 1 || branches.observations != 1 || preserver.calls != 2 {
+				t.Fatal("branch cleanup recovery repeated work", final, err, branches, preserver.calls)
+			}
+			current, err = state.ReadResource(ctx, r.ID)
+			if err != nil || current.State != "removed" {
+				t.Fatal("branch tombstone missing", current, err)
+			}
 		})
+	}
+}
+
+type countingBranchRemover struct {
+	ports.BranchRemover
+	calls, observations int
+}
+
+func (b *countingBranchRemover) RemoveBranch(ctx context.Context, key string, r domain.BranchRemoval) error {
+	b.calls++
+	return b.BranchRemover.RemoveBranch(ctx, key, r)
+}
+func (b *countingBranchRemover) ObserveBranchRemoved(ctx context.Context, key string, r domain.BranchRemoval) error {
+	b.observations++
+	return b.BranchRemover.ObserveBranchRemoved(ctx, key, r)
+}
+func seedLocalIntegrationForCleanup(t *testing.T, state *sqlite.Store, r domain.Resource, now time.Time) {
+	t.Helper()
+	ctx := context.Background()
+	err := state.Transact(ctx, func(tx ports.StateTx) error {
+		project, err := tx.ReadProject(ctx, "p")
+		if err != nil {
+			return err
+		}
+		candidate, err := tx.ReadCandidate(ctx, "work")
+		if err != nil {
+			return err
+		}
+		key := "local_integrate:" + string(r.OwnerRunID)
+		proof := domain.LocalIntegration{EffectID: domain.EffectID(key), RunID: r.OwnerRunID, Actor: "owner", PolicyVersion: "local-ff-v1", Project: project, PlanRevision: 1, Candidate: candidate, BatchID: "accepted", ContractHash: "approved", Status: "succeeded", ResultingOID: r.Worktree.BaseOID, ObservedOID: r.Worktree.BaseOID, ObservedAt: now.UnixMilli(), Command: domain.LocalIntegrationCommand{CommandID: "approved-local", ExpectedRunVersion: 1, StableRef: project.StableRef, ExpectedStableOID: r.Worktree.BaseOID, CandidateOID: r.Worktree.BaseOID, Reason: "trusted integration fixture"}}
+		raw, err := domain.EncodeStrict(proof)
+		if err != nil {
+			return err
+		}
+		if err := tx.InsertEffect(ctx, domain.Effect{ID: proof.EffectID, RunID: r.OwnerRunID, Kind: "local_integrate", Key: key, State: "succeeded", Payload: string(raw)}); err != nil {
+			return err
+		}
+		f, err := tx.ReadFinalization(ctx, r.OwnerRunID)
+		if err != nil {
+			return err
+		}
+		parent, err := tx.ReadEffect(ctx, f.EffectID)
+		if err != nil {
+			return err
+		}
+		parent.ManagementDeadline = now.Add(5 * time.Minute).UnixMilli()
+		if err := tx.WriteManagedEffect(ctx, parent, "executing"); err != nil {
+			return err
+		}
+		f.Status = "running"
+		return tx.CASFinalization(ctx, f, f.Version)
+	})
+	if err != nil {
+		t.Fatal(err)
 	}
 }

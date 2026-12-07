@@ -28,7 +28,7 @@ Run 접수 시 자동 정리 정책 버전을 고정한다. 자원 생성 전 ef
 3. 참조 해제·보존/폐기 결정·정리 재시도 명령도 같은 기록을 깨운다. 중복 알림으로 두 정리 작업을 만들지 않는다.
 4. daemon 시작 시 terminal Run의 미완료 후처리와 resources를 조회한다. 정상 경로의 terminal에는 후처리 기록이 반드시 있다. import/구버전 자료에서 누락이 발견되면 소유 근거가 있는 기록만 보충하고 임의 경로를 추정 삭제하지 않는다.
 
-각 tx는 현재 효과 claim과 resource generation을 확인한다. terminal Run에 허용하는 효과는 등록된 정리/관측뿐이다. 신규 작업 Attempt·push·merge를 청소 이름으로 발급할 수 없다.
+각 tx는 현재 효과 claim과 resource generation을 확인한다. 자동 완료 후 경로에서 terminal Run에 발급하는 효과는 등록된 정리/관측뿐이다. I07의 별도 owner 명령으로 승인한 로컬 반영은 독립된 action 의도이며 청소 trigger에서 발급하지 않고 Run goal/terminal 이력을 변경하지 않는다. 신규 작업 Attempt·push·merge를 청소 이름으로 발급할 수 없다.
 
 ## 3. 정리 대상과 보존 대상
 
@@ -80,6 +80,14 @@ worktree 제거 전 tracked/index/untracked 및 알려진 ignored 산출물을 �
 - 재현·증거 보존과 다른 활성 참조의 안전성이 확인됐다.
 
 단순 ancestry 검사 하나로 squash/rebase를 미머지라고 확정하거나, PR이 닫혔다는 이유로 머지됐다고 보지 않는다. 반대로 merge 확인 뒤 생성된 추가 commit은 자동 폐기하지 않는다. 무조건 강제 branch 삭제를 하지 않으며 위 조건을 검증한 좁은 ref 삭제만 허용한다. 자동 정리는 stable/원격 ref를 전진시키거나 force push하지 않는다.
+
+### 로컬 FF 통합과 브랜치 폐기 구현
+
+`local-ff-v1`의 succeeded 기록이 후보·repository/common dir·등록 stable ref와 연결되면, 기존 후처리의 부모 관리 기한을 통합 관측 시점부터 최소 5분으로 연장하고 재평가를 예약한다. 통합 기록과 이 갱신은 같은 tx다. 기존 정리 실패 횟수나 완료 자원의 effect는 초기화하지 않는다. 부모가 아직 pending이면 최초 claim 정책을 그대로 쓴다.
+
+`remove_branch:<resource>`는 `preserve_result`와 `remove_worktree` 성공 이후에만 발급한다. 검증된 bundle/복원 manifest, 현재 candidate와 Integration, 제거된 workspace의 generation을 확인하고 기존 resource는 branch까지 폐기될 때까지 retiring으로 남긴다. Git adapter는 현재 stable이 그 후보를 포함하는지, exact Run branch tip, 다른 worktree 사용 여부, 소유 marker를 재확인한다. 이후 expected-old ref 삭제와 실제 부재 관측을 수행하며 자원 removed·effect succeeded를 같은 tx에 기록한다. stable/사용자 checkout/원격 ref는 정리 대상이 아니다.
+
+삭제 발송 전 소유 marker에 operation key를 남긴다. 해당 key가 이미 발송됐으면 같은 이름에 다시 삭제 명령을 보내지 않고 부재만 관측한다. 삭제 뒤 이름이 재사용됐거나 발송/재사용을 구분할 수 없으면 blocked다. 자동 retry나 일반 cleanup retry로 이 표식을 초기화하지 않는다. 별도 폐기 결정 없이 새 이름의 자원을 지우지 않는다. 삭제 성공 후 DB 실패는 같은 영수증·실제 부재·보존 증거로 복구한다. 이 구현의 통합 증명은 local FF에 한정하며 원격 squash/rebase는 I07의 제공자별 증명이 추가될 때 확장한다.
 
 ## 6. 완료 종류·실패·취소
 

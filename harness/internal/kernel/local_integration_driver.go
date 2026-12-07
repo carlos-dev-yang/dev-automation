@@ -147,6 +147,11 @@ func (d *LocalIntegrationDriver) record(ctx context.Context, e domain.Effect, r 
 		if err := tx.WriteManagedEffect(ctx, stored, e.State); err != nil {
 			return err
 		}
+		if status == "succeeded" {
+			if err := scheduleIntegrationFinalization(ctx, tx, r.RunID, current.ObservedAt); err != nil {
+				return err
+			}
+		}
 		return tx.AppendEvent(ctx, domain.Event{RunID: r.RunID, Kind: "integration.local_" + status, EntityID: string(e.ID), Payload: string(raw), CreatedAt: current.ObservedAt})
 	})
 }
@@ -166,4 +171,28 @@ func (d *LocalIntegrationDriver) settled(ctx context.Context, id domain.RunID) (
 		return nil
 	})
 	return settled, err
+}
+
+func scheduleIntegrationFinalization(ctx context.Context, tx ports.StateTx, id domain.RunID, now int64) error {
+	f, err := tx.ReadFinalization(ctx, id)
+	if err != nil {
+		return err
+	}
+	if f.Status == "complete" {
+		return nil
+	}
+	parent, err := tx.ReadEffect(ctx, f.EffectID)
+	if err != nil {
+		return err
+	}
+	if parent.Kind != "post_run_finalize" || parent.State != "executing" {
+		return nil
+	}
+	parent.ManagementDeadline = max(parent.ManagementDeadline, now+300000)
+	if err := tx.WriteManagedEffect(ctx, parent, "executing"); err != nil {
+		return err
+	}
+	f.Status = "running"
+	f.NextEligibleAt = 0
+	return tx.CASFinalization(ctx, f, f.Version)
 }

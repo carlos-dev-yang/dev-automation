@@ -28,7 +28,7 @@
 
 ## 다음 작업
 
-다음: I07 로컬 통합 근거를 I13의 branch 폐기와 연결한다. 이후 남은 managed advisory check와 복구·정리 사용자 제어를 구현한다. report는 저장 전용 인박스로 연결됐다. 호출/모델 시간 예약·정산·증액/재개는 연결됐다. 검증 결과 조회와 관측 usage 원장은 연결됐다. 이후 I07 통합 근거와 local branch 폐기, P3~P5를 진행한다. 입력/신뢰 snapshot·ContextAssembler와 로컬 실행/보존 어댑터는 구현돼 있으므로 다시 처음부터 작성하지 않는다. 아래 이력의 마지막 항목과 git 상태를 함께 확인한다.
+다음: 로컬 통합/후처리 phase 전체 검사와 독립 리뷰를 마무리한 뒤 남은 managed advisory check와 복구·정리 사용자 제어를 구현한다. report는 저장 전용 인박스로 연결됐다. 호출/모델 시간 예약·정산·증액/재개는 연결됐다. 검증 결과 조회와 관측 usage 원장은 연결됐다. 이후 I07 통합 근거와 local branch 폐기, P3~P5를 진행한다. 입력/신뢰 snapshot·ContextAssembler와 로컬 실행/보존 어댑터는 구현돼 있으므로 다시 처음부터 작성하지 않는다. 아래 이력의 마지막 항목과 git 상태를 함께 확인한다.
 
 ### 준비 완료
 
@@ -725,3 +725,11 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - effect 자체에 `local-ff-v1` 승인·후보·batch/contract·repository identity·실제 관측을 저장한다. 새 큐/Job/상태 DB를 만들지 않는다. 결과 불명은 쓰기 재발송 없이 관측하며, unknown 관측은 대기로 남겨 재시도 루프나 terminal dispatch 누락을 피한다. 전송 전 거절은 failed로 구분한다.
 - 실제 임시 daemon/HTTP/Git/OS provider helper의 quick-document worker→검사→평가→validated→owner 승인→local stable 반영 시나리오 race 통과. 사용자 checkout을 fixture에서 명시적으로 detach한 뒤 기존 checkout OID가 그대로이고 stable만 승인 후보로 전진하는지 확인했다. 실제 유료 AI/원격 PR 또는 보호 설정 검증은 아니다.
 - 초기 capability는 완료된 validated Run의 별도 로컬 반영이다. 최초 merged goal·sync/PR/remote 보호·재승인·branch 폐기는 아직 미연결이다. 원래 goal을 소급 변경하지 않으며 지원 범위를 I07 §2.2에 명시했다. 관련 integration/Git/app 집중 race·lint 통과. 전체 phase 검사는 I07/I13 연결 경계에서 수행한다.
+
+### 실제 로컬 통합 후 브랜치 폐기와 잔여물 수거
+
+- 로컬 통합 커밋 `8183898`; `d43f7c5..8183898` 독립 리뷰에서 신규 핵심 계약 위반 없음. 원격/최초 merged goal 지원은 여전히 별도다.
+- 실제 Git 테스트 선작성 Red→Green: 원본 worktree가 남아 있거나 Integration이 unknown이면 branch 삭제 거부, 통합·소유 확인 후 삭제, 같은 이름이 같은 OID로 재생성돼도 이전 key로 재삭제하지 않음.
+- 기존 daemon HTTP 시나리오를 ‘통합됐지만 awaiting_integration 잔여 branch가 남음’으로 Red 재현했다. 기존 FinalizationDriver/effects/resources에 remove_branch를 연결하고 stable 포함 관계·expected tip·worktree 부재·bundle 복원 증거를 검사한 후 Green. 결과·안정 branch는 보존하고 Run 소유 자원 모두 removed와 finalization complete를 관측한다.
+- 실제 Git+SQLite 장애 주입에서 삭제 성공 후 DB commit 실패→startup 부재 관측→최종 완료를 확인했다. 삭제 호출은 1회이며 이미 성공한 보존/워크트리 제거를 반복하지 않는다. 통합 성공 tx는 기존 부모 관리 기한을 한 번만 연장하고 새 단계 재평가를 예약한다. 일반 cleanup retry에도 통합이 확인된 branch action만 포함한다.
+- 관련 workspace/integration 집중 race·lint 통과, 실제 HTTP/OS 최종 연결 시나리오 race 통과. 이 로컬 묶음 커밋 이후 phase full을 수행한다. Docker·원격 squash/rebase·cancelled 결과 폐기·미관측 이름 재사용의 새 승인 경로는 구현 완료로 표시하지 않는다.

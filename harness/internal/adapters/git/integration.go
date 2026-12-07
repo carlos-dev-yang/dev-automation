@@ -86,3 +86,45 @@ func (c *Client) ObserveLocalIntegration(ctx context.Context, r domain.LocalInte
 	}
 	return c.ResolveCommit(ctx, r.Project.RepoPath, r.Command.StableRef)
 }
+
+func (c *Client) RefContains(ctx context.Context, repo, ref, oid string) (bool, error) {
+	if !ValidOID(oid) {
+		return false, domain.ErrInvalidRequest
+	}
+	if err := c.directRef(ctx, repo, ref); err != nil {
+		return false, err
+	}
+	tip, err := c.ResolveCommit(ctx, repo, ref)
+	if err != nil {
+		return false, err
+	}
+	out, err := c.command(ctx, "git-read-included:"+randomKey(), repo, "merge-base", "--is-ancestor", oid, tip)
+	if err != nil {
+		return false, err
+	}
+	switch out.ExitCode {
+	case 0:
+		return true, nil
+	case 1:
+		return false, nil
+	default:
+		return false, domain.ErrEvidenceUnavailable
+	}
+}
+func (c *Client) RefAbsent(ctx context.Context, repo, ref string) (bool, error) {
+	if err := c.directRef(ctx, repo, ref); err != nil {
+		return false, err
+	}
+	out, err := c.command(ctx, "git-read-absent:"+randomKey(), repo, "show-ref", "--verify", "--quiet", ref)
+	if err != nil {
+		return false, err
+	}
+	switch out.ExitCode {
+	case 0:
+		return false, nil
+	case 1:
+		return true, nil
+	default:
+		return false, domain.ErrEvidenceUnavailable
+	}
+}

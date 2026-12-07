@@ -15,6 +15,7 @@ import (
 // FinalizationDriver performs only terminal resource management. It never
 // allocates an AI Attempt, changes the Run outcome or issues integration writes.
 type FinalizationDriver struct {
+	branch    ports.BranchRemover
 	preserver ports.ResultPreserver
 	workspace ports.WorkspaceRemover
 	service   *Service
@@ -54,6 +55,9 @@ func (d *FinalizationDriver) Advance(ctx context.Context, id domain.RunID) (doma
 	for _, r := range resources {
 		if r.Kind == "worktree" && r.State != "removed" {
 			if err := d.advanceWorktree(ctx, id, r); err != nil {
+				callErrors = append(callErrors, err)
+			}
+			if err := d.advanceBranch(ctx, id, r); err != nil {
 				callErrors = append(callErrors, err)
 			}
 			continue
@@ -342,6 +346,9 @@ func (d *FinalizationDriver) Recover(ctx context.Context, id domain.RunID) error
 	for _, r := range resources {
 		if r.Kind == "worktree" && r.State == "retiring" {
 			if err := d.recoverWorktree(ctx, id, r); err != nil {
+				return err
+			}
+			if err := d.recoverBranch(ctx, id, r); err != nil {
 				return err
 			}
 			continue

@@ -167,7 +167,7 @@ func openRuntime(ctx context.Context, config RuntimeConfig, logs io.Writer) (res
 	}
 	r.integration = kernel.NewLocalIntegrationDriver(service, git)
 	r.execution = kernel.NewExecutionDriver(service, executor)
-	r.finalization = kernel.NewFinalizationDriver(service, runtimeCleaners{execution: executor, checks: checks}, kernel.WithResultPreservation(archives, spaces))
+	r.finalization = kernel.NewFinalizationDriver(service, runtimeCleaners{execution: executor, checks: checks}, kernel.WithResultPreservation(archives, spaces), kernel.WithBranchRemoval(spaces))
 	r.checks = kernel.NewCheckDriver(service, checks)
 	collector := candidate.New(evidence, spaces, git)
 	driver := kernel.NewRunDriver(service, kernel.RunDrivers{Integration: r.integration, Verification: kernel.NewVerificationDriver(service, r.checks, collector), Planning: kernel.NewPlanningDriver(service, router, spaces), Execution: r.execution, Candidate: kernel.NewCandidateDriver(service, collector), Finalization: r.finalization, Workspace: kernel.NewWorkspaceDriver(service, spaces), StableView: kernel.NewStableViewDriver(service, spaces)})

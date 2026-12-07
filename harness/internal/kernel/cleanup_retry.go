@@ -168,6 +168,21 @@ func renewCleanupChildren(ctx context.Context, tx ports.StateTx, run domain.Run,
 		case "worktree":
 			if run.Status == domain.RunDone {
 				keys = append(keys, preserveKey(r.ID), removeWorktreeKey(r.ID))
+				removal, err := tx.ReadEffectByKey(ctx, removeWorktreeKey(r.ID))
+				if err != nil && !errors.Is(err, domain.ErrNotFound) {
+					return nil, false, err
+				}
+				if err == nil && removal.State == "succeeded" {
+					var p worktreeCleanupPayload
+					if err := domain.DecodeStrict([]byte(removal.Payload), &p); err != nil {
+						return nil, false, err
+					}
+					if _, err := confirmedLocalIntegration(ctx, tx, r, p.Request.ExpectedTip); err == nil {
+						keys = append(keys, removeBranchKey(r.ID))
+					} else if !errors.Is(err, domain.ErrNotFound) && !errors.Is(err, domain.ErrConflict) {
+						return nil, false, err
+					}
+				}
 			}
 		}
 		for _, key := range keys {

@@ -66,6 +66,36 @@ func assertLocalIntegrationHTTP(t *testing.T, ctx context.Context, runtime *daem
 		case <-time.After(10 * time.Millisecond):
 		}
 	}
+	cleanupDeadline := time.Now().Add(10 * time.Second)
+	for {
+		final, err := runtime.store.ReadFinalization(ctx, run.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if final.Status == "complete" {
+			break
+		}
+		if time.Now().After(cleanupDeadline) {
+			t.Fatal("integrated Run still has owned leftovers", final)
+		}
+		select {
+		case <-ctx.Done():
+			t.Fatal(ctx.Err())
+		case <-time.After(20 * time.Millisecond):
+		}
+	}
+	resources, err := runtime.store.Resources(ctx, run.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, resource := range resources {
+		if resource.State != "removed" {
+			t.Fatal("owned resource remains", resource)
+		}
+	}
+	if refs := git("for-each-ref", "--format=%(refname)", "refs/heads/codex/"+string(run.ID)); refs != "" {
+		t.Fatal("local Run branch remains", refs)
+	}
 	if got := git("rev-parse", "refs/heads/stable"); got != command.CandidateOID {
 		t.Fatal("stable did not receive verified candidate", got)
 	}

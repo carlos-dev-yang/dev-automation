@@ -116,7 +116,11 @@ func worktreeFinalizationProgress(ctx context.Context, tx ports.StateTx, r domai
 			return false, 0, "", err
 		}
 		if e.State == "succeeded" {
-			return false, 0, "awaiting_integration", nil
+			var p worktreeCleanupPayload
+			if err := domain.DecodeStrict([]byte(e.Payload), &p); err != nil {
+				return false, 0, "", err
+			}
+			return branchCleanupProgress(ctx, tx, r, p.Request.ExpectedTip, parent, now)
 		}
 	}
 	if now >= parent.ManagementDeadline {

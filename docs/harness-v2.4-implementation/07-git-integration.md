@@ -42,7 +42,7 @@ ref 반영과 stable_view 갱신은 별개다. 실행 중 조회는 기존 detac
 
 `run integration_status`는 원래 승인, 현재 status, 실제 resulting_oid, observed_oid/at을 반환한다. 전송 전 거절은 failed이며 원격 전송/쓰기 성공을 주장하지 않는다. 실제 호출 뒤 결과/DB 기록이 불명확하면 unknown/executing을 남기고 singleton 복구에서 읽기 전용 관측으로 확인한다. 정확한 candidate tip이 확인될 때만 succeeded다. 다른 tip·base 유지·관측 실패는 unknown 대기이며 Git 쓰기를 반복하지 않는다. 정리가 먼저 완료돼도 미해결 integration을 dispatcher 스캔에서 잃지 않는다. 관측된 unknown을 오류 재시도 루프로 돌리지 않는다.
 
-`run cancel_integration`은 현재 Run version으로 아직 pending인 별도 행동만 취소한다. 발송된 행동을 취소 성공으로 꾸미지 않는다. worker 토큰에는 세 control 모두 허용하지 않는다. 첫 capability는 Run당 한 승인 동작이며 failed/unknown을 다른 command로 덮어 재발송하지 않는다. 추가 유한 재승인/명시 재관측과 처음부터 merged goal 진행은 후속이며 현재 지원으로 표시하지 않는다. 통합 성공에 따른 branch 폐기는 I13-S3의 별도 소유·보존 검증을 연결해야 하며, 이 초기 반영 기능만으로 후처리 전체 완료를 주장하지 않는다.
+`run cancel_integration`은 현재 Run version으로 아직 pending인 별도 행동만 취소한다. 발송된 행동을 취소 성공으로 꾸미지 않는다. worker 토큰에는 세 control 모두 허용하지 않는다. 첫 capability는 Run당 한 승인 동작이며 failed/unknown을 다른 command로 덮어 재발송하지 않는다. 추가 유한 재승인/명시 재관측과 처음부터 merged goal 진행은 후속이며 현재 지원으로 표시하지 않는다. local-ff-v1 통합 성공은 같은 tx에서 기존 I13 후처리 재평가를 예약한다. 소유·보존·현재 stable 포함 관계와 branch tip을 다시 확인한 뒤 로컬 Run branch를 제거한다. 원격 merge/squash/rebase의 폐기는 별도 capability이며 로컬 FF 성공으로 그 지원까지 주장하지 않는다.
 
 ## 3. Sync 상태와 멱등성
 
