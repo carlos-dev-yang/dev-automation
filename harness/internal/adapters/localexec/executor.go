@@ -82,6 +82,12 @@ func operationID(key string) string {
 func validIdentity(id domain.ExecutionIdentity) bool {
 	return id.AttemptID != "" && len(id.OperationKey) <= 256 && id.OperationKey == "attempt:"+string(id.AttemptID)
 }
+func (e *Executor) DescribeRuntime(r domain.StartRequest) (domain.RuntimeSpec, error) {
+	if !validIdentity(domain.ExecutionIdentity{AttemptID: r.AttemptID, OperationKey: r.OperationKey}) {
+		return domain.RuntimeSpec{}, domain.ErrInvalidRequest
+	}
+	return domain.RuntimeSpec{AttemptID: r.AttemptID, Adapter: "local", OperationKey: r.OperationKey, Path: filepath.Join(e.path, operationID(r.OperationKey))}, nil
+}
 func (e *Executor) Start(ctx context.Context, request domain.StartRequest) (domain.StartObservation, error) {
 	notStarted := domain.StartObservation{Outcome: "not_started"}
 	if !validIdentity(domain.ExecutionIdentity{AttemptID: request.AttemptID, OperationKey: request.OperationKey}) {
@@ -116,6 +122,17 @@ func (e *Executor) Start(ctx context.Context, request domain.StartRequest) (doma
 }
 func (e *Executor) input(ctx context.Context, r domain.StartRequest) (contextassembly.PreparedInput, error) {
 	var empty contextassembly.PreparedInput
+	if r.Runtime == nil || r.Runtime.Runtime == nil || !r.Runtime.Runtime.Valid() || r.Runtime.ID != "execution:"+string(r.AttemptID) || r.Runtime.OwnerRunID != r.RunID || r.Runtime.Kind != "local_execution" || r.Runtime.Ownership != "exclusive" || r.Runtime.CleanupPhase != "post_run" || r.Runtime.State != "creating" {
+		return empty, domain.ErrUnauthorized
+	}
+	expected, err := e.DescribeRuntime(r)
+	if err != nil {
+		return empty, err
+	}
+	expected.OwnerToken = r.Runtime.Runtime.OwnerToken
+	if expected != *r.Runtime.Runtime {
+		return empty, domain.ErrConflict
+	}
 	if !validIdentity(domain.ExecutionIdentity{AttemptID: r.AttemptID, OperationKey: r.OperationKey}) || !r.Input.Valid() || r.InputRef != r.Input.ID || r.Token == "" || r.SessionPolicy != "fresh" || r.Deadline <= time.Now().UnixMilli() {
 		return empty, domain.ErrInvalidRequest
 	}

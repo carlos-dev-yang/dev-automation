@@ -1,6 +1,7 @@
 package domain
 
 type StartRequest struct {
+	Runtime                                            *Resource
 	Input                                              ArtifactRef
 	Binding                                            ExecutionBinding
 	Resource                                           *Resource

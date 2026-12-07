@@ -23,6 +23,9 @@ func (d *ExecutionDriver) StartEffect(ctx context.Context, id domain.EffectID) e
 		return err
 	}
 	request, err := d.startRequest(ctx, claim)
+	if err == nil {
+		err = d.registerRuntime(ctx, id, &request)
+	}
 	if err != nil {
 		record, cancel := context.WithTimeout(context.WithoutCancel(ctx), d.managementTimeout)
 		defer cancel()

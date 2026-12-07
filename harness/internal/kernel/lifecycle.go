@@ -127,6 +127,9 @@ func (s *Service) RecordStart(ctx context.Context, id domain.EffectID, observati
 		x.attempt.Status = state
 		x.attempt.Handle = observation.Handle
 		x.attempt.StartOutcome = observation.Outcome
+		if err := recordRuntimeOutcome(ctx, tx, x.attempt.ID, observation.Outcome); err != nil {
+			return err
+		}
 		if state != domain.AttemptRunning {
 			x.attempt.TokenRevoked = true
 		}

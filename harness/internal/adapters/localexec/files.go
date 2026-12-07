@@ -13,6 +13,7 @@ import (
 )
 
 type executionRecord struct {
+	Runtime       domain.Resource         `json:"runtime"`
 	SchemaVersion string                  `json:"schema_version"`
 	OperationKey  string                  `json:"operation_key"`
 	AttemptID     domain.AttemptID        `json:"attempt_id"`
@@ -26,7 +27,7 @@ type executionRecord struct {
 }
 
 func (e *Executor) prepare(ctx context.Context, r domain.StartRequest, input contextassembly.PreparedInput) (executionRecord, error) {
-	record := executionRecord{SchemaVersion: "v2", OperationKey: r.OperationKey, AttemptID: r.AttemptID, Input: r.Input, Binding: r.Binding, Requested: input.Manifest.Requested, Mutable: r.Mutable, Resource: r.Resource}
+	record := executionRecord{Runtime: *r.Runtime, SchemaVersion: "v2", OperationKey: r.OperationKey, AttemptID: r.AttemptID, Input: r.Input, Binding: r.Binding, Requested: input.Manifest.Requested, Mutable: r.Mutable, Resource: r.Resource}
 	if r.Resource != nil {
 		resource := *r.Resource
 		if e.source == nil || resource.OwnerRunID != r.RunID || resource.WorkspaceID != r.Binding.WorkspaceID || resource.State != "present" || r.CWD != resource.Worktree.Path {

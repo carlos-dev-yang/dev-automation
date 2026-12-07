@@ -390,3 +390,10 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - 제거 후 재호출은 같은 marker와 실제 부재를 확인하며, 같은 경로에 새 파일/디렉터리가 들어오면 삭제하지 않는다. 이 primitive는 미머지 local branch를 남긴다. branch 폐기는 I07 증거를 받는 별도 단계다.
 - 실제 임시 Git의 bundle 복원/잘림 거부·stale tip·dirty/foreign owner 거부·반복 제거·재사용 경로 보존 테스트와 lint Green. 아직 커널의 후처리 원장/증거 저장/재시도와 조립 전이며 자동 정리가 완성됐다고 주장하지 않는다.
 - 독립 리뷰 0d9e6ec..8ae8c1b: 추가 핵심 계약 위반 없음. 읽기 전용 정적 리뷰이며 테스트/유료 CLI 인수를 대체하지 않는다.
+
+### 실행 임시 자원의 사전 소유 원장
+
+- I13 조립 중 기존 Resource schema가 worktree만 허용해 CLI 임시 자원을 생성 전에 기록하지 못하는 구조적 누락을 확인했다. migration 015에서 같은 resources 원장에 local_execution을 추가하고 이 종류만 workspace FK 없이 등록할 수 있게 했다. 새 큐/가짜 workspace를 만들지 않았다.
+- AgentExecutor.DescribeRuntime은 I/O 없이 생성 위치/operation identity를 설명한다. 커널은 별도 owner token과 현재 start effect를 묶어 creating resource를 저장한 뒤 Start를 호출한다. 임시 자원 식별은 로컬 실행 marker에도 보존하며 일회 worker 인증 토큰과 구분한다.
+- 실제 SQLite 시나리오 Red는 spawn 시점에 runtime 소유 행이 없음을 재현했다. Green에서는 Start callback 이전에 같은 Run/effect의 자원 행을 확인한다. 기존 resource migration을 적용한 임시 DB를 재오픈해 worktree owner/spec/version·reservation generation이 그대로 유지됨도 확인했다.
+- focused integration/planning/SQLite 및 lint Green. 현재 원장/생성 연결까지이며 실제 임시 파일 제거·전체 후처리 complete 판정은 계속 구현 중이다. 운영 DB는 변경하지 않았다.

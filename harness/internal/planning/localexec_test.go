@@ -120,6 +120,12 @@ func TestLocalExecutorConsumesApprovedInputAndCollectsBoundedProcessEvidence(t *
 			}
 			defer executor.Close()
 			request := domain.StartRequest{OperationKey: "attempt:local", AttemptID: "local", RunID: run.ID, Role: "reader", Purpose: "work", Token: "ephemeral-token", InputRef: ready.Manifest.ID, Input: ready.Manifest, SessionPolicy: "fresh", Deadline: time.Now().Add(5 * time.Second).UnixMilli(), Binding: domain.ExecutionBinding{RunID: run.ID, StepID: step.ID, PlanRevision: 1, PlanHash: plan.ContractHash, Role: "reader", Purpose: "work"}}
+			runtime, err := executor.DescribeRuntime(request)
+			if err != nil {
+				t.Fatal(err)
+			}
+			runtime.OwnerToken = "fixture-runtime-owner"
+			request.Runtime = &domain.Resource{ID: "execution:local", OwnerRunID: run.ID, Kind: "local_execution", Ownership: "exclusive", CleanupPhase: "post_run", State: "creating", Version: 1, Runtime: &runtime}
 			if scenario == "source_changed" {
 				request.Binding.WorkspaceID, request.Binding.Generation = workspace, generation
 				request.CWD = t.TempDir()

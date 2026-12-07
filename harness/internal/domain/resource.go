@@ -21,6 +21,7 @@ func (s WorktreeSpec) Valid(run RunID) bool {
 }
 
 type Resource struct {
+	Runtime      *RuntimeSpec `json:"runtime,omitempty"`
 	ID           string       `json:"id"`
 	OwnerRunID   RunID        `json:"owner_run_id"`
 	WorkspaceID  WorkspaceID  `json:"workspace_id"`
@@ -31,4 +32,16 @@ type Resource struct {
 	State        string       `json:"state"`
 	Version      int64        `json:"version"`
 	Worktree     WorktreeSpec `json:"worktree"`
+}
+
+type RuntimeSpec struct {
+	AttemptID    AttemptID `json:"attempt_id"`
+	Adapter      string    `json:"adapter"`
+	OperationKey string    `json:"operation_key"`
+	Path         string    `json:"path"`
+	OwnerToken   string    `json:"owner_token"`
+}
+
+func (r RuntimeSpec) Valid() bool {
+	return r.AttemptID != "" && r.Adapter != "" && r.OperationKey == "attempt:"+string(r.AttemptID) && len(r.OperationKey) <= 256 && filepath.IsAbs(r.Path) && filepath.Clean(r.Path) == r.Path && r.OwnerToken != "" && !strings.ContainsAny(r.OwnerToken, "\x00\r\n")
 }

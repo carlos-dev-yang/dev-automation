@@ -19,6 +19,10 @@ type lifecycleExecutor struct {
 	collectedIdentity       domain.ExecutionIdentity
 }
 
+func (e *lifecycleExecutor) DescribeRuntime(r domain.StartRequest) (domain.RuntimeSpec, error) {
+	return domain.RuntimeSpec{AttemptID: r.AttemptID, Adapter: "fake", OperationKey: r.OperationKey, Path: "/fixture/runtime/" + string(r.AttemptID)}, nil
+}
+
 func (e *lifecycleExecutor) Start(context.Context, domain.StartRequest) (domain.StartObservation, error) {
 	e.starts++
 	if e.onStart != nil {

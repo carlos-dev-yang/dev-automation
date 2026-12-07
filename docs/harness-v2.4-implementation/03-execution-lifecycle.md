@@ -186,3 +186,5 @@ spawn 뒤 marker 저장 실패로 disk에 PID 없는 `starting`이 남았더라�
 보고서 파일과 bounded stdout/stderr를 별도 artifact로 회수한다. 필수 출력 미완료·비정상 exit·시간 초과·잘림이 있으면 출력 JSON이 문법적으로 맞아도 정상 completed/PASS 보고로 전달하지 않는다. 저장 실패는 evidence 대기다. allocated 취소처럼 커널이 start effect 미발급을 확인한 경우에만 NotStartedConfirmed를 전달하여 프로세스 없는 회수를 완료한다. 파일/marker 부재는 그 증거가 아니다.
 
 Go helper 프로세스는 provider의 argv/stdin/환경·출력을 검증하는 인수 경계다. 유료 모델의 실제 능력/인증·MCP 연결 인수와 구분한다. 공식 참고: [CLI reference](https://developers.openai.com/codex/cli/reference/).
+
+실행 임시 경로는 `AgentExecutor.DescribeRuntime`으로 부작용 없이 해석하고, 실제 Start 이전에 같은 resources 원장에 `kind=local_execution`, Run/Attempt/operation/경로/별도 owner token을 등록한다. 이 자원은 Workspace 실행권이 아니므로 workspace FK를 만들지 않는다. start effect가 저장됐어도 runtime 원장 저장에 실패하면 spawn하지 않는다. Start의 started/unknown 관측을 자원 상태에 반영하고, I13은 이 목록과 실제 marker를 대조해 회수한다.
