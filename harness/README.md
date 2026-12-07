@@ -1,6 +1,24 @@
-# 하네스 V2.4 재구축 기반
+# 하네스 V2.4 구현
 
-2026-12-06 사용자의 전체 제거 요청에 따라 v1 Go 구현과 전용 테스트를 모두 제거했습니다. 현재 실행 가능한 하네스, CLI, MCP, HTTP 서버, Telegram 연결은 없습니다. 조회 서비스나 성공 응답용 stub도 남기지 않았습니다.
+V1 제거 후 V2.4를 Go로 구현 중입니다. 현재 CLI는 스킬 `guide/read` preview를 제공하며 SQLite 커널·실행 생명주기·검증은 내부 시나리오 테스트로 연결됐습니다. daemon·실제 AI 실행기·MCP/HTTP·원격 인수·자원 삭제는 아직 공개 실행 경로에 연결되지 않았습니다. 상세 완료 근거와 남은 작업은 [진행 기록](../docs/HARNESS_IMPLEMENTATION_PROGRESS.md)에 있습니다.
+
+## 현재 CLI
+
+저장소 루트에서:
+
+```bash
+go -C harness build -o /tmp/rd-harness ./cmd/rd-harness
+/tmp/rd-harness guide --skills-root "$PWD/skills" <<'JSON'
+{"schema_version":"v2","guide":{"role":"implementer","channel":"dev","required_ids":["impl-design-driven"],"context_budget_bytes":16384}}
+JSON
+/tmp/rd-harness read --skills-root "$PWD/skills" <<'JSON'
+{"schema_version":"v2","read":{"resource_type":"catalog"}}
+JSON
+```
+
+`--request FILE` 또는 기본 stdin으로 JSON을 전달합니다. guide 결과의 `preview=true`는 현재 checkout의 미승인 preview라는 뜻입니다. managed 실행의 활성 스냅샷으로 사용됐다는 뜻이 아닙니다. 필수 내용은 예산을 넘으면 오류이며 자동으로 자르지 않습니다. 같은 bundle ID의 reference는 해당 bytes에만 연결됩니다.
+
+현재 `check/submit/report` 및 managed 요청은 `kernel_unavailable`, 종료 코드 2입니다. standalone 조회는 DB나 dispatcher를 열지 않습니다. runtime 상태·증거·인증은 저장소 밖에 두며 구버전 운영 DB를 자동으로 열거나 이전하지 않습니다.
 
 ## 복구·참조 기준
 
@@ -50,10 +68,10 @@ git show 03e7be3:harness/internal/core/engine_test.go
 bash scripts/verify-go.sh full
 ```
 
-- 소스가 없으면 `fast/static/full/audit`는 스킬 검증, 셸·Node 구문 검사, 모듈 파싱, 린트 설정 검증을 수행하고 `SCAFFOLD ONLY`로 보고합니다.
-- 빈 모듈에서 직접 `test/build/smoke/fuzz`를 실행하면 종료 코드 2입니다. 제품 실행·검증을 대신하는 성공 응답을 만들지 않습니다.
-- 소스가 생기면 기존 기계 검증이 재개됩니다. fuzz 대상은 패키지에서 탐색하며 삭제된 함수 이름을 고정하지 않습니다.
-- 실행 패키지가 생기면 `full`에 runtime smoke가 필요합니다. `scripts/smoke-harness.sh`는 임시 작업공간·런타임만 사용해야 합니다.
-- 기존 패키지에 고정된 depguard 규칙은 제거했습니다. 새 커널의 포트·의존 관계가 정해질 때 경계 규칙과 반례를 함께 추가해야 합니다.
+- `fast`: 변경 lint/format·테스트와 필수 저장소 검사.
+- `full`: 전체 lint/vet·실제 SQL/exec 경계 반례·race·build·JSON/YAML fuzz·실제 바이너리 smoke.
+- smoke는 임시 binary/입출력만 사용하며 운영 runtime을 변경하지 않습니다. preview 성공과 managed capability 미지원 오류를 함께 확인합니다.
+- `audit`는 가용한 govulncheck/deadcode를 추가하며 도구가 없으면 미실행으로 표시합니다.
+- Node는 기존 스킬 검증 도구에만 남아 있고 하네스 runtime은 Go입니다. 검증기 전환은 동등성 확인 및 AGENTS/ADR/훅 동시 교정 이후에 수행합니다.
 
 현재 구현 기준은 [V2.4 설계](../docs/HARNESS_V2_4_DESIGN.md)와 [상세 구현 오버뷰](../docs/harness-v2.4-implementation/README.md)입니다. 과도기 제안은 [보관 목록](../docs/archive/harness/README.md)으로 이동했습니다. 스냅샷의 테스트는 새 기준에 맞는 인수 사례만 이식하며 구버전 정책을 복원하지 않습니다.

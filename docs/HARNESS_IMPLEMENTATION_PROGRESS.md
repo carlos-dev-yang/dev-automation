@@ -163,3 +163,10 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - 이름/내용/상태·버전·scope를 확인하고 duplicate/alias/deep YAML·한도 초과를 거부한다. 로컬 읽기는 skill별 os.Root 경계, 메모리 catalog는 읽은 bytes를 복사해 참조 원문을 고정한다.
 - workflow RequiredIDs가 기본 선택을 결정한다. 자동 후보 추가는 AutoSelect 명시 시에만 하며 project→stack→core/이름 순서로 결정한다. 관련 없는 스킬이 모든 작업에 자동 유입되지 않는다. 필수 본문은 자르지 않고 optional skill은 전체 단위로 제외 이유를 남긴다.
 - 아직 승인 snapshot 활성화·ContextAssembler·공개 CLI/MCP 연결 전이다. mutable checkout preview를 managed 승인 공급으로 표시하지 않는다.
+
+### I04 첫 Go CLI·공통 API
+
+- CLI 테스트 선작성 Red 후 typed 공통 API와 standalone guide/read 연결. 원문 요청은 stdin/파일 strict JSON, 결과는 JSON stdout, runtime 미연결 명령은 구조화 kernel_unavailable/종료 2다.
+- 전송 인증 문맥의 worker token은 body로 assist로 낮출 수 없다. CLI도 RD_ATTEMPT_TOKEN이 있으면 managed 경계를 유지한다. 조회만을 위해 DB/dispatcher를 초기화하지 않는다.
+- 첫 main과 함께 scripts/smoke-harness.sh를 추가. 실제 임시 바이너리로 guide·catalog read·실행 미지원 확인. `bash scripts/verify-go.sh full`에서 lint/vet/boundary/race/build/두 fuzz/실제 smoke 모두 통과했다.
+- harness/README와 오버뷰를 현재 부분 구현 상태로 맞췄다. CLI 성공을 전체 하네스 운영 가능으로 표시하지 않는다.
