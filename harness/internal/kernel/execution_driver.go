@@ -30,7 +30,7 @@ func (d *ExecutionDriver) startEffect(ctx context.Context, id domain.EffectID, s
 		err = d.registerRuntime(ctx, id, &request)
 	}
 	if err != nil {
-		record, cancel := context.WithTimeout(context.WithoutCancel(ctx), d.managementTimeout)
+		record, cancel := d.managementContext(ctx)
 		defer cancel()
 		return errors.Join(err, d.service.RecordStart(record, id, domain.StartObservation{Outcome: "not_started"}))
 	}
@@ -47,7 +47,7 @@ func (d *ExecutionDriver) startEffect(ctx context.Context, id domain.EffectID, s
 		observation.Outcome = "unknown"
 	}
 	// The effect may have started even when Start returns an error or request context expires.
-	management, cancelManagement := context.WithTimeout(context.WithoutCancel(ctx), d.managementTimeout)
+	management, cancelManagement := d.managementContext(ctx)
 	defer cancelManagement()
 	return errors.Join(startErr, d.service.RecordStart(management, id, observation))
 }
@@ -58,6 +58,9 @@ func (d *ExecutionDriver) ReconcileRun(ctx context.Context, id domain.RunID, rec
 	}
 	var failures []error
 	for _, attempt := range attempts {
+		if err := ctx.Err(); err != nil {
+			return errors.Join(append(failures, err)...)
+		}
 		if recovering {
 			if err := d.service.RecoverManagement(ctx, attempt); err != nil {
 				failures = append(failures, err)
@@ -72,7 +75,7 @@ func (d *ExecutionDriver) ReconcileRun(ctx context.Context, id domain.RunID, rec
 			}
 			continue
 		}
-		management, cancel := context.WithTimeout(context.WithoutCancel(ctx), d.managementTimeout)
+		management, cancel := d.managementContext(ctx)
 		err := d.reconcileAttempt(management, attempt, recovering)
 		cancel()
 		if err != nil {
@@ -160,12 +163,12 @@ func (d *ExecutionDriver) collect(ctx context.Context, a domain.Attempt, identit
 		return err
 	}
 	defer func() {
-		recordCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), d.managementTimeout)
+		recordCtx, cancel := d.managementContext(ctx)
 		defer cancel()
 		outErr = errors.Join(outErr, d.service.EndManagement(recordCtx, effect.ID, outErr == nil))
 	}()
 	collection, err := d.executor.Collect(ctx, identity)
-	recordCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), d.managementTimeout)
+	recordCtx, cancel := d.managementContext(ctx)
 	defer cancel()
 	ctx = recordCtx
 	if err != nil {
@@ -192,7 +195,7 @@ func (d *ExecutionDriver) stopOwned(ctx context.Context, a domain.Attempt, ident
 		return false, err
 	}
 	stopped, err := d.executor.Stop(ctx, identity, reason)
-	recordCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), d.managementTimeout)
+	recordCtx, cancel := d.managementContext(ctx)
 	defer cancel()
 	ctx = recordCtx
 	success := err == nil && (stopped.State == "exited" || stopped.State == "absent_confirmed")
@@ -233,4 +236,24 @@ func (d *ExecutionDriver) collectedResult(ctx context.Context, a domain.Attempt,
 		}
 	}
 	return result, nil
+}
+
+// DrainRun is called after dispatch has joined. It preserves Run intent and does
+// not issue claims. Its outer deadline also bounds detached recording contexts.
+func (d *ExecutionDriver) DrainRun(ctx context.Context, id domain.RunID) error {
+	deadline, ok := ctx.Deadline()
+	if !ok {
+		return domain.ErrInvalidRequest
+	}
+	return d.ReconcileRun(context.WithValue(ctx, drainDeadlineKey{}, deadline), id, true)
+}
+
+type drainDeadlineKey struct{}
+
+func (d *ExecutionDriver) managementContext(ctx context.Context) (context.Context, context.CancelFunc) {
+	deadline := time.Now().Add(d.managementTimeout)
+	if bound, ok := ctx.Value(drainDeadlineKey{}).(time.Time); ok && bound.Before(deadline) {
+		deadline = bound
+	}
+	return context.WithDeadline(context.WithoutCancel(ctx), deadline)
 }

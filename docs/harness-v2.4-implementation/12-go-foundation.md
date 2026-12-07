@@ -133,3 +133,10 @@ P2-A까지 fake/fixture는 테스트 또는 명시적 개발 설정에서만 선
 각 Slice는 변경한 패키지/계약, 선택 dependency와 Go/OS 버전, 실행한 테스트, 실패 주입 결과, 아직 지원하지 않는 capability를 남긴다. SQL/Go 예시는 인터페이스 설명과 알고리즘 골격이며 파일 전체를 그대로 복사해 완료했다고 보지 않는다. 구현에서는 실제 import·오류 경로·migration FK/제약·fixture를 완성한다.
 
 초기 성능 계측은 접수/claim/DB lock 대기, 실행 시작/종료 지연, 증거 쓰기, 모델/검사 시간과 입력 크기로 나눈다. LLM·검사 시간이 대부분인지 측정하기 전에 다른 언어·캐시·병렬성으로 구조를 늘리지 않는다.
+
+
+### 현재 조립의 구체화
+
+macOS `serve --config`은 위 순서로 OS 잠금·DB·evidencefs·process·workspace·localexec·공통 드라이버를 조립한다. 현재 물리 배치는 `state.sqlite`, `artifacts/`, `processes/`, `executions/`, `workspaces/`, `preservation/`이며 논리 소유권은 resource/effect가 유지한다. 경로 예시를 별도 저장소나 두 번째 상태 원본으로 구현하지 않는다.
+
+`ExecutionDriver.DrainRun`은 dispatcher가 join된 뒤 호출한다. 이미 발급된 실행을 Observe/Stop/Collect하고 allocation을 새로 실행하지 않는다. Run 사용자 취소는 생성하지 않는다. 종료 기한이 소진되면 미확인 실행과 관리 의도를 남겨 복구하며, detached 기록 context도 이 바깥 기한을 넘기지 않는다. startup 실패 시 열린 자원은 역순으로 닫고 OS 잠금은 마지막에 해제한다.

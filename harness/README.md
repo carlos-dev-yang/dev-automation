@@ -1,6 +1,6 @@
 # 하네스 V2.4 구현
 
-V1 제거 후 V2.4를 Go로 구현 중입니다. SQLite 커널·실제 로컬 CLI·공통 실행권·증거/검증·worktree 보존/후처리·고정 stable 조회와 inquiry dispatcher를 시나리오 테스트로 연결했습니다. 공개 CLI는 스킬 preview와 인증된 HTTP API client/MCP proxy를 제공합니다. `serve` 수명주기·자동 계획·다른 workflow의 dispatcher·원격 인수는 아직 조립 중이며 운영 가능한 전체 시스템 완료를 뜻하지 않습니다. 상세 완료 근거와 남은 작업은 [진행 기록](../docs/HARNESS_IMPLEMENTATION_PROGRESS.md)에 있습니다.
+V1 제거 후 V2.4를 Go로 구현 중입니다. SQLite 커널·실제 로컬 CLI·공통 실행권·증거/검증·worktree 보존/후처리·고정 stable 조회와 inquiry dispatcher를 시나리오 테스트로 연결했습니다. 공개 CLI는 스킬 preview와 인증된 HTTP API client/MCP proxy를 제공합니다. macOS `serve` 수명주기를 연결했고 자동 계획·다른 workflow의 dispatcher·원격 인수는 아직 조립 중이며 운영 가능한 전체 시스템 완료를 뜻하지 않습니다. 상세 완료 근거와 남은 작업은 [진행 기록](../docs/HARNESS_IMPLEMENTATION_PROGRESS.md)에 있습니다.
 
 ## 현재 CLI
 
@@ -82,6 +82,14 @@ bash scripts/verify-go.sh full
 
 ### 인증된 daemon client와 사용자 제어
 
-`guide/read/check/submit/report --endpoint <loopback URL> --request <JSON>`와 `mcp --endpoint <loopback URL>`는 같은 HTTP API를 사용하며 로컬 SQLite를 열지 않습니다. `run status|cancel|answer`는 별도 사용자 제어 경로이며 worker 환경에서는 거부됩니다. HTTP handler와 client는 임시 서버에서 검증했지만 이 바이너리의 `serve` 조립은 아직 진행 중입니다.
+`guide/read/check/submit/report --endpoint <loopback URL> --request <JSON>`와 `mcp --endpoint <loopback URL>`는 같은 HTTP API를 사용하며 로컬 SQLite를 열지 않습니다. `run status|cancel|answer`는 별도 사용자 제어 경로이며 worker 환경에서는 거부됩니다. macOS의 `serve --config FILE`은 OS singleton·SQLite·실제 adapter·시작 복구·HTTP/dispatcher·종료 회수를 조립합니다. 임시 runtime에서 인증 요청과 시작 실패/종료 시 잠금 반환을 검증했습니다.
 
 현재 managed 사용자 API는 원문을 보존하는 submit, read(resource_type=run), status/cancel/answer를 연결했습니다. worker bundle/check/submit 및 feedback은 후속 연결 대상이며 미지원 응답을 성공으로 해석하지 않습니다. 요청은 1 MiB, 응답 wrapper는 최대 4 MiB이며 JSON 중복·키 alias·깊이 제한은 동일하게 적용합니다. redirect에 인증을 재전달하지 않습니다.
+
+### macOS daemon 시작과 제한
+
+`rd-harness serve --config <absolute JSON file>`은 설정의 `token_env`로 운영자 토큰을 읽습니다. 설정 계약은 `internal/app/runtime_config.go`이며 runtime 경로는 저장소 밖의 별도 0700 디렉터리여야 합니다. 등록된 Codex CLI의 `--version` 및 `exec --help`를 비용 없는 subprocess로 확인한 뒤 설정의 모델/effort 목록을 사용합니다. 이 확인은 모델 접근 권한이나 유료 추론의 성공을 증명하지 않습니다.
+
+시작 시 미완료 실행을 회수하고 HTTP/dispatcher를 엽니다. 종료 신호는 새 발급을 중단하고 실행을 회수하며, 사용자 취소 의도를 만들지 않습니다. 기한 내 종료/증거를 확인하지 못하면 DB에 기존 의도와 상태를 남겨 다음 시작에 복구합니다. 스킬 preview는 이 daemon을 요구하지 않습니다.
+
+현재 자동 계획과 프로젝트/승인 snapshot의 공개 bootstrap은 미연결입니다. 새 submit만으로 전체 작업이 자동 진행된다고 표시하지 않습니다. 일반 운영 전환·기존 DB 이전은 별도 작업입니다. 초기 macOS 외 `serve`는 명시 미지원입니다.

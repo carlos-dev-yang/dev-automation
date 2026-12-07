@@ -1,0 +1,302 @@
+package app
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"net"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/carlos-dev-yang/dev-automation/harness/internal/adapters/candidate"
+	"github.com/carlos-dev-yang/dev-automation/harness/internal/adapters/daemonlock"
+	"github.com/carlos-dev-yang/dev-automation/harness/internal/adapters/evidencefs"
+	gitadapter "github.com/carlos-dev-yang/dev-automation/harness/internal/adapters/git"
+	"github.com/carlos-dev-yang/dev-automation/harness/internal/adapters/localexec"
+	"github.com/carlos-dev-yang/dev-automation/harness/internal/adapters/preservation"
+	"github.com/carlos-dev-yang/dev-automation/harness/internal/adapters/process"
+	"github.com/carlos-dev-yang/dev-automation/harness/internal/adapters/sqlite"
+	"github.com/carlos-dev-yang/dev-automation/harness/internal/adapters/workspace"
+	"github.com/carlos-dev-yang/dev-automation/harness/internal/api"
+	"github.com/carlos-dev-yang/dev-automation/harness/internal/domain"
+	"github.com/carlos-dev-yang/dev-automation/harness/internal/kernel"
+	"github.com/carlos-dev-yang/dev-automation/harness/internal/planning"
+	"github.com/carlos-dev-yang/dev-automation/harness/internal/protocol"
+	"github.com/carlos-dev-yang/dev-automation/harness/internal/trust"
+)
+
+type daemonRuntime struct {
+	config       RuntimeConfig
+	log          *slog.Logger
+	closers      []io.Closer
+	store        *sqlite.Store
+	execution    *kernel.ExecutionDriver
+	finalization *kernel.FinalizationDriver
+	dispatcher   *kernel.Dispatcher
+	handler      http.Handler
+}
+
+func (r *daemonRuntime) close() error {
+	var failures []error
+	for i := len(r.closers) - 1; i >= 0; i-- {
+		failures = append(failures, r.closers[i].Close())
+	}
+	r.closers = nil
+	return errors.Join(failures...)
+}
+func openRuntime(ctx context.Context, config RuntimeConfig, logs io.Writer) (result *daemonRuntime, outErr error) {
+	if err := config.Validate(); err != nil {
+		return nil, err
+	}
+	auth, err := protocol.OperatorAuth(config.Operator, os.Getenv(config.TokenEnv))
+	if err != nil {
+		return nil, err
+	}
+	if err := prepareRuntimeDirectory(config.StateDir); err != nil {
+		return nil, err
+	}
+	r := &daemonRuntime{config: config, log: slog.New(slog.NewJSONHandler(logs, nil))}
+	defer func() {
+		if outErr != nil {
+			outErr = errors.Join(outErr, r.close())
+		}
+	}()
+	lock, err := daemonlock.Acquire(config.StateDir)
+	if err != nil {
+		return nil, err
+	}
+	r.closers = append(r.closers, lock)
+	state, err := sqlite.Open(ctx, filepath.Join(config.StateDir, "state.sqlite"))
+	if err != nil {
+		return nil, err
+	}
+	r.closers = append(r.closers, state)
+	r.store = state
+	evidence, err := evidencefs.Open(filepath.Join(config.StateDir, "artifacts"))
+	if err != nil {
+		return nil, err
+	}
+	r.closers = append(r.closers, evidence)
+	manager, err := process.Open(filepath.Join(config.StateDir, "processes"))
+	if err != nil {
+		return nil, err
+	}
+	r.closers = append(r.closers, manager)
+	if err := probeProvider(ctx, manager, config); err != nil {
+		return nil, err
+	}
+	git, err := gitadapter.New("/usr/bin/git", manager)
+	if err != nil {
+		return nil, err
+	}
+	spaces, err := workspace.Open(filepath.Join(config.StateDir, "workspaces"), git)
+	if err != nil {
+		return nil, err
+	}
+	r.closers = append(r.closers, spaces)
+	archives, err := preservation.Open(filepath.Join(config.StateDir, "preservation"), git, spaces, evidence)
+	if err != nil {
+		return nil, err
+	}
+	r.closers = append(r.closers, archives)
+	provider := config.Provider
+	var env []string
+	for _, key := range provider.EnvNames {
+		if value, ok := os.LookupEnv(key); ok {
+			env = append(env, key+"="+value)
+		}
+	}
+	executor, err := localexec.Open(filepath.Join(config.StateDir, "executions"), manager, spaces, evidence, localexec.Config{Executable: provider.Executable, Version: provider.Version, Models: provider.Models, Efforts: provider.Efforts, Env: env})
+	if err != nil {
+		return nil, err
+	}
+	r.closers = append(r.closers, executor)
+	compiler := planning.New(evidence, []domain.ExecutorCapability{executor.Capability()})
+	service := kernel.New(state, kernel.WithEvidence(evidence), kernel.WithExecutionInputs(compiler), kernel.WithOperators([]string{config.Operator}), kernel.WithTrustValidator(trust.New(evidence)), kernel.WithProjectInspector(workspace.NewProjectInspector(git)))
+	r.execution = kernel.NewExecutionDriver(service, executor)
+	r.finalization = kernel.NewFinalizationDriver(service, executor, kernel.WithResultPreservation(archives, spaces))
+	driver := kernel.NewRunDriver(service, kernel.RunDrivers{Execution: r.execution, Candidate: kernel.NewCandidateDriver(service, candidate.New(evidence, spaces, git)), Finalization: r.finalization, Workspace: kernel.NewWorkspaceDriver(service, spaces), StableView: kernel.NewStableViewDriver(service, spaces)})
+	r.dispatcher, err = kernel.NewDispatcher(state, kernel.DispatchConfig{PollInterval: time.Duration(config.PollMillis) * time.Millisecond, Concurrency: config.ManagementConcurrency, PageSize: 100, OnError: r.report}, driver.Advance)
+	if err != nil {
+		return nil, err
+	}
+	r.handler, err = protocol.NewHandler(api.NewManaged(service, r.dispatcher.Wake), auth)
+	if err != nil {
+		return nil, err
+	}
+	return r, nil
+}
+func (r *daemonRuntime) report(id domain.RunID, err error) {
+	// Errors may originate in providers; do not log their raw strings or credentials.
+	r.log.Warn("run remains pending", "run_id", id, "code", api.ErrorResponse("", err).Error.Code)
+}
+func prepareRuntimeDirectory(path string) error {
+	// Check every existing ancestor before creating anything, including symlink targets.
+	ancestor := path
+	for {
+		if _, err := os.Lstat(ancestor); err == nil {
+			break
+		} else if !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+		parent := filepath.Dir(ancestor)
+		if parent == ancestor {
+			return domain.ErrInvalidRequest
+		}
+		ancestor = parent
+	}
+	resolved, err := filepath.EvalSymlinks(ancestor)
+	if err != nil {
+		return err
+	}
+	for p := resolved; ; p = filepath.Dir(p) {
+		if _, err := os.Lstat(filepath.Join(p, ".git")); err == nil {
+			return domain.ErrInvalidRequest
+		} else if !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+		if filepath.Dir(p) == p {
+			break
+		}
+	}
+	if err := os.MkdirAll(path, 0700); err != nil {
+		return err
+	}
+	info, err := os.Lstat(path)
+	if err != nil {
+		return err
+	}
+	if !info.IsDir() || info.Mode().Perm()&0077 != 0 {
+		return domain.ErrInvalidRequest
+	}
+	return nil
+}
+func probeProvider(ctx context.Context, manager *process.Manager, config RuntimeConfig) error {
+	for index, args := range [][]string{{"--version"}, {"exec", "--help"}} {
+		key := fmt.Sprintf("probe:%d:%d", time.Now().UnixNano(), index)
+		output, err := manager.Run(ctx, process.Spec{OperationKey: key, Executable: config.Provider.Executable, Args: args, CWD: config.StateDir, Env: []string{"PATH=/usr/bin:/bin", "LC_ALL=C"}, Timeout: 5 * time.Second, MaxOutputBytes: 64 << 10})
+		if err != nil {
+			return err
+		}
+		handle, err := manager.Lookup(ctx, key)
+		if err != nil {
+			return err
+		}
+		if err := manager.RemoveOperation(ctx, key, handle); err != nil {
+			return err
+		}
+		if !output.ExitKnown || output.ExitCode != 0 || output.Truncated || output.TimedOut {
+			return domain.ErrUnsupported
+		}
+		text := string(output.Stdout)
+		if index == 0 {
+			if strings.TrimSpace(text) != "codex-cli "+config.Provider.Version {
+				return domain.ErrUnsupported
+			}
+			continue
+		}
+		for _, flag := range []string{"--ephemeral", "--ignore-user-config", "--json", "--color", "--model", "--config", "--sandbox", "--output-schema", "--output-last-message", "--cd", "--skip-git-repo-check"} {
+			if !strings.Contains(text, flag) {
+				return domain.ErrUnsupported
+			}
+		}
+	}
+	return nil
+}
+func (r *daemonRuntime) scan(ctx context.Context, visit func(context.Context, domain.RunID) error) error {
+	var cursor domain.RunID
+	for {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		ids, err := r.store.DispatchRuns(ctx, cursor, 100)
+		if err != nil {
+			return err
+		}
+		if len(ids) == 0 {
+			return nil
+		}
+		for _, id := range ids {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+			if err := visit(ctx, id); err != nil {
+				r.report(id, err)
+			}
+			cursor = id
+		}
+	}
+}
+func (r *daemonRuntime) recover(ctx context.Context, id domain.RunID) error {
+	if err := r.execution.DrainRun(ctx, id); err != nil {
+		return err
+	}
+	run, err := r.store.ReadRun(ctx, id)
+	if err != nil {
+		return err
+	}
+	if run.Status.Terminal() {
+		return r.finalization.Recover(ctx, id)
+	}
+	return nil
+}
+func (r *daemonRuntime) serve(ctx context.Context, ready func(string)) (outErr error) {
+	defer func() { outErr = errors.Join(outErr, r.close()) }()
+	recovery, cancelRecovery := context.WithTimeout(ctx, time.Duration(r.config.ShutdownMillis)*time.Millisecond)
+	err := r.scan(recovery, r.recover)
+	cancelRecovery()
+	if err != nil {
+		return err
+	}
+	listener, err := (&net.ListenConfig{}).Listen(ctx, "tcp", r.config.Listen)
+	if err != nil {
+		return err
+	}
+	server := &http.Server{Handler: r.handler, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second, WriteTimeout: 30 * time.Second, IdleTimeout: 30 * time.Second, MaxHeaderBytes: 16 << 10}
+	served := make(chan error, 1)
+	dispatched := make(chan error, 1)
+	work, cancel := context.WithCancel(ctx)
+	defer cancel()
+	go func() { served <- server.Serve(listener) }()
+	go func() { dispatched <- r.dispatcher.Run(work) }()
+	if ready != nil {
+		ready(listener.Addr().String())
+	}
+	r.log.Info("daemon ready", "address", listener.Addr().String(), "execution_workflows", []string{"inquiry"}, "automatic_planning", false)
+	var serveErr, dispatchErr error
+	var serverDone, dispatchDone bool
+	select {
+	case <-ctx.Done():
+	case serveErr = <-served:
+		serverDone = true
+	case dispatchErr = <-dispatched:
+		dispatchDone = true
+	}
+	cancel()
+	// No driver can issue another claim after this join. Stop/collect keep their own finite recording contexts.
+	if !dispatchDone {
+		dispatchErr = <-dispatched
+	}
+	drain, cancelDrain := context.WithTimeout(context.WithoutCancel(ctx), time.Duration(r.config.ShutdownMillis)*time.Millisecond)
+	drainErr := r.scan(drain, r.execution.DrainRun)
+	shutdownErr := server.Shutdown(drain)
+	if shutdownErr != nil {
+		shutdownErr = errors.Join(shutdownErr, server.Close())
+	}
+	cancelDrain()
+	if !serverDone {
+		serveErr = <-served
+	}
+	if errors.Is(serveErr, http.ErrServerClosed) {
+		serveErr = nil
+	}
+	if errors.Is(dispatchErr, context.Canceled) {
+		dispatchErr = nil
+	}
+	return errors.Join(serveErr, dispatchErr, drainErr, shutdownErr)
+}

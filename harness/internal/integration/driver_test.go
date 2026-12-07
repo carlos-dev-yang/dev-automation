@@ -255,3 +255,94 @@ func TestReviewManagementTimeoutPersistsAndAllowsRemainingRetry(t *testing.T) {
 		t.Fatalf("retry stuck: %d %+v", executor.calls, attempts)
 	}
 }
+
+// Daemon shutdown is lifecycle management, not a user's cancellation or retry.
+func TestDrainStopsAndCollectsWithoutCancellingOrRespawningRun(t *testing.T) {
+	store, _, run := plannedRun(t)
+	ctx := context.Background()
+	fs, err := evidencefs.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer fs.Close()
+	svc := testService(store, kernel.WithEvidence(fs))
+	ids, _ := store.FindActionCandidates(ctx, 10)
+	claim, err := svc.Claim(ctx, ids[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	seedOwnedResource(t, store, run)
+	executor := &lifecycleExecutor{ref: evidence(t, fs, "shutdown output"), observation: domain.Observation{State: "running"}}
+	driver := kernel.NewExecutionDriver(svc, executor)
+	effects, _ := store.PendingEffects(ctx, 10)
+	if err := driver.StartEffect(ctx, effects[0].ID); err != nil {
+		t.Fatal(err)
+	}
+	drain, cancel := context.WithTimeout(ctx, time.Second)
+	defer cancel()
+	if err := driver.DrainRun(drain, run.ID); err != nil {
+		t.Fatal(err)
+	}
+	after, _ := store.ReadRun(ctx, run.ID)
+	attempts, _ := store.Attempts(ctx, run.ID)
+	if after.CancelRequested || after.Status.Terminal() || len(attempts) != 1 || attempts[0].ID != claim.Attempt.ID || attempts[0].Status != domain.AttemptExited || !attempts[0].CleanupComplete || executor.starts != 1 || executor.stops != 1 || executor.collects != 1 {
+		t.Fatalf("drain changed intent/lost evidence: %+v %+v %+v", after, attempts, executor)
+	}
+	if err := driver.DrainRun(drain, run.ID); err != nil {
+		t.Fatal(err)
+	}
+	if executor.starts != 1 || executor.stops != 1 || executor.collects != 1 {
+		t.Fatal("duplicate lifecycle effects")
+	}
+}
+
+type deadlineExecutor struct{ *lifecycleExecutor }
+
+func (e deadlineExecutor) Stop(ctx context.Context, _ domain.ExecutionIdentity, _ string) (domain.Observation, error) {
+	<-ctx.Done()
+	return domain.Observation{State: "unknown"}, ctx.Err()
+}
+func TestDrainDeadlineRetainsUnconfirmedAttemptForRestart(t *testing.T) {
+	store, _, run := plannedRun(t)
+	ctx := context.Background()
+	fs, err := evidencefs.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer fs.Close()
+	svc := testService(store, kernel.WithEvidence(fs))
+	ids, _ := store.FindActionCandidates(ctx, 10)
+	if _, err := svc.Claim(ctx, ids[0]); err != nil {
+		t.Fatal(err)
+	}
+	seedOwnedResource(t, store, run)
+	executor := deadlineExecutor{&lifecycleExecutor{ref: evidence(t, fs, "unconfirmed"), observation: domain.Observation{State: "running"}}}
+	driver := kernel.NewExecutionDriver(svc, executor)
+	effects, _ := store.PendingEffects(ctx, 10)
+	if err := driver.StartEffect(ctx, effects[0].ID); err != nil {
+		t.Fatal(err)
+	}
+	drain, cancel := context.WithTimeout(ctx, 30*time.Millisecond)
+	defer cancel()
+	start := time.Now()
+	if err := driver.DrainRun(drain, run.ID); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatal(err)
+	}
+	if time.Since(start) > time.Second {
+		t.Fatal("recording extended the daemon deadline")
+	}
+	after, _ := store.ReadRun(ctx, run.ID)
+	attempts, _ := store.Attempts(ctx, run.ID)
+	if after.CancelRequested || attempts[0].Status == domain.AttemptExited || attempts[0].CleanupComplete || executor.collects != 0 {
+		t.Fatal("unknown execution treated as confirmed exit", after, attempts)
+	}
+	// Recovery still sees the same execution and can finish management without respawn.
+	fresh := kernel.NewExecutionDriver(svc, executor.lifecycleExecutor)
+	if err := fresh.ReconcileRun(ctx, run.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	attempts, _ = store.Attempts(ctx, run.ID)
+	if attempts[0].Status != domain.AttemptExited || executor.starts != 1 {
+		t.Fatal("restart lost original attempt", attempts)
+	}
+}

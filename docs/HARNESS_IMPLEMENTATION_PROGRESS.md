@@ -491,3 +491,12 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - CLI의 endpoint 모드와 공식 SDK stdio MCP proxy가 동일 인증 HTTP 경로를 호출한다. 별도 SQLite/큐를 열지 않고 daemon의 오류와 Run receipt를 전달한다. run status/cancel/answer는 사용자 전용 경로다. worker token이 있으면 operator 환경 변수로 fallback하지 않는다.
 - 실제 임시 HTTP 서버·공식 SDK pipe 테스트 선작성 Red→Green: CLI request/Run receipt 전달, worker→operator 권한 대체 금지, 사용자 제어 경로 분리, MCP가 local catalog 없이 daemon을 조회, EOF join, redirect 인증 재전달 금지. 실패한 CLI를 감싼 테스트 pipe도 명시적으로 닫아 초기화 실패 시 fixture가 매달리지 않도록 교정했다.
 - 상태 응답은 기존 원문에 wrapper가 추가돼 1 MiB보다 커질 수 있어 응답에만 최대 4 MiB strict decode를 적용했다. 요청/계약은 기존 1 MiB이고 중복 키·키 표기·깊이 규칙을 완화하지 않았다. 관련 경계/race/lint 통과. 실제 serve 조립과 managed worker 기능은 계속 남아 있다.
+
+
+### I12 daemon 수명주기 첫 조립
+
+- `898fb90` 전체 검증 통과: lint/vet/boundary/race/build/fuzz/실제 preview smoke. 독립 리뷰 `5af8aef..898fb90` 신규 핵심 계약 위반 없음. 자동 계획/운영 인수를 완료로 선언하지 않음.
+- 테스트 선작성 Red(openRuntime/DrainRun 미구현)→Green: 임시 runtime에서 실제 OS singleton·SQLite·HTTP 인증 조회·중복 시작 거부·시작 실패 rollback·종료 join/잠금 반환. 실제 모델은 호출하지 않았다.
+- 등록 CLI의 버전/help를 비용 없는 subprocess로 확인한 뒤 concrete adapter를 조립한다. runtime은 저장소 밖/0700, worker의 serve 진입 거부. provider 환경에 RD_* 권한 전달 금지.
+- 종료는 dispatcher join 뒤 기존 공통 실행 관리로 Stop/Collect하며 사용자 취소로 기록하지 않는다. DrainRun의 바깥 기한은 취소 분리된 DB 기록에도 적용한다. 기한 소진 시 불명 Attempt를 성공 처리하지 않고 재시작 회수 시나리오로 확인했다.
+- app/driver 집중 race 및 전체 lint 통과. 실제 유료 provider/자동 계획/공개 bootstrap/managed worker 도구/I07/P3~P5는 남아 있다. management Git capture 정리도 후속 범위다.

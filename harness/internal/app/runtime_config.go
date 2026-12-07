@@ -6,7 +6,6 @@ import (
 	"net"
 	"path/filepath"
 	"regexp"
-	"slices"
 	"strconv"
 	"strings"
 )
@@ -64,7 +63,7 @@ func (p ProviderConfig) validate(operatorTokenEnv string) error {
 	}
 	seen := map[string]bool{}
 	for _, name := range p.EnvNames {
-		if !environmentName.MatchString(name) || seen[name] || name == operatorTokenEnv || slices.Contains([]string{"RD_ATTEMPT_TOKEN", "RD_OPERATOR_TOKEN"}, name) {
+		if !environmentName.MatchString(name) || seen[name] || name == operatorTokenEnv || strings.HasPrefix(name, "RD_") {
 			return domain.ErrInvalidRequest
 		}
 		seen[name] = true
