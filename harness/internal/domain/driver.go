@@ -24,6 +24,7 @@ type Observation struct {
 	Handle              ExecutionHandle
 }
 type ExecutionCollection struct {
+	Usage           ExecutionUsage
 	Transcript      ArtifactRef
 	Output          ArtifactRef
 	CleanupComplete bool

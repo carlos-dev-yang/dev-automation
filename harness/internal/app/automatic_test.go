@@ -217,6 +217,15 @@ func runAutomaticHTTP(t *testing.T, workflow string) {
 		if err != nil || response.Error != nil {
 			t.Fatal("validated result delivery", response, err)
 		}
+		usage, err := client.Invoke(ctx, "read", api.Request{SchemaVersion: "v2", ProjectID: "project", Read: &api.ReadRequest{ResourceType: "usage", RunID: receipt.RunID}})
+		if err != nil || usage.Error != nil {
+			t.Fatal(usage, err)
+		}
+		var usageRows []kernel.AttemptUsage
+		decodeResult(t, usage, &usageRows)
+		if len(usageRows) == 0 || !usageRows[0].Usage.ElapsedMillis.Known || !usageRows[0].Transcript.Valid() {
+			t.Fatal(usageRows)
+		}
 		var result kernel.ValidatedResult
 		decodeResult(t, response, &result)
 		if result.RunID != receipt.RunID || result.Verification.Result.Result != domain.Pass || result.Candidate.Target.Kind != domain.TargetCommit {

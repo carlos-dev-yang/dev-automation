@@ -1,0 +1,29 @@
+package localexec
+
+import (
+	"github.com/carlos-dev-yang/dev-automation/harness/internal/adapters/process"
+	"testing"
+)
+
+func TestUsageAcceptsOnlyOneUnambiguousProviderTotal(t *testing.T) {
+	good := `{"type":"turn.completed","usage":{"input_tokens":12,"cached_input_tokens":5,"output_tokens":4}}`
+	usage := observeUsage(process.Output{Stdout: []byte(good), ExitKnown: true})
+	if !usage.InputTokens.Known || usage.InputTokens.Value != 12 || usage.OutputTokens.Value != 4 || usage.CachedInputTokens.Value != 5 || usage.CostMicros.Known {
+		t.Fatal(usage)
+	}
+	for _, raw := range []string{"", `{"type":"turn.completed","usage":{"input_tokens":12}}`, `{"type":"turn.completed","usage":{"input_tokens":12,"input_tokens":1,"output_tokens":4}}`, `{"type":"turn.completed","usage":{"input_tokens":-1,"output_tokens":4}}`, good + "\n" + good, good + "\n{", `{"type":"turn.completed","usage":{"input_tokens":12,"output_tokens":4,"cached_input_tokens":13}}`, `{"type":"turn.completed","usage":{"input_tokens":9223372036854775808,"output_tokens":4}}`} {
+		got := observeUsage(process.Output{Stdout: []byte(raw), ExitKnown: true})
+		if got.InputTokens.Known || got.OutputTokens.Known || got.CostMicros.Known {
+			t.Fatal("invented usage", raw, got)
+		}
+	}
+	for _, out := range []process.Output{{Stdout: []byte(good), Truncated: true, ExitKnown: true}, {Stdout: []byte(good)}} {
+		if got := observeUsage(out); got.InputTokens.Known {
+			t.Fatal("partial stream total", got)
+		}
+	}
+	nested := `{"type":"item.completed","item":{"usage":{"input_tokens":100,"output_tokens":100}}}` + "\n" + good
+	if got := observeUsage(process.Output{Stdout: []byte(nested), ExitKnown: true}); got.InputTokens.Value != 12 {
+		t.Fatal("nested usage double-counted", got)
+	}
+}

@@ -215,6 +215,9 @@ func (s *Service) RecordStopped(ctx context.Context, id domain.AttemptID) error 
 	})
 }
 func (s *Service) RecordCollected(ctx context.Context, id domain.AttemptID, result domain.CollectedResult) error {
+	if err := s.validateCollectedUsage(ctx, result); err != nil {
+		return err
+	}
 	if result.ObservedSubmission != nil && (result.ObservedSubmission.Validate() != nil || result.ObservedSubmission.ReportRef != result.OutputRef) {
 		return domain.ErrInvalidRequest
 	}
@@ -224,6 +227,9 @@ func (s *Service) RecordCollected(ctx context.Context, id domain.AttemptID, resu
 			return err
 		}
 		if x.attempt.Status == domain.AttemptExited && x.attempt.OutputRef == result.OutputRef {
+			if x.attempt.Usage != result.Usage || x.attempt.TranscriptRef != result.TranscriptRef {
+				return domain.ErrConflict
+			}
 			return nil
 		}
 		if x.attempt.Status != domain.AttemptCollecting {
@@ -251,6 +257,7 @@ func (s *Service) RecordCollected(ctx context.Context, id domain.AttemptID, resu
 		x.attempt.TranscriptRef = result.TranscriptRef
 		x.attempt.Dirty = result.Dirty
 		x.attempt.ExitCode = result.ExitCode
+		x.attempt.Usage = result.Usage
 		if err := tx.WriteAttempt(ctx, x.attempt, domain.AttemptCollecting); err != nil {
 			return err
 		}

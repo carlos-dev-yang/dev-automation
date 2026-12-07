@@ -605,3 +605,11 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - `91f8e86..a1bffc4` 독립 리뷰는 신규 핵심 계약 위반 없음. `a1bffc4..bf682cd`는 별도 읽기 전용 리뷰 진행 중이다.
 - Red→Green: Run 소유자만 완료된 quick-code/document의 고정 후보·검증 batch를 읽는다. 최신 branch HEAD로 바꾸지 않고 candidate/step/plan/generation/계약과 실제 증거 hash·검사/A-B 판정을 확인한다. 아직 미완료·타 actor·증거 파일 손실은 성공 응답을 내지 않는다.
 - `read resource_type=result`가 answer/validated goal에 해당하는 공통 API로 연결된다. 증거 참조 반환이 원격 병합·후처리 성공을 뜻하지 않는다. 실제 HTTP 변경 결과 전달 및 integration 반례 집중 race/lint 통과.
+
+### 변경 수직 phase 전체 검사와 사용량 원장
+
+- `17f68a6` full 통과: lint/vet/실제 경계 반례/race/build/JSON fuzz/preview smoke. `a1bffc4..bf682cd` 독립 리뷰는 신규 핵심 계약 위반 없음. 결과 조회 후속은 별도 리뷰 중이다.
+- Red→Green: provider 최상위 완료 총계의 input/output/cached tokens만 기록하고 item/subagent 사용량을 중복 합산하지 않는다. 중복/부분/누락/음수/overflow는 unknown, 금액은 관측되지 않았으므로 unknown이다. stdout 원문을 보존한다.
+- 실제 OS 경과 시간을 종료 record에 고정하고 재오픈 Collect에서도 동일하게 읽는다. SQLite migration 020의 Attempt usage는 회수/호출 예산 정산과 같은 tx에서 저장하며 같은 요청 재전송은 중복 차감하지 않고 변경 usage/transcript는 conflict다. legacy 행의 미관측 값을 0 비용으로 보정하지 않는다.
+- 소유자용 `read resource_type=usage`는 Attempt별 역할/상태/usage/증거 참조만 제공한다. 실행 토큰·비공개 transcript 본문을 노출하지 않는다. token/cost 상위 예산 집행·quota 재개는 후속이며 호출 횟수만으로 이를 구현했다고 주장하지 않는다.
+- process/localexec/integration 영향 race, 실제 HTTP 변경 사용량 조회 race, 전체 lint 통과. `bf682cd..17f68a6` 결과 조회 독립 리뷰도 신규 핵심 계약 위반 없음으로 종료했다.

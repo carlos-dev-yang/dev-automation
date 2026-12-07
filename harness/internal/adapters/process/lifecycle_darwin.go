@@ -148,7 +148,7 @@ func (m *Manager) Collect(ctx context.Context, h Handle) (Output, error) {
 	if err != nil {
 		return Output{}, err
 	}
-	return Output{Stdout: out, Stderr: stderr, Truncated: r.Truncated, ExitKnown: r.ExitKnown, ExitCode: r.ExitCode, TimedOut: r.TimedOut}, nil
+	return Output{ElapsedMillis: r.ElapsedMillis, Stdout: out, Stderr: stderr, Truncated: r.Truncated, ExitKnown: r.ExitKnown, ExitCode: r.ExitCode, TimedOut: r.TimedOut}, nil
 }
 
 func (m *Manager) settleLocal(ctx context.Context, h Handle) error {

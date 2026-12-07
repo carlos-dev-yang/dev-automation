@@ -78,27 +78,34 @@ func (s *Service) invokeManaged(ctx context.Context, command string, req Request
 		s.signal()
 		return RunReceipt{run.ID, run.Status, run.Version}, nil
 	case "read":
-		if req.Read == nil || req.Guide != nil || len(req.Payload) > 0 || req.Read.RunID == "" || (req.Read.ResourceType != "run" && req.Read.ResourceType != "result") || req.Read.Guide != nil || req.Read.SkillID != "" || req.Read.Path != "" || req.Read.BundleID != "" {
-			return nil, domain.ErrInvalidRequest
-		}
-		result, err := s.status(ctx, req.Read.RunID, p.Actor)
-		if err != nil {
-			return nil, err
-		}
-		if req.ProjectID != "" && result.Run.Request.ProjectID != req.ProjectID {
-			return nil, domain.ErrConflict
-		}
-		if req.Read.ResourceType == "result" {
-			if result.Run.Request.Goal == domain.GoalValidated {
-				return s.kernel.ReadValidatedResult(ctx, req.Read.RunID, p.Actor)
-			}
-			return s.kernel.ReadAnswer(ctx, req.Read.RunID, p.Actor)
-		}
-		return result, nil
+		return s.readManaged(ctx, req, p)
 	default:
 		return nil, domain.ErrUnsupported
 	}
 }
+func (s *Service) readManaged(ctx context.Context, req Request, p Principal) (any, error) {
+	if req.Read == nil || req.Guide != nil || len(req.Payload) > 0 || req.Read.RunID == "" || (req.Read.ResourceType != "run" && req.Read.ResourceType != "result" && req.Read.ResourceType != "usage") || req.Read.Guide != nil || req.Read.SkillID != "" || req.Read.Path != "" || req.Read.BundleID != "" {
+		return nil, domain.ErrInvalidRequest
+	}
+	result, err := s.status(ctx, req.Read.RunID, p.Actor)
+	if err != nil {
+		return nil, err
+	}
+	if req.ProjectID != "" && result.Run.Request.ProjectID != req.ProjectID {
+		return nil, domain.ErrConflict
+	}
+	if req.Read.ResourceType == "usage" {
+		return s.kernel.ReadUsage(ctx, req.Read.RunID, p.Actor)
+	}
+	if req.Read.ResourceType == "result" {
+		if result.Run.Request.Goal == domain.GoalValidated {
+			return s.kernel.ReadValidatedResult(ctx, req.Read.RunID, p.Actor)
+		}
+		return s.kernel.ReadAnswer(ctx, req.Read.RunID, p.Actor)
+	}
+	return result, nil
+}
+
 func (s *Service) status(ctx context.Context, id domain.RunID, actor string) (RunStatus, error) {
 	inspected, err := s.kernel.InspectRun(ctx, id, actor)
 	if err != nil {

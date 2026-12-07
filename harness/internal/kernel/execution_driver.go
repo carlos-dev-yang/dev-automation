@@ -210,7 +210,7 @@ func (d *ExecutionDriver) stopOwned(ctx context.Context, a domain.Attempt, ident
 }
 
 func (d *ExecutionDriver) collectedResult(ctx context.Context, a domain.Attempt, collection domain.ExecutionCollection) (domain.CollectedResult, error) {
-	result := domain.CollectedResult{OutputRef: collection.Output.ID, TranscriptRef: collection.Transcript.ID, CleanupComplete: collection.CleanupComplete, Dirty: collection.Dirty, ExitCode: collection.ExitCode}
+	result := domain.CollectedResult{Usage: collection.Usage, OutputRef: collection.Output.ID, TranscriptRef: collection.Transcript.ID, CleanupComplete: collection.CleanupComplete, Dirty: collection.Dirty, ExitCode: collection.ExitCode}
 	if err := d.service.RegisterEvidence(ctx, collection.Output); err != nil {
 		return result, err
 	}

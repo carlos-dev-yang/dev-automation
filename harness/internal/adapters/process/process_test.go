@@ -29,7 +29,8 @@ func waitExited(t *testing.T, m *process.Manager, h process.Handle) process.Obse
 	}
 }
 func TestProcessCapsOutputAndKeepsExitEvidence(t *testing.T) {
-	manager, err := process.Open(t.TempDir())
+	root := t.TempDir()
+	manager, err := process.Open(root)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -46,6 +47,18 @@ func TestProcessCapsOutputAndKeepsExitEvidence(t *testing.T) {
 	}
 	if !output.ExitKnown || output.ExitCode != 7 || !output.Truncated || string(output.Stdout) != "abcd" || string(output.Stderr) != "erro" {
 		t.Fatalf("lost exit/truncation: %+v", output)
+	}
+	if !output.ElapsedMillis.Known || output.ElapsedMillis.Value < 0 {
+		t.Fatal("duration missing", output)
+	}
+	reopened, err := process.Open(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reopened.Close()
+	recovered, err := reopened.Collect(ctx, result.Handle)
+	if err != nil || recovered.ElapsedMillis != output.ElapsedMillis {
+		t.Fatal("duration lost on reopen", recovered, err)
 	}
 	if _, err := manager.Start(ctx, process.Spec{OperationKey: "bounded", Executable: "/bin/echo", CWD: t.TempDir(), Timeout: time.Second, MaxOutputBytes: 4}); err == nil {
 		t.Fatal("same operation spawned twice")

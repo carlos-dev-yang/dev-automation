@@ -6,16 +6,22 @@ import (
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/domain"
 )
 
-const attemptColumns = `id,run_id,step_id,plan_revision,coalesce(workspace_id,''),coalesce(generation,0),status,role,purpose,token_hash,token_revoked,deadline,input_ref,mutable,handle_json,output_ref,cleanup_complete,dirty,batch_id,start_outcome,exit_known,exit_code,transcript_ref`
+const attemptColumns = `id,run_id,step_id,plan_revision,coalesce(workspace_id,''),coalesce(generation,0),status,role,purpose,token_hash,token_revoked,deadline,input_ref,mutable,handle_json,output_ref,cleanup_complete,dirty,batch_id,start_outcome,exit_known,exit_code,transcript_ref,usage_json`
 
 type scanner interface{ Scan(...any) error }
 
 func scanAttempt(row scanner) (domain.Attempt, error) {
 	var a domain.Attempt
-	var handle string
-	err := row.Scan(&a.ID, &a.RunID, &a.StepID, &a.PlanRevision, &a.WorkspaceID, &a.Generation, &a.Status, &a.Role, &a.Purpose, &a.TokenHash, &a.TokenRevoked, &a.Deadline, &a.InputRef, &a.Mutable, &handle, &a.OutputRef, &a.CleanupComplete, &a.Dirty, &a.BatchID, &a.StartOutcome, &a.ExitCode.Known, &a.ExitCode.Value, &a.TranscriptRef)
+	var handle, usage string
+	err := row.Scan(&a.ID, &a.RunID, &a.StepID, &a.PlanRevision, &a.WorkspaceID, &a.Generation, &a.Status, &a.Role, &a.Purpose, &a.TokenHash, &a.TokenRevoked, &a.Deadline, &a.InputRef, &a.Mutable, &handle, &a.OutputRef, &a.CleanupComplete, &a.Dirty, &a.BatchID, &a.StartOutcome, &a.ExitCode.Known, &a.ExitCode.Value, &a.TranscriptRef, &usage)
 	if err != nil {
 		return a, mapError(err)
+	}
+	if err := domain.DecodeStrict([]byte(usage), &a.Usage); err != nil {
+		return a, err
+	}
+	if !a.Usage.Valid() {
+		return a, domain.ErrInvalidRequest
 	}
 	err = domain.DecodeStrict([]byte(handle), &a.Handle)
 	return a, err
@@ -28,7 +34,11 @@ func (t *transaction) WriteAttempt(ctx context.Context, a domain.Attempt, expect
 	if err != nil {
 		return err
 	}
-	result, err := t.tx.ExecContext(ctx, `UPDATE attempts SET status=?,token_hash=?,token_revoked=?,handle_json=?,output_ref=?,cleanup_complete=?,dirty=?,start_outcome=?,exit_known=?,exit_code=?,transcript_ref=? WHERE id=? AND status=?`, a.Status, a.TokenHash, a.TokenRevoked, string(b), a.OutputRef, a.CleanupComplete, a.Dirty, a.StartOutcome, a.ExitCode.Known, a.ExitCode.Value, a.TranscriptRef, a.ID, expected)
+	usage, err := domain.EncodeStrict(a.Usage)
+	if err != nil || !a.Usage.Valid() {
+		return domain.ErrInvalidRequest
+	}
+	result, err := t.tx.ExecContext(ctx, `UPDATE attempts SET status=?,token_hash=?,token_revoked=?,handle_json=?,output_ref=?,cleanup_complete=?,dirty=?,start_outcome=?,exit_known=?,exit_code=?,transcript_ref=?,usage_json=? WHERE id=? AND status=?`, a.Status, a.TokenHash, a.TokenRevoked, string(b), a.OutputRef, a.CleanupComplete, a.Dirty, a.StartOutcome, a.ExitCode.Known, a.ExitCode.Value, a.TranscriptRef, string(usage), a.ID, expected)
 	return changed(result, err)
 }
 

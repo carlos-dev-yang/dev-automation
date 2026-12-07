@@ -11,14 +11,15 @@ import (
 )
 
 type record struct {
-	Handle         Handle `json:"handle"`
-	State          string `json:"state"`
-	ExitKnown      bool   `json:"exit_known"`
-	ExitCode       int    `json:"exit_code"`
-	Truncated      bool   `json:"truncated"`
-	TimedOut       bool   `json:"timed_out"`
-	OutputReady    bool   `json:"output_ready"`
-	MaxOutputBytes int64  `json:"max_output_bytes"`
+	ElapsedMillis  domain.KnownInt64 `json:"elapsed_millis"`
+	Handle         Handle            `json:"handle"`
+	State          string            `json:"state"`
+	ExitKnown      bool              `json:"exit_known"`
+	ExitCode       int               `json:"exit_code"`
+	Truncated      bool              `json:"truncated"`
+	TimedOut       bool              `json:"timed_out"`
+	OutputReady    bool              `json:"output_ready"`
+	MaxOutputBytes int64             `json:"max_output_bytes"`
 }
 
 func operationID(key string) string {

@@ -65,6 +65,7 @@ type Receipt struct {
 	Submission  Submission `json:"submission"`
 }
 type CollectedResult struct {
+	Usage              ExecutionUsage
 	TranscriptRef      string
 	ObservedSubmission *Submission
 	CleanupComplete    bool

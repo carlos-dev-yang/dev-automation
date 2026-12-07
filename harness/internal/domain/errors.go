@@ -22,6 +22,6 @@ type EffectID string
 type WorkspaceID string
 
 type KnownInt64 struct {
-	Value int64
-	Known bool
+	Value int64 `json:"value"`
+	Known bool  `json:"known"`
 }

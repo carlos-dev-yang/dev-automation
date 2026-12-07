@@ -30,6 +30,7 @@ type Observation struct {
 	TimedOut            bool
 }
 type Output struct {
+	ElapsedMillis  domain.KnownInt64
 	Stdout, Stderr []byte
 	Truncated      bool
 	ExitKnown      bool

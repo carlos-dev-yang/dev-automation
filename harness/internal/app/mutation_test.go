@@ -118,6 +118,9 @@ func assertMutationRetired(t *testing.T, ctx context.Context, runtime *daemonRun
 			}
 			seenBatches[a.BatchID] = true
 		}
+		if !a.Usage.ElapsedMillis.Known || !a.Usage.InputTokens.Known || a.Usage.InputTokens.Value != 12 || a.Usage.OutputTokens.Value != 4 || a.Usage.CostMicros.Known {
+			t.Fatal("observed usage lost or invented", a.Usage)
+		}
 		if !a.CleanupComplete || a.Status != domain.AttemptExited {
 			t.Fatal(a)
 		}

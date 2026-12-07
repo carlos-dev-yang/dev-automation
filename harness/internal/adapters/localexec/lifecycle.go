@@ -97,24 +97,26 @@ func (e *Executor) Collect(ctx context.Context, id domain.ExecutionIdentity) (do
 			return result, err
 		}
 	}
+	result.Usage = observeUsage(out)
 	result.Output, err = e.save(ctx, report)
 	if err != nil {
 		return result, err
 	}
 	transcript, err := json.Marshal(struct {
-		SchemaVersion   string             `json:"schema_version"`
-		OperationKey    string             `json:"operation_key"`
-		Input           domain.ArtifactRef `json:"input"`
-		Requested       domain.RolePolicy  `json:"requested"`
-		EffectiveModel  domain.KnownString `json:"effective_model"`
-		EffectiveEffort domain.KnownString `json:"effective_effort"`
-		Stdout          []byte             `json:"stdout"`
-		Stderr          []byte             `json:"stderr"`
-		ExitKnown       bool               `json:"exit_known"`
-		ExitCode        int                `json:"exit_code"`
-		Truncated       bool               `json:"truncated"`
-		TimedOut        bool               `json:"timed_out"`
-	}{"v2", record.OperationKey, record.Input, record.Requested, domain.KnownString{}, domain.KnownString{}, out.Stdout, out.Stderr, out.ExitKnown, out.ExitCode, out.Truncated, out.TimedOut})
+		Usage           domain.ExecutionUsage `json:"usage"`
+		SchemaVersion   string                `json:"schema_version"`
+		OperationKey    string                `json:"operation_key"`
+		Input           domain.ArtifactRef    `json:"input"`
+		Requested       domain.RolePolicy     `json:"requested"`
+		EffectiveModel  domain.KnownString    `json:"effective_model"`
+		EffectiveEffort domain.KnownString    `json:"effective_effort"`
+		Stdout          []byte                `json:"stdout"`
+		Stderr          []byte                `json:"stderr"`
+		ExitKnown       bool                  `json:"exit_known"`
+		ExitCode        int                   `json:"exit_code"`
+		Truncated       bool                  `json:"truncated"`
+		TimedOut        bool                  `json:"timed_out"`
+	}{result.Usage, "v2", record.OperationKey, record.Input, record.Requested, domain.KnownString{}, domain.KnownString{}, out.Stdout, out.Stderr, out.ExitKnown, out.ExitCode, out.Truncated, out.TimedOut})
 	if err != nil {
 		return result, err
 	}

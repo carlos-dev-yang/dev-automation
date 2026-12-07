@@ -12,6 +12,7 @@ import (
 )
 
 type liveProcess struct {
+	started    time.Time
 	mu         sync.Mutex
 	record     record
 	done       chan struct{}
@@ -102,6 +103,7 @@ func (m *Manager) Start(ctx context.Context, spec Spec) (StartResult, error) {
 		return failedBeforeSpawn(stdout, stderr, r.Handle, err)
 	}
 	cmd := command(spec, stdout, stderr)
+	startedAt := time.Now()
 	if err := cmd.Start(); err != nil {
 		r.State = "not_started"
 		_, outErr := stdout.finish()
@@ -119,7 +121,7 @@ func (m *Manager) Start(ctx context.Context, spec Spec) (StartResult, error) {
 		r.State = "unknown"
 	}
 	persistErr := m.persistRecord(r)
-	p := &liveProcess{record: r, done: make(chan struct{}), persistErr: persistErr}
+	p := &liveProcess{started: startedAt, record: r, done: make(chan struct{}), persistErr: persistErr}
 	m.mu.Lock()
 	m.live[id] = p
 	m.mu.Unlock()
@@ -144,6 +146,7 @@ func (m *Manager) wait(cmd *exec.Cmd, p *liveProcess, stdout, stderr *cappedFile
 	errCut, errErr := stderr.finish()
 	p.mu.Lock()
 	p.record.State = "exited"
+	p.record.ElapsedMillis = domain.KnownInt64{Known: true, Value: time.Since(p.started).Milliseconds()}
 	p.record.ExitKnown = cmd.ProcessState != nil
 	if cmd.ProcessState != nil {
 		p.record.ExitCode = cmd.ProcessState.ExitCode()

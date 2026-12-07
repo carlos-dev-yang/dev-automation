@@ -194,3 +194,11 @@ spawn 뒤 marker 저장 실패로 disk에 PID 없는 `starting`이 남았더라�
 Go helper 프로세스는 provider의 argv/stdin/환경·출력을 검증하는 인수 경계다. 유료 모델의 실제 능력/인증·MCP 연결 인수와 구분한다. 공식 참고: [CLI reference](https://developers.openai.com/codex/cli/reference/).
 
 실행 임시 경로는 `AgentExecutor.DescribeRuntime`으로 부작용 없이 해석하고, 실제 Start 이전에 같은 resources 원장에 `kind=local_execution`, Run/Attempt/operation/경로/별도 owner token을 등록한다. 이 자원은 Workspace 실행권이 아니므로 workspace FK를 만들지 않는다. start effect가 저장됐어도 runtime 원장 저장에 실패하면 spawn하지 않는다. Start의 started/unknown 관측을 자원 상태에 반영하고, I13은 이 목록과 실제 marker를 대조해 회수한다.
+
+### 관측 usage의 첫 구현 범위
+
+로컬 CLI의 최상위 `turn.completed.usage`에서 input/output/cached input 토큰을 구분한다. 단일 완결 보고만 지원하며 중복 총계, 잘림, 누락, 음수, 범위 초과와 미지원 형식은 unknown이다. item/subagent의 usage를 총계에 더하지 않는다. 원본 stdout/stderr를 transcript 증거로 보존하고 parser 버전을 source_key에 기록한다. 실제 설치 provider에서 이 형식을 확인하는 G2와 fixture parser 통과는 구분한다.
+
+프로세스 경과 시간은 spawn 직전부터 Wait/출력 회수까지 단조 시계로 측정해 종료 record에 저장한다. 재시작으로 과거 시간이 확인되지 않으면 unknown이며 추정하지 않는다. 이 값은 provider의 청구 시간이 아니다. 금액·통화는 provider 관측/별도 승인 가격 계약 전까지 unknown이고 요청 모델 이름으로 가격을 만들어내지 않는다.
+
+현재 `attempts.usage_json`은 해당 Attempt의 단일 provider 총계 원장이다. 완료 회수·호출 예산 정산과 같은 tx에서 고정하며 `(attempt_id, source_key)`에 대응하는 같은 재전송은 재집계하지 않는다. 다른 usage/transcript로 완료 자료를 덮지 않는다. 과거 행은 `{}`(미관측)로 이전한다. 토큰·금액의 상위 예산 예약/차단 정책은 이 관측 원장과 별도 구현 단위다. 현재 호출 수 한도·필수 평가 예비분·Attempt 기한을 이를 구현했다고 대신 표현하지 않는다.
