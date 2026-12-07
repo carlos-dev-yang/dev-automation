@@ -17,21 +17,21 @@
 | 테스트 remote 인수 | 보호 규칙·신뢰 검사·PR·인수 경합 | 운영 환경 자동 적용 |
 | 운영 시범 | 실제 프로젝트·사용자 채널·전환 | 모든 미래 위험의 제거 |
 
-## 2. V2.4 T01~T22 추적표
+## 2. V2.4 T01~T25 추적표
 
 | ID | 주 담당 | 필수 반례 | 검증 수준 |
 |---|---|---|---|
 | T01 | I01/I02/I04 | 동시 동일 입력, 동일 키 다른 payload, 본문·첨부 손실 | SQLite/API |
 | T02 | I01/I02/I03 | 두 claim·두 daemon·assist 동일 공간 | SQLite/프로세스 |
-| T03 | I02/I03 | claim 후 crash, spawn 후 handle 저장 전 crash | fake + 실제 fixture |
+| T03 | I02/I03 | claim/spawn crash, verifying 진입 후 검사 발급 전·검사 완료 후 A/B 발급 전 crash, 마무리 ready 복구 | fake + 실제 fixture |
 | T04 | I02/I03/I04 | submit 응답 대기·worker 종료 상호 대기 | API/프로세스 |
 | T05 | I02/I03 | 준비 실패, 실행·검증 중 취소, timeout | fake/프로세스 |
 | T06 | I03 | child 생존, PID 식별 불명, 늦은 제출 | 프로세스 |
 | T07 | I03 | 필수 cleanup 실패, 비필수 tmp 실패, 사용자 파일 보존 | 파일시스템 |
-| T08 | I05 | 검사 중 tracked/new 파일 변경, HEAD 같지만 dirty | 임시 Git |
-| T09 | I05/I06 | B 누락·CRITICAL·schema 오류·입력 잘림·A/B 경합 | fake evaluator |
+| T08 | I05 | 검사 중 tracked/new 파일 변경, HEAD 같지만 dirty, mutating gate 등록 거부·검사 ERROR/품질 FAIL 구분 | 임시 Git |
+| T09 | I05/I06 | B 누락·CRITICAL·schema 오류·입력 잘림·A/B 경합, artifact 대상 판정·다른 hash/kind 거부, gate 단독 발급 | fake evaluator |
 | T10 | I01/I05 | 파일 성공 DB 실패, evidence 소실·변조 | SQLite/파일시스템 |
-| T11 | I08 | push한 진행의 국소 복구 commit, 영향 밖 진전, 복구 중 crash | Git/SQLite |
+| T11 | I08 | 같은 파일의 보존 Slice/통합 base, 선택 revert 충돌·불명 구간의 recovery 전환, 복구 중 crash | Git/SQLite |
 | T12 | I07 | push 반영 뒤 응답 유실, 다른 원격 tip | 임시 bare remote |
 | T13 | I07 | 직접 보호 branch push, required check 누락 | 실제 테스트 remote |
 | T14 | I07 | PASS 후 새 head, base 전진, merge 방식별 결과, Run/PR/결과 OID의 관측 이력 | provider integration |
@@ -39,10 +39,13 @@
 | T16 | I03/I07 | push/merge in-flight 취소·응답 유실 | fake + 테스트 remote |
 | T17 | I02/I06/I09 | usage unknown, child 중복 집계, 재분류 budget reset, quota 유한 대기 | policy/usage fixture |
 | T18 | I04/I06 | assist 관리 공간, 미지원 workflow·검사·kernel 없음 | API/E2E |
-| T19 | I00/I02/I04/I06 | needs_decision·늦은 답·취소 경합·같은 Run 재개 | fake + API/CLI |
+| T19 | I00/I02/I04/I06 | dirty 질문 즉시 receipt·마무리 미호출·worktree 보존, lifecycle blocker 중 답변 저장·실행 금지, 같은 Run 재개 | fake + API/CLI |
 | T20 | I03/I05/I06 | dirty/no-op/암묵적 제출·필수 보고 누락, 자동 마무리 1회·대기 분기·재시작 횟수 보존 | 임시 Git/프로세스 |
-| T21 | I01/I04/I05/I06 | 템플릿·실효 model/effort·신뢰 출처 변경 | snapshot/설정 fixture |
-| T22 | I01/I03/I06 | 보존 중 공간 재사용·bootstrap 부분 실패·캐시 범위 | SQLite/임시 공간 |
+| T21 | I01/I04/I05/I06 | 미승인 checkout 공급 금지, trust 활성화 CAS·기존 Run snapshot 유지·승인 실패, 템플릿/실효값 | snapshot/설정 fixture |
+| T22 | I01/I03/I06/I07 | worktree 분리·dirty 보존, stable 조회 중 ref 전진에도 cwd 고정·조회 공간 재사용·변조 차단, bootstrap 실패 | SQLite/임시 공간 |
+| T23 | I01/I02/I13 | terminal 기록/트리거 중간 crash, 중복 완료/merge event, 정리 실패·유한 retry·Run 결과 유지 | SQLite/fake |
+| T24 | I03/I07/I13 | merge 후 worktree/branch 실제 부재, Git bundle 복원, squash/rebase, 새 tip·dirty·경로 재사용·다른 참조 보호 | Git/파일시스템/SQLite |
+| T25 | I03/I13/컨테이너 provider | 전용/공유 자원 구분, 생성 중 crash, 엔진 불명, 삭제 성공 기록 실패; 도입 전 비활성 | fake; 도입 시 실제 테스트 엔진 |
 
 각 test fixture에는 expected state, 허용/거부한 effect, 남은 resource, budget 변화, evidence 상태를 확인한다. ‘오류가 반환됨’만 확인하고 중복 프로세스·누수·부분 상태를 놓치지 않는다.
 
@@ -50,15 +53,19 @@
 
 ### G0 — 계약
 
-I00 타입·명령·revision·권한·goal 정의가 있고 I01 스키마와 모순이 없다. 범위 변경이나 ADR 변경은 항목별로 기록한다. 구체 driver/model 같은 선택은 구현 단위 시작 시 확정하며 unknown 값을 지원했다고 표시하지 않는다.
+I00 타입·명령·revision·권한·goal 정의가 있고 I01 스키마와 모순이 없다. work/plan/gate, commit/artifact 대상, 검증 round/행동 유일성, 마무리 전이, dirty 질문 보존, stable_view/run_worktree 계약과 terminal/후처리의 원자 등록·자원 정리 단계·조회 상태를 고정한다. 범위 변경이나 ADR 변경은 항목별로 기록한다. 구체 driver/model 같은 선택은 구현 단위 시작 시 확정하며 unknown 값을 지원했다고 표시하지 않는다.
 
 ### G1 — 커널
 
-I01~I03과 I05 fake 경로가 T01~T10/T17/T18 및 T19~T22의 제어 계약 반례를 통과한다. 실제 OS/CLI 반례는 다음 게이트에서 확인한다. 중간 장애와 취소가 Workspace 실행권·비용·증거를 잃지 않는다. fake evaluator로 A/B Fan-in도 확인한다. 내부 구현은 접수→claim/취소→증거/Fan-in으로 나눌 수 있으나 일부 완료를 G1 전체 통과로 표시하지 않는다. 테이블은 I01의 물리 도입 Slice에서 만들며 Gate 요구에 쓰는 상태를 생략하지 않는다.
+I01~I03과 I05 fake 경로가 T01~T10/T17/T18 및 T19~T22의 제어 계약 반례를 통과한다. T23의 terminal/후처리 원자성·중복·부분 재개도 fake로 확인한다. 실제 OS/CLI 반례는 다음 게이트에서 확인한다. 중간 장애와 취소가 Workspace 실행권·비용·증거를 잃지 않는다. fake evaluator로 A/B Fan-in도 확인한다. 내부 구현은 접수→claim/취소→증거/Fan-in으로 나눌 수 있으나 일부 완료를 G1 전체 통과로 표시하지 않는다. 테이블은 I01의 물리 도입 Slice에서 만들며 Gate 요구에 쓰는 상태를 생략하지 않는다.
 
 ### G2 — 로컬 경량
 
-I04~I06으로 inquiry·문서·코드 요청이 실제 첫 CLI에서 끝까지 수행된다. code A/B가 이미 연결되어 있다. usage/effort/종료 지원 범위와 T19~T22의 실제 입력/공간/제출/결정 경로를 기록한다. 미지원 adapter나 workflow는 명시 오류다.
+I04~I06으로 inquiry·문서·코드 요청이 실제 첫 CLI에서 끝까지 수행된다. code A/B가 이미 연결되어 있다. usage/effort/종료 지원 범위와 T19~T22의 실제 입력/공간/제출/결정 경로를 기록한다. 실제 스킬 공급 전 신뢰 출처 활성화와 stable 조회 OID/cwd 계약을 검증한다. 미지원 adapter나 workflow는 명시 오류다.
+
+P2에는 I13의 임시 자원/worktree 정리를 실제 Git·파일시스템으로 검증하고, I07 머지 지원과 함께 T24의 branch 폐기·결과 복원·잔여물 부재를 확인한다. T25 실제 엔진 테스트는 컨테이너 도입 시 필수이며 현재는 Docker 지원을 주장하지 않는다.
+
+local stable 반영 capability는 I07의 임시 Git fixture에서 별도로 검증한다. 두 요청의 expected-old 경쟁, non-fast-forward, 사용자 checkout 거부, ref 반영 후 DB 기록 전 crash, 조회 중 view 비변경을 확인한다. 이 capability나 서버 인수 없이 `validated`를 stable 반영 완료로 보고하지 않는다.
 
 ### G2-R — 원격 인수
 

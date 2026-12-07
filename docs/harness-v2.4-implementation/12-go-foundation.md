@@ -47,6 +47,8 @@ interface는 구현을 추측해 모두 만들지 않는다. I00에 공통 의�
 rd-harness serve --config <registered-runtime-config>
 rd-harness guide|read|check|submit|report --json <request-file>
 rd-harness run status|cancel|answer|resume ...
+rd-harness run cleanup status|retry <run-id>
+rd-harness trust activate --kind settings|skills --scope ... --source ... --expected-generation ...
 rd-harness mcp --stdio
 rd-harness version
 ```
@@ -62,6 +64,7 @@ Go 설정 구조체는 `RuntimeConfig`, `ProjectRegistration`, `AdapterConfig`, 
 | 설정 | 초기 값/규칙 |
 |---|---|
 | mutable_concurrency | 1 |
+| Workspace | 변경은 Run worktree, 조회는 stable OID와 프로젝트별 재사용 stable_view; 조회마다 생성하지 않음 |
 | DB 최대 연결 | 1, idle 1. 동시성을 높이기 전 계측·경합 검증 |
 | DB busy 대기 / tx 전체 기한 | 100ms / 2s를 시작값으로 검증. busy만 최대 2회 재시도, 상위 기한 우선 |
 | HTTP 요청 본문 | 1 MiB 기본. 첨부는 본문 base64 대신 참조, 초과는 명시 오류 |

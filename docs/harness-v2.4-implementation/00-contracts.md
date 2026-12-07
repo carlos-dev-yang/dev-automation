@@ -14,7 +14,7 @@
 - `run_version`: 상태 CAS용 단조 증가 정수. 상태 변경마다 증가한다.
 - `plan_revision`: 실행 계약의 변경 번호. 단순 로그 추가·평가자 결과 도착마다 바뀌지 않는다.
 - `workspace_generation`: 해당 공간 실행권의 세대. 이전 작업의 결과가 새 점유에 적용되지 않게 한다. OS 쓰기를 중단하는 장치는 아니다.
-- `evaluation_batch_id`: 같은 후보·기준을 평가하는 A/B 묶음. A 도착으로 run_version이 바뀌어도 B를 무조건 stale로 버리지 않는다.
+- `evaluation_batch_id`: 같은 대상·기준의 검증 주기(기계 검사와 필요한 평가 역할 묶음). A 도착으로 run_version이 바뀌어도 B를 무조건 stale로 버리지 않는다.
 - `command_id`: API 명령의 멱등 키. 재전송 시 payload hash와 actor/scope를 함께 대조한다.
 - SHA는 문자열 길이 40에 고정하지 않는다. 저장소 object format을 고려한 Git OID 값으로 취급한다. 파일 내용 해시는 알고리즘을 포함해 저장한다.
 
@@ -30,11 +30,16 @@
 | Reservation | `free, held, blocked` | identity와 현재 점유를 구분. blocked는 재사용 불가 |
 | Verdict | `PASS, FAIL, ERROR, INCONCLUSIVE` | 관찰·평가 결과. 원인 분류와 별개 |
 | Effect | `pending, executing, succeeded, failed, unknown, cancelled` | 실행기 시작·Sync 등 외부 효과의 상태 |
-| Cleanup | `pending, running, complete, blocked, warning` | blocked는 필수 자원, warning은 비필수 청소 |
+| Cleanup | `pending, running, complete, blocked, warning` | execution 자원 정리 상태; 단계/정책은 resource에 기록 |
+| PostRunFinalization | `pending, running, blocked, complete` | Run terminal 이후 관리 effect 요약. Run 상태 enum에 추가하지 않음 |
 
 Run wait reason은 `decision, approval, budget, skill_review, provider_quota, process_unknown, cleanup_required, evidence_unavailable, sync_failed, unsupported_workflow, integration_required` 중 하나와 구체 detail을 가진다. 재개 명령은 사유가 해소됐는지 확인한다. 상태만 active로 바꾸는 API는 없다.
 
 Attempt는 Step에 속하고 Slice는 선택이다. planning·평가·AI inquiry도 Attempt로 비용을 기록한다. assist의 기계 검사는 사용자 목표 Run을 새로 만들지 않고 별도의 검사 operation과 actor/workspace scope로 추적한다.
+
+Step kind는 `work | plan | gate`다. work는 변경 또는 답변 산출물, plan은 계획 artifact를 만들며 worker/planner Attempt 뒤 자신의 검증 주기로 들어간다. gate는 선행 산출물을 입력으로 받으며 worker 없이 `ready → verifying`로 간다. quick-code는 work의 내부 checks/A/B, dev-feature의 최종 full/A/B는 gate 하나의 순차 검증 주기다. 기계 검사 한 개마다 Step을 만들지 않는다. gate FAIL은 생산 Step 교정/명시적 repair work Step으로 연결하고 gate에 worker를 임의 발급하지 않는다.
+
+`evaluation_batch_id`는 기계 검사부터 필요한 평가까지의 **검증 주기**를 식별한다. AI 역할이 없는 주기도 가능하며 필수 check/role 목록은 계약으로 정한다. Step별 round와 고정 대상·검사/역할 진행을 기록한다. 현재 주기의 각 `(batch, action kind, slot, retry ordinal)`은 유일하며 재시작은 새 주기를 만들지 않는다. 실제 교정으로 대상이 바뀌면 이전 주기를 무효화하고 새 round를 연다.
 
 ## 4. 목표와 결과물 계약
 
@@ -50,15 +55,27 @@ type Run struct {
     CancelRequestedAt *time.Time
 }
 
+type EvaluationTarget struct {
+    Kind string // commit | artifact; 정확히 한 payload만 허용
+    Commit *CommitTarget
+    Artifact *ArtifactTarget
+}
+type CommitTarget struct { RepoID, OID string }
+type ArtifactTarget struct { ArtifactID, ContentHash string }
+
 type CandidateRef struct {
-    RunID, StepID, WorkspaceID string
-    CommitOID string
-    PlanRevision, WorkspaceGeneration int64
+    RunID, StepID string
+    Target EvaluationTarget
+    WorkspaceID *string // repository workspace가 없는 artifact는 nil
+    PlanRevision int64
+    WorkspaceGeneration *int64
     ContractHash, CheckDefinitionHash string
 }
 ```
 
-`answer`에는 답변 artifact와 출처가 필요하다. `validated`에는 최종 인수 Verdict가 필요하다. `synced`는 지정 SHA 원격 동기화, `pr_ready`는 그 후보 PR과 필요한 인수 자료 준비, `merged`는 실제 보호 브랜치 반영 확인까지 요구한다. synced와 pr_ready만으로 merged를 보고하지 않는다. 배포 goal은 첫 버전에 없다.
+EvaluationTarget은 kind에 맞는 payload 하나만 허용한다. commit은 저장소 identity와 OID, artifact는 ready artifact ID와 알고리즘 포함 내용 hash를 검사한다. artifact에도 Run/Step/plan/contract 현재성은 적용하고, Workspace가 없다는 이유로 무효 입력을 허용하지 않는다.
+
+`answer`에는 답변 artifact와 출처가 필요하다. `validated`에는 최종 인수 Verdict가 필요하다. `synced`는 지정 SHA 원격 동기화, `pr_ready`는 그 후보 PR과 필요한 인수 자료 준비, `merged`는 등록한 stable 대상의 실제 반영 확인까지 요구한다. 대상이 원격 보호 브랜치면 PR/서버 인수 조건도 필수다. 로컬 반영을 서버 보호 검증으로 보고하지 않는다. synced와 pr_ready만으로 merged를 보고하지 않는다. 배포 goal은 첫 버전에 없다.
 
 ## 5. 공통 명령 경계
 
@@ -91,7 +108,7 @@ managed 권한은 caller identity와 opaque Attempt token을 분리한다. 토�
 
 ExecutionInputManifest는 contract_hash, 입력 snapshot 참조, 요청/실효 model·effort, adapter/version, 요청/실효 session_policy, summary 참조와 관측 한계를 가진다. 기본 session_policy는 fresh다. 고정 plan 참조와 실제 실행 차이를 연결하며 credential은 별도 주입한다. 계약 hash를 삽입한 최종 지시문은 별도 input hash를 가져 순환 참조를 피한다.
 
-WorkerSubmission은 completed 또는 needs_decision과 역할별 보고를 가진다. needs_decision에는 질문·선택지·추천·영향·진행 참조·대상 revision이 필요하다. 이는 Verdict가 아니다. ControlObservation은 통제 식별/버전·대상·observation/require_approval/block·reason·evidence·재개 조건을 가진다. 실행 오류는 별도이며 kernel이 대기/실패/교정을 선택한다. block을 전부 대기로 해석하지 않는다.
+WorkerSubmission은 completed 또는 needs_decision과 역할별 보고를 가진다. needs_decision에는 질문·선택지·추천·영향·진행 참조·대상 revision이 필요하다. 진행 참조는 known HEAD(없으면 명시적 없음)·workspace/generation·dirty 관측/보존 상태를 포함하며 commit 완료를 요구하지 않는다. dirty 질문은 submission_finalize 대상이 아니다. 질문 receipt를 먼저 보존하고 종료/회수 실패는 별도 blocker로 기록한다. 답변을 받아도 blocker 해소 전 실행하지 않는다. 이는 Verdict가 아니다. ControlObservation은 통제 식별/버전·대상·observation/require_approval/block·reason·evidence·재개 조건을 가진다. 실행 오류는 별도이며 kernel이 대기/실패/교정을 선택한다. block을 전부 대기로 해석하지 않는다.
 
 ## 7. 포트와 오류 규격
 
@@ -123,7 +140,7 @@ API 오류와 Verdict를 섞지 않는다. 기계 검사의 품질 FAIL은 정�
 | active → waiting | 실패·승인·예산 등 사유와 재개 조건 기록; 실행 중이면 먼저 정지 절차 |
 | active/planning/waiting → stopping | 취소 접수, 새 작업 금지 |
 | stopping → cancelled | 관리 실행 종료 확인, 필수 기록·정리 완료 |
-| active → done | goal 충족, 유효한 판정/필요 승인, 미확인 실행·필수 cleanup 없음 |
+| active → done | goal 충족, 유효한 판정/필요 승인, 미확인 작업 실행·필수 execution cleanup 없음 |
 | active → planning | 계약 변경; 실행 중 자원을 먼저 정리하고 영향 결과 invalidation |
 | active/planning/waiting → failed | 복구 불가/한도 소진 결정, 관리 실행 종료·필수 기록/정리 확인 |
 | waiting → active/planning | 원래 대기 사유 해소, 유효 승인·한도·현재 revision |
@@ -135,15 +152,19 @@ terminal Run을 동일 명령으로 다시 active로 만들지 않는다. 후속
 | 전이 | 원인·같이 확인할 것 |
 |---|---|
 | pending → ready | 현재 계획·선행 조건·필수 입력 충족 |
-| ready → running | claim tx에서 Attempt·budget·필요 reservation 발급 |
+| ready → running | work/plan claim tx에서 Attempt·budget·필요 reservation 발급 |
+| ready → verifying | gate의 고정 입력·실행권 확인과 검증 주기 생성, worker 없음 |
+| submitting → ready | completed의 마무리 요건 충족 시 next purpose=submission_finalize, reservation 유지·종전 writer 종료 확인 |
 | running → submitting | 제출 receipt 또는 자발 종료 결과 회수 시작. 아직 검증 아님 |
-| submitting → verifying | 종료·회수·필수 정리, 후보/보고 유효. reservation 유지 |
+| submitting → verifying | 종료·회수·필수 정리, 후보/보고 유효. 같은 tx에서 검증 주기/필수 행동 확정, 필요한 reservation 유지 |
 | running/submitting/verifying → blocked | decision/quota/증거 등 대기 사유 기록. 살아 있는 Attempt는 정지·회수, 결과 불명은 공간 blocked |
 | verifying → accepted/rejected/errored | 현재 후보의 유효 판정. PASS/FAIL/ERROR 또는 복구 불가 INCONCLUSIVE 대응을 기록 |
 | blocked/rejected/errored → ready | 대기 해소/한도 내 교정. 이전 Attempt 종료·정리 확인, 새 Attempt/필요 batch 발급 |
 | 비종료 Step → cancelled | Run 취소 의도, 해당 실행 종료·필수 정리 확인 |
 | 기존 영향 Step → invalidated | 복구/계약 변경으로 사용 불가. 실행 중이면 먼저 중지·회수 |
 | invalidated → pending | 승인된 재계획에서 재실행 대상으로 선택. 과거 판정은 무효화 기록 그대로 보존 |
+
+`ready`의 next purpose는 work/submission_finalize를 구분하며 자동 마무리 할당 한도는 claim tx에서 소비한다. 검증 자식 Attempt 발급은 Step을 running으로 되돌리지 않고 verifying 안에서 수행한다.
 
 판정 재수집만 필요하면 blocked → verifying를 허용하되 살아 있는 writer 없음·동일 후보/계약·현재 batch 조건을 확인한다. 잘못된 입력으로 전체 구현 Attempt를 다시 실행하지 않는다. 기계 오류와 품질 거절은 별도 원인을 남긴다.
 
@@ -168,8 +189,8 @@ terminal Run을 동일 명령으로 다시 active로 만들지 않는다. 후속
 
 ### 8.4 객체 조합과 자원 분류
 
-- Step verifying이면 변경성 worker는 종료·회수됐고 필요한 reservation은 held다. evaluator Attempt는 그 주기의 자식이다. unknown writer가 있으면 verifying을 계속하지 않고 blocked로 전환한다.
-- Run done/failed/cancelled에는 미확인 관리 실행·필수 cleanup이 없다. 보존 목적 Workspace 데이터는 남길 수 있다.
+- Step verifying이면 변경성 worker는 없거나 종료·회수됐고 필요한 reservation은 held다. evaluator Attempt는 그 주기의 자식이다. unknown writer가 있으면 verifying을 계속하지 않고 blocked로 전환한다.
+- Run done/failed/cancelled에는 미확인 작업 실행·필수 execution cleanup이 없다. 이후 I13의 자원 폐기 effect는 실행할 수 있다. 보존 목적 자료는 남기되 일회성 자원 부재까지 확인해야 finalization complete다. Run terminal과 후처리 등록은 같은 tx다.
 - Run stopping은 새 작업을 발급하지 않는다. 하위 Step은 중지·회수가 끝날 때까지 기존 진행 상태와 cancel intent를 유지한다.
 - Run waiting의 실행 슬롯 해제와 Workspace 해제는 다르다. 진행이 보존돼 재구성 가능할 때만 공간을 재사용한다. Run 상태/하위 전이를 같은 tx에서 갱신한다.
 - 변경성 작업은 초기 전체 1개, 평가 A/B는 같은 고정 후보에서 병렬, 독립 조회/계획은 별도 역할이다. 처음부터 N개 병렬을 구현할 필요는 없다. 관리 명령은 AI 실행 큐와 별도로 처리한다.
@@ -216,6 +237,8 @@ ID는 `crypto/rand`로 생성한 opaque 문자열이며 서로 다른 ID 타입�
 공통 오류는 domain `Code`와 `OpError{Code, Op, Cause}`로 표현하고 Error/Unwrap을 구현한다. API는 code와 정제 message만 노출한다. 구현은 `errors.Is/As`를 사용하고 문자열 contains로 stale/busy/quota를 판정하지 않는다. `context.Canceled`도 사용자 취소, daemon 종료, 시간 제한의 저장된 원인과 함께 해석한다.
 
 전이 함수는 `CheckRunTransition`, `CheckStepTransition`, `CheckAttemptTransition`처럼 현재 상태·이벤트·명시적 사실을 입력받는 순수 함수로 둔다. 함수 안에서 time.Now/DB/프로세스를 호출하지 않는다. 커널이 tx에서 현재 데이터를 읽고 같은 함수로 검사한 뒤 CAS한다. Go enum이 SQL CHECK와 서로 다른 값을 허용하지 않도록 상태 목록 fixture를 대조한다.
+
+후처리는 I13의 terminal 범위 관리 명령이며 새로운 Step/Attempt를 만들지 않는다. 읽기 응답은 Run 결과와 finalization 상태/잔여 자원/보류 사유를 분리한다. `RetryFinalization`은 사용자/운영자만 호출하며 소유·미사용·보존 전제와 현재 effect를 확인한다. cleanup 재시도는 결과 폐기 승인이나 작업 재개 권한이 아니다.
 
 ## 9. 구현 Slice와 인수
 

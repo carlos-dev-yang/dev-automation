@@ -16,13 +16,13 @@
 2. 원래 사용자 dirty 입력과 작업 결과가 구분됐는지 확인한다. 불명확하면 자동 commit/reset하지 않는다.
 3. 변경 작업은 작업자가 커밋한 HEAD를 후보로 받는다. 소스 dirty·untracked 결과·필수 보고 누락은 submission_incomplete로 처리한다. 허용된 산출물은 구분하되 `.gitignore`/훅만으로 안전성을 보장하지 않는다. 하네스가 휴리스틱으로 파일을 골라 자동 커밋하지 않는다.
 4. 종료 후 HEAD·index·source 상태를 다시 확인하고 CandidateRef와 base 대비 변경 manifest를 저장한다. 무변경 결과도 인수 계약상 정당해야 한다. exit 0은 후보 수집 계기일 뿐 PASS가 아니다.
-5. 검사가 읽을 알려진 입력과 generated output을 구분한다. 체크 전후 후보 소스가 바뀌면 새 후보로 되돌리고 필요한 마무리 Attempt에서 커밋한다. 미완료 결과 때문에 전체 구현을 무한 반복하지 않는다.
+5. 검사가 읽을 알려진 입력과 generated output을 구분한다. 정식 게이트 전후 후보 소스가 바뀌면 기존 후보를 수락하지 않는다. 검사 변경을 마무리 Attempt로 자동 커밋하지 않고 §3의 실패 분류로 보낸다. 미완료 결과 때문에 전체 구현을 무한 반복하지 않는다.
 
 P2의 submission_incomplete 기본 정책은 같은 Run/Step의 **자동 마무리 Attempt 최대 1회**다. 이전 writer 종료·필수 정리 완료, dirty 변경의 Run 귀속/승인 범위, 잔여 실행·필수 검증 예산을 확인한 뒤 새 Attempt를 발급한다. 작업은 기존 결과의 커밋·필수 보고 마무리로 제한하고 전체 기능 재구현을 지시하지 않는다. 이 Attempt도 fresh 세션·기존 계약·원래 비용 한도를 따르고 결과는 정상 검증 경로를 거친다.
 
 횟수는 해당 Step의 `submission_finalize` 목적 Attempt 할당 이력으로 영속 집계하며 claim과 함께 예약한다. 할당 후 재시작·plan revision 변경이 자동 1회를 되살리지 않는다. 다시 incomplete면 Waiting(decision), 소유/범위 불명은 즉시 decision, 예산 부족은 budget, 종료/정리 불명은 I03의 대기다. 사용자 결정 없이 자동 반복하지 않으며 추가 시도는 원인 해소·명시적 추가 허용 범위와 잔여 예산을 확인한다.
 
-inquiry는 답변 artifact를 사용한다. needs_decision의 진행 commit은 보존 자료이지 최종 후보 PASS가 아니다. 종료·보존 후 I02의 Decision 경로로 전이한다.
+inquiry와 Blueprint는 내용 hash로 고정한 artifact를 판정 대상으로 사용한다. 코드 후보만 commit을 요구한다. needs_decision의 진행 참조는 known HEAD와 dirty/보존 상태이며 최종 후보 PASS가 아니다. dirty 질문도 즉시 접수하고 I02의 Decision 경로로 연결한다. 질문 때문에 submission_finalize를 발급하지 않는다.
 
 초기에는 일반 snapshot engine이나 검증 cache를 만들지 않는다. Git OID는 결과물 identity이며 숨은 환경·ignored 입력까지 고정됐다는 뜻은 아니다. known external input은 검사 manifest에 기록하고 재현 불가 여부를 표시한다.
 
@@ -36,9 +36,12 @@ CheckSpec:
   timeout, required, expected_exit_codes
   trusted_definition_hash
   known_input_paths, allowed_output_paths
+  mutates_source: false // 정식 gate는 false만 지원; true 등록은 configuration 오류
 ```
 
 정의는 프로젝트 등록이 지정한 승인 commit/blob 또는 runtime 설정 snapshot에서 Run 시작 시 고정한다. 실행 권한·CLI/시크릿 공급·위험 하한은 runtime 정책이, 프로젝트 검사 정보는 승인 snapshot이 소유한다. 키별 우선순위/충돌 거절을 명시하고 해석 결과 hash를 저장한다. 작업 base와 신뢰 설정 revision을 구분하며 baseline off에서도 로컬 승인 출처로 시작할 수 있다. 실행 중 후보의 설정을 자동으로 재읽어 적용하지 않는다. command가 호출하는 package script/test/config의 변경은 별도 기준 변경 보고에 포함한다. 문자열 고정만으로 실제 기준까지 모두 고정했다고 주장하지 않는다.
+
+정식 gate는 check/verify 모드다. 포맷·코드 생성은 worker가 제출 전에 수행하며, 자동 수정 도구를 gate로 등록하지 않는다. allowed_output_paths는 소스 변경을 허용하는 예외가 아니고 검사 부산물만 지정한다. 명령이 소스를 바꾸면 `check_mutated_source` ERROR로 batch를 중단하고 원인/변경을 보존한다. 읽기 전용 검사로 미반영 포맷/생성 결과를 확인한 경우는 품질 FAIL이며 한도 내 일반 교정 work Attempt로 처리한다. 두 경우 모두 PASS가 아니며 소스 변경을 무조건 스킬/worker 결함으로 단정하지 않는다. 검증용 rd_check는 같은 check 모드를 사용한다.
 
 required CheckSpec이 누락되면 configuration 오류다. `OPEN_UNVERIFIED`, skipped, timed_out를 AllPassed=true로 취급하지 않는다. 선택 검사의 생략은 이유와 적용 정책을 남기고 required 목록에서 임의로 제거하지 않는다.
 
@@ -48,6 +51,8 @@ required CheckSpec이 누락되면 configuration 오류다. `OPEN_UNVERIFIED`, s
 
 quick-code: 필요한 기계 검사 → 후보 일치 확인 → A/B 병렬 → Fan-in.
 dev-feature: Slice fast → 정한 영역 checkpoint → 단계 종료 full → 최종 A/B.
+
+검증 시작 tx에서 대상·필수 검사·역할과 round를 evaluation batch로 고정한다. 커널 I02의 NextAction/AllocateNextAction이 check effect와 evaluator Attempt를 발급한다. quick work의 verifying과 독립 gate Step은 같은 코드를 사용한다. AI 평가가 없는 답변/계획의 구조·증거 점검도 같은 대상 계약을 쓰되 A/B를 자동 추가하지 않는다.
 
 평가자는 서로 다른 프로세스·세션으로 실행한다. 같은 벤더는 가능하나 구현자 session 또는 A의 내부 대화 기록을 B에 재사용하지 않는다. 공통 입력은 인수 조건·변경·필요 증거·기준/범위 변경 보고다.
 
@@ -63,7 +68,7 @@ dev-feature: Slice fast → 정한 영역 checkpoint → 단계 종료 full → 
 {
   "schema_version": "v2",
   "role": "golden_b",
-  "candidate_oid": "example-oid",
+  "target": {"kind": "commit", "commit": {"repo_id": "example-repo", "oid": "example-oid"}},
   "contract_hash": "sha256:example",
   "result": "PASS",
   "coverage": {"reviewed": ["VR-1"], "unreviewed": []},
@@ -72,7 +77,7 @@ dev-feature: Slice fast → 정한 영역 checkpoint → 단계 종료 full → 
 }
 ```
 
-빈 문자열·누락·unknown enum·음수 카운트·불일치 후보는 통과하지 않는다. B의 CRITICAL 수는 findings로부터 계산하거나 별도 카운트와 교차 검증한다. 필드 기본값 0을 ‘문제 없음’으로 쓰지 않는다. A의 필수 VR/check 누락도 INCONCLUSIVE다.
+artifact 대상은 `target.kind=artifact`와 `artifact: {artifact_id, content_hash}`를 사용한다. 서로 다른 kind/내용 hash/저장소, 둘 다 채운 payload는 거부한다. 빈 문자열·누락·unknown enum·음수 카운트·불일치 후보는 통과하지 않는다. B의 CRITICAL 수는 findings로부터 계산하거나 별도 카운트와 교차 검증한다. 필드 기본값 0을 ‘문제 없음’으로 쓰지 않는다. A의 필수 VR/check 누락도 INCONCLUSIVE다.
 
 batch 결과: 양쪽 스키마·필수 증거 유효 + 같은 후보/계약 + A PASS + B PASS + CRITICAL 0 + 커버리지/지적 일관성일 때만 PASS.
 
@@ -125,9 +130,9 @@ artifact 한도 초과는 실패이며 로그처럼 잘라서 필수 증거로 �
 | Slice | 구현 | 인수 |
 |---|---|---|
 | I05-S1 | CandidateRef·변경 manifest | T08/T20 dirty/index/새 파일·암묵적 제출·no-op·검사 중 수정 검출 |
-| I05-S2 | CheckSpec/CheckRunner | T21 신뢰 출처, 필수 명령 미설정·timeout·generated output·기준 변경 |
+| I05-S2 | CheckSpec/CheckRunner·검증 batch·행동 발급 | T03 미발급 검사 재시작, T21 신뢰 출처, 비변경 계약·필수 명령·timeout |
 | I05-S3 | evidencefs + DB 수락 | T10 file/DB 중간 장애, 없어진 증거 |
-| I05-S4 | evaluator schema·독립 batch | T09 누락·CRITICAL·잘림·A/B 순서/동시성 |
+| I05-S4 | evaluator schema·기존 검증 batch에 독립 A/B 연결 | T09 누락·CRITICAL·잘림·A/B 순서/동시성 |
 | I05-S5 | goal·권한·취소 연계 | stale 후보·late PASS가 Done/Sync 생성 못함 |
 
 P1에서는 fake CheckRunner/Evaluator로 상태 경계를, P2에서는 fixture 명령·독립 프로세스로 실제 종료·출력을 검증한다. 모든 테스트에 유료 모델 호출이 필요한 구조를 만들지 않는다.

@@ -21,11 +21,11 @@ Go 구조체로 정의한다. 외부 DSL·조건식 interpreter는 만들지 않
 
 ## 3. 세 경로
 
-| 경로 | Step | 검증·결과 |
+| 경로 | 논리 Step과 내부 진행 | 검증·결과 |
 |---|---|---|
-| inquiry | 분류/사실 확인(필요 시) → 답변 Attempt | 답변 artifact·출처·비용·오류 기록. 쓰기 gate/A/B 없음 |
-| quick-document | 짧은 계약 → 구현 → 기계 검사 → 경량 검토 | 비규범 문서 기준 통과, validated goal |
-| quick-code | 짧은 계약 → 구현 → 기계 검사 → 독립 A/B | 완전한 Fan-in 이후 validated goal |
+| inquiry | 선택 plan → 답변 work(읽기 역할) | 답변 artifact·출처·비용·오류 기록. 쓰기 gate/A/B 없음 |
+| quick-document | 선택 plan → work(구현 → 내부 검사/경량 검토) | 비규범 문서 기준 통과, validated goal |
+| quick-code | 선택 plan → work(구현 → 내부 검사/A/B) | 완전한 Fan-in 이후 validated goal |
 
 단순 catalog/reference tool call은 inquiry Run이 아니다. 사용자 목표인 분석·설명은 Run으로 관리한다. 조회로 접수했는데 쓰기가 필요해지면 같은 Run에서 재분류·필요 승인 후 진행한다.
 
@@ -38,6 +38,8 @@ quick-code eligibility: 요구사항 명확, 한 Slice, 사전 선언 범위, �
 짧은 계약에는 목표, 인수 조건, 대상 범위, 하지 않는 일, 검증 명령, 필요한 스킬, 위험 판단, 예상 비용/한도가 있다. 강한 모델이나 더 큰 effort를 선택한 이유를 남긴다.
 
 I04 ContextAssembler가 계약·bundle·schema를 조립하고 I03은 provider별 실행 입력으로 변환한다. 첫 실행부터 입력 snapshot·계약/템플릿/조립기·실효 모델/effort/session·adapter 버전을 보존한다. 기본 fresh 세션이며 교정은 구조화된 요약을 받는다.
+
+worker 지시에는 제출 전 필요한 포맷/생성·검사와 commit을 포함한다. 질문은 그 전에 할 수 있으며 안전하지 않은 commit이나 추가 AI 마무리를 질문 조건으로 요구하지 않는다.
 
 첫 모델/CLI는 운영 환경에서 하나를 선택한다. 설정에는 executable 경로, 지원 model/effort, 출력 형식, 시간 제한, usage 범위, 종료 관측 범위, 인증 공급 방식을 기록한다. 지원하지 않는 필드는 silently drop하지 않는다. 금액/usage unknown은 정상 표현이다.
 
@@ -60,7 +62,7 @@ git:
   baseline_mode: "off"         # I07 활성화 전
 ```
 
-workspace.mode(managed_directory 또는 run_worktree), 등록 경로, bootstrap 명령/기한/입력 버전, 허용 캐시, 보존 정책도 프로젝트별로 정한다. 풀/자동 GC는 요구하지 않는다. session_policy는 fresh, quota는 유한 재확인 또는 사용자 재개로 시작한다.
+workspace는 변경용 run_worktree와 프로젝트별 재사용 stable_view로 나누고 stable_ref·등록 경로, bootstrap 명령/기한/입력 버전, 허용 캐시, 보존 정책도 프로젝트별로 정한다. 풀/자동 GC는 요구하지 않는다. session_policy는 fresh, quota는 유한 재확인 또는 사용자 재개로 시작한다.
 
 이는 새 설정 스키마의 예시다. `rd-project.yaml` 기존 profile/commands는 해석 어댑터로 읽되, CLI executable·시크릿·runtime 경로를 프로젝트 후보 코드에서 자동 덮어쓰지 않는다. 예시 timeout은 보장값이나 전 프로젝트 고정값이 아니다. 실제 limit와 필수 gate 예비분이 없으면 시작하지 않는다.
 
@@ -115,7 +117,7 @@ type StepTemplate struct {
 
 fixture provider는 동일 바이너리 helper 또는 테스트용 실행 파일로 보고서/결정/quota를 반환한다. G1/G2의 대부분 실패 경로는 이 fixture로 실행한다. 실제 provider smoke는 사용량/기한을 제한해 별도로 수행하고 정상 transcript와 취소 결과를 기록한다. fixture 통과로 실제 provider 지원을 선언하지 않는다.
 
-app은 I12 순서로 구성하고 quick-code가 worker→정리→후보→checks→A/B→수락의 하나의 경로를 사용하게 한다. inquiry는 같은 비용/권한 기록을 쓰되 Workspace/코드 gate를 강제하지 않는다. CLI read/run status가 완료 goal과 wait reason을 표시하는 것까지 첫 수직 통합에 포함한다.
+app은 I12 순서로 구성하고 quick-code가 worker→정리→후보→checks→A/B→수락의 하나의 경로를 사용하게 한다. inquiry는 같은 비용/권한 기록을 사용한다. 코드 조회는 I03의 stable_view와 고정 OID, 코드가 필요 없으면 임시 cwd를 쓰며 코드 gate/A/B를 추가하지 않는다. CLI read/run status가 완료 goal과 wait reason을 표시하는 것까지 첫 수직 통합에 포함한다.
 
 ## 8. 구현 Slice와 완료
 

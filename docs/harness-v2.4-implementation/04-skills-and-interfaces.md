@@ -24,6 +24,8 @@
 
 mtime cache는 재탐색 최적화에만 쓴다. 계약의 identity는 실제 content hash다. 조회와 스냅샷 도중 파일이 변하면 안정된 읽기를 다시 시도하거나 명시 오류를 반환한다.
 
+운영 SkillProvider 입력은 승인된 Git revision 또는 확정 runtime snapshot의 fs.FS다. 작업 checkout을 그대로 읽어 managed bundle을 만들지 않는다. 같은 저장소에 source와 작업 worktree가 있어도 immutable object/snapshot을 읽으면 허용한다. standalone preview는 변경 중 파일을 볼 수 있지만 unapproved로 표시하고 managed 활성 공급과 구분한다.
+
 ## 3. 기존 스킬과 reference
 
 dev는 draft를 포함하고 prod는 official만 선택한다. 섹션 등급 표기가 없는 기존 공식 스킬은 필수 내용이 없다고 추정하지 않는다. 초기에는 본문 전체를 보수적으로 필수로 취급하고, 예산에 안 맞으면 조합/작업 재구성을 요청한다. 공식 스킬을 이 구현 작업에서 무단 개정하지 않는다.
@@ -39,6 +41,12 @@ I04가 공통 조립을 소유한다. 입력은 고정 계약·역할·bundle·a
 manifest에 계약/템플릿/조립기/schema/bundle 버전과 입력 snapshot·요약 참조를 연결한다. 실행기가 확인한 실효 model/effort/session/adapter 버전은 관측 기록으로 이어 붙인다. 요청값을 실제 적용값으로 추정하지 않고 unknown/미지원 상태를 보존한다. credential은 실행 때 별도 주입하며 snapshot/로그에 저장하지 않는다. canonical 계약 hash를 먼저 만들고 이를 포함한 최종 입력에는 별도 hash를 쓴다.
 
 작업자 보고는 변경 의도·진행/후보 참조·실행한 검증·알려진 위험을 포함하고, needs_decision에는 질문/선택지/추천/영향을 더한다. 평가자 입력은 인수 기준·후보 변경·필요 증거·기준 변경 보고이며 구현자의 비공개 세션을 전달하지 않는다.
+
+### 3.2 신뢰 출처 활성화
+
+P2 실제 공급 연결 전에 사용자/운영 API `ActivateTrustSource`를 제공한다. 입력은 source kind(settings/skills), project/global scope, 승인된 immutable ref/hash, expected activation generation, 승인 근거·사유다. snapshot 존재·schema/필수 내용·권한을 확인하고 현재 포인터와 activation event를 CAS로 함께 갱신한다. 검증 실패는 기존 포인터를 유지한다. runtime executable/credential/위험 하한의 권한 경계를 이 명령으로 우회하지 않는다.
+
+새 Run은 접수 시 활성 참조를 고정한다. 기존 Run 변경은 명시적 재계획이며 단순 파일 수정·branch 이동·발행만으로 활성화하지 않는다. official 스킬은 기존 PR/사람 검토 규칙을 유지한다. 보호 브랜치 병합을 모든 프로젝트의 필수 조건으로 만들지 않고, 승인된 로컬 snapshot도 허용한다. 발행 승인과 활성화 승인은 같은 사용자 명령에서 묶을 수 있지만 기록과 scope는 구분한다.
 
 ## 4. 다섯 출입구와 모드
 
@@ -81,6 +89,8 @@ actor identity는 신뢰하는 transport 인증에서 얻는다. body actor를 �
 
 구체 HTTP route는 `/v1/guide|read|check|submit|report`를 유지하고 payload schema_version으로 새 계약을 구분한다. 구버전 상태/DTO와 호환된다고 자동 주장하지 않는다. 신규 상태 조회는 read의 resource_type으로 표현한다. error에 시크릿·호스트 전체 환경을 넣지 않는다.
 
+Run 상태 read는 작업 결과와 I13 finalization 상태·보류 사유·잔여 자원 요약을 함께 제공한다. cleanup status/retry는 사용자 API로만 노출하고 managed worker의 5개 도구에 삭제/재시도 권한을 추가하지 않는다. RetryFinalization은 같은 후처리 effect를 깨우며 새 Run을 접수하지 않는다.
+
 ## 6. 조립과 최소 운영
 
 CLI 로컬 guide/read는 SkillProvider만 연결할 수 있다. 이 경우 check/submit·managed 상태 전이는 `kernel_unavailable`다. 5개 출입구 이름은 유지하고 지원 capability를 명확히 표시한다. 성공 stub은 없다.
@@ -91,7 +101,7 @@ stdio MCP는 스킬 조회 전용으로 시작하거나 활성 daemon의 API pro
 
 ## Go 구현 명세
 
-`skillset`은 `fs.FS` 기반 catalog reader·YAML parser·선택/조합 함수로 분리한다. 운영에서는 승인된 root의 파일 reader, 테스트에서는 fstest.MapFS/임시 디렉터리를 쓴다. 테스트용 in-memory FS만으로 symlink/권한 인수를 끝내지 않는다. 목록은 이름으로 정렬하고 동점 선택 규칙을 명시한다.
+`skillset`은 `fs.FS` 기반 catalog reader·YAML parser·선택/조합 함수로 분리한다. 운영에서는 승인된 불변 snapshot root 또는 Git object 기반 reader, 테스트에서는 fstest.MapFS/임시 디렉터리를 쓴다. 테스트용 in-memory FS만으로 symlink/권한 인수를 끝내지 않는다. 목록은 이름으로 정렬하고 동점 선택 규칙을 명시한다.
 
 선택 cache는 immutable catalog snapshot을 mutex/RWMutex로 교체한다. lock을 잡은 채 파일 전체 읽기·모델 호출을 하지 않는다. mtime은 재탐색 힌트이고 반환 bundle identity는 실제 bytes/hash다. reference 경로는 clean + canonical root 포함 검사로 검증하고, 존재하지 않는 참조·symlink 탈출은 오류다. 같은 사용자 호스트의 모든 TOCTOU 공격 방어를 주장하지 않는다.
 

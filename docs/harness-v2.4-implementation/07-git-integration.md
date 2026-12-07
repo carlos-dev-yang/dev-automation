@@ -16,14 +16,23 @@
 |---|---|
 | remote_identity | URL뿐 아니라 접근 대상 저장소 식별. 로그에서 자격 정보 제거 |
 | work_branch_pattern | 허용된 작업 branch prefix/Run 연결 |
-| protected_targets | 기준점으로 사용할 branch 이름/패턴 |
+| stable_target | 조회 기준 repository/ref와 local/remote 종류, 인수 정책 |
+| protected_targets | 원격 기준점으로 사용할 branch 이름/패턴 |
 | baseline_mode | `off`, `manual`, `enforced` |
 | required_checks | 기계 검사·harness acceptance 검사와 신뢰 출처 |
 | approval_policy | 사람의 행동·후보 승인 조건, bypass 처리 |
 | merge_strategy | 첫 제공자가 실제 확인할 merge/squash/rebase 중 선택 |
 | policy_version / checked_at | 검증한 서버 규칙과 유효 조건 |
 
-off는 로컬/작업 브랜치 결과만 제공한다. manual은 사람 인수 운영이며 자동 강제 보장을 주장하지 않는다. enforced는 실제 규칙과 검사 출처 연결을 확인한 상태다. 인증된 actor가 규칙을 우회할 수 있거나 설정을 확인 못하면 자동 승격하지 않는다.
+off는 원격 보호의 강제 보장이 없는 상태이며 로컬/작업 브랜치 결과만 제공한다. 등록된 local stable 반영 권한은 §2.1에서 별도로 확인한다. manual은 사람 인수 운영이며 자동 강제 보장을 주장하지 않는다. enforced는 실제 규칙과 검사 출처 연결을 확인한 상태다. 인증된 actor가 규칙을 우회할 수 있거나 설정을 확인 못하면 자동 승격하지 않는다.
+
+### 2.1 stable 대상과 반영
+
+stable은 프로젝트가 지정한 조회 기준 branch이며 작업 branch와 분리한다. IntegrationPolicy에 stable target의 repository/ref, local 또는 remote 종류, 인수 정책을 기록한다. Run의 구현·교정·충돌 해결은 모두 worktree에서 하고, worker 종료만으로 stable을 전진시키지 않는다. validated/synced/pr_ready는 각각의 goal까지만 완료하며 stable 반영까지 요청했다면 merged goal로 실제 결과를 확인한다.
+
+원격 stable은 아래 PR 인수 경로를 사용한다. 로컬 stable 반영 capability는 I07에서 별도 인수하며 초기 자동 경로는 검증된 후보로의 fast-forward만 허용한다. final Verdict·정확한 candidate·현재 stable의 expected OID·행동 권한을 effect로 기록하고, 후보가 그 base를 포함하며 필요한 통합 검증이 유효한지 확인한 뒤 ref를 expected-old CAS로 갱신한다. base가 달라졌거나 non-fast-forward면 integration_required로 대기한다. 사용자 checkout에 체크아웃된 branch를 뒤에서 옮기지 않는다. 미지원이면 명시적 대기이며 보호 브랜치 규칙을 피하려고 local 방식으로 바꾸지 않는다.
+
+ref 반영과 stable_view 갱신은 별개다. 실행 중 조회는 기존 detached OID를 유지하고, 다음 조회는 공간 점유를 확보한 뒤 새 OID로 준비한다. 반영 성공/응답 유실/취소 경합은 effect 재관측으로 확인하고 resulting_oid·관측 시각을 Integration에 남긴다. local은 PR 필드가 없으며 서버 보호를 뜻하지 않는다. baseline_mode는 원격 보호의 보장 수준이고 local stable 설정을 자동으로 enforced로 만들지 않는다.
 
 ## 3. Sync 상태와 멱등성
 
@@ -64,6 +73,10 @@ final Verdict + candidate
 Integration 기록: run_id, repository identity, PR identity/URL, head_oid, base_oid, tested_target_oid/tree, contract_hash, final_verdict_ids, evidence_manifest, decision_ids, required_check observations, resulting_oid, merge_strategy, merged_at, observed_at, policy_version, exception 여부.
 
 P2 원격 연계를 사용하는 시점부터 이 연결을 저장해 P4가 해당 Run 이후 변경을 조회할 출발점으로 사용한다. PR 접수/조회 시 identity와 관측값을 기록하고 실제 병합 확인 때 resulting_oid/merged_at을 채운다. 후보 OID를 결과 OID로 추정하지 않으며 PR 없음·미병합·상태 미확인을 구분한다. 갱신 시 과거 head/base·관측 출처는 이력으로 보존한다. `pr_ready`에서 종료된 Run의 나중 병합은 권한 있는 명시적 조회 또는 P4 조회에서 관측 자료로 추가할 수 있지만 종료된 Run을 재실행하거나 원래 완료 goal을 소급 변경하지 않는다. 상시 감시기는 P2 필수가 아니다.
+
+### 4.1 실제 머지 확인 후 로컬 정리
+
+Integration의 실제 resulting_oid/merge 관계를 확인한 뒤 terminal 전이 또는 늦은 merge 관측과 함께 [I13 후처리](13-post-run-finalization.md)를 예약한다. 로컬 Run worktree·작업 branch를 자동 정리하며, 보존 자료 확정·현재 tip·다른 참조/사용 여부를 재확인한다. squash/rebase 후보의 Git object도 독립 보존한 뒤 삭제한다. merge API 요청 성공이나 PR closed만으로 폐기를 시작하지 않는다. 원격 branch/PR 삭제는 이 트리거에 포함하지 않는다.
 
 ## 5. 신뢰하는 acceptance 검사
 

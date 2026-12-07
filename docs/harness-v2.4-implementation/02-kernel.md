@@ -27,20 +27,23 @@ ready 조건: Step ready, next_eligible_at 도달, 선행 Step 충족, 현재 re
 ```text
 DispatchTick:
   reconcile 완료/서비스 ready 여부 확인
-  candidate := QueryReadyStep()
-  transaction:
-    reload run/step
-    assert allowed run-state/role + current plan + no cancel + dependencies
-    workspace가 필요한 역할은 reservation 획득 또는 기존 검증 주기의 허용 역할 확인
-    reserve budget (필수 gate 예비분 침범 금지)
-    allocate attempt + persist start effect
-    CAS step -> running; append event
-  call lifecycle driver outside transaction
+  candidates := ready Step + submitting/verifying 중 진행 가능한 Step 조회
+  각 Step에서 상태·결과로 NextAction 계산 (순수 Go 함수)
+  AllocateNextAction transaction:
+    reload run/step/current cycle; assert state + plan + no cancel + dependencies
+    check workspace owner/generation, role conflicts, action slot + retry ordinal
+    reserve budget (A/B는 두 역할 모두 확보, 필수 gate 예비분 보호)
+    work/plan/finalize/evaluator이면 Attempt + start effect
+    checker이면 check effect + budget; 모델 Attempt를 억지로 만들지 않음
+    상태/current pointer/행동 유일성/event를 함께 기록
+  외부 lifecycle/check 호출은 transaction 밖에서 수행
 ```
 
-처음에는 변경성 실행 하나만 허용한다. 변경성·고정 후보 평가·독립 조회/계획·관리 명령을 구분한다. 관리 명령은 AI 작업의 완료를 기다리지 않으며, 독립 조회도 변경 중인 workspace를 고정 후보로 간주하지 않는다. A/B 병렬은 무제한 큐 병렬성과 다르다. evaluation batch를 생성하고 정해진 두 역할의 Attempt를 같은 후보 reservation 아래 예약한다. 기계 검사와 구현은 그동안 겹치지 않는다.
+처음에는 변경성 실행 하나만 허용한다. stable 조회는 별도 stable_view 공간에서 프로젝트당 하나로 제한하며 작업 worktree와 겹치지 않는다. 조회 중인 공간 갱신은 공통 reservation으로 막는다. 변경성·고정 후보 평가·독립 조회/계획·관리 명령을 구분한다. 관리 명령은 AI 작업의 완료를 기다리지 않으며, 독립 조회도 변경 중인 workspace를 고정 후보로 간주하지 않는다. A/B 병렬은 무제한 큐 병렬성과 다르다. evaluation batch를 생성하고 정해진 두 역할의 Attempt를 같은 후보 reservation 아래 예약한다. 기계 검사와 구현은 그동안 겹치지 않는다.
 
-메모리 wake-up이 누락돼도 주기적인 ready 조회로 진행한다. busy loop를 피하고 기다릴 일이 없으면 제한된 polling/event 대기를 사용한다. scheduler의 중단은 현재 Attempt의 종료 확인을 대신하지 않는다.
+`NextAction`/`AllocateNextAction`은 kernel 내부 함수이며 별도 verification daemon/큐가 아니다. submitting의 후보/보고가 확정되면 verifying 전이와 batch 생성을 한 tx로 묶는다. gate는 ready에서 같은 batch 생성 경로로 진입한다. 검사 결과 저장 후 다음 평가 발급 전 crash도 DB의 미완료 행동 조회로 이어 간다. 기존 effect가 unknown이면 재발급하지 않고 I03으로 회수한다. 마무리는 submitting → ready(next_purpose=submission_finalize) 후 같은 발급 경로를 사용한다.
+
+메모리 wake-up이 누락돼도 주기적인 ready 및 미완료 Step 진행 조회로 이어 간다. busy loop를 피하고 기다릴 일이 없으면 제한된 polling/event 대기를 사용한다. scheduler의 중단은 현재 Attempt의 종료 확인을 대신하지 않는다.
 
 ## 4. 제출·결과·상태 경합
 
@@ -50,13 +53,13 @@ SubmitAttempt는 현재 token, plan, Attempt, Workspace generation을 확인한�
 
 내부 결과 수집은 Attempt/effect/batch 식별과 후보·계약을 확인한다. Run version만 오래됐다는 이유로 정상 B 결과를 버리지 않는다. 최신 상태에서 CAS를 재시도하고, 실제 cancel/plan 변경/후보 변경이면 stale로 보존하되 진행 근거로 사용하지 않는다.
 
-Run Done 조건은 I00의 goal predicate + 미확인 실행 없음 + 필수 정리 완료다. 에이전트 exit code 0, 제출 접수, artifact 저장 하나만으로 Done이 되지 않는다.
+Run Done 조건은 I00의 goal predicate + 미확인 작업 실행 없음 + 필수 execution 정리 완료다. post_run 자원 폐기는 I13의 별도 상태로 계속한다. 에이전트 exit code 0, 제출 접수, artifact 저장 하나만으로 Done이 되지 않는다.
 
 ## 5. 예산과 비용
 
 Run budget을 모델 호출·실행 시간·관측 가능한 토큰/금액으로 구분한다. step_budget은 상위 잔여 한도 안에서 배정한다. planning·repair·evaluation·분류도 예산 소비다. 사용자 대기는 별도 시계다.
 
-- 실행 전 reserve, 결과 회수 후 settle한다. A/B는 둘 모두의 예상 자원을 예약한 뒤 실행한다.
+- 실행 전 reserve, 결과 회수 후 settle한다. A/B는 둘 모두의 예상 자원을 예약한 뒤 실행한다. batch/role의 동일 budget owner key를 발급과 재시작에서 재사용하며 각 Attempt 시작 때 중복 예약하지 않는다.
 - 실제 사용량이 예약보다 많아도 사실대로 기록한다. 초과를 0으로 자르지 않고 다음 실행을 막는다.
 - 사용량이 unknown이면 0으로 정산하지 않는다. 설정한 보수적 예약을 유지하거나 계측 불명 상태를 표시하고 집행 가능한 한도로 운영한다.
 - provider cumulative usage와 child usage 중복 여부를 source metadata에 남긴다.
@@ -77,11 +80,15 @@ provider_quota는 일반 transient와 분리한다. 확인 가능한 retry-after
 
 ## 7. 결정과 취소
 
-기초 Decision은 P1에 구현한다. worker의 needs_decision 제출을 커널이 인증/접수하고, 종료·회수·진행 보존 후 Run waiting(decision), Step blocked로 연결한다. 유효 답변은 같은 Run/Step의 새 Attempt 입력이 된다. 범위/위험이 달라지면 plan_revision과 영향 결과를 갱신한다. 중복 요청·stale 답·취소 우선순위를 I00 전이로 검사한다. 공간은 재구성 가능한 진행을 보존했을 때만 반환한다. actor, kind, target plan/candidate, 요청 내용, 유효 조건, 답을 저장한다. AI는 답의 의미를 제안할 수 있지만 actor 인증이나 권한을 만들어내지 않는다. 모호한 고위험 답은 재확인으로 남긴다.
+기초 Decision은 P1에 구현한다. worker의 needs_decision 제출은 dirty 여부와 무관하게 질문/진행 상태를 먼저 영속화한다. 종료·회수 후 Run waiting(decision), Step blocked로 연결하며 미커밋 진행은 Run worktree를 그대로 보존/blocked로 둔다. 별도 마무리 AI를 질문 전에 실행하지 않는다. lifecycle 장애가 있으면 질문은 노출하되 그 장애를 primary wait reason으로 유지한다. 답변은 저장할 수 있어도 종료·정리·보존 blocker가 해소되기 전 새 Attempt를 시작하지 않는다. 유효 답변은 같은 Run/Step의 새 Attempt 입력이 된다. 범위/위험이 달라지면 plan_revision과 영향 결과를 갱신한다. 중복 요청·stale 답·취소 우선순위를 I00 전이로 검사한다. 공간은 재구성 가능한 진행을 보존했을 때만 반환한다. actor, kind, target plan/candidate, 요청 내용, 유효 조건, 답을 저장한다. AI는 답의 의미를 제안할 수 있지만 actor 인증이나 권한을 만들어내지 않는다. 모호한 고위험 답은 재확인으로 남긴다.
 
 RequestCancel tx는 cancel intent, stopping 상태, worker token revoke, stop effects를 기록한다. starting 중에도 취소할 수 있다. 아직 spawn하지 않았다면 effect를 cancelled로 끝내고, spawn 여부 불명이면 observe로 확인한다. 취소가 먼저 기록된 경우 이후 PASS는 감사 자료일 뿐 Done을 만들지 못한다.
 
 waiting은 ‘모든 커널 작업 중지’가 아니다. 정리·remote 확인 같은 제한된 관리 effect는 가능하다. 새 구현·평가 Attempt는 정책이 허용한 재개 후 발급한다. 모든 wait에는 reason, blocker reference, resume predicate가 있어야 한다.
+
+## 완료 후 후처리 연결
+
+I13의 terminal 후처리 등록은 Run terminal CAS/event와 같은 tx에 둔다. commit 뒤 wake를 보내고 기존 관리 effect 처리 경로가 정리를 수행한다. terminal Run에서도 소유 자원 정리·결과 관측은 가능하지만 일반 실행 NextAction/새 Attempt는 발급하지 않는다. 늦은 Integration 관측과 cleanup retry는 같은 후처리의 미완료 자원만 재평가한다. 모델 실행 예산과 구분한 유한 관리 기한/재시도를 사용하고, 정리 실패를 코드 교정 작업으로 보내지 않는다.
 
 ## Go 구현 명세
 
@@ -96,18 +103,19 @@ SubmitRequest(ctx, actor, cmd):
   commit 성공 뒤 dispatcher.Wake()
   durable receipt 반환
 
-TryClaim(ctx, stepID):
+AllocateNextAction(ctx, stepID, expectedAction):
   StateStore.Transact:
     현재 Run/Step/plan/승인/cancel 재조회
     실행 입력 snapshot 준비·예산·workspace 조건 확인
     purpose=submission_finalize이면 Step의 누적 할당 이력 확인
-    reservation + budget + Attempt + start-effect + current pointer + event
-  commit 뒤 lifecycle.StartClaim(claim)
+    NextAction 재계산·action slot 유일성 확인
+    reservation + budget + 필요한 Attempt/effect + current pointer + event
+  commit 뒤 해당 lifecycle/check action 실행
 ```
 
 고정 입력 snapshot 준비는 긴 파일 I/O를 tx 안에 넣지 않도록 사전에 수행하고 claim에서는 ready 참조와 hash를 검사한다. 실제 provider 적용값은 Start/Observe 이후 observation으로 연결한다. spawn과 DB를 한 tx로 보장하려고 하지 않는다.
 
-Dispatcher는 buffer 1의 wake channel, 다음 eligible 시각 timer, 누락 회복용 유한 주기 조회를 select한다. Wake는 nonblocking send이며 shutdown은 context로 알린다. 실행 중 producer가 쓸 수 있는 channel을 임의로 close하지 않는다. Step 조회는 priority/ready_at/ID로 안정 정렬, 현재 활성 실행은 DB 조건으로 검사한다. goroutine 수 제한용 semaphore는 보조 장치이며 실행권 원본이 아니다.
+Dispatcher는 buffer 1의 wake channel, 다음 eligible 시각 timer, 누락 회복용 유한 주기 조회를 select한다. Wake는 nonblocking send이며 shutdown은 context로 알린다. 실행 중 producer가 쓸 수 있는 channel을 임의로 close하지 않는다. ready Step 및 submitting/verifying의 진행 대상 조회는 priority/eligible_at/ID로 안정 정렬, 현재 활성 실행은 DB 조건으로 검사한다. goroutine 수 제한용 semaphore는 보조 장치이며 실행권 원본이 아니다.
 
 상태 변경은 tx로 직렬화하되 프로세스 작업은 그 밖에서 진행해 cancel/read를 막지 않는다. handle registry mutex는 lookup/갱신 때만 잡는다. 제출은 receipt/revoke/stop 의도 저장까지만 요청 context에서 처리하고 driver는 daemon 소유 관리 task로 회수한다. client disconnect가 접수된 Run 취소로 이어지지 않는다.
 

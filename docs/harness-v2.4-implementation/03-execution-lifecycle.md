@@ -49,7 +49,7 @@ Stop이 성공해도 Collect가 실패할 수 있다. Collect가 성공해도 Cl
 |---|---|---|
 | worker/child 프로세스 | Attempt 핸들로 확인한 대상만 종료 | 생존/불명은 Workspace 재사용 차단 |
 | CLI 임시 세션·입출력 | 작업용 tmp는 소유 확인 후 삭제, 결과는 먼저 보존 | 결과 회수 실패는 evidence 대기 |
-| 관리 공간/worktree | 프로젝트 자원, Run별 branch·진행·후보는 별도 보존. Attempt 종료 때 자동 삭제 안 함 | 손상/불명·미보존 진행은 해당 공간 보류 |
+| 관리 공간/worktree | Attempt 동안 유지. Run 완료 뒤 I13이 결과 보존·머지/참조 확인 후 Run worktree 제거; stable_view 유지 | 손상/불명·미보존 진행은 해당 공간 보류 |
 | 검사용 포트·서버 | 해당 operation이 생성한 resource만 종료 | 충돌 가능 자원은 blocked |
 | 사용자 캐시·DB·원본 파일 | cleanup 대상 아님 | 추정 삭제 금지 |
 | 로그·증거 | 유효 기록이 참조하면 보존 | 보존 실패는 완료 차단, 비필수 tmp 청소는 warning |
@@ -59,15 +59,25 @@ Stop이 성공해도 Collect가 실패할 수 있다. Collect가 성공해도 Cl
 
 ## 6. WorkspaceProvider
 
-프로젝트 등록으로 관리 디렉터리 또는 Run별 worktree를 선택한다. 초기에는 관리 공간 하나로 충분하며 풀 관리자를 만들지 않는다. identity(project/repo/canonical path/mode)와 현재 reservation owner/generation, Run의 branch·base/progress/checkpoint/candidate 보존 참조를 구분한다. repo common dir와 허용 경로를 확인한다.
+프로젝트 등록으로 stable_ref와 재사용 stable_view, Run worktree 생성 위치를 지정한다. 변경성 작업은 항상 Run 소유 worktree에서 한다. 조회마다 새 worktree를 만들지 않으며 풀 관리자를 만들지 않는다. identity(project/repo/canonical path/mode)와 현재 reservation owner/generation, Run의 branch·base/progress/checkpoint/candidate 보존 참조를 구분한다. repo common dir와 허용 경로를 확인한다.
 
-작업 브랜치는 설정 prefix와 Run 연결로 생성한다. 같은 이름이 있다고 소유로 간주하지 않는다. 재사용 시 이전 실행 종료·필수 정리·이전 결과 보존·dirty 상태를 확인하고 준비 의도를 기록한 뒤 branch/base를 설정한다. 사용자 원본 변경은 자동 포함하지 않고 reset/clean하지 않는다. Run별 worktree는 선택 제공자이지 보안 격리 기능이 아니다.
+작업 브랜치는 설정 prefix와 Run 연결로 생성한다. 같은 이름이 있다고 소유로 간주하지 않는다. 재사용 시 이전 실행 종료·필수 정리·이전 결과 보존·dirty 상태를 확인하고 준비 의도를 기록한 뒤 branch/base를 설정한다. 사용자 원본 변경은 자동 포함하지 않고 reset/clean하지 않는다. Run별 worktree는 작업 분리 수단이며 보안 격리 기능이 아니다.
 
 bootstrap은 등록된 명령·입력/버전·시간 한도로 실행한다. 준비 중에도 취소·부분 실패 자원·비용을 기록한다. 지정한 캐시는 재사용 가능하되 ignored 파일 전체를 캐시로 취급하지 않는다. 환경 ERROR와 작업 품질 FAIL을 구분한다. 캐시 자동 무효화/풀 관리자는 나중에 추가한다.
 
 결정/quota 대기 시 프로세스 슬롯을 돌려주더라도 공간은 별도다. 진행 commit·필요 입력이 보존돼 재구성 가능한 경우에만 free로 바꾸고, 그렇지 않으면 해당 공간을 blocked로 남긴다. 재개 때 저장한 branch/진행/입력 기준을 검증한다. 종료 불명은 시간 만료만으로 해제하지 않는다.
 
-검증까지 같은 reservation generation을 유지한다. worktree 생성/삭제 등 짧은 공통 관리 작업만 직렬화하며 전체 작업의 전역 repo lease는 만들지 않는다. 자동 GC는 초기 비활성이다. 명시적 정리도 활성 Run·복구/증거 참조·미보존 변경·보존 기간을 확인하고 remote branch/PR은 삭제하지 않는다.
+진행 보존은 `reconstructible`(commit/필수 입력으로 재구성 가능)과 `retained_in_place`(dirty worktree 자체를 유지)를 구분한다. 전자만 다른 용도로 공간을 반환할 수 있다. 후자는 needs_decision 답변 후 같은 Run/세대·진행 상태·종료/정리 확인을 거쳐 blocked → held로 재개할 수 있다. 답변 전에 commit하도록 강제하지 않으며, dirty가 있다는 이유만으로 같은 소유자의 재개를 영구 차단하지 않는다.
+
+검증까지 같은 reservation generation을 유지한다. worktree 생성/삭제 등 짧은 공통 관리 작업만 직렬화하며 전체 작업의 전역 repo lease는 만들지 않는다. Run terminal 뒤 등록 자원의 자동 폐기는 I13으로 연결한다. 호스트 전체/미등록 자원의 GC는 초기 비활성이다. 자원 폐기는 활성 참조·미보존 변경·소유/보존 정책을 확인하며 remote branch/PR은 삭제하지 않는다.
+
+### 6.1 조회·planning의 cwd
+
+코드가 필요한 inquiry와 초기 planning은 stable_ref를 immutable OID로 해석하고 manifest에 repo/ref/OID/관측 시각을 남긴다. 프로젝트당 하나의 관리되는 detached stable_view를 준비·재사용하며 source checkout을 그대로 쓰지 않는다. 조회 전에 공통 reservation으로 공간을 획득하고 clean 상태/target OID를 확인한다. 조회 사이에만 view를 갱신하며 stable ref의 전진이 실행 중 cwd를 바꾸지 않게 한다. 의존성 bootstrap은 기본 생략한다.
+
+같은 stable_view의 조회는 처음에는 순차 실행한다. 별도 Run worktree의 변경 작업과는 진행할 수 있고, 요청별 worktree·공유 reader lock·범용 병렬 scheduler는 만들지 않는다. 조회 종료 후 source 변경이 있으면 답변의 근거 일관성을 수락하지 않고 view를 blocked로 둔다. 해당 역할은 OS read-only 보장을 갖지 않으므로 소유/진행 확인 없이 변경을 삭제하지 않는다.
+
+코드가 필요 없는 inquiry는 소유권이 기록된 runtime 임시 cwd를 사용한다. 기존 Run 재계획은 정지·회수된 자기 worktree의 명시적 진행 자료도 입력받을 수 있으며 stable 조회로 위장하지 않는다. needs_decision의 질문/답변은 해당 Run 상태 조회이므로 stable_view를 기다리지 않는다.
 
 ## 7. 재시작 시 확인 순서
 
@@ -82,6 +92,7 @@ daemon start
     exited -> Collect/Cleanup 이어 실행
     unknown -> Waiting(process_unknown), reservation 유지
   reconcile missing evidence and pending remote effects
+  load nonterminal steps/cycles; NextAction으로 미발급 검증/마무리/후보 수집 계산
   open dispatcher for unblocked workspaces
 ```
 
@@ -143,6 +154,8 @@ Go의 CommandContext 기본 cancel은 해당 Process.Kill이고 자식 전체 �
 provider는 실행한 model/effort/session과 usage를 확인한 범위만 보고한다. 요청값·관측값을 분리하고 일반 stderr 문장 하나를 무조건 quota로 해석하지 않는다. 구조화 코드 우선, 검증된 parser fixture, 인식 실패는 일반 ERROR/unknown을 사용한다.
 
 테스트 child는 Go 테스트 바이너리의 helper 모드로 생성해 exit, stdin 대기, TERM 무시, 자식 생성, 출력 초과, pipe 유지 상황을 재현한다. 테스트마다 임시 경로·소유 group만 정리하고 t.Cleanup에서 join한다. Linux 지원은 Linux에서 같은 fixture를 실행한 뒤 표시한다.
+
+자원 생성부터 I13의 owner/ownership/cleanup_phase/disposition을 함께 기록한다. 이 문서의 필수 종료·회수는 execution 단계로, Run 종료 후 worktree/로컬 branch 폐기는 post_run 단계로 구분한다. 후처리 기능이 있어도 살아 있는 프로세스 종료를 Run terminal 뒤로 미루지 않는다. 재시작은 미완료 post_run effect도 관리 대상으로 복구한다.
 
 ## 9. 구현 Slice·테스트
 

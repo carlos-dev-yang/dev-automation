@@ -24,27 +24,32 @@
 | 테이블 | 주요 열·제약 | 도입 |
 |---|---|---|
 | schema_migrations | version PK, checksum, applied_at | P1 |
-| projects / repositories | ID, canonical root/common dir, trusted profile reference | P1 |
+| projects / repositories | ID, canonical root/common dir, stable_ref, stable_view_workspace_id, trusted profile reference | P1 |
 | intakes | id, source_scope, external_key, input_hash, raw_text, attachments_json, requester, project_id; UNIQUE(scope,key) | P1 |
 | runs | id, intake_id UNIQUE, status, version, plan_revision, goal, wait_reason, cancel_requested_at, parent_run_id nullable | P1 |
 | execution_plans | (run_id,revision) PK, phase(bootstrap/execution), schema_version, content_hash, plan_json, contract_hash | P1 |
-| steps | id, run_id, plan_revision, kind, status, priority, ready_at, next_eligible_at, current_attempt_id, current_evaluation_batch_id, slice_id nullable | P1 |
+| steps | id, run_id, plan_revision, kind(work/plan/gate), status, next_purpose, verification_round, priority, ready_at, next_eligible_at, current_attempt_id, current_evaluation_batch_id, slice_id nullable | P1 |
 | step_dependencies | (step_id,depends_on_step_id) PK | P3; P1은 workflow 순서로 준비 상태 계산 |
-| workspaces | id, project_id, repo_id, canonical_path UNIQUE, mode, reservation_owner_run_id nullable, reservation_owner_effect_id nullable, generation, reservation_state | P1 I01-S3 |
-| run_workspaces | (run_id,workspace_id) PK, branch, base/progress/checkpoint/candidate OID, preservation_state, retention_reason | P1 I01-S3 |
+| workspaces | id, project_id, repo_id, canonical_path UNIQUE, mode(run_worktree/stable_view), lifecycle(active/retiring/removed), reservation_owner_run_id nullable, reservation_owner_effect_id nullable, generation, reservation_state | P1 I01-S3 |
+| run_workspaces | (run_id,workspace_id) PK, branch, base/progress/checkpoint/candidate OID, preservation_state(reconstructible/retained_in_place/unconfirmed), retention_reason | P1 I01-S3 |
 | attempts | id, step_id, role, plan_revision, workspace_id nullable, generation nullable, status, purpose(work/submission_finalize 등), batch_id nullable, execution_input_ref, execution_handle_json, deadline, stop_reason | P1 |
 | attempt_authorizations | attempt_id, token_hash UNIQUE, actions, expires_at, revoked_at | P1 |
-| effects | id, scope_key, run_id nullable, attempt_id nullable, kind, idempotency_key UNIQUE, payload_hash, state, request_json, result_json, next_retry_at | P1 |
-| resources | id, effect_id, owner identity, kind, handle_json, cleanup_required, cleanup_state | P1 |
+| effects | id, scope_key, run_id nullable, attempt_id nullable, kind, step_id/batch_id nullable, action_slot/retry_ordinal, idempotency_key UNIQUE, payload_hash, state, request_json, result_json, next_retry_at | P1 |
+| resources | id, effect_id, owner identity/generation, ownership(exclusive/shared/borrowed), kind, handle_json, cleanup_phase(execution/post_run), disposition(remove/preserve), cleanup_required, cleanup_state, removed_at | P1 |
+| post_run_finalizations | run_id PK/FK, effect_id UNIQUE, policy_version, trigger_revision, status, blocker, next_eligible_at, manifest_ref, completed_at | I13-S1/P1 |
 | command_receipts | (actor_scope,command_id) PK, input_hash, run_id, result_json | P1 |
 | events | sequence PK, scope_key, run_id nullable, kind, entity_id, payload, created_at | P1 |
 | cost_entries | id, scope_key, run_id nullable, attempt_id/effect_id, source_key UNIQUE, amount/unit, measurement_kind | P1 |
 | budget_reservations | id, scope_key, run_id nullable, owner_key UNIQUE, reserved resources, state | P1 |
 | artifacts | id, hash, relative_path, size, state, owner_run_id nullable, owner_effect_id nullable | P1 |
-| evaluation_batches | id, run_id, step_id, candidate_oid, contract_hash, plan_revision, generation, expected_roles, state, deadline | P1 I05-S4, G1 이전 |
-| verdicts | id, run_id, step_id, batch_id, candidate_oid, contract_hash, kind, value, report_artifact_id, invalidated_at | P1 |
+| evaluation_batches | id, run_id, step_id, round, target_kind, target_repo_id/oid 또는 target_artifact_id/hash, contract_hash, plan_revision, generation nullable, required_checks, expected_roles, state, deadline; UNIQUE(step_id,round) | P1 I05-S2부터, A/B 역할은 S4 |
+| verdicts | id, run_id, step_id, batch_id, target_kind, target_repo_id/oid 또는 target_artifact_id/hash, contract_hash, kind, value, report_artifact_id, invalidated_at | P1 |
 | verdict_artifacts | (verdict_id,artifact_id) PK, evidence_role | P1 |
-| decisions | id, run_id, kind, target_revision/oid, actor, request_json, answer_json, status, supersedes_id | P1 기초 |
+| decisions | id, run_id, kind, target_revision/target_ref, actor, request_json, answer_json, status, supersedes_id | P1 기초 |
+
+target은 commit/artifact 판별 CHECK와 해당 FK를 둔다. commit OID만 다른 저장소에서 재사용하거나 artifact ID만 같고 bytes가 다른 결과를 수락하지 않는다. 검증 주기는 checker effect와 evaluator Attempt의 owner이며, 저장된 필수 목록과 역할별 이력으로 미발급/실행 중/완료를 구분한다. action slot별 retry ordinal은 명시적 재시도 결정만 증가시키고 새 operation ID로 한도를 우회하지 않는다.
+
+P1에는 승인 snapshot 참조를 보존하고, I04/P2 연결 전 `trust_activations`에 source kind(settings/skills), scope, generation, immutable ref/hash, 이전 activation, actor/승인 근거·사유·시각을 추가한다. 현재 포인터 변경과 event는 CAS tx로 묶는다. 대상 snapshot은 먼저 확정하며 Run은 접수 시 참조를 고정한다. 변경 중 source bytes가 활성화되는 것을 막는다.
 
 `step_dependencies` 설명의 초기 의미는 P1에서 범용 DAG를 만들지 않고 workflow가 다음 Step을 준비한다는 것이다. P3에서 필요한 관계만 저장한다.
 
@@ -59,7 +64,7 @@ P2에는 `sync_operations`, `integrations`를 effects의 타입별 상세 테이
 | Workspace identity/Run 결과·reservation·Attempt·최소 start effect/resource | I01-S3 | T02/T03/T22 |
 | 권한·비용·budget·Decision 기초 | I01-S4/I02 | T05/T17/T19 |
 | 입력 snapshot·artifact·기초 Verdict/참조 | I01-S5/I04/I05-S1~S3 | T08/T10/T20/T21 |
-| 평가 batch·역할별 판정 | I05-S4, G1 완료 전 | T09 fake Fan-in |
+| 검증 batch·행동 유일성·역할별 판정 | I05-S2부터; A/B는 S4, G1 완료 전 | T03 검증 재시작·T09 fake Fan-in |
 | Sync/PR 타입별 세부 기록·feedback | I07/P2 | G2-R 관련 반례 |
 | 일반 Finding/Case/Replay·채널 상세 | I09/P4, I10/P5 | G4/G5 |
 
@@ -94,13 +99,18 @@ CREATE UNIQUE INDEX one_role_verdict_per_batch
 | 작업 | 한 transaction에 포함 |
 |---|---|
 | 접수 | intake + Run + 초기 Step/계획 준비 + receipt + event |
-| claim | Step ready 확인 + Run 상태 확인 + Workspace reservation/generation + Attempt allocated + 비용 예약 + start effect + event |
+| 실행 발급 | ready work/plan 또는 verifying 행동 확인 + Run/주기 현재성 + reservation/generation + 비용 예약 + Attempt(모델일 때)/effect + action slot 유일성 + event |
+| 검증 시작 | 제출/선행 산출물 ready 확인 + Step verifying + round/batch/대상/필수 행동 목록 + event |
 | 제출 접수 | token 현재성 확인 + completed/needs_decision payload + Step submitting + 권한 revoke + receipt + stop/collect 의도 + event |
 | 결정 대기/답변 | 종료·보존 확인 + Decision/blocked 이유 + Run waiting; 유효 답변 뒤 계획/Attempt 입력·ready 조건·event |
 | 취소 | cancel intent + 새 작업 불가 상태 + 권한 revoke + 필요한 stop effect + event |
 | 판정 수락 | artifact ready 참조 + 후보/계약 확인 + Verdict + Step 진행 + 비용 정산/후속 준비 + event |
 | 복구 계획 | 복구 의도 + 영향을 받는 Step/verdict invalidation + 권한 폐기 + event; 실제 Git 복구는 tx 밖 |
-| remote 확인 | effect 결과 + Sync/Integration 상세 + goal 재평가 + event |
+| remote 확인 | effect 결과 + Sync/Integration 상세 + goal 재평가 + event; terminal Run의 늦은 merge면 기존 후처리 재평가 예약 |
+| terminal 확정 | 기존 완료 전제 + Run terminal + unique post_run_finalize effect/요약 + event |
+| 자원 폐기 | 소유·generation·미사용 확인 + retiring/관리 effect 예약; 제거 후 부재 관측·resource 결과·tombstone·후처리 요약은 별도 tx |
+
+I13의 `post_run_finalize:<run_id>`는 unique이며 기존 effects 조회/claim으로 처리한다. 후처리용 별도 큐는 없다. Workspace claim은 reservation뿐 아니라 lifecycle=active를 확인한다. retiring/removed는 새 작업에 제공하지 않으며 resource/workspace 행은 물리 자원이 없어져도 삭제하지 않는다. 경로 재등록 시 소유 identity/generation을 변경해 오래된 cleanup이 새 자원을 지우지 못하게 한다.
 
 ## 6. 파일과 DB 사이
 
@@ -110,7 +120,9 @@ GC는 참조 검사와 보존 기간을 거쳐 고아만 지운다. 실행 중·
 
 ## 7. 재시작 조회와 DB 오류
 
-시작 시 `starting/running/stopping/collecting/unknown` Attempt, 미완료 effects, blocked cleanup, reservation 보유 공간을 조회한다. 예약 만료 시각만 보고 실행권을 해제하지 않는다.
+시작 시 terminal Run의 미완료 post_run_finalizations와 retiring resources도 조회한다. 작업 상태가 terminal이라는 이유로 관리 effect 조회에서 제외하지 않는다.
+
+시작 시 `allocated/starting/running/stopping/collecting/unknown` Attempt, 미완료 effects, blocked cleanup, reservation 보유 공간과 비종료 Step/검증 주기를 조회한다. submitting의 후보 확정, verifying의 미발급 검사/평가, 마무리용 ready도 같은 상태 기반 진행 계산으로 회복한다. 예약 만료 시각만 보고 실행권을 해제하지 않는다.
 
 DB 쓰기 실패 시 외부 결과를 메모리에서 성공으로 완료하지 않는다. 알려진 artifact/result를 회수하고 기록 재시도 대상으로 둔다. DB가 회복되지 않으면 새 작업을 멈추고 운영 오류로 보고한다. 종료 요청·실제 프로세스 중단은 가능한 한 수행하되 DB 기록 실패 자체를 숨기지 않는다.
 
@@ -132,7 +144,7 @@ ports의 `StateStore.Transact(ctx, func(StateTx) error) error`는 kernel의 짧�
 // ports/state.go. domain qualifier는 실제 구현의 import에서 사용한다.
 type StateStore interface {
     Transact(context.Context, func(StateTx) error) error
-    FindReadySteps(context.Context, ReadyQuery) ([]StepRef, error)
+    FindActionCandidates(context.Context, ActionQuery) ([]StepRef, error)
 }
 type StateTx interface {
     ReadRun(context.Context, RunID) (Run, error)

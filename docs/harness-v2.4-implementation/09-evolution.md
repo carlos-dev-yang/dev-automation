@@ -56,7 +56,7 @@ Finding과 Proposal은 다대다다. 하나의 ERROR가 여러 원인일 수 있
 3. 작성 규범을 읽고 기존 내용과 신규 규칙을 통합한 clean rewrite.
 4. 기계 검증 `node scripts/validate-skills.mjs`와 관련 사례 비교.
 5. 인수·발행 승인 후 새 version/commit 기록.
-6. 다음 Run부터 적용. 대기 중 원래 Run에 적용할 경우 명시적 plan revision과 영향 검증 후 재개.
+6. 발행 후 I04 ActivateTrustSource로 적용 scope의 활성 참조를 승인 갱신한다. 그 뒤 접수되는 Run부터 적용하며, 대기 중 원래 Run은 명시적 plan revision과 영향 검증 후 재개한다. 발행만으로 모든 프로젝트의 활성 참조를 변경하지 않는다.
 
 여기서 ‘범위 제한’은 첫 로컬 버전의 사후 수락 경계다. 실제 도구 쓰기를 전부 차단한다는 뜻은 아니다. `harness/` 변경이 섞이면 그 결과를 이 workflow로 발행하지 않는다. 별도 control-change가 필요하다.
 

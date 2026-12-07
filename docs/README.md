@@ -6,6 +6,8 @@
 |---|---|
 | 전체 설계·현재 기본값 | [HARNESS_V2_4_DESIGN.md](HARNESS_V2_4_DESIGN.md) |
 | 리뷰·구현 시작, 단위별 목차 | [상세 구현 오버뷰](harness-v2.4-implementation/README.md) |
+| 완료 후 worktree·브랜치·임시 자원 정리 | [I13 후처리 설계](harness-v2.4-implementation/13-post-run-finalization.md) |
+| 추가 구현 리뷰의 수용·수정·보류 판단 | [리뷰 반영 보고서](HARNESS_V2_4_IMPL_REVIEW_RESPONSE.md) |
 | Go 패키지·조립·설정·첫 구현 순서 | [Go 구현 기반](harness-v2.4-implementation/12-go-foundation.md) |
 | 기존 결정과 달라진 범위 | [DECISION_HISTORY.md — D-17](DECISION_HISTORY.md#d-17-v24-현재-구현-기준) |
 | 실제 코드·검증·운영 전환 상태 | [하네스 기반](../harness/README.md) |

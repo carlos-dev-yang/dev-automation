@@ -19,6 +19,8 @@
 | A/B | 독립 최종 평가·커버리지 | 최종 Fan-in |
 | 인수 | validated/Sync/PR/merged | 요청 goal과 승인 충족 |
 
+Frame/Blueprint는 plan Step, 각 Slice는 work Step으로 저장한다. Gate 0는 Blueprint artifact 대상 gate Step, checkpoint는 명시한 범위의 gate Step, 최종 full→A/B는 마지막 commit 대상 gate Step 하나의 내부 순서다. 모든 gate는 I02의 동일 발급/복구 경로를 사용하며 빈 worker Attempt를 만들지 않는다.
+
 청사진의 난도가 높으면 planning effort를 높이고 확정된 Slice는 낮출 수 있다. 같은 모델의 effort 지원도 어댑터가 확인한 범위에서만 사용한다.
 
 ## 3. Blueprint 최소 schema
@@ -48,7 +50,7 @@ Slice 사이에 전체 Golden 평가를 반복하지 않는다. 작은 수정마
 실패 입력은 후보, 검증 범위, 실패 VR/check, 원인 후보, affected slices다. 커널 정책은 다음 중 선택한다.
 
 - 현재 Slice 교정: 주변 진전을 유지하고 새 Attempt.
-- 영역 복구: checkpoint의 필요한 범위를 현재 이력 위 새 복구 commit으로 적용하고 영향 Slice·의존 결과를 invalidated. 전체 tree 복원은 전체 범위 복구에만 사용하며 영향 밖 진전·통합 base 변경을 보존한다.
+- 영역 복구: 영향 Slice·의존 결과를 invalidated하고, 기본은 영향/보존 범위를 지정한 유한한 복구 work Attempt로 새 commit을 만든다. 경로 전체를 checkpoint 내용으로 덮어쓰지 않는다. 전체 tree 복원도 통합 base/보존 범위와 충돌하면 허용하지 않는다.
 - 재계획: Blueprint/계약 수정, 필요한 승인 갱신.
 - 스킬 교정 대기: 확정 스킬 결함이면 I09 하위 Run 후 명시적 계약 revision으로 재개.
 - 한도 소진/복구 불가: 대기 또는 실패 종료.
@@ -77,7 +79,7 @@ quick-change에서 dev-feature로 전환할 때 Run ID와 원본 증거를 유�
 
 progress/checkpoint 갱신은 해당 Slice의 현재 candidate/검사 범위를 확인한 수락 tx에서 수행한다. checkpoint 이전의 수락된 결과를 보호하고, `AffectedSlices(blueprint, failureScope)`는 명시 dependency의 전이 closure를 계산한다. 영향 불명은 최종 통합 검증 확대 정책으로 남기며 파일명만으로 완전한 의미 의존성을 추정하지 않는다.
 
-복구는 effect spec에 source checkpoint OID, 현재 expected HEAD, 경로/영향 Slice, 계획 revision을 기록한다. workspace 실행권 아래 새 복구 commit을 만든 뒤 실제 tree/OID를 확인한다. Git commit 전/후 crash를 각각 주입해 이미 반영된 복구를 다시 적용하지 않게 한다. branch reset/force는 자동 복구 경로에 없다.
+복구 spec에는 checkpoint, 현재 expected HEAD, 영향/보존 Slice, Slice별 시작/종료 progress OID와 commit 구간, 통합 base, 계획 revision을 기록한다. 기본은 같은 커널의 purpose=recovery work Attempt이며 새 commit/diff와 보존 요구를 검증한다. 자동 최적화는 구간 소유가 명확한 비병합 커밋을 중복 없이 역순 revert할 때만 허용한다. merge/rebase로 구간이 불명확하거나 후속 변경에 간섭하면 자동 revert를 하지 않는다. 충돌은 임의 해결/전체 파일 복원하지 않고 중간 상태를 보존한 뒤 한도 내 recovery Attempt 또는 사용자 결정으로 보낸다. revert exit 0도 의미 의존성 보존의 증거가 아니므로 영향/인접 영역과 최종 통합 검증을 수행한다. Git commit 전/후 crash를 각각 주입해 이미 반영된 복구를 다시 적용하지 않게 한다. branch reset/force는 자동 복구 경로에 없다.
 
 Integration 대기로 생긴 수정 Step도 같은 kernel claim/AgentExecutor를 사용한다. 전용 dev worker/메모리 lock을 추가하지 않는다. 여러 Slice fixture는 3~4개로 시작해 가운데 실패·앞선 진전 보존·필요한 뒤쪽 무효화·최종 A/B를 관찰한다.
 

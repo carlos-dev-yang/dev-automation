@@ -203,9 +203,13 @@
 - 결정일: 2026-12-07. 근거: 사용자의 Go 통일 및 V2.3/재조정안 통합·과도기 문서 정리 요청.
 - 현재 기준: [V2.4 설계](HARNESS_V2_4_DESIGN.md), [상세 구현 문서](harness-v2.4-implementation/README.md). V2.1~V2.3과 리뷰는 [보관](archive/harness/README.md)이며 현재 지시가 아니다.
 - 결정: Go 단일 모듈/바이너리, SQLite·단일 커널/dispatcher. Rust/Python helper·범용 플러그인/DSL·분산 큐·강제 격리는 초기 미도입. 기존 Node 검증은 Go 대체 검증의 동등성 확인 후 전환한다. 실제 교체 시 AGENTS.md 4항·관련 ADR(D-15/D-17 적용 내용)·검증 스크립트/훅·rd-project.yaml·안내를 같은 변경에서 맞춘다. 그 전에는 기존 Node 필수 명령을 유지한다.
-- 결정: Workspace identity·현재 reservation·Run 결과 보존을 구분한다. 관리 공간 하나 또는 프로젝트별 worktree로 시작하며 풀은 필수가 아니다. 종료 불명/미보존 진행 공간은 재사용하지 않는다.
+- 결정: Workspace identity·현재 reservation·Run 결과 보존을 구분한다. 2026-12-07 추가 사용자 결정에 따라 변경 작업은 Run worktree, 조회는 stable 브랜치의 고정 OID와 프로젝트별 재사용 조회 공간으로 분리한다. 조회마다 worktree를 만들지 않으며 풀은 필수가 아니다. 종료 불명/미보존 진행 공간은 재사용하지 않는다.
 - 결정: 변경 결과는 committed HEAD를 후보로 받고 임의 파일 선별 자동 커밋을 하지 않는다. 자동 복구는 영향 범위를 새 커밋으로 적용한다. fresh 세션·구조화된 요약이 기본이며 resume은 후속 capability다.
 - 결정: needs_decision과 quota를 같은 Run의 유한 대기/재개로 처리한다. 상태 전이·입력 조립/실효 설정·신뢰 출처·증거를 처음부터 기록한다. 강화는 원인 확인과 관련 사례 검증 후 적용한다.
+
+- 추가 구현 리뷰 반영: work/plan/gate의 공통 발급과 영속 검증 주기, commit/artifact 판정 대상, 비변경 정식 검사, 승인 출처 활성화 이력을 구체화한다. dirty 질문은 접수하고 해당 worktree를 보존하며 질문 전 commit/마무리 호출을 강제하지 않는다. 국소 복구는 유한한 복구 Attempt 기본, 안전한 구간만 선택 revert한다. 근거는 [추가 리뷰와 반영 판단](HARNESS_V2_4_IMPL_REVIEW_RESPONSE.md)이다.
+
+- 추가 사용자 결정: 완료 후 별도 트리거로 Run 소유 작업 잔여물을 자동 정리한다. terminal+후처리 의도를 같은 tx에 저장하고 기존 effect/resource 경로를 재사용한다. 결과 보존·실제 merge 확인 후 worktree/로컬 Run branch를 제거하며 작업 결과와 후처리 상태를 구분한다. 기존 ‘명시적 청소만 제공’ 기본값을 대체하되 호스트 전체 GC·원격 branch 삭제·Docker 초기 도입은 추가하지 않는다. [I13](harness-v2.4-implementation/13-post-run-finalization.md).
 
 | 기존 결정 | 유지 | 대체·구체화 |
 |---|---|---|
