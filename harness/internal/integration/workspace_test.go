@@ -91,3 +91,46 @@ func TestWorkspaceCreationIntentSurvivesCancelAndLateObservation(t *testing.T) {
 		t.Fatal("completed creation replayed")
 	}
 }
+
+type uncertainWorkspace struct {
+	calls     int
+	confirmed bool
+}
+
+func (p *uncertainWorkspace) Create(context.Context, domain.Resource) (domain.WorktreeSpec, error) {
+	p.calls++
+	return domain.WorktreeSpec{}, errors.New("lost result after creation")
+}
+func (p *uncertainWorkspace) ObserveCreated(_ context.Context, r domain.Resource) (domain.WorktreeSpec, error) {
+	if !p.confirmed {
+		return domain.WorktreeSpec{}, domain.ErrConflict
+	}
+	return r.Worktree, nil
+}
+func TestWorkspaceDriverObservesUnknownWithoutRepeatingCreation(t *testing.T) {
+	store, svc, run := plannedRun(t)
+	ctx := context.Background()
+	root := t.TempDir()
+	spec := domain.WorktreeSpec{RepoPath: filepath.Join(root, "repo"), CommonDir: filepath.Join(root, "repo", ".git"), Path: filepath.Join(root, "work"), BaseOID: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", Branch: "refs/heads/codex/" + string(run.ID), OwnerToken: "owned"}
+	r, err := svc.PrepareWorktree(ctx, run.ID, "owner", spec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	provider := &uncertainWorkspace{}
+	driver := kernel.NewWorkspaceDriver(svc, provider)
+	if err := driver.PrepareEffect(ctx, r.EffectID); err == nil {
+		t.Fatal("unknown creation hidden")
+	}
+	driver = kernel.NewWorkspaceDriver(kernel.New(store), provider)
+	if err := driver.RecoverEffect(ctx, r.EffectID); err == nil {
+		t.Fatal("unconfirmed recovery succeeded")
+	}
+	provider.confirmed = true
+	if err := driver.RecoverEffect(ctx, r.EffectID); err != nil {
+		t.Fatal(err)
+	}
+	after, err := store.ReadResource(ctx, r.ID)
+	if err != nil || after.State != "present" || provider.calls != 1 {
+		t.Fatalf("spawned again or lost ownership: %+v calls=%d err=%v", after, provider.calls, err)
+	}
+}

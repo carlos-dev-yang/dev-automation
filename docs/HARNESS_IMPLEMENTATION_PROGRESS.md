@@ -206,3 +206,10 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - created_for_run_id는 현재 reservation owner와 분리한다. 이전 owner가 없는 기존 unbound Run worktree는 자동 채택하지 않는다. 테스트 fixture도 실제 생성 소유자를 지정하도록 맞췄다.
 - PrepareWorktree는 blocked workspace·prepare_workspace effect·exclusive/post_run resource를 같은 tx에 만든다. 실제 호출 전 Begin으로 발급하며, 실패 불명은 동일 resource/effect에 unknown으로 보존한다. 확인된 늦은 결과는 취소 이후에도 수집하되 Run을 재활성화하지 않는다.
 - 실제 SQLite 시나리오·lint Green. 현재 spec은 내부 trusted 등록 해석 결과만 허용하는 경계이며 외부 요청에서 경로/소유 token을 직접 받는 API는 없다. 실제 Git provider·프로젝트 등록 연결은 다음 단위다.
+
+### I03 Run worktree 실제 provider·복구 driver
+
+- 실제 임시 Git에서 원본 checkout dirty 보존, committed base에서 Run branch/worktree 생성, 고정 소유 marker 재관측, 다른 token 거부, 기존 외부 branch·부분 생성 재시도 거부 시나리오 Red→Green.
+- provider marker는 worktree 밖 runtime에 저장한다. branch_pending→tree_pending→ready의 증거와 exact spec을 유지한다. 경로·common-dir·branch·Git worktree 등록·owner token이 맞아야 Inspect가 성공한다. 디렉터리 이름만으로 소유를 부여하지 않는다.
+- WorkspaceDriver는 SQLite 발급 후 I/O를 수행하고 새 유한 context로 결과/unknown을 저장한다. 재시작 복구는 ObserveCreated만 호출하며 Create를 반복하지 않는다. 실제 확인 전 계속 blocked다.
+- focused 실제 workspace race, kernel 복구 시나리오, lint 통과. stable_view·프로젝트 등록·결과 보존/최종 폐기는 후속 단위이며 현재 자동 삭제 기능은 열지 않았다.
