@@ -45,7 +45,14 @@ func (p *Provider) validateView(r domain.StableViewRequest) error {
 	}
 	return nil
 }
-func (p *Provider) PrepareView(ctx context.Context, r domain.StableViewRequest) (domain.StableViewSpec, error) {
+func (p *Provider) PrepareView(ctx context.Context, r domain.StableViewRequest) (result domain.StableViewSpec, resultErr error) {
+	mayHaveStarted := false
+	defer func() {
+		if resultErr != nil && !mayHaveStarted {
+			resultErr = errors.Join(domain.ErrPreparationNotStarted, resultErr)
+		}
+	}()
+
 	if err := p.validateView(r); err != nil {
 		return domain.StableViewSpec{}, err
 	}
@@ -56,9 +63,11 @@ func (p *Provider) PrepareView(ctx context.Context, r domain.StableViewRequest) 
 	}
 	if !create {
 		if record.Stage != "ready" {
+			mayHaveStarted = true
 			return domain.StableViewSpec{}, domain.ErrConflict
 		}
 		if record.Request == r {
+			mayHaveStarted = true
 			return p.ObserveViewPrepared(ctx, r)
 		}
 		prior := r.Spec
@@ -80,6 +89,7 @@ func (p *Provider) PrepareView(ctx context.Context, r domain.StableViewRequest) 
 			return domain.StableViewSpec{}, domain.ErrConflict
 		}
 	}
+	mayHaveStarted = true // A marker write can succeed even when its acknowledgement fails.
 	record = viewMarker{Request: r, Stage: "preparing"}
 	if err := p.writeViewMarker(r.Spec.ProjectID, record, create); err != nil {
 		return domain.StableViewSpec{}, err
@@ -188,4 +198,29 @@ func (p *Provider) writeViewMarker(project string, r viewMarker, create bool) er
 		return err
 	}
 	return p.writeStateMarker("view-markers/"+viewName(project)+".json", raw, create)
+}
+
+// ObserveViewUnstarted is recovery for a positive preflight rejection, not an
+// inference from missing files after an unknown checkout. It performs no writes.
+func (p *Provider) ObserveViewUnstarted(ctx context.Context, r domain.StableViewRequest) error {
+	if err := p.validateView(r); err != nil {
+		return err
+	}
+	marker, err := p.readViewMarker(r.Spec.ProjectID)
+	if errors.Is(err, os.ErrNotExist) && r.PreviousOID == "" {
+		if _, err := os.Lstat(r.Spec.Path); !errors.Is(err, os.ErrNotExist) {
+			return domain.ErrConflict
+		}
+		return p.viewRepository(ctx, r.Spec)
+	}
+	if err != nil {
+		return err
+	}
+	prior := r.Spec
+	prior.OID = r.PreviousOID
+	if marker.Stage != "ready" || marker.Request.Spec != prior || marker.Request.Generation >= r.Generation {
+		return domain.ErrConflict
+	}
+	_, err = p.InspectView(ctx, prior, marker.Request.Generation)
+	return err
 }

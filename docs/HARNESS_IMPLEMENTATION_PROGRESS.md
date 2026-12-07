@@ -442,3 +442,9 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - 준비 중에는 마지막으로 확인한 source record를 유지하고 새 OID는 effect payload에 기록한다. unknown 준비를 새 호출로 대체하지 않고 StableViewDriver가 관측으로만 회복한다. terminal tx는 취소 전 미실행 또는 종료/회수된 clean 조회의 점유를 해제하며 dirty view는 보류한다. 프로젝트 view는 Run 후처리 목록에 나타나지 않는다.
 - 핵심 시나리오 선작성 Red→Green: 두 Run의 같은 view 경쟁, 준비 전 취소/준비 중 응답 유실 후 취소, 새 driver 관측 복구, 점유 반환, 동일 공간 다음 generation 재사용, 오래된 준비 callback 거부. 기존 worktree 소유와 reservation을 보존하는 실제 SQLite 업그레이드 테스트도 통과했다. 과거 schema fixture는 과거 SQL로 seed하도록 고쳐 운영 adapter에 호환 우회를 넣지 않았다.
 - 공통 Resource/terminal 변경 단위의 `bash scripts/verify-go.sh full` Green: lint/경계 반례/vet/race/build/fuzz/preview smoke. 다음은 고정 source OID/ref를 계획·입력 manifest·실제 조회/candidate에 연결하는 작업이다. daemon/HTTP/managed MCP/원격 인수와 P3~P5는 여전히 미완료다.
+
+### 독립 리뷰: stable_view 미실행 실패 복구
+
+- ff0e560..a49db2c 리뷰 P2를 수용했다. preparing marker 이전 검사 거부도 unknown으로 굳어 점유를 반환하지 못했다. provider는 확실한 preflight 미실행만 구조화된 오류로 구분하고 커널은 failed+blocked로 보존한다. marker 쓰기 시작 이후의 오류는 계속 unknown이다.
+- 읽기 전용 복구는 기존 세대의 소유·clean 상태 또는 최초 생성 전 실제 부재를 확인한 뒤 cancelled+planned로 전환한다. 그 전에는 terminal/점유 반환을 허용하지 않는다. 원인 해소 후 취소 완료가 가능하며 Prepare 호출을 다시 발급하지 않는다.
+- 실제 Git dirty→해소 관측과 SQLite driver 재시작/취소/점유 반환 반례를 먼저 작성해 Red→Green을 확인했다. 미구현 source 입력 테스트와 구분하여 집중 검증했다.

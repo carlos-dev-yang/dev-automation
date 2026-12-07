@@ -128,3 +128,75 @@ func (p *uncertainStableView) ObserveViewPrepared(_ context.Context, r domain.St
 	}
 	return r.Spec, nil
 }
+
+func (p *uncertainStableView) ObserveViewUnstarted(context.Context, domain.StableViewRequest) error {
+	return domain.ErrConflict
+}
+
+type rejectedStableView struct {
+	clean bool
+	calls int
+}
+
+func (p *rejectedStableView) PrepareView(context.Context, domain.StableViewRequest) (domain.StableViewSpec, error) {
+	p.calls++
+	return domain.StableViewSpec{}, errors.Join(domain.ErrPreparationNotStarted, domain.ErrConflict)
+}
+func (p *rejectedStableView) ObserveViewPrepared(context.Context, domain.StableViewRequest) (domain.StableViewSpec, error) {
+	return domain.StableViewSpec{}, domain.ErrConflict
+}
+func (p *rejectedStableView) ObserveViewUnstarted(context.Context, domain.StableViewRequest) error {
+	if !p.clean {
+		return domain.ErrConflict
+	}
+	return nil
+}
+
+func TestRejectedStablePreparationCanReleaseAfterReadOnlyRecovery(t *testing.T) {
+	state, _, _ := plannedRun(t)
+	ctx := context.Background()
+	fs, err := evidencefs.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer fs.Close()
+	svc := testService(state, kernel.WithEvidence(fs))
+	run, err := svc.Submit(ctx, domain.IntakeRequest{Actor: "owner", Source: "cli", ExternalKey: "rejected-view", ProjectID: "p", RepoID: "r", Text: "explain", Goal: domain.GoalAnswer})
+	if err != nil {
+		t.Fatal(err)
+	}
+	project, err := state.ReadProject(ctx, "p")
+	if err != nil {
+		t.Fatal(err)
+	}
+	spec := domain.StableViewSpec{ProjectID: "p", RepoID: "r", RepoPath: project.RepoPath, CommonDir: project.CommonDir, Path: domain.StableViewPath(project.WorkspaceRoot, "p"), StableRef: project.StableRef, OID: strings.Repeat("a", 40), OwnerToken: "project-view-owner"}
+	resource, err := svc.PrepareStableView(ctx, run.ID, "owner", spec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	provider := &rejectedStableView{}
+	driver := kernel.NewStableViewDriver(svc, provider)
+	if err := driver.PrepareEffect(ctx, resource.EffectID); !errors.Is(err, domain.ErrPreparationNotStarted) {
+		t.Fatal(err)
+	}
+	if err := svc.Cancel(ctx, run.ID, "owner"); err != nil {
+		t.Fatal(err)
+	}
+	if err := driver.RecoverEffect(ctx, resource.EffectID); err == nil {
+		t.Fatal("released dirty or foreign prior view")
+	}
+	if _, err := svc.FinishRun(ctx, run.ID); err == nil {
+		t.Fatal("terminal before source reinspection")
+	}
+	provider.clean = true
+	if err := kernel.NewStableViewDriver(testService(state, kernel.WithEvidence(fs)), provider).RecoverEffect(ctx, resource.EffectID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.FinishRun(ctx, run.ID); err != nil {
+		t.Fatal(err)
+	}
+	w, err := state.ReadWorkspace(ctx, resource.WorkspaceID)
+	if err != nil || w.Reservation != "free" || provider.calls != 1 {
+		t.Fatalf("recovery repeated preparation or leaked lease: %+v calls=%d %v", w, provider.calls, err)
+	}
+}

@@ -4,6 +4,7 @@ package workspace_test
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -69,13 +70,19 @@ func TestStableViewPinsSourceAndReusesOneDetachedSpace(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(path, "uncommitted"), []byte("keep"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := provider.PrepareView(ctx, next); err == nil {
-		t.Fatal("discarded dirty view")
+	if _, err := provider.PrepareView(ctx, next); !errors.Is(err, domain.ErrPreparationNotStarted) {
+		t.Fatal("dirty preflight was not distinguished from unknown", err)
 	}
 	if data, err := os.ReadFile(filepath.Join(path, "uncommitted")); err != nil || string(data) != "keep" {
 		t.Fatal("dirty work lost")
 	}
+	if err := provider.ObserveViewUnstarted(ctx, next); err == nil {
+		t.Fatal("dirty prior view released")
+	}
 	if err := os.Remove(filepath.Join(path, "uncommitted")); err != nil {
+		t.Fatal(err)
+	}
+	if err := provider.ObserveViewUnstarted(ctx, next); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := provider.PrepareView(ctx, next); err != nil {

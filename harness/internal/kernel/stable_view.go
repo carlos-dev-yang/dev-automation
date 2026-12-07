@@ -229,3 +229,30 @@ func (s *Service) RecordStableViewUnknown(ctx context.Context, id domain.EffectI
 		return tx.SetEffectState(ctx, id, "executing", "unknown")
 	})
 }
+
+// failed+blocked is reserved for positively unstarted preparations. Keep the
+// lease until a read-only recovery confirms the prior space is clean/absent.
+func (s *Service) recordStableViewRejected(ctx context.Context, id domain.EffectID, recovered bool) error {
+	return s.store.Transact(ctx, func(tx ports.StateTx) error {
+		e, err := tx.ReadEffect(ctx, id)
+		if err != nil {
+			return err
+		}
+		r, err := tx.ResourceForEffect(ctx, id)
+		if err != nil {
+			return err
+		}
+		fromEffect, fromResource, toEffect, toResource := "executing", "creating", "failed", "blocked"
+		if recovered {
+			fromEffect, fromResource, toEffect, toResource = "failed", "blocked", "cancelled", "planned"
+		}
+		if e.Kind != "prepare_stable_view" || r.Kind != "stable_view" || e.State != fromEffect || r.State != fromResource {
+			return domain.ErrConflict
+		}
+		r.State = toResource
+		if err := tx.CASStableView(ctx, r, r.Version); err != nil {
+			return err
+		}
+		return tx.SetEffectState(ctx, id, fromEffect, toEffect)
+	})
+}

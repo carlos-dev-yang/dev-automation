@@ -29,7 +29,7 @@ func (t *transaction) ReadCleanupPolicy(ctx context.Context, id domain.RunID) (s
 }
 func (t *transaction) HasUnsafeEffects(ctx context.Context, id domain.RunID) (bool, error) {
 	var n int
-	err := t.tx.QueryRowContext(ctx, `SELECT count(*) FROM effects WHERE run_id=? AND kind NOT IN ('start_attempt','stop_attempt','stop_run') AND state IN ('executing','unknown')`, id).Scan(&n)
+	err := t.tx.QueryRowContext(ctx, `SELECT count(*) FROM effects WHERE run_id=? AND kind NOT IN ('start_attempt','stop_attempt','stop_run') AND (state IN ('executing','unknown') OR (kind='prepare_stable_view' AND state='failed'))`, id).Scan(&n)
 	return n > 0, err
 }
 func (t *transaction) CancelPendingWorkEffects(ctx context.Context, id domain.RunID) error {
