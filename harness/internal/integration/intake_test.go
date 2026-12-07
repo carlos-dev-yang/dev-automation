@@ -21,6 +21,7 @@ func TestDurableIntakePreservesRequestAndRejectsConflictingReplay(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
+	registerProject(t, store, "carlos", "project", "repo")
 	svc := kernel.New(store)
 	req := domain.IntakeRequest{Actor: "carlos", Source: "chat:account/channel", ExternalKey: "message-42", ProjectID: "project", RepoID: "repo", Text: "한국어 원문", Payload: "{\"task\":\"inspect\"}", Attachments: []domain.Attachment{{Ref: "asset://x", Hash: "sha256:x"}}, Goal: domain.GoalAnswer}
 	const callers = 8

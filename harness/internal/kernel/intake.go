@@ -11,11 +11,12 @@ import (
 )
 
 type Service struct {
-	operators      map[string]bool
-	trustValidator ports.TrustSnapshotValidator
-	store          ports.StateStore
-	evidence       ports.EvidenceStore
-	now            func() time.Time
+	projectInspector ports.ProjectInspector
+	operators        map[string]bool
+	trustValidator   ports.TrustSnapshotValidator
+	store            ports.StateStore
+	evidence         ports.EvidenceStore
+	now              func() time.Time
 }
 
 type Option func(*Service)
@@ -54,6 +55,13 @@ func (s *Service) Submit(ctx context.Context, req domain.IntakeRequest) (domain.
 	run := domain.Run{ID: domain.RunID(id), Request: req, InputHash: req.Hash(), Status: domain.RunPlanning, Version: 1, PlanRevision: 1, CreatedAt: s.now().UTC().UnixMilli()}
 	var result domain.Run
 	err = s.store.Transact(ctx, func(tx ports.StateTx) error {
+		project, err := tx.ReadProject(ctx, req.ProjectID)
+		if err != nil {
+			return err
+		}
+		if project.Owner != req.Actor || project.RepoID != req.RepoID {
+			return domain.ErrUnauthorized
+		}
 		previous, err := tx.FindIntake(ctx, req.Scope(), req.ExternalKey)
 		if err == nil {
 			if previous.InputHash != run.InputHash {

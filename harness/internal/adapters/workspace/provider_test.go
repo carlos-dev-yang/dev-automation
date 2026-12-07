@@ -114,3 +114,27 @@ func TestExistingBranchIsNeverAdoptedAsOwnedCreation(t *testing.T) {
 		t.Fatalf("created on foreign branch: %v", err)
 	}
 }
+
+func TestProjectInspectionPinsCanonicalRepositoryAndRejectsManagedRootOverlap(t *testing.T) {
+	_, git, repo := fixture(t)
+	ctx := context.Background()
+	inspector := workspace.NewProjectInspector(git)
+	request := domain.ProjectRegistration{ID: "p", RepoID: "r", RepoPath: repo, WorkspaceRoot: t.TempDir(), StableRef: "refs/heads/main"}
+	project, err := inspector.InspectProject(ctx, request)
+	if err != nil || project.CommonDir == "" || project.Owner != "" {
+		t.Fatalf("repository observation: %+v %v", project, err)
+	}
+	request.WorkspaceRoot = repo
+	if _, err := inspector.InspectProject(ctx, request); err == nil {
+		t.Fatal("managed resources allowed inside source repository")
+	}
+	request.WorkspaceRoot = filepath.Dir(repo)
+	if _, err := inspector.InspectProject(ctx, request); err == nil {
+		t.Fatal("managed root may contain source repository")
+	}
+	request.WorkspaceRoot = t.TempDir()
+	request.StableRef = "refs/heads/main~1"
+	if _, err := inspector.InspectProject(ctx, request); err == nil {
+		t.Fatal("revision expression registered as stable ref")
+	}
+}

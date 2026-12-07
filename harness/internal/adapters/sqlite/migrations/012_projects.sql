@@ -1,0 +1,7 @@
+CREATE TABLE repositories (
+ id TEXT PRIMARY KEY NOT NULL,root TEXT UNIQUE NOT NULL,common_dir TEXT UNIQUE NOT NULL
+);
+CREATE TABLE projects (
+ id TEXT PRIMARY KEY NOT NULL,owner TEXT NOT NULL,repo_id TEXT NOT NULL REFERENCES repositories(id),stable_ref TEXT NOT NULL,
+ workspace_root TEXT UNIQUE NOT NULL,created_at INTEGER NOT NULL
+);

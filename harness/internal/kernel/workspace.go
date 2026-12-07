@@ -5,6 +5,7 @@ import (
 	"errors"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/domain"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/ports"
+	"path/filepath"
 )
 
 // PrepareWorktree accepts only a trusted registered-project resolution, never raw
@@ -20,6 +21,13 @@ func (s *Service) PrepareWorktree(ctx context.Context, id domain.RunID, actor st
 			return err
 		}
 		if run.Request.Actor != actor {
+			return domain.ErrUnauthorized
+		}
+		project, err := tx.ReadProject(ctx, run.Request.ProjectID)
+		if err != nil {
+			return err
+		}
+		if spec.RepoPath != project.RepoPath || spec.CommonDir != project.CommonDir || spec.Path != filepath.Join(project.WorkspaceRoot, "trees", string(id)) {
 			return domain.ErrUnauthorized
 		}
 		previous, err := tx.ReadResource(ctx, resource.ID)

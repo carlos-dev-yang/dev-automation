@@ -27,6 +27,7 @@ func plannedRunWithSteps(t *testing.T, specs []domain.StepSpec) (*sqlite.Store, 
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { store.Close() })
+	registerProject(t, store, "owner", "p", "r")
 	svc := kernel.New(store)
 	run, err := svc.Submit(ctx, domain.IntakeRequest{Actor: "owner", Source: "cli", ExternalKey: "one", ProjectID: "p", RepoID: "r", Text: "change", Goal: domain.GoalValidated})
 	if err != nil {

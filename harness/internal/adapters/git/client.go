@@ -79,7 +79,7 @@ func (c *Client) checkRef(ctx context.Context, repo, ref string) error {
 	return err
 }
 func (c *Client) ResolveCommit(ctx context.Context, repo, ref string) (string, error) {
-	if !ValidOID(ref) && ref != "HEAD" && !validRef(ref) {
+	if !ValidOID(ref) && ref != "HEAD" && !validRef(ref) && !strings.HasPrefix(ref, "refs/remotes/") {
 		return "", domain.ErrInvalidRequest
 	}
 	data, err := c.read(ctx, repo, "rev-parse", "--verify", "--end-of-options", ref+"^{commit}")
@@ -126,3 +126,14 @@ func (c *Client) identity(ctx context.Context, repo string) (string, string, err
 	return path, commonPath, err
 }
 func zeroOID(oid string) string { return strings.Repeat("0", len(oid)) }
+
+// ResolveReference requires a named branch/tracking ref, not a revision expression.
+func (c *Client) ResolveReference(ctx context.Context, repo, ref string) (string, error) {
+	if !validRef(ref) && !strings.HasPrefix(ref, "refs/remotes/") {
+		return "", domain.ErrInvalidRequest
+	}
+	if _, err := c.read(ctx, repo, "check-ref-format", ref); err != nil {
+		return "", err
+	}
+	return c.ResolveCommit(ctx, repo, ref)
+}

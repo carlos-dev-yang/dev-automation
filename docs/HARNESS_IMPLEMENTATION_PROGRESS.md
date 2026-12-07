@@ -242,3 +242,11 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - 현재 활성화가 없는 기존 내부 fake Run은 빈 source 목록을 보존한다. 실제 실행 입력은 settings+skills source가 모두 있어야 조립되며, 접수 뒤 자동으로 최신 source를 끼워 넣지 않는다. 실제 공개 실행 경로 활성화 전 SetPlan/claim의 고정 입력 연결을 완성해야 한다.
 - focused trust/contextassembly/SQLite/integration 및 lint 통과. settings 역할 template에는 bundle ID를 넣지 않고 계획 확정 시 선택한 snapshot bundle에 바인딩한다. 실행 계약의 bound 역할과 구분한다.
 - 다음: 프로젝트 등록·runtime config, 준비 입력 EvidenceStore 확정과 claim 연동, 실제 local executor·checks·단일 daemon/dispatcher. 이후 stable_view/후처리·workflow·evolution·channel 범위를 이어간다.
+
+### P1/I03 프로젝트 등록·접수 권한
+
+- 미등록 project, 다른 actor, 다른 repo로 접수하는 핵심 권한 반례를 선작성했다. 등록된 owner/repo만 같은 공통 intake에 진입하며 replay도 먼저 현재 프로젝트 접근을 확인한다.
+- 프로젝트 등록은 운영자 권한과 ProjectInspector를 요구한다. 실제 Git inspector는 canonical repo/common dir, named stable ref의 commit, 별도 관리 root를 관측한다. 원본과 관리 root의 포함 관계는 파일 identity로도 비교하여 case-insensitive 경로를 고려한다.
+- repositories identity와 project 설정을 같은 tx에 저장하며 기존 등록을 다른 root/owner로 덮지 않는다. PrepareWorktree의 spec도 등록된 repo/common-dir와 해당 Run의 정확한 관리 경로에 바인딩했다.
+- SQLite fake lifecycle fixture에는 명시적인 등록 관측 fake를 사용한다. 실제 OS/Git 등록 경계는 별도 임시 저장소 테스트/race로 확인했다. focused integration/workspace와 lint Green.
+- 새 독립 리뷰에서 worker schema의 needs_decision 질문/선택지/추천/영향 표현 누락을 확인했다. 다음 교정 단위에서 schema→typed report→Submission/Decision의 대응을 고정한다.

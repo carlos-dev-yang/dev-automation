@@ -6,6 +6,7 @@ import (
 )
 
 type StateStore interface {
+	ReadProject(context.Context, string) (domain.Project, error)
 	ReadActivation(context.Context, string, string) (domain.Activation, error)
 	ActivationEvents(context.Context, string, string) ([]domain.Activation, error)
 	ReadResource(context.Context, string) (domain.Resource, error)
@@ -24,6 +25,8 @@ type StateStore interface {
 	PendingDecision(context.Context, domain.RunID) (domain.Decision, error)
 }
 type StateTx interface {
+	ReadProject(context.Context, string) (domain.Project, error)
+	InsertProject(context.Context, domain.Project) error
 	ReadActivation(context.Context, string, string) (domain.Activation, error)
 	SaveActivation(context.Context, domain.Activation, int64) error
 	ActiveSources(context.Context, string) ([]domain.TrustSourceRef, error)

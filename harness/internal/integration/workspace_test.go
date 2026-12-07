@@ -48,8 +48,11 @@ func TestRunWorktreeCannotBeBorrowedByAnotherRun(t *testing.T) {
 func TestWorkspaceCreationIntentSurvivesCancelAndLateObservation(t *testing.T) {
 	store, svc, run := plannedRun(t)
 	ctx := context.Background()
-	root := t.TempDir()
-	spec := domain.WorktreeSpec{RepoPath: filepath.Join(root, "repo"), CommonDir: filepath.Join(root, "repo", ".git"), Path: filepath.Join(root, "work"), BaseOID: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", Branch: "refs/heads/codex/" + string(run.ID), OwnerToken: "owned-operation-token"}
+	project, err := store.ReadProject(ctx, "p")
+	if err != nil {
+		t.Fatal(err)
+	}
+	spec := domain.WorktreeSpec{RepoPath: project.RepoPath, CommonDir: project.CommonDir, Path: filepath.Join(project.WorkspaceRoot, "trees", string(run.ID)), BaseOID: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", Branch: "refs/heads/codex/" + string(run.ID), OwnerToken: "owned-operation-token"}
 	intent, err := svc.PrepareWorktree(ctx, run.ID, "owner", spec)
 	if err != nil {
 		t.Fatal(err)
@@ -110,8 +113,11 @@ func (p *uncertainWorkspace) ObserveCreated(_ context.Context, r domain.Resource
 func TestWorkspaceDriverObservesUnknownWithoutRepeatingCreation(t *testing.T) {
 	store, svc, run := plannedRun(t)
 	ctx := context.Background()
-	root := t.TempDir()
-	spec := domain.WorktreeSpec{RepoPath: filepath.Join(root, "repo"), CommonDir: filepath.Join(root, "repo", ".git"), Path: filepath.Join(root, "work"), BaseOID: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", Branch: "refs/heads/codex/" + string(run.ID), OwnerToken: "owned"}
+	project, err := store.ReadProject(ctx, "p")
+	if err != nil {
+		t.Fatal(err)
+	}
+	spec := domain.WorktreeSpec{RepoPath: project.RepoPath, CommonDir: project.CommonDir, Path: filepath.Join(project.WorkspaceRoot, "trees", string(run.ID)), BaseOID: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", Branch: "refs/heads/codex/" + string(run.ID), OwnerToken: "owned"}
 	r, err := svc.PrepareWorktree(ctx, run.ID, "owner", spec)
 	if err != nil {
 		t.Fatal(err)
