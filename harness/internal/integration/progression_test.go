@@ -19,7 +19,7 @@ func TestAcceptedStepAdvancesToGateWithoutAnotherWorker(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer fs.Close()
-	svc := kernel.New(store, kernel.WithEvidence(fs))
+	svc := testService(store, kernel.WithEvidence(fs))
 	ids, _ := store.FindActionCandidates(ctx, 10)
 	if err := svc.AdvancePlan(ctx, run.ID); err == nil {
 		t.Fatal("advanced before predecessor accepted")

@@ -29,7 +29,7 @@ func TestCancelTerminalRequiresEvidenceAndCreatesOneFinalization(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer fs.Close()
-	failing := kernel.New(rejectFinalizationStore{StateStore: store}, kernel.WithEvidence(fs))
+	failing := testService(rejectFinalizationStore{StateStore: store}, kernel.WithEvidence(fs))
 	if _, err := failing.FinishRun(ctx, run.ID); err == nil {
 		t.Fatal("DB failure ignored")
 	}
@@ -40,7 +40,7 @@ func TestCancelTerminalRequiresEvidenceAndCreatesOneFinalization(t *testing.T) {
 	if _, err := store.ReadFinalization(ctx, run.ID); !errors.Is(err, domain.ErrNotFound) {
 		t.Fatal("partial finalization committed")
 	}
-	svc = kernel.New(store, kernel.WithEvidence(fs))
+	svc = testService(store, kernel.WithEvidence(fs))
 	done, err := svc.FinishRun(ctx, run.ID)
 	if err != nil || done.Status != domain.RunCancelled {
 		t.Fatalf("cancel: %+v %v", done, err)
@@ -72,7 +72,7 @@ func TestCancelledCheckStillRecordsStoppedEvidence(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer fs.Close()
-	svc := kernel.New(store, kernel.WithEvidence(fs))
+	svc := testService(store, kernel.WithEvidence(fs))
 	ids, _ := store.FindActionCandidates(ctx, 10)
 	ref := evidence(t, fs, "worker and cancelled check output")
 	a := finishWorker(t, store, svc, ids[0], false, ref)

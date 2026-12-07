@@ -50,7 +50,7 @@ func TestDriverCancelRacingStartDoesNotLoseCleanup(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer fs.Close()
-	svc := kernel.New(store, kernel.WithEvidence(fs))
+	svc := testService(store, kernel.WithEvidence(fs))
 	ids, _ := store.FindActionCandidates(ctx, 10)
 	if _, err := svc.Claim(ctx, ids[0]); err != nil {
 		t.Fatal(err)
@@ -87,7 +87,7 @@ func TestDriverRestartObservesSpawnGapInsteadOfStartingAgain(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer fs.Close()
-	svc := kernel.New(store, kernel.WithEvidence(fs))
+	svc := testService(store, kernel.WithEvidence(fs))
 	ids, _ := store.FindActionCandidates(ctx, 10)
 	claim, err := svc.Claim(ctx, ids[0])
 	if err != nil {
@@ -98,7 +98,7 @@ func TestDriverRestartObservesSpawnGapInsteadOfStartingAgain(t *testing.T) {
 		t.Fatal(err)
 	}
 	executor := &lifecycleExecutor{ref: evidence(t, fs, "recovered output"), observation: domain.Observation{State: "unknown"}}
-	restarted := kernel.New(store, kernel.WithEvidence(fs))
+	restarted := testService(store, kernel.WithEvidence(fs))
 	driver := kernel.NewExecutionDriver(restarted, executor)
 	if err := driver.ReconcileRun(ctx, run.ID, true); err != nil {
 		t.Fatal(err)
@@ -132,7 +132,7 @@ func TestDriverCancelsUnstartedAllocationWithoutSpendingCall(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer fs.Close()
-	svc := kernel.New(store, kernel.WithEvidence(fs))
+	svc := testService(store, kernel.WithEvidence(fs))
 	ids, _ := store.FindActionCandidates(ctx, 10)
 	if _, err := svc.Claim(ctx, ids[0]); err != nil {
 		t.Fatal(err)
@@ -164,7 +164,7 @@ func TestManagementRetriesRemainBoundedAcrossServiceRestart(t *testing.T) {
 	defer fs.Close()
 	now := time.Now()
 	clock := func() time.Time { return now }
-	svc := kernel.New(store, kernel.WithEvidence(fs), kernel.WithClock(clock))
+	svc := testService(store, kernel.WithEvidence(fs), kernel.WithClock(clock))
 	ids, _ := store.FindActionCandidates(ctx, 10)
 	if _, err := svc.Claim(ctx, ids[0]); err != nil {
 		t.Fatal(err)
@@ -180,7 +180,7 @@ func TestManagementRetriesRemainBoundedAcrossServiceRestart(t *testing.T) {
 			t.Fatal("collection failure hidden")
 		}
 		now = now.Add(2 * time.Second)
-		svc = kernel.New(store, kernel.WithEvidence(fs), kernel.WithClock(clock))
+		svc = testService(store, kernel.WithEvidence(fs), kernel.WithClock(clock))
 		driver = kernel.NewExecutionDriver(svc, executor)
 	}
 	if executor.collects != 2 {
@@ -215,7 +215,7 @@ func TestReviewManagementTimeoutPersistsAndAllowsRemainingRetry(t *testing.T) {
 	}
 	defer fs.Close()
 	now := time.Now()
-	svc := kernel.New(store, kernel.WithEvidence(fs), kernel.WithClock(func() time.Time { return now }))
+	svc := testService(store, kernel.WithEvidence(fs), kernel.WithClock(func() time.Time { return now }))
 	ids, _ := store.FindActionCandidates(ctx, 10)
 	if _, err := svc.Claim(ctx, ids[0]); err != nil {
 		t.Fatal(err)

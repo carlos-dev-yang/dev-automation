@@ -29,7 +29,7 @@ func verifyScenario(t *testing.T, scenario string) {
 		t.Fatal(err)
 	}
 	defer fs.Close()
-	svc := kernel.New(store, kernel.WithEvidence(fs))
+	svc := testService(store, kernel.WithEvidence(fs))
 	ids, _ := store.FindActionCandidates(ctx, 10)
 	ref := evidence(t, fs, "manifest report and test log")
 	worker := finishWorker(t, store, svc, ids[0], false, ref)
@@ -181,7 +181,7 @@ func verifyScenario(t *testing.T, scenario string) {
 		if err != nil || finalization.Status != "pending" {
 			t.Fatalf("missing cleanup intent: %+v %v", finalization, err)
 		}
-		restarted := kernel.New(store, kernel.WithEvidence(fs))
+		restarted := testService(store, kernel.WithEvidence(fs))
 		if _, err := restarted.FinishRun(ctx, run.ID); err != nil {
 			t.Fatal(err)
 		}
@@ -207,7 +207,7 @@ func TestMutatingFormalCheckCannotAllocateEvaluators(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer fs.Close()
-	svc := kernel.New(store, kernel.WithEvidence(fs))
+	svc := testService(store, kernel.WithEvidence(fs))
 	ids, _ := store.FindActionCandidates(ctx, 10)
 	a := finishWorker(t, store, svc, ids[0], false)
 	ref := evidence(t, fs, "changed source evidence")

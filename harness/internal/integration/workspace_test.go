@@ -78,7 +78,7 @@ func TestWorkspaceCreationIntentSurvivesCancelAndLateObservation(t *testing.T) {
 	if err != nil || unknown.State != "unknown" {
 		t.Fatalf("partial creation forgotten: %+v %v", unknown, err)
 	}
-	restarted := kernel.New(store)
+	restarted := testService(store)
 	if err := restarted.RecordWorkspacePrepared(ctx, intent.EffectID, spec); err != nil {
 		t.Fatal(err)
 	}
@@ -127,7 +127,7 @@ func TestWorkspaceDriverObservesUnknownWithoutRepeatingCreation(t *testing.T) {
 	if err := driver.PrepareEffect(ctx, r.EffectID); err == nil {
 		t.Fatal("unknown creation hidden")
 	}
-	driver = kernel.NewWorkspaceDriver(kernel.New(store), provider)
+	driver = kernel.NewWorkspaceDriver(testService(store), provider)
 	if err := driver.RecoverEffect(ctx, r.EffectID); err == nil {
 		t.Fatal("unconfirmed recovery succeeded")
 	}

@@ -1,0 +1,132 @@
+package kernel
+
+import (
+	"context"
+	"github.com/carlos-dev-yang/dev-automation/harness/internal/domain"
+	"github.com/carlos-dev-yang/dev-automation/harness/internal/ports"
+	"slices"
+	"time"
+)
+
+func WithExecutionInputs(provider ports.ExecutionInputProvider) Option {
+	return func(s *Service) { s.inputs = provider }
+}
+func inputScope(ctx context.Context, tx ports.StateTx, step domain.Step, role, purpose string) (domain.InputScope, error) {
+	scope := domain.InputScope{Step: step, Role: role, Purpose: purpose}
+	var err error
+	scope.Run, err = tx.ReadRun(ctx, step.RunID)
+	if err != nil {
+		return scope, err
+	}
+	if scope.Run.CancelRequested || scope.Run.Status != domain.RunActive || scope.Run.PlanRevision != step.PlanRevision {
+		return scope, domain.ErrConflict
+	}
+	plan, err := tx.ReadPlan(ctx, step.RunID, step.PlanRevision)
+	if err != nil {
+		return scope, err
+	}
+	scope.Plan = plan.Plan
+	if step.Spec.WorkspaceID != "" {
+		scope.Workspace, err = tx.ReadWorkspace(ctx, step.Spec.WorkspaceID)
+		if err != nil {
+			return scope, err
+		}
+		w := scope.Workspace
+		if w.ProjectID != scope.Run.Request.ProjectID || w.RepoID != scope.Run.Request.RepoID || (step.Spec.Mutable && w.Mode != "run_worktree") || (w.Mode == "run_worktree" && w.CreatedForRunID != scope.Run.ID) {
+			return scope, domain.ErrUnauthorized
+		}
+		if w.Lifecycle != "active" || (w.Reservation != "free" && (w.Reservation != "held" || w.OwnerRunID != scope.Run.ID)) {
+			return scope, domain.ErrConflict
+		}
+		scope.Generation = w.Generation
+		if w.Reservation == "free" {
+			scope.Generation++
+		}
+	}
+	if purpose == "decision_resume" {
+		decision, err := tx.DecisionForAttempt(ctx, step.CurrentAttemptID)
+		if err != nil {
+			return scope, err
+		}
+		if decision.Status != "answered" {
+			return scope, domain.ErrConflict
+		}
+		scope.Decision = &decision
+	}
+	return scope, nil
+}
+func claimInputScope(ctx context.Context, tx ports.StateTx, id domain.StepID) (domain.InputScope, error) {
+	step, err := tx.ReadStep(ctx, id)
+	if err != nil {
+		return domain.InputScope{}, err
+	}
+	if step.Status != domain.StepReady {
+		return domain.InputScope{}, domain.ErrConflict
+	}
+	if step.Spec.Kind == domain.StepGate {
+		return domain.InputScope{}, domain.ErrUnsupported
+	}
+	return inputScope(ctx, tx, step, step.Spec.Role, step.NextPurpose)
+}
+func evaluatorInputScope(ctx context.Context, tx ports.StateTx, id, role string) (domain.InputScope, error) {
+	batch, step, err := activeBatch(ctx, tx, id)
+	if err != nil {
+		return domain.InputScope{}, err
+	}
+	result, complete := batch.CheckOutcome()
+	if batch.Status != "checks" || !complete || result.Result != domain.Pass || !slices.Contains(batch.Roles, role) {
+		return domain.InputScope{}, domain.ErrConflict
+	}
+	scope, err := inputScope(ctx, tx, step, role, "evaluate")
+	if err != nil {
+		return scope, err
+	}
+	scope.Batch = &batch
+	return scope, nil
+}
+func (s *Service) prepareClaimInput(ctx context.Context, id domain.StepID) (domain.InputScope, domain.ArtifactRef, error) {
+	var scope domain.InputScope
+	if s.inputs == nil {
+		return scope, domain.ArtifactRef{}, domain.ErrUnsupported
+	}
+	err := s.store.Transact(ctx, func(tx ports.StateTx) error { var err error; scope, err = claimInputScope(ctx, tx, id); return err })
+	if err != nil {
+		return scope, domain.ArtifactRef{}, err
+	}
+	ref, err := s.prepareScopedInput(ctx, scope)
+	return scope, ref, err
+}
+func (s *Service) prepareEvaluatorInputs(ctx context.Context, batch domain.EvaluationBatch) ([]domain.InputScope, []domain.ArtifactRef, error) {
+	if s.inputs == nil {
+		return nil, nil, domain.ErrUnsupported
+	}
+	scopes := make([]domain.InputScope, len(batch.Roles))
+	refs := make([]domain.ArtifactRef, len(batch.Roles))
+	for i, role := range batch.Roles {
+		err := s.store.Transact(ctx, func(tx ports.StateTx) error {
+			var err error
+			scopes[i], err = evaluatorInputScope(ctx, tx, batch.ID, role)
+			return err
+		})
+		if err != nil {
+			return nil, nil, err
+		}
+		refs[i], err = s.prepareScopedInput(ctx, scopes[i])
+		if err != nil {
+			return nil, nil, err
+		}
+	}
+	return scopes, refs, nil
+}
+func (s *Service) prepareScopedInput(ctx context.Context, scope domain.InputScope) (domain.ArtifactRef, error) {
+	bounded, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	ref, err := s.inputs.Prepare(bounded, scope)
+	if err != nil {
+		return domain.ArtifactRef{}, err
+	}
+	if !ref.Valid() {
+		return domain.ArtifactRef{}, domain.ErrEvidenceUnavailable
+	}
+	return ref, nil
+}

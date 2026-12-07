@@ -9,7 +9,6 @@ import (
 
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/adapters/sqlite"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/domain"
-	"github.com/carlos-dev-yang/dev-automation/harness/internal/kernel"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/ports"
 )
 
@@ -22,7 +21,7 @@ func TestDurableIntakePreservesRequestAndRejectsConflictingReplay(t *testing.T) 
 		t.Fatal(err)
 	}
 	registerProject(t, store, "carlos", "project", "repo")
-	svc := kernel.New(store)
+	svc := testService(store)
 	req := domain.IntakeRequest{Actor: "carlos", Source: "chat:account/channel", ExternalKey: "message-42", ProjectID: "project", RepoID: "repo", Text: "한국어 원문", Payload: "{\"task\":\"inspect\"}", Attachments: []domain.Attachment{{Ref: "asset://x", Hash: "sha256:x"}}, Goal: domain.GoalAnswer}
 	const callers = 8
 	ids := make(chan domain.RunID, callers)

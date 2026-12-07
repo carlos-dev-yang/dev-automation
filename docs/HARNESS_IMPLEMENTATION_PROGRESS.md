@@ -265,3 +265,10 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - ContextAssembler Persist는 원문·summary·계약·템플릿·출력 schema·prompt·bundle을 증거 저장소에 확정한 후 마지막으로 입력 manifest를 반환한다. Load는 실제 source 검증과 현재 adapter capability를 적용해 동일 prompt/manifest를 재조립하고 누락/변조/미지원 버전을 거부한다.
 - 입력의 요청값은 실효 관측으로 바뀌지 않는다. 실제 adapter 관측은 이후 Attempt 기록에 추가할 예정이며 immutable 입력은 덮지 않는다.
 - focused skillset/contextassembly 및 lint Green. 다음은 이 ready manifest를 ExecutionPlan/Attempt에 연결하고 실제 local executor/report 수집·CheckRunner·dispatcher를 구성하는 단계다. 기존 fake lifecycle의 opaque 입력 경로를 공개 런타임으로 열지 않는다.
+
+### I04 입력 준비와 실행권 발급 연결
+
+- 입력 provider 미구성·준비 실패 시 Attempt/시작 효과/호출 예산을 발급하지 않는 Red→Green 시나리오를 추가했다. 준비 중 취소가 들어오면 저장된 입력이 있어도 stale 실행권을 발급하지 않는 경합을 확인했다.
+- Claim과 평가자 할당은 DB 밖에서 ready manifest를 준비한 뒤 동일 tx에서 Run/Step/batch 버전·workspace 소유/세대·목적을 재확인한다. Attempt.InputRef에는 ready artifact만 기록한다. 완료 증거에는 입력 참조도 포함하고 provider의 실제 복원 검증을 요구한다.
+- 기존 상태 전이 통합 테스트는 명시적 test-only 입력 provider를 사용한다. production 기본값은 미지원 오류이며 opaque 입력을 성공시키는 fallback은 없다. 실제 workflow compiler/provider 연결은 다음 단위다.
+- 집중 integration 검사와 lint Green. terminal 증거 수집은 별도 함수로 분리하여 기존 복잡도 한도를 유지했다.

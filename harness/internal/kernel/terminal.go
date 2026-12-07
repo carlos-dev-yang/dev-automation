@@ -15,6 +15,7 @@ func (s *Service) RegisterEvidence(ctx context.Context, ref domain.ArtifactRef) 
 }
 
 type terminalSnapshot struct {
+	inputs     []domain.ArtifactRef
 	run        domain.Run
 	status     domain.RunStatus
 	steps      []domain.Step
@@ -44,15 +45,8 @@ func terminalState(ctx context.Context, tx ports.StateTx, id domain.RunID) (term
 	if err != nil {
 		return x, err
 	}
-	for _, a := range x.attempts {
-		if a.Status != domain.AttemptExited || !a.CleanupComplete {
-			return x, domain.ErrConflict
-		}
-		ref, err := tx.ReadArtifact(ctx, a.OutputRef)
-		if err != nil {
-			return x, err
-		}
-		x.refs = append(x.refs, ref)
+	if err := x.collectAttemptEvidence(ctx, tx); err != nil {
+		return x, err
 	}
 	unsafe, err := tx.HasUnsafeEffects(ctx, id)
 	if err != nil {
@@ -123,7 +117,8 @@ func (s *Service) FinishRun(ctx context.Context, id domain.RunID) (domain.Run, e
 		Run       domain.Run           `json:"run"`
 		Outcome   domain.RunStatus     `json:"outcome"`
 		Artifacts []domain.ArtifactRef `json:"artifacts"`
-	}{snapshot.run, snapshot.status, snapshot.refs})
+		Inputs    []domain.ArtifactRef `json:"inputs"`
+	}{snapshot.run, snapshot.status, snapshot.refs, snapshot.inputs})
 	if err != nil {
 		return domain.Run{}, err
 	}
@@ -203,7 +198,7 @@ func sameTerminalSnapshot(a, b terminalSnapshot) bool {
 		}
 	}
 	for i, attempt := range a.attempts {
-		if attempt.ID != b.attempts[i].ID || attempt.OutputRef != b.attempts[i].OutputRef {
+		if attempt.ID != b.attempts[i].ID || attempt.OutputRef != b.attempts[i].OutputRef || attempt.InputRef != b.attempts[i].InputRef {
 			return false
 		}
 	}
@@ -211,6 +206,14 @@ func sameTerminalSnapshot(a, b terminalSnapshot) bool {
 }
 
 func (s *Service) verifyTerminalEvidence(ctx context.Context, snapshot terminalSnapshot) error {
+	if len(snapshot.inputs) > 0 && s.inputs == nil {
+		return domain.ErrUnsupported
+	}
+	for _, input := range snapshot.inputs {
+		if err := s.inputs.Verify(ctx, input); err != nil {
+			return err
+		}
+	}
 	if err := s.verifyEvidence(ctx, snapshot.refs...); err != nil {
 		return err
 	}
@@ -229,6 +232,25 @@ func (s *Service) verifyTerminalEvidence(ctx context.Context, snapshot terminalS
 		if err := s.verifyCandidateEvidence(ctx, candidate); err != nil {
 			return err
 		}
+	}
+	return nil
+}
+
+func (x *terminalSnapshot) collectAttemptEvidence(ctx context.Context, tx ports.StateTx) error {
+	for _, a := range x.attempts {
+		if a.Status != domain.AttemptExited || !a.CleanupComplete {
+			return domain.ErrConflict
+		}
+		ref, err := tx.ReadArtifact(ctx, a.OutputRef)
+		if err != nil {
+			return err
+		}
+		x.refs = append(x.refs, ref)
+		input, err := tx.ReadArtifact(ctx, a.InputRef)
+		if err != nil {
+			return err
+		}
+		x.inputs = append(x.inputs, input)
 	}
 	return nil
 }

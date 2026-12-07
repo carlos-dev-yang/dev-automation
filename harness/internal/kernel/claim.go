@@ -10,6 +10,10 @@ import (
 )
 
 func (s *Service) Claim(ctx context.Context, id domain.StepID) (domain.Claim, error) {
+	inputScope, readyInput, err := s.prepareClaimInput(ctx, id)
+	if err != nil {
+		return domain.Claim{}, err
+	}
 	aid, err := newID()
 	if err != nil {
 		return domain.Claim{}, err
@@ -24,6 +28,13 @@ func (s *Service) Claim(ctx context.Context, id domain.StepID) (domain.Claim, er
 	}
 	var result domain.Claim
 	err = s.store.Transact(ctx, func(tx ports.StateTx) error {
+		currentScope, err := claimInputScope(ctx, tx, id)
+		if err != nil {
+			return err
+		}
+		if !inputScope.SameAuthority(currentScope) {
+			return domain.ErrConflict
+		}
 		step, err := tx.ReadStep(ctx, id)
 		if err != nil {
 			return err
@@ -47,7 +58,13 @@ func (s *Service) Claim(ctx context.Context, id domain.StepID) (domain.Claim, er
 			return err
 		}
 		sum := sha256.Sum256([]byte(token))
-		a := domain.Attempt{ID: domain.AttemptID(aid), RunID: run.ID, StepID: id, PlanRevision: run.PlanRevision, WorkspaceID: step.Spec.WorkspaceID, Generation: generation, Status: domain.AttemptAllocated, Role: step.Spec.Role, Purpose: step.NextPurpose, TokenHash: hex.EncodeToString(sum[:]), Deadline: s.now().UTC().UnixMilli() + step.Spec.TimeoutMillis, InputRef: record.Plan.InputRef, Mutable: step.Spec.Mutable}
+		a := domain.Attempt{ID: domain.AttemptID(aid), RunID: run.ID, StepID: id, PlanRevision: run.PlanRevision, WorkspaceID: step.Spec.WorkspaceID, Generation: generation, Status: domain.AttemptAllocated, Role: step.Spec.Role, Purpose: step.NextPurpose, TokenHash: hex.EncodeToString(sum[:]), Deadline: s.now().UTC().UnixMilli() + step.Spec.TimeoutMillis, InputRef: readyInput.ID, Mutable: step.Spec.Mutable}
+		if generation != inputScope.Generation {
+			return domain.ErrConflict
+		}
+		if err := tx.PutArtifact(ctx, readyInput); err != nil {
+			return err
+		}
 		if err := tx.InsertAttempt(ctx, a); err != nil {
 			return err
 		}

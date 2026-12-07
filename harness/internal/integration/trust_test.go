@@ -42,7 +42,7 @@ func TestTrustActivationRequiresAuthorityCASAndKeepsExistingRunPinned(t *testing
 	first := snapshot("first policy")
 	second := snapshot("second policy")
 	registerProject(t, store, "owner", "p", "r")
-	svc := kernel.New(store, kernel.WithEvidence(fs), kernel.WithOperators([]string{"owner"}), kernel.WithTrustValidator(trust.New(fs)))
+	svc := testService(store, kernel.WithEvidence(fs), kernel.WithOperators([]string{"owner"}), kernel.WithTrustValidator(trust.New(fs)))
 	activation := domain.ActivationRequest{Kind: "skills", Scope: "global", Snapshot: first, ApprovalRef: "human-review-1", Reason: "initial approved source"}
 	if _, err := svc.ActivateTrustSource(ctx, "worker", activation); !errors.Is(err, domain.ErrUnauthorized) {
 		t.Fatalf("worker activated source: %v", err)

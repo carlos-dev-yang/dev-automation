@@ -18,7 +18,7 @@ func (fixtureInspector) InspectProject(_ context.Context, r domain.ProjectRegist
 }
 func registerProject(t *testing.T, store *sqlite.Store, actor, id, repo string) {
 	t.Helper()
-	svc := kernel.New(store, kernel.WithOperators([]string{actor}), kernel.WithProjectInspector(fixtureInspector{}))
+	svc := testService(store, kernel.WithOperators([]string{actor}), kernel.WithProjectInspector(fixtureInspector{}))
 	_, err := svc.RegisterProject(context.Background(), actor, domain.ProjectRegistration{ID: id, RepoID: repo, RepoPath: t.TempDir(), WorkspaceRoot: t.TempDir(), StableRef: "refs/heads/main"})
 	if err != nil {
 		t.Fatal(err)
@@ -31,7 +31,7 @@ func TestIntakeRequiresRegisteredProjectOwnerAndRepository(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer store.Close()
-	svc := kernel.New(store)
+	svc := testService(store)
 	request := domain.IntakeRequest{Actor: "owner", Source: "cli", ExternalKey: "one", ProjectID: "p", RepoID: "r", Text: "work", Goal: domain.GoalAnswer}
 	if _, err := svc.Submit(ctx, request); err == nil {
 		t.Fatal("unknown project admitted")

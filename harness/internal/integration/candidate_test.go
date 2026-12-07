@@ -74,7 +74,7 @@ func TestIncompleteSubmissionFinalizationLimitPersists(t *testing.T) {
 		t.Fatal(err)
 	}
 	// A new service simulates lost in-memory policy state.
-	svc = kernel.New(store)
+	svc = testService(store)
 	finalizer := finishWorker(t, store, svc, ids[0], true)
 	if finalizer.Purpose != "submission_finalize" {
 		t.Fatalf("unbounded work retry: %+v", finalizer)
@@ -103,7 +103,7 @@ func TestCandidateRequiresRealEvidenceAndCurrentCollectedAttempt(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer fs.Close()
-	svc := kernel.New(store, kernel.WithEvidence(fs))
+	svc := testService(store, kernel.WithEvidence(fs))
 	ids, _ := store.FindActionCandidates(ctx, 10)
 	a := finishWorker(t, store, svc, ids[0], false)
 	ref := evidence(t, fs, "candidate manifest and report")

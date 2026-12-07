@@ -72,7 +72,7 @@ func TestReviewArtifactTargetRequiresVerifiedBody(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer fs.Close()
-	svc := kernel.New(store, kernel.WithEvidence(fs))
+	svc := testService(store, kernel.WithEvidence(fs))
 	ids, _ := store.FindActionCandidates(ctx, 10)
 	a := finishWorker(t, store, svc, ids[0], false)
 	manifest := evidence(t, fs, "manifest and report")
