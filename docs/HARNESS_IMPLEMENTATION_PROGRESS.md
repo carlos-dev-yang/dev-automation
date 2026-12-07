@@ -635,3 +635,9 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - 실제 종료 출력과 제출 보고서를 분리했다. local transcript가 수집 출력 artifact를 참조하며 공통 회수 driver는 고정 receipt 보고서를 후보 입력으로 선택한다. CLI 마지막 파일 누락 때문에 접수된 결과를 불완전 보고로 바꾸지 않는다. 종료 코드·dirty/usage 관측은 유지한다.
 - 수집 중 제출 증거 읽기 실패는 Waiting(evidence_unavailable)·Attempt 회수 보류로 남고 복구 뒤 동일 Attempt의 답변 후보가 인수된다. 불필요한 finalizer가 추가되지 않는다. fake 프로세스 수명주기와 실제 SQLite/후보 증거를 검증했으며 provider 자동 MCP 연결/실제 CLI 호출 인수는 다음 단위다.
 - 초기 추가 복구 fixture가 1초 management backoff 전에 즉시 재시도해 conflict로 실패했고 commit hook도 차단했다. production 한도는 유지하고 테스트 clock을 명시적으로 전진시켜 검증한다. evaluator MCP 제출과 advisory check/report는 미구현이며 작업자 경로로 우회시키지 않는다.
+
+### 제출 경로 독립 리뷰: 원본 회수 증거 보존 교정
+
+- `1fb0e4e..577bc7a` 리뷰의 원본 출력 검증 누락을 수용했다. MCP receipt 보고서를 후보로 선택한 뒤 원본만 손상시키면 terminal과 실제 runtime 삭제가 통과하는 두 반례를 Red로 재현했다.
+- migration022로 RawOutputRef를 회수 tx에 별도 기록하고 terminal snapshot·정리 요청·삭제 receipt에 연결했다. 둘 모두 실제 원본 hash/크기를 검증하며 원본 손실 시 capture를 보존한다. 실제 exit/dirty/usage와 제출 보고서는 바꾸지 않는다. 과거 실행된 local 행의 미관측 원본 참조는 추정하지 않고 자동 완료/삭제를 차단한다.
+- planning 실제 OS 삭제/SQLite terminal 두 반례 Green, 영향 integration race/lint 통과. 이 교정은 transcript 존재만으로 그 안의 참조까지 보존됐다고 간주하지 않는 계약을 명확히 한다.

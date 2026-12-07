@@ -159,6 +159,9 @@ func runtimeCleanup(ctx context.Context, tx ports.StateTx, r domain.Resource) (d
 	if start.ID != r.EffectID {
 		return request, domain.ErrConflict
 	}
+	if a.Handle.Adapter == "local" && a.StartOutcome == "started" && a.RawOutputRef == "" {
+		return request, domain.ErrEvidenceUnavailable
+	}
 	request.Resource = r
 	request.Attempt = a
 	request.Input, err = tx.ReadArtifact(ctx, a.InputRef)
@@ -168,6 +171,12 @@ func runtimeCleanup(ctx context.Context, tx ports.StateTx, r domain.Resource) (d
 	request.Output, err = tx.ReadArtifact(ctx, a.OutputRef)
 	if err != nil {
 		return request, err
+	}
+	if a.RawOutputRef != "" {
+		request.RawOutput, err = tx.ReadArtifact(ctx, a.RawOutputRef)
+		if err != nil {
+			return request, err
+		}
 	}
 	request.Transcript, err = tx.ReadArtifact(ctx, a.TranscriptRef)
 	return request, err
@@ -271,6 +280,14 @@ func (d *FinalizationDriver) verifyRuntime(ctx context.Context, r domain.Runtime
 	}
 	if err := d.service.inputs.Verify(ctx, r.Input); err != nil {
 		return err
+	}
+	if r.Attempt.RawOutputRef != "" {
+		if r.RawOutput.ID != r.Attempt.RawOutputRef {
+			return domain.ErrConflict
+		}
+		if err := d.service.verifyEvidence(ctx, r.RawOutput); err != nil {
+			return err
+		}
 	}
 	return d.service.verifyEvidence(ctx, r.Output, r.Transcript)
 }

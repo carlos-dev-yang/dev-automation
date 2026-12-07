@@ -227,7 +227,7 @@ func (s *Service) RecordCollected(ctx context.Context, id domain.AttemptID, resu
 			return err
 		}
 		if x.attempt.Status == domain.AttemptExited && x.attempt.OutputRef == result.OutputRef {
-			if x.attempt.Usage != result.Usage || x.attempt.TranscriptRef != result.TranscriptRef {
+			if x.attempt.Usage != result.Usage || x.attempt.TranscriptRef != result.TranscriptRef || x.attempt.RawOutputRef != result.RawOutputRef {
 				return domain.ErrConflict
 			}
 			return nil
@@ -254,6 +254,7 @@ func (s *Service) RecordCollected(ctx context.Context, id domain.AttemptID, resu
 		x.attempt.Status = domain.AttemptExited
 		x.attempt.CleanupComplete = true
 		x.attempt.OutputRef = result.OutputRef
+		x.attempt.RawOutputRef = result.RawOutputRef
 		x.attempt.TranscriptRef = result.TranscriptRef
 		x.attempt.Dirty = result.Dirty
 		x.attempt.ExitCode = result.ExitCode

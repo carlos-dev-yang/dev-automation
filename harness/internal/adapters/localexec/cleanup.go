@@ -13,6 +13,7 @@ import (
 )
 
 type cleanupReceipt struct {
+	RawOutput   domain.ArtifactRef     `json:"raw_output"`
 	NoDirectory bool                   `json:"no_directory"`
 	ResourceID  string                 `json:"resource_id"`
 	RunID       domain.RunID           `json:"run_id"`
@@ -96,6 +97,17 @@ func (e *Executor) validateCleanup(ctx context.Context, r domain.RuntimeCleanup)
 	if x.Kind != "local_execution" || x.Ownership != "exclusive" || x.CleanupPhase != "post_run" || x.State != "retiring" || x.Runtime == nil || !x.Runtime.Valid() || x.Runtime.Adapter != "local" || x.ID != "execution:"+string(a.ID) || x.OwnerRunID != a.RunID || x.Runtime.AttemptID != a.ID || x.Runtime.Path != filepath.Join(e.path, operationID(x.Runtime.OperationKey)) || a.Status != domain.AttemptExited || !a.CleanupComplete || a.InputRef != r.Input.ID || a.OutputRef != r.Output.ID || a.TranscriptRef != r.Transcript.ID {
 		return domain.ErrConflict
 	}
+	if a.StartOutcome == "started" && a.RawOutputRef == "" {
+		return domain.ErrEvidenceUnavailable
+	}
+	if a.RawOutputRef != "" {
+		if r.RawOutput.ID != a.RawOutputRef {
+			return domain.ErrConflict
+		}
+		if err := e.evidence.Verify(ctx, r.RawOutput); err != nil {
+			return err
+		}
+	}
 	for _, ref := range []domain.ArtifactRef{r.Input, r.Output, r.Transcript} {
 		if err := e.evidence.Verify(ctx, ref); err != nil {
 			return err
@@ -119,7 +131,7 @@ func (e *Executor) cleanupReceipt(r domain.RuntimeCleanup, name string) (cleanup
 		if _, statErr := e.root.Lstat(operationID(id.OperationKey)); !errors.Is(statErr, os.ErrNotExist) {
 			return receipt, domain.ErrConflict
 		}
-		receipt = cleanupReceipt{NoDirectory: true, ResourceID: r.Resource.ID, RunID: r.Attempt.RunID, Runtime: *r.Resource.Runtime, Handle: r.Attempt.Handle, Input: r.Input, Output: r.Output, Transcript: r.Transcript}
+		receipt = cleanupReceipt{RawOutput: r.RawOutput, NoDirectory: true, ResourceID: r.Resource.ID, RunID: r.Attempt.RunID, Runtime: *r.Resource.Runtime, Handle: r.Attempt.Handle, Input: r.Input, Output: r.Output, Transcript: r.Transcript}
 		return receipt, e.saveCleanup(name, receipt, true)
 	}
 	if err != nil {
@@ -132,7 +144,7 @@ func (e *Executor) cleanupReceipt(r domain.RuntimeCleanup, name string) (cleanup
 	if err != nil {
 		return receipt, err
 	}
-	receipt = cleanupReceipt{ResourceID: r.Resource.ID, RunID: r.Attempt.RunID, Runtime: *r.Resource.Runtime, Directory: directory, Handle: r.Attempt.Handle, Input: r.Input, Output: r.Output, Transcript: r.Transcript, PrivateCWD: record.Resource == nil}
+	receipt = cleanupReceipt{RawOutput: r.RawOutput, ResourceID: r.Resource.ID, RunID: r.Attempt.RunID, Runtime: *r.Resource.Runtime, Directory: directory, Handle: r.Attempt.Handle, Input: r.Input, Output: r.Output, Transcript: r.Transcript, PrivateCWD: record.Resource == nil}
 	return receipt, e.saveCleanup(name, receipt, true)
 }
 func (e *Executor) saveCleanup(name string, receipt cleanupReceipt, create bool) error {
@@ -143,7 +155,7 @@ func (e *Executor) saveCleanup(name string, receipt cleanupReceipt, create bool)
 	return ownedfs.WriteReceipt(e.root, name, raw, create)
 }
 func sameCleanup(c cleanupReceipt, r domain.RuntimeCleanup) bool {
-	return c.ResourceID == r.Resource.ID && c.RunID == r.Attempt.RunID && c.Runtime == *r.Resource.Runtime && c.Handle == r.Attempt.Handle && c.Input == r.Input && c.Output == r.Output && c.Transcript == r.Transcript
+	return c.RawOutput == r.RawOutput && c.ResourceID == r.Resource.ID && c.RunID == r.Attempt.RunID && c.Runtime == *r.Resource.Runtime && c.Handle == r.Attempt.Handle && c.Input == r.Input && c.Output == r.Output && c.Transcript == r.Transcript
 }
 
 // ObserveRuntimeRemoved is read-only recovery: it requires the durable deletion

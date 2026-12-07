@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"strings"
 	"sync/atomic"
@@ -42,7 +43,7 @@ func (s *failSubmissionEvidence) Read(ctx context.Context, ref domain.ArtifactRe
 }
 
 func TestManagedSubmitPersistsBeforeRevokeAndRetriesWithoutNewAuthority(t *testing.T) {
-	compiler, evidence, run, _, _ := fixtureWithTimeout(t, 10000)
+	compiler, evidence, run, _, evidenceRoot := fixtureWithTimeout(t, 10000)
 	ctx := context.Background()
 	state, err := sqlite.Open(ctx, filepath.Join(t.TempDir(), "state.sqlite"))
 	if err != nil {
@@ -187,6 +188,24 @@ func TestManagedSubmitPersistsBeforeRevokeAndRetriesWithoutNewAuthority(t *testi
 	if err := evidence.Verify(ctx, rawOutput); err != nil {
 		t.Fatal("raw collection lost", err)
 	}
+	original, err := evidence.Read(ctx, rawOutput)
+	if err != nil {
+		t.Fatal(err)
+	}
+	object := filepath.Join(evidenceRoot, "objects", rawOutput.Hash)
+	if err := os.WriteFile(object, []byte("corrupted raw output"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := service.FinishRun(ctx, run.ID); err == nil {
+		t.Fatal("terminal accepted lost raw collection output")
+	}
+	if err := os.WriteFile(object, original, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := service.FinishRun(ctx, run.ID); err != nil {
+		t.Fatal(err)
+	}
+
 	attempts, _ = state.Attempts(ctx, run.ID)
 	if len(attempts) != 1 {
 		t.Fatal("unnecessary finalizer", attempts)

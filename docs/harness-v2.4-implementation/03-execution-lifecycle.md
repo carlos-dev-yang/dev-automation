@@ -202,3 +202,9 @@ Go helper 프로세스는 provider의 argv/stdin/환경·출력을 검증하는 
 프로세스 경과 시간은 spawn 직전부터 Wait/출력 회수까지 단조 시계로 측정해 종료 record에 저장한다. 재시작으로 과거 시간이 확인되지 않으면 unknown이며 추정하지 않는다. 이 값은 provider의 청구 시간이 아니다. 금액·통화는 provider 관측/별도 승인 가격 계약 전까지 unknown이고 요청 모델 이름으로 가격을 만들어내지 않는다.
 
 현재 `attempts.usage_json`은 해당 Attempt의 단일 provider 총계 원장이다. 완료 회수·호출 예산 정산과 같은 tx에서 고정하며 `(attempt_id, source_key)`에 대응하는 같은 재전송은 재집계하지 않는다. 다른 usage/transcript로 완료 자료를 덮지 않는다. 과거 행은 `{}`(미관측)로 이전한다. 토큰·금액의 상위 예산 예약/차단 정책은 이 관측 원장과 별도 구현 단위다. 현재 호출 수 한도·필수 평가 예비분·Attempt 기한을 이를 구현했다고 대신 표현하지 않는다.
+
+### 제출 보고서와 원본 회수 출력의 보존
+
+`Attempt.OutputRef`는 후보 입력 보고서이고 `RawOutputRef`는 executor가 회수한 원본 출력이다. MCP receipt가 먼저 접수되면 둘이 달라질 수 있다. `TranscriptRef`는 종료·usage·stdout/stderr 및 원본 출력 참조를 담는다. migration022는 원본 참조를 별도 컬럼으로 추가하며 회수 tx에 함께 고정한다. terminal manifest 검증과 runtime 삭제는 원본 출력 객체도 hash/크기로 검증한다. 원본이 손실되면 완료·삭제를 차단하고 원래 capture를 남긴다.
+
+과거 행의 미관측 원본 참조를 후보 보고서로 추정해 채우지 않는다. 이미 실행된 local Attempt에 원본 참조가 없는 경우 자동 완료/삭제를 막고 별도 데이터 복구/이전 대상으로 남긴다. 운영 DB 이전은 이 신규 구현과 별도 인수가 필요하다.

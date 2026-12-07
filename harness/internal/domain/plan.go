@@ -89,6 +89,7 @@ type Workspace struct {
 	Generation                                            int64
 }
 type Attempt struct {
+	RawOutputRef             string
 	Usage                    ExecutionUsage
 	TranscriptRef            string
 	ExitCode                 KnownInt64

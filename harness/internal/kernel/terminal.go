@@ -201,7 +201,7 @@ func sameTerminalSnapshot(a, b terminalSnapshot) bool {
 		}
 	}
 	for i, attempt := range a.attempts {
-		if attempt.ID != b.attempts[i].ID || attempt.OutputRef != b.attempts[i].OutputRef || attempt.InputRef != b.attempts[i].InputRef || attempt.TranscriptRef != b.attempts[i].TranscriptRef {
+		if attempt.ID != b.attempts[i].ID || attempt.OutputRef != b.attempts[i].OutputRef || attempt.InputRef != b.attempts[i].InputRef || attempt.TranscriptRef != b.attempts[i].TranscriptRef || attempt.RawOutputRef != b.attempts[i].RawOutputRef {
 			return false
 		}
 	}
@@ -241,7 +241,7 @@ func (s *Service) verifyTerminalEvidence(ctx context.Context, snapshot terminalS
 
 func (x *terminalSnapshot) collectAttemptEvidence(ctx context.Context, tx ports.StateTx) error {
 	for _, a := range x.attempts {
-		if a.Status != domain.AttemptExited || !a.CleanupComplete {
+		if a.Status != domain.AttemptExited || !a.CleanupComplete || (a.Handle.Adapter == "local" && a.StartOutcome == "started" && a.RawOutputRef == "") {
 			return domain.ErrConflict
 		}
 		ref, err := tx.ReadArtifact(ctx, a.OutputRef)
@@ -249,6 +249,13 @@ func (x *terminalSnapshot) collectAttemptEvidence(ctx context.Context, tx ports.
 			return err
 		}
 		x.refs = append(x.refs, ref)
+		if a.RawOutputRef != "" && a.RawOutputRef != a.OutputRef {
+			raw, err := tx.ReadArtifact(ctx, a.RawOutputRef)
+			if err != nil {
+				return err
+			}
+			x.refs = append(x.refs, raw)
+		}
 		if a.TranscriptRef != "" {
 			transcript, err := tx.ReadArtifact(ctx, a.TranscriptRef)
 			if err != nil {

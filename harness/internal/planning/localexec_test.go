@@ -102,7 +102,7 @@ func (p cliFixtureProcess) Start(ctx context.Context, spec process.Spec) (proces
 func TestLocalExecutorConsumesApprovedInputAndCollectsBoundedProcessEvidence(t *testing.T) {
 	for _, scenario := range []string{"answer", "missing_report", "nonzero", "truncated", "wait", "source_changed"} {
 		t.Run(scenario, func(t *testing.T) {
-			compiler, evidence, run, cap, _ := fixture(t)
+			compiler, evidence, run, cap, evidenceRoot := fixture(t)
 			ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
 			defer cancel()
 			var workspace domain.WorkspaceID
@@ -208,6 +208,30 @@ func TestLocalExecutorConsumesApprovedInputAndCollectsBoundedProcessEvidence(t *
 				resource := *request.Runtime
 				resource.State = "retiring"
 				cleanup := domain.RuntimeCleanup{Resource: resource, Attempt: domain.Attempt{ID: id.AttemptID, RunID: run.ID, Status: domain.AttemptExited, CleanupComplete: true, StartOutcome: "started", Handle: id.Handle, InputRef: ready.Manifest.ID, OutputRef: collected.Output.ID, TranscriptRef: collected.Transcript.ID}, Input: ready.Manifest, Output: collected.Output, Transcript: collected.Transcript}
+				// A receipt report can replace the candidate input, but the original
+				// collection evidence must still exist before deleting captures.
+				original, err := evidence.Read(ctx, collected.Output)
+				if err != nil {
+					t.Fatal(err)
+				}
+				submitted := save(t, evidence, map[string]string{"report": "submitted separately"})
+				cleanup.RawOutput = collected.Output
+				cleanup.Attempt.RawOutputRef = collected.Output.ID
+				cleanup.Output = submitted
+				cleanup.Attempt.OutputRef = submitted.ID
+				object := filepath.Join(evidenceRoot, "objects", collected.Output.Hash)
+				if err := os.WriteFile(object, []byte("corrupt raw output"), 0600); err != nil {
+					t.Fatal(err)
+				}
+				if err := executor.RemoveRuntime(ctx, cleanup); err == nil {
+					t.Fatal("raw evidence loss permitted runtime deletion")
+				}
+				if _, err := os.Stat(resource.Runtime.Path); err != nil {
+					t.Fatal("runtime lost", err)
+				}
+				if err := os.WriteFile(object, original, 0600); err != nil {
+					t.Fatal(err)
+				}
 				userFile := filepath.Join(resource.Runtime.Path, "user-data")
 				if err := os.WriteFile(userFile, []byte("unregistered"), 0600); err != nil {
 					t.Fatal(err)
