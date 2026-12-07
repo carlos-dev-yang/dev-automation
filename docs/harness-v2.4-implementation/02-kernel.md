@@ -158,3 +158,5 @@ migration023은 호출 budget과 별도의 모델 시간 counter와 Attempt별 �
 `run resume_budget` / `POST /v1/run/resume_budget`는 소유자와 최신 Run `version`을 요구한다. 현재 reason=budget, 동일 Step/revision, 모든 실행의 종료·필수 회수 완료, 미해결 위험 effect 부재, 필요량 및 필수 gate 예비분 충족을 한 tx에서 확인한다. workspace 예약을 복원하고 active로 전이하되 Attempt를 직접 발급하지 않는다. 이후 공통 Claim/A-B 발급이 실제 입력/증거/소유권을 다시 확인하고 예약한다. 부족하면 대기 상태를 유지하며 무효·stale 재개는 conflict다. 응답 유실은 status 조회로 확인하며 무조건 active로 덮지 않는다.
 
 제출 마무리도 같은 경로를 쓴다. 후보 회수 단계의 별도 호출 예산 사전 대기를 제거하고, 적격 마무리 Step을 ready로 만든 뒤 실제 Claim에서 예산과 재개 predicate를 결정한다. 자동 마무리 최대 1회는 Claim tx에서 그대로 집행한다. 과거 버전에 저장된 일반 budget 대기에 현재 필요량 기록이 없으면 이를 추정해 풀지 않는다.
+
+첫 inquiry Attempt가 아직 발급되지 않아 stable_view 예약이 반환된 경우에도 재개 tx가 공간을 확인한다. 원래 성공한 준비 effect·고정 Source·같은 generation이 유지되고 그 Run/view에 발급된 Attempt가 전혀 없을 때만 반환된 준비 예약을 복원한다. 이는 새 preparation이 아니므로 filesystem marker의 기존 세대를 바꾸지 않는다. 다른 Run의 준비/재사용이 있었다면 전체 재개를 rollback하고 기존 대기 기록을 유지한다. 그 경우 별도 고정 출처 재준비/재계획이 필요하며 현재 재개 API가 최신 stable로 자동 변경하지 않는다.

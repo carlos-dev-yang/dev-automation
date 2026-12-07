@@ -120,14 +120,8 @@ func (s *Service) ResumeBudgetRun(ctx context.Context, id domain.RunID, actor st
 		if err := canFundDemand(ctx, tx, id, wait.Demand); err != nil {
 			return err
 		}
-		if step.CurrentAttemptID != "" {
-			a, err := tx.ReadAttempt(ctx, step.CurrentAttemptID)
-			if err != nil {
-				return err
-			}
-			if err := restoreWorkspace(ctx, tx, a); err != nil {
-				return err
-			}
+		if err := restoreBudgetWorkspace(ctx, tx, run, step); err != nil {
+			return err
 		}
 		facts := domain.TransitionFacts{WaitResolved: true, PlanReady: true, ExecutionStopped: true, ExecutionCleanupComplete: true}
 		if err := domain.CheckRunTransition(run.Status, domain.RunActive, facts); err != nil {

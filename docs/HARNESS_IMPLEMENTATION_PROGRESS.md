@@ -682,3 +682,10 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - 자기 대조에서 기존 finalizer의 독립 예산 사전 검사가 필요한 양 없이 generic budget 대기를 만들던 불일치를 발견했다. 별도 사전 검사 대신 공통 발급에서 호출/시간을 확인하도록 교정했고 자동 마무리 1회 제한은 보존했다.
 - CLI/HTTP `run resume_budget`는 최신 version과 소유자만 허용한다. 입력 bytes 부족/증거/정리/취소를 예산 증액으로 우회하지 않는다. 기존 candidate/batch·unknown 비용과 plan은 유지한다.
 - 관련 integration/planning/protocol 집중 race 및 lint 통과. 예산 구현 묶음 완료 후 전체 phase 검증과 확정 커밋 독립 리뷰를 진행한다. 전체 하네스/G1/G2 완료는 아님.
+
+### 예산 phase 검증과 최초 조회 예약 교정
+
+- `4200ae0`에서 `bash scripts/verify-go.sh full` 통과: 23개 스킬, lint/vet, SQL/직접 exec 경계 반례, 전체 race/build, JSON/스킬 fuzz, 실제 preview binary smoke. app 80.4초/integration 78.7초. 실제 유료 provider/원격 G2-R은 포함하지 않는다.
+- `14a77a0..4200ae0` 리뷰 P2 수용: 첫 inquiry의 예산 대기에서 공유 view 예약이 반환된 뒤 resume이 active만 만들고 다음 Claim은 unauthorized였다. 실제 Git/approved compiler/SQLite 시나리오로 원래 공간·다른 Run 준비 중·다른 Run 준비 완료의 세 경우 Red를 확인했다.
+- 아직 Attempt를 발급하지 않은 원래 성공 preparation만 같은 tx에서 재점유한다. 고정 source/effect/generation 검증 실패는 전체 rollback한다. 다른 Run이 재준비한 view를 가로채거나 Plan.Source를 최신 ref로 교체하지 않는다. 그런 경우 별도 고정 출처 재준비/재계획은 후속이며 현재 waiting을 유지한다.
+- 위 세 시나리오와 worker/finalizer/A-B budget resume의 집중 race, lint 통과. 전체 phase 검사는 작은 후속 교정에서 반복하지 않는다.

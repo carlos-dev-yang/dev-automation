@@ -26,6 +26,7 @@ type StateStore interface {
 	PendingDecision(context.Context, domain.RunID) (domain.Decision, error)
 }
 type StateTx interface {
+	ReclaimUnissuedStableReservation(context.Context, domain.WorkspaceID, domain.RunID, int64) error
 	ReadBudgetWait(context.Context, domain.RunID) (domain.BudgetWait, error)
 	PutBudgetWait(context.Context, domain.BudgetWait) error
 	DeleteBudgetWait(context.Context, domain.RunID) error

@@ -38,3 +38,15 @@ func (t *transaction) ReleaseStableReservations(ctx context.Context, id domain.R
 	_, err = t.tx.ExecContext(ctx, `UPDATE workspaces SET reservation='free',owner_effect_id=NULL WHERE mode='stable_view' AND reservation='blocked' AND owner_run_id IS NULL AND owner_effect_id IN(SELECT e.id FROM effects e JOIN resources r ON r.effect_id=e.id WHERE e.run_id=? AND e.kind='prepare_stable_view' AND e.state='cancelled' AND r.kind='stable_view' AND r.state='planned')`, id)
 	return err
 }
+
+// ReclaimUnissuedStableReservation restores an interrupted preparation lease,
+// not a new preparation. No Attempt has ever received this Run/view generation.
+// The caller verifies its original successful preparation and pinned source in
+// the same transaction; rollback leaves a foreign/changed view untouched.
+func (t *transaction) ReclaimUnissuedStableReservation(ctx context.Context, id domain.WorkspaceID, run domain.RunID, generation int64) error {
+	result, err := t.tx.ExecContext(ctx, `UPDATE workspaces SET reservation='held',owner_run_id=?
+ WHERE id=? AND mode='stable_view' AND lifecycle='active' AND reservation='free'
+ AND owner_run_id IS NULL AND owner_effect_id IS NULL AND generation=?
+ AND NOT EXISTS(SELECT 1 FROM attempts WHERE run_id=? AND workspace_id=?)`, run, id, generation, run, id)
+	return changed(result, err)
+}
