@@ -1,0 +1,161 @@
+package kernel
+
+import (
+	"context"
+	"errors"
+	"github.com/carlos-dev-yang/dev-automation/harness/internal/domain"
+	"github.com/carlos-dev-yang/dev-automation/harness/internal/ports"
+)
+
+// RunDrivers provides the existing lifecycle drivers used by the coordinator.
+type RunDrivers struct {
+	Execution    *ExecutionDriver
+	Candidate    *CandidateDriver
+	Finalization *FinalizationDriver
+	Workspace    *WorkspaceDriver
+	StableView   *StableViewDriver
+}
+
+// RunDriver advances one durable action at a time through existing claim/effect services.
+type RunDriver struct {
+	service *Service
+	drivers RunDrivers
+}
+
+func NewRunDriver(s *Service, drivers RunDrivers) *RunDriver {
+	return &RunDriver{service: s, drivers: drivers}
+}
+func (d *RunDriver) Advance(ctx context.Context, id domain.RunID, recovering bool) (bool, error) {
+	run, err := d.service.store.ReadRun(ctx, id)
+	if err != nil {
+		return false, err
+	}
+	if run.Status.Terminal() {
+		if d.drivers.Finalization == nil {
+			return false, domain.ErrUnsupported
+		}
+		if recovering {
+			if err := d.drivers.Finalization.Recover(ctx, id); err != nil {
+				return false, err
+			}
+		}
+		result, err := d.drivers.Finalization.Advance(ctx, id)
+		return result.Status == "complete", err
+	}
+	if d.drivers.Execution == nil {
+		return false, domain.ErrUnsupported
+	}
+	if err := d.drivers.Execution.ReconcileRun(ctx, id, recovering); err != nil {
+		return false, err
+	}
+	run, err = d.service.store.ReadRun(ctx, id)
+	if err != nil {
+		return false, err
+	}
+	handled, err := d.effect(ctx, run)
+	if err != nil || handled {
+		return false, err
+	}
+	switch run.Status {
+	case domain.RunStopping:
+		_, err := d.service.FinishRun(ctx, id)
+		return false, err
+	case domain.RunWaiting:
+		return false, nil
+	case domain.RunPlanning:
+		return false, domain.ErrUnsupported // runtime planner is attached separately; no synthetic plan.
+	case domain.RunActive:
+		return false, d.advancePlan(ctx, run)
+	default:
+		return false, domain.ErrConflict
+	}
+}
+func (d *RunDriver) effect(ctx context.Context, run domain.Run) (bool, error) {
+	effects, err := d.service.store.RunEffects(ctx, run.ID)
+	if err != nil {
+		return false, err
+	}
+	for _, effect := range effects {
+		if effect.Kind == "prepare_workspace" {
+			if d.drivers.Workspace == nil {
+				return false, domain.ErrUnsupported
+			}
+			if effect.State == "pending" {
+				if run.CancelRequested {
+					continue
+				}
+				return true, d.drivers.Workspace.PrepareEffect(ctx, effect.ID)
+			}
+			return true, d.drivers.Workspace.RecoverEffect(ctx, effect.ID)
+		}
+		if effect.Kind == "prepare_stable_view" {
+			if d.drivers.StableView == nil {
+				return false, domain.ErrUnsupported
+			}
+			if effect.State == "pending" {
+				if run.CancelRequested {
+					continue
+				}
+				return true, d.drivers.StableView.PrepareEffect(ctx, effect.ID)
+			}
+			return true, d.drivers.StableView.RecoverEffect(ctx, effect.ID)
+		}
+		if effect.Kind == "start_attempt" && effect.State == "pending" && !run.CancelRequested {
+			return true, d.drivers.Execution.StartEffect(ctx, effect.ID)
+		}
+	}
+	return false, nil
+}
+func (d *RunDriver) advancePlan(ctx context.Context, run domain.Run) error {
+	var plan domain.PlanRecord
+	var steps []domain.Step
+	err := d.service.store.Transact(ctx, func(tx ports.StateTx) error {
+		var err error
+		plan, err = tx.ReadPlan(ctx, run.ID, run.PlanRevision)
+		if err != nil {
+			return err
+		}
+		steps, err = tx.ReadSteps(ctx, run.ID, run.PlanRevision)
+		return err
+	})
+	if err != nil {
+		return err
+	}
+	// The first assembled path is inquiry. Unsupported workflows stay explicit
+	// until their mechanical/independent verification driver is connected.
+	if plan.Plan.Workflow != "inquiry" {
+		return domain.ErrUnsupported
+	}
+	for _, step := range steps {
+		switch step.Status {
+		case domain.StepAccepted:
+			continue
+		case domain.StepPending:
+			return d.service.AdvancePlan(ctx, run.ID)
+		case domain.StepReady:
+			_, err := d.service.Claim(ctx, step.ID)
+			return err
+		case domain.StepSubmitting:
+			return d.submit(ctx, step)
+		case domain.StepRunning:
+			return nil
+		default:
+			return domain.ErrUnsupported
+		}
+	}
+	_, err = d.service.FinishRun(ctx, run.ID)
+	return err
+}
+func (d *RunDriver) submit(ctx context.Context, step domain.Step) error {
+	current, err := d.service.store.ReadCandidate(ctx, step.ID)
+	if err != nil && !errors.Is(err, domain.ErrNotFound) {
+		return err
+	}
+	if errors.Is(err, domain.ErrNotFound) || current.AttemptID != step.CurrentAttemptID || current.PlanRevision != step.PlanRevision {
+		if d.drivers.Candidate == nil {
+			return domain.ErrUnsupported
+		}
+		return d.drivers.Candidate.Capture(ctx, step.CurrentAttemptID)
+	}
+	return d.service.AcceptInquiry(ctx, step.ID)
+}

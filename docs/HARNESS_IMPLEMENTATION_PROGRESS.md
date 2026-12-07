@@ -460,3 +460,10 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 
 - a49db2c..6bf3b2f 리뷰에서 최초 view 미실행 후 목표 tracking ref가 사라지면 취소 관측도 목표 실행 가능성을 요구하는 고착을 지적했다. 실제 Git 반례를 먼저 추가해 Red로 재현했다.
 - 준비 경로는 ref/OID 실행 가능성을 계속 검증한다. 확실한 미실행 복구는 등록 저장소 identity와 marker/view 실제 부재만 확인한다. 더 이상 실행하지 않을 목표 ref를 복원해야 취소할 수 있는 의존을 제거했고 foreign common dir 거부는 유지한다.
+
+### SQLite 상태 기반 dispatcher와 inquiry 자동 진전
+
+- buffer 1 Wake는 힌트이며 시작·유한 주기 조회로 누락 신호를 복원한다. keyset 페이지 순회로 오래된 blocked Run이 뒤 작업을 굶기지 않는다. Run당 관리 task 하나와 전역 goroutine 한도만 메모리에서 관리하며 실제 claim/reservation/예산은 기존 SQLite 커널이 결정한다.
+- RunDriver는 한 번에 한 저장 상태 행동을 실행한다. inquiry의 claim→pending Start→종료/회수→candidate→답변 수락→terminal→post_run을 기존 서비스/driver로 연결했다. 시작 복구는 기존 Attempt/effect를 관측하고 새 Attempt로 대체하지 않는다. 다른 workflow/자동 계획은 현재 명시 unsupported이며 통합 완료로 표시하지 않는다.
+- 핵심 선작성 Red→Green: Wake 없이 저장 작업 발견, 실행 중 Cancel tx 응답, 같은 Run 중복 task 없음, shutdown join/늦은 Wake 안전, page 1에서 blocked Run의 뒤 작업 진행. 실제 CLI helper 경로는 claim 직후 중단한 상태를 새 dispatcher가 이어 받아 단 1회 예산으로 답변과 runtime 정리를 완료한다. 집중 race와 lint Green.
+- 오류 backoff는 스케줄링 힌트이며 실패한 AI 작업 재시도 권한이 아니다. 관리 effect의 영속 기한/한도를 유지한다. 아직 OS singleton/HTTP/운영 조립 전이다.

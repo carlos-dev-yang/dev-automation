@@ -6,6 +6,7 @@ import (
 )
 
 type StateStore interface {
+	RunEffects(context.Context, domain.RunID) ([]domain.Effect, error)
 	ReadProject(context.Context, string) (domain.Project, error)
 	ReadActivation(context.Context, string, string) (domain.Activation, error)
 	ActivationEvents(context.Context, string, string) ([]domain.Activation, error)

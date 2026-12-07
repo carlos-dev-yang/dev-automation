@@ -115,7 +115,7 @@ AllocateNextAction(ctx, stepID, expectedAction):
 
 고정 입력 snapshot 준비는 긴 파일 I/O를 tx 안에 넣지 않도록 사전에 수행하고 claim에서는 ready 참조와 hash를 검사한다. 실제 provider 적용값은 Start/Observe 이후 observation으로 연결한다. spawn과 DB를 한 tx로 보장하려고 하지 않는다.
 
-Dispatcher는 buffer 1의 wake channel, 다음 eligible 시각 timer, 누락 회복용 유한 주기 조회를 select한다. Wake는 nonblocking send이며 shutdown은 context로 알린다. 실행 중 producer가 쓸 수 있는 channel을 임의로 close하지 않는다. ready Step 및 submitting/verifying의 진행 대상 조회는 priority/eligible_at/ID로 안정 정렬, 현재 활성 실행은 DB 조건으로 검사한다. goroutine 수 제한용 semaphore는 보조 장치이며 실행권 원본이 아니다.
+Dispatcher는 buffer 1의 wake channel, 다음 eligible 시각 timer, 누락 회복용 유한 주기 조회를 select한다. Wake는 nonblocking send이며 shutdown은 context로 알린다. 실행 중 producer가 쓸 수 있는 channel을 임의로 close하지 않는다. 첫 구현은 nonterminal Run과 미완료 post_run을 ID keyset으로 유한 페이지 순회한다. 오래된 blocked Run이 첫 페이지를 독점하지 않으며 현재 활성 실행은 DB 조건으로 검사한다. 작업 우선순위·영속 eligible_at 확장 전에는 priority 기반 scheduling을 지원한다고 표시하지 않는다. 오류 시 메모리의 유한 backoff를 적용하되 재시작하면 DB의 effect 기한/사용 횟수를 다시 따른다. goroutine 수 제한용 semaphore는 보조 장치이며 실행권 원본이 아니다.
 
 상태 변경은 tx로 직렬화하되 프로세스 작업은 그 밖에서 진행해 cancel/read를 막지 않는다. handle registry mutex는 lookup/갱신 때만 잡는다. 제출은 receipt/revoke/stop 의도 저장까지만 요청 context에서 처리하고 driver는 daemon 소유 관리 task로 회수한다. client disconnect가 접수된 Run 취소로 이어지지 않는다.
 

@@ -2,7 +2,7 @@
 
 [오버뷰](README.md) · P0~P2 공통 기반 · 정책 원본 [V2.4](../HARNESS_V2_4_DESIGN.md)
 
-이 문서는 새 제품 단계를 추가하지 않는다. I00~I11을 Go로 구현할 때 공유할 패키지·도구·조립 기준이다. 실제 소스는 아직 없으며, 아래 파일과 명령은 구현 시 만들고 검증할 대상이다. 도메인 정책은 각 Ixx가 소유하고 이 문서는 구현 방법만 정한다.
+이 문서는 새 제품 단계를 추가하지 않는다. I00~I11을 Go로 구현할 때 공유할 패키지·도구·조립 기준이다. 구현은 진행 중이며 현재 capability와 검증 근거는 [진행 기록](../HARNESS_IMPLEMENTATION_PROGRESS.md)이 관리한다. 아래 공개 명령은 각각 실제 연결·인수된 뒤 지원 대상으로 표시한다. 도메인 정책은 각 Ixx가 소유하고 이 문서는 구현 방법만 정한다.
 
 ## 1. 언어·의존성·플랫폼
 
@@ -107,7 +107,7 @@ daemon 종료는 새 claim 중단 → 작업 중지 의도 저장 → 제한된 
 
 ## 7. 기존 guardrail과 맞춰야 할 부분
 
-현재 `.golangci.yml`의 exec 예외는 삭제된 `internal/runner/runner.go`를 가리킨다. 첫 process 구현과 같은 변경에서 예외/메시지를 `internal/adapters/process/spawn.go`로 좁혀 수정한다. OS별 signal 파일은 해당 syscall만 맡고 다른 패키지의 exec 생성은 금지한다. Git·checker도 이 경계를 사용한다. 기존 테스트 전체 예외를 운영 코드 허용 근거로 쓰지 않는다.
+`.golangci.yml`의 exec 예외는 `internal/adapters/process/spawn.go`로 제한한다. 삭제된 `internal/runner/runner.go`의 예외를 복원하지 않는다. OS별 signal 파일은 해당 syscall만 맡고 다른 패키지의 exec 생성은 금지한다. Git·checker도 이 경계를 사용한다. 기존 테스트 전체 예외를 운영 코드 허용 근거로 쓰지 않는다.
 
 depguard에는 domain/ports의 구체 adapter import 금지, kernel의 SQL/exec/SDK 금지, MCP SDK의 mcp 전용 import를 추가한다. G204 전역 제외는 실행 경계의 필요한 예외로 좁힐 수 있는지 확인한다. 필요한 한 경로를 허용하려고 correctness/resource 검사 전체를 끄지 않는다. 이러한 설정은 문서만으로 적용된 것이 아니며 I03 첫 실행기 인수에 포함한다.
 
