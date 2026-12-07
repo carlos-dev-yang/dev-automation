@@ -103,3 +103,29 @@ func TestStableViewPinsSourceAndReusesOneDetachedSpace(t *testing.T) {
 		t.Fatalf("view count: %+v %v", trees, err)
 	}
 }
+
+func TestUnstartedViewCancellationDoesNotRequireExecutableTarget(t *testing.T) {
+	provider, git, repo := fixture(t)
+	ctx := context.Background()
+	snap, err := git.Snapshot(ctx, repo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	path, err := provider.PathForStableView("project")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// A once-resolved tracking reference may disappear before the first prepare.
+	request := domain.StableViewRequest{Spec: domain.StableViewSpec{ProjectID: "project", RepoID: "repo", RepoPath: snap.Path, CommonDir: snap.CommonDir, Path: path, StableRef: "refs/remotes/origin/removed", OID: snap.OID, OwnerToken: "owner"}, Generation: 1, OperationKey: "cancel-unstarted"}
+	if _, err := provider.PrepareView(ctx, request); !errors.Is(err, domain.ErrPreparationNotStarted) {
+		t.Fatal("preflight must be unstarted", err)
+	}
+	if err := provider.ObserveViewUnstarted(ctx, request); err != nil {
+		t.Fatal("cancellation requires obsolete target", err)
+	}
+	foreign := request
+	foreign.Spec.CommonDir = filepath.Join(repo, "other")
+	if err := provider.ObserveViewUnstarted(ctx, foreign); err == nil {
+		t.Fatal("foreign repository accepted")
+	}
+}

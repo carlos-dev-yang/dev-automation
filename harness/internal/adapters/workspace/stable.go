@@ -111,7 +111,7 @@ func (p *Provider) PrepareView(ctx context.Context, r domain.StableViewRequest) 
 	}
 	return r.Spec, nil
 }
-func (p *Provider) viewRepository(ctx context.Context, s domain.StableViewSpec) error {
+func (p *Provider) viewRepositoryIdentity(ctx context.Context, s domain.StableViewSpec) error {
 	repo, err := p.git.Snapshot(ctx, s.RepoPath)
 	if err != nil {
 		return err
@@ -119,12 +119,18 @@ func (p *Provider) viewRepository(ctx context.Context, s domain.StableViewSpec) 
 	if repo.Path != s.RepoPath || repo.CommonDir != s.CommonDir {
 		return domain.ErrConflict
 	}
+	return nil
+}
+func (p *Provider) viewRepository(ctx context.Context, s domain.StableViewSpec) error {
+	if err := p.viewRepositoryIdentity(ctx, s); err != nil {
+		return err
+	}
 	// The registered stable ref may have advanced since the kernel pinned OID.
 	// Verify the named ref is valid, but materialize the pinned commit only.
 	if _, err := p.git.ResolveReference(ctx, s.RepoPath, s.StableRef); err != nil {
 		return err
 	}
-	_, err = p.git.ResolveCommit(ctx, s.RepoPath, s.OID)
+	_, err := p.git.ResolveCommit(ctx, s.RepoPath, s.OID)
 	return err
 }
 func (p *Provider) ObserveViewPrepared(ctx context.Context, r domain.StableViewRequest) (domain.StableViewSpec, error) {
@@ -228,7 +234,7 @@ func (p *Provider) ObserveViewUnstarted(ctx context.Context, r domain.StableView
 		if _, err := os.Lstat(r.Spec.Path); !errors.Is(err, os.ErrNotExist) {
 			return domain.ErrConflict
 		}
-		return p.viewRepository(ctx, r.Spec)
+		return p.viewRepositoryIdentity(ctx, r.Spec)
 	}
 	if err != nil {
 		return err

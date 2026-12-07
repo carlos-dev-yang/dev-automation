@@ -455,3 +455,8 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - 실제 임시 Git+SQLite+OS CLI helper 테스트 선작성 Red→Green: stable main의 내용이 전진해도 최초 파일 내용을 읽고 해당 OID/ref로 답변 증거를 보존한다. 정상 완료는 점유만 반환하고 shared view를 삭제하지 않으며 runtime만 정리한다. 잘못된 OID 계획은 활성화할 수 없다.
 - 읽기 전용 helper가 파일을 남긴 반례는 회수에서 dirty로 기록되고 candidate 단계가 사용자 결정/blocked로 전환한다. 추가 AI 마무리를 발급하지 않고 취소 후에도 파일/차단을 보존한다. 준비의 strict 검사와 실행 후 소유 관측을 분리해 dirty가 영구 collect 실패로 숨지 않도록 했다.
 - focused planning/integration/workspace/candidate/context race와 lint로 영향을 확인한다. 실제 유료 모델/daemon은 아직 연결 전이며 helper가 provider sandbox를 보장한다는 의미가 아니다. context-v5 이전의 미지원 template은 조용히 최신 템플릿으로 재구성하지 않고 replan 대상이다.
+
+### 독립 리뷰 후속: 최초 미실행 취소의 목표 ref 의존 제거
+
+- a49db2c..6bf3b2f 리뷰에서 최초 view 미실행 후 목표 tracking ref가 사라지면 취소 관측도 목표 실행 가능성을 요구하는 고착을 지적했다. 실제 Git 반례를 먼저 추가해 Red로 재현했다.
+- 준비 경로는 ref/OID 실행 가능성을 계속 검증한다. 확실한 미실행 복구는 등록 저장소 identity와 marker/view 실제 부재만 확인한다. 더 이상 실행하지 않을 목표 ref를 복원해야 취소할 수 있는 의존을 제거했고 foreign common dir 거부는 유지한다.
