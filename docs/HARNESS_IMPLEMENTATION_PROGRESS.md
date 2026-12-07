@@ -113,3 +113,9 @@
 - terminal 상태·고정 정리 정책·post_run_finalize unique effect·요약·event를 같은 tx로 기록. DB 실패를 finalization 삽입 지점에 주입하면 Run 전이도 rollback. 파일은 orphan으로 남으며 거짓 완료가 없다.
 - 새 Service의 FinishRun 재전송에도 후처리 의도는 하나. 취소된 Step과 미발급 작업 효과를 함께 정리한다. 기존 결과와 후처리 pending은 별도 상태다.
 - 집중 테스트와 lint 통과. 실제 자원 보존/폐기와 post_run effect 실행은 아직 다음 단위이며 잔여물 정리 완료를 주장하지 않는다.
+
+### P1-H 순차 진행·독립 gate
+
+- 선행 Step 수락 전 다음 Step을 ready로 만들 수 없는 시나리오 Red 후 구현. 순서가 고정된 현재 계획의 다음 Step만 전진한다.
+- gate는 직전 수락 후보/증거를 이어받아 같은 검증 배치 경로로 들어간다. Claim으로 worker를 발급하지 않고, Workspace/현재 revision/선행 수락을 다시 확인한다.
+- 실제 SQLite에서 work fast→gate full→Run done, 전체 worker Attempt 1개 유지 시나리오 및 기존 A/B 시나리오 통과. lint Green.

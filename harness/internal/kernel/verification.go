@@ -27,8 +27,12 @@ func (s *Service) BeginVerification(ctx context.Context, id domain.StepID) (doma
 		if err != nil {
 			return err
 		}
-		if !x.current() || x.run.CancelRequested || x.run.Status != domain.RunActive || x.step.Status != domain.StepSubmitting || x.attempt.Status != domain.AttemptExited || !x.attempt.CleanupComplete {
-			return domain.ErrConflict
+		x.step, err = tx.ReadStep(ctx, id)
+		if err != nil {
+			return err
+		}
+		if err := verificationAuthorized(ctx, tx, x); err != nil {
+			return err
 		}
 		if len(x.step.Spec.RequiredRoles) == 0 && len(x.step.Spec.Checks) == 0 {
 			return domain.ErrUnsupported
@@ -63,7 +67,9 @@ func (s *Service) BeginVerification(ctx context.Context, id domain.StepID) (doma
 				return err
 			}
 		}
-		if err := domain.CheckStepTransition(x.step.Spec.Kind, x.step.Status, domain.StepVerifying, verificationFacts(x.attempt.WorkspaceID != "")); err != nil {
+		facts := verificationFacts(x.attempt.WorkspaceID != "")
+		facts.ExecutionAuthorized = true
+		if err := domain.CheckStepTransition(x.step.Spec.Kind, x.step.Status, domain.StepVerifying, facts); err != nil {
 			return err
 		}
 		x.step.Status = domain.StepVerifying
