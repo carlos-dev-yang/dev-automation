@@ -153,7 +153,7 @@ func statusFor(code string) int {
 		return http.StatusBadRequest
 	case "not_found":
 		return http.StatusNotFound
-	case "conflict":
+	case "conflict", "budget_exhausted":
 		return http.StatusConflict
 	case "unsupported", "bundle_budget_exceeded":
 		return http.StatusUnprocessableEntity

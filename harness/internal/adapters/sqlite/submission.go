@@ -6,14 +6,14 @@ import (
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/domain"
 )
 
-const attemptColumns = `id,run_id,step_id,plan_revision,coalesce(workspace_id,''),coalesce(generation,0),status,role,purpose,token_hash,token_revoked,deadline,input_ref,mutable,handle_json,output_ref,cleanup_complete,dirty,batch_id,start_outcome,exit_known,exit_code,transcript_ref,usage_json,raw_output_ref`
+const attemptColumns = `id,run_id,step_id,plan_revision,coalesce(workspace_id,''),coalesce(generation,0),status,role,purpose,token_hash,token_revoked,deadline,input_ref,mutable,handle_json,output_ref,cleanup_complete,dirty,batch_id,start_outcome,exit_known,exit_code,transcript_ref,usage_json,raw_output_ref,model_time_reservation`
 
 type scanner interface{ Scan(...any) error }
 
 func scanAttempt(row scanner) (domain.Attempt, error) {
 	var a domain.Attempt
 	var handle, usage string
-	err := row.Scan(&a.ID, &a.RunID, &a.StepID, &a.PlanRevision, &a.WorkspaceID, &a.Generation, &a.Status, &a.Role, &a.Purpose, &a.TokenHash, &a.TokenRevoked, &a.Deadline, &a.InputRef, &a.Mutable, &handle, &a.OutputRef, &a.CleanupComplete, &a.Dirty, &a.BatchID, &a.StartOutcome, &a.ExitCode.Known, &a.ExitCode.Value, &a.TranscriptRef, &usage, &a.RawOutputRef)
+	err := row.Scan(&a.ID, &a.RunID, &a.StepID, &a.PlanRevision, &a.WorkspaceID, &a.Generation, &a.Status, &a.Role, &a.Purpose, &a.TokenHash, &a.TokenRevoked, &a.Deadline, &a.InputRef, &a.Mutable, &handle, &a.OutputRef, &a.CleanupComplete, &a.Dirty, &a.BatchID, &a.StartOutcome, &a.ExitCode.Known, &a.ExitCode.Value, &a.TranscriptRef, &usage, &a.RawOutputRef, &a.ModelTimeReservationMillis)
 	if err != nil {
 		return a, mapError(err)
 	}

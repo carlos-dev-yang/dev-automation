@@ -40,13 +40,14 @@ type WorkflowStep struct {
 	Requirements  []string    `json:"requirements"`
 }
 type WorkflowSettings struct {
-	Name        string         `json:"name"`
-	Version     string         `json:"version"`
-	Grade       string         `json:"grade"`
-	BudgetCalls int64          `json:"budget_calls"`
-	GateReserve int64          `json:"gate_reserve"`
-	Roles       []RolePolicy   `json:"roles"`
-	Steps       []WorkflowStep `json:"steps"`
+	ModelTimeBudgetMillis int64          `json:"model_time_budget_millis,omitempty"`
+	Name                  string         `json:"name"`
+	Version               string         `json:"version"`
+	Grade                 string         `json:"grade"`
+	BudgetCalls           int64          `json:"budget_calls"`
+	GateReserve           int64          `json:"gate_reserve"`
+	Roles                 []RolePolicy   `json:"roles"`
+	Steps                 []WorkflowStep `json:"steps"`
 }
 type SettingsSnapshot struct {
 	SchemaVersion string             `json:"schema_version"`
@@ -67,6 +68,9 @@ func (s SettingsSnapshot) Validate() error {
 		}
 		seen[key] = true
 		if err := validateWorkflowRoles(w); err != nil {
+			return err
+		}
+		if _, err := w.ModelTimeBudget(); err != nil {
 			return err
 		}
 	}

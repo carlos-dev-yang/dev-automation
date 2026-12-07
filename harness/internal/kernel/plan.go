@@ -58,6 +58,9 @@ func (s *Service) SetPlan(ctx context.Context, id domain.RunID, actor string, ex
 		if err := tx.InsertBudget(ctx, id, domain.Budget{Limit: plan.BudgetCalls, GateReserve: plan.GateReserve}); err != nil {
 			return err
 		}
+		if err := tx.WriteModelTimeBudget(ctx, id, domain.Budget{Limit: plan.ModelTimeBudgetMillis, GateReserve: plan.ModelTimeGateReserveMillis}); err != nil {
+			return err
+		}
 		for i, prepared := range steps {
 			prepared.RunID = id
 			prepared.PlanRevision = r.PlanRevision

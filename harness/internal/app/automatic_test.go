@@ -248,6 +248,22 @@ func runAutomaticHTTPMode(t *testing.T, workflow string, managedMCP bool) {
 		if len(usageRows) == 0 || !usageRows[0].Usage.ElapsedMillis.Known || !usageRows[0].Transcript.Valid() {
 			t.Fatal(usageRows)
 		}
+		budgetResponse, err := client.Invoke(ctx, "read", api.Request{SchemaVersion: "v2", ProjectID: "project", Read: &api.ReadRequest{ResourceType: "budget", RunID: receipt.RunID}})
+		if err != nil || budgetResponse.Error != nil {
+			t.Fatal(budgetResponse, err)
+		}
+		var budget kernel.RunBudget
+		decodeResult(t, budgetResponse, &budget)
+		var elapsed int64
+		for _, row := range usageRows {
+			if !row.Usage.ElapsedMillis.Known {
+				t.Fatal("fixture duration unknown", row)
+			}
+			elapsed += row.Usage.ElapsedMillis.Value
+		}
+		if budget.ModelTimeMode != "reserved_elapsed" || budget.Calls.Spent != int64(len(usageRows)) || budget.ModelTimeMillis.Spent != elapsed || budget.ModelTimeMillis.Reserved != 0 {
+			t.Fatal("usage and aggregate budget diverged", budget, usageRows)
+		}
 		var result kernel.ValidatedResult
 		decodeResult(t, response, &result)
 		if result.RunID != receipt.RunID || result.Verification.Result.Result != domain.Pass || result.Candidate.Target.Kind != domain.TargetCommit {

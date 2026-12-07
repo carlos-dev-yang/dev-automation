@@ -12,7 +12,7 @@ func (t *transaction) HasActiveWriter(ctx context.Context) (bool, error) {
 	return n > 0, err
 }
 func (t *transaction) InsertAttempt(ctx context.Context, a domain.Attempt) error {
-	_, err := t.tx.ExecContext(ctx, `INSERT INTO attempts(id,run_id,step_id,plan_revision,workspace_id,generation,status,role,purpose,token_hash,token_revoked,deadline,input_ref,mutable,batch_id) VALUES(?,?,?,?,NULLIF(?,''),?,?,?,?,?,?,?,?,?,?)`, a.ID, a.RunID, a.StepID, a.PlanRevision, a.WorkspaceID, a.Generation, a.Status, a.Role, a.Purpose, a.TokenHash, a.TokenRevoked, a.Deadline, a.InputRef, a.Mutable, a.BatchID)
+	_, err := t.tx.ExecContext(ctx, `INSERT INTO attempts(id,run_id,step_id,plan_revision,workspace_id,generation,status,role,purpose,token_hash,token_revoked,deadline,input_ref,mutable,batch_id,model_time_reservation) VALUES(?,?,?,?,NULLIF(?,''),?,?,?,?,?,?,?,?,?,?,?)`, a.ID, a.RunID, a.StepID, a.PlanRevision, a.WorkspaceID, a.Generation, a.Status, a.Role, a.Purpose, a.TokenHash, a.TokenRevoked, a.Deadline, a.InputRef, a.Mutable, a.BatchID, a.ModelTimeReservationMillis)
 	return mapError(err)
 }
 func (t *transaction) RevokeRunTokens(ctx context.Context, id domain.RunID) error {

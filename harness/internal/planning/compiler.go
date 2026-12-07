@@ -55,23 +55,25 @@ type boundStep struct {
 	Bundles  []roleBundle       `json:"bundles"`
 }
 type planSnapshot struct {
-	Source        *domain.SourceBinding   `json:"source,omitempty"`
-	SchemaVersion string                  `json:"schema_version"`
-	RunID         domain.RunID            `json:"run_id"`
-	PlanRevision  int64                   `json:"plan_revision"`
-	Workflow      string                  `json:"workflow"`
-	Version       string                  `json:"version"`
-	Grade         string                  `json:"grade"`
-	BudgetCalls   int64                   `json:"budget_calls"`
-	GateReserve   int64                   `json:"gate_reserve"`
-	Assessment    workflow.Assessment     `json:"assessment"`
-	Input         domain.ArtifactRef      `json:"input"`
-	Sources       []domain.TrustSourceRef `json:"sources"`
-	Steps         []boundStep             `json:"steps"`
+	ModelTimeBudgetMillis      int64                   `json:"model_time_budget_millis,omitempty"`
+	ModelTimeGateReserveMillis int64                   `json:"model_time_gate_reserve_millis,omitempty"`
+	Source                     *domain.SourceBinding   `json:"source,omitempty"`
+	SchemaVersion              string                  `json:"schema_version"`
+	RunID                      domain.RunID            `json:"run_id"`
+	PlanRevision               int64                   `json:"plan_revision"`
+	Workflow                   string                  `json:"workflow"`
+	Version                    string                  `json:"version"`
+	Grade                      string                  `json:"grade"`
+	BudgetCalls                int64                   `json:"budget_calls"`
+	GateReserve                int64                   `json:"gate_reserve"`
+	Assessment                 workflow.Assessment     `json:"assessment"`
+	Input                      domain.ArtifactRef      `json:"input"`
+	Sources                    []domain.TrustSourceRef `json:"sources"`
+	Steps                      []boundStep             `json:"steps"`
 }
 
 func (p planSnapshot) plan(ref domain.ArtifactRef) domain.Plan {
-	result := domain.Plan{Source: p.Source.Clone(), Snapshot: ref, Workflow: p.Workflow, Version: p.Version, ContractHash: ref.ID, InputRef: ref.ID, BudgetCalls: p.BudgetCalls, GateReserve: p.GateReserve}
+	result := domain.Plan{ModelTimeBudgetMillis: p.ModelTimeBudgetMillis, ModelTimeGateReserveMillis: p.ModelTimeGateReserveMillis, Source: p.Source.Clone(), Snapshot: ref, Workflow: p.Workflow, Version: p.Version, ContractHash: ref.ID, InputRef: ref.ID, BudgetCalls: p.BudgetCalls, GateReserve: p.GateReserve}
 	for _, s := range p.Steps {
 		result.Steps = append(result.Steps, s.Spec)
 	}
@@ -156,7 +158,11 @@ func (c *Compiler) compile(ctx context.Context, run domain.Run, a workflow.Asses
 	if err != nil {
 		return domain.Plan{}, err
 	}
-	p := planSnapshot{Source: pinned.Clone(), SchemaVersion: "v2", RunID: run.ID, PlanRevision: run.PlanRevision, Workflow: id, Version: settings.Version, Grade: grade, BudgetCalls: settings.BudgetCalls, GateReserve: settings.GateReserve, Assessment: a, Input: input, Sources: run.TrustSources}
+	timeBudget, err := settings.ModelTimeBudget()
+	if err != nil {
+		return domain.Plan{}, err
+	}
+	p := planSnapshot{ModelTimeBudgetMillis: timeBudget.Limit, ModelTimeGateReserveMillis: timeBudget.GateReserve, Source: pinned.Clone(), SchemaVersion: "v2", RunID: run.ID, PlanRevision: run.PlanRevision, Workflow: id, Version: settings.Version, Grade: grade, BudgetCalls: settings.BudgetCalls, GateReserve: settings.GateReserve, Assessment: a, Input: input, Sources: run.TrustSources}
 	catalog, err := skillset.LoadSnapshot(ctx, c.store, skills)
 	if err != nil {
 		return domain.Plan{}, err

@@ -52,6 +52,10 @@ func (s *Service) AllocateEvaluators(ctx context.Context, batchID string) ([]dom
 		if err := tx.WriteBudget(ctx, b.RunID, budget); err != nil {
 			return err
 		}
+		timed, err := reserveModelTime(ctx, tx, b.RunID, true, inputs...)
+		if err != nil {
+			return err
+		}
 		attempts = make([]domain.Attempt, 0, len(b.Roles))
 		for i, role := range b.Roles {
 			current, err := evaluatorInputScope(ctx, tx, b.ID, role)
@@ -65,6 +69,9 @@ func (s *Service) AllocateEvaluators(ctx context.Context, batchID string) ([]dom
 				return err
 			}
 			a := domain.Attempt{ID: domain.AttemptID(ids[i]), BatchID: b.ID, RunID: b.RunID, StepID: b.StepID, PlanRevision: b.PlanRevision, WorkspaceID: step.Spec.WorkspaceID, Generation: b.Generation, Status: domain.AttemptAllocated, Role: role, Purpose: "evaluate", TokenHash: tokenHash("unissued:" + ids[i]), Deadline: s.now().UTC().UnixMilli() + inputs[i].TimeoutMillis, InputRef: inputs[i].Manifest.ID}
+			if timed {
+				a.ModelTimeReservationMillis = inputs[i].TimeoutMillis
+			}
 			if err := tx.InsertAttempt(ctx, a); err != nil {
 				return err
 			}

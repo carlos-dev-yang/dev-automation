@@ -284,6 +284,9 @@ func (s *Service) RecordCollected(ctx context.Context, id domain.AttemptID, resu
 		if err := tx.WriteBudget(ctx, x.run.ID, b); err != nil {
 			return err
 		}
+		if err := settleModelTime(ctx, tx, x.attempt); err != nil {
+			return err
+		}
 		return s.advanceCollected(ctx, tx, x, result.ObservedSubmission)
 	})
 }

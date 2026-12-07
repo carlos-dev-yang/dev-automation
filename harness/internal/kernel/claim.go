@@ -57,8 +57,15 @@ func (s *Service) Claim(ctx context.Context, id domain.StepID) (domain.Claim, er
 		if err != nil {
 			return err
 		}
+		timed, err := reserveModelTime(ctx, tx, run.ID, false, readyInput)
+		if err != nil {
+			return err
+		}
 		sum := sha256.Sum256([]byte(token))
 		a := domain.Attempt{ID: domain.AttemptID(aid), RunID: run.ID, StepID: id, PlanRevision: run.PlanRevision, WorkspaceID: step.Spec.WorkspaceID, Generation: generation, Status: domain.AttemptAllocated, Role: step.Spec.Role, Purpose: step.NextPurpose, TokenHash: hex.EncodeToString(sum[:]), Deadline: s.now().UTC().UnixMilli() + readyInput.TimeoutMillis, InputRef: readyInput.Manifest.ID, Mutable: step.Spec.Mutable}
+		if timed {
+			a.ModelTimeReservationMillis = readyInput.TimeoutMillis
+		}
 		if generation != inputScope.Generation {
 			return domain.ErrConflict
 		}

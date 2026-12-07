@@ -2,7 +2,12 @@ package domain
 
 import "math"
 
-type Budget struct{ Limit, Spent, Reserved, GateReserve int64 }
+type Budget struct {
+	Limit       int64 `json:"limit"`
+	Spent       int64 `json:"spent"`
+	Reserved    int64 `json:"reserved"`
+	GateReserve int64 `json:"gate_reserve"`
+}
 
 func (b *Budget) Reserve(amount int64, gate bool) error {
 	if amount <= 0 || b.Limit <= 0 || b.Spent < 0 || b.Reserved < 0 || b.GateReserve < 0 {

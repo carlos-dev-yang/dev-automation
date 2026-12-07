@@ -134,3 +134,13 @@ Dispatcher는 buffer 1의 wake channel, 다음 eligible 시각 timer, 누락 회
 | I02-S5 | goal predicate·resume/replan | T18 미지원 성공 금지, 무진전 종료, merged 의미 구분 |
 
 완료: fake가 성공을 반환하는 경우뿐 아니라 unknown·오류·취소에서도 일관된 상태와 재개 사유가 남는다. 실제 실행기의 종료 정확성은 I03에서 검증한다.
+
+### 모델 실행 시간의 예약·정산
+
+승인 WorkflowSettings의 `model_time_budget_millis`를 Plan snapshot에 고정한다. 미지정이면 기존 호출 한도 × 역할별 최대 Attempt 기한으로 유한한 기본값을 도출한다. 같은 최대 기한 × gate 호출 예비분을 시간 예비분으로 보호한다. 임의의 모델 속도·토큰 가격을 추정하지 않는다.
+
+migration023은 호출 budget과 별도의 모델 시간 counter와 Attempt별 예약량을 저장한다. worker claim과 A/B 전체 발급 tx에서 각 요청 timeout을 예약한다. 하나라도 부족하면 호출/시간/Attempt 발급을 함께 rollback한다. 종료 회수 tx에서 관측 elapsed를 정산하고 재전송은 중복 차감하지 않는다. 실제 사용이 예약보다 크면 그대로 기록하며 이후 실행을 막는다. unknown은 예약을 유지하고 긍정적인 not_started만 0 실행으로 반환한다.
+
+`read resource_type=budget`는 Run 소유자에게 calls와 model_time_millis의 limit/spent/reserved/gate_reserve를 제공한다. 이 시간은 모델 프로세스의 실제 경과 시간이며 사용자 대기·검사/종료 관리 시간·provider 청구 시간과 구분한다. 기계 검사와 Stop/Collect의 별도 기한을 이 예산 부족 때문에 생략하지 않는다. provider 토큰 hard cap·금액 상한 집행은 아직 미지원이고 관측 usage 원장으로만 제공한다.
+
+이전 snapshot에 명시적 시간 한도가 없으면 기존 호출 수·Attempt 기한의 유한 경계를 그대로 유지하며 `legacy_call_deadline_bound`로 표시한다. 새 compiler는 시간 counter를 항상 확정하고 `reserved_elapsed`로 표시한다. 승인 source에 명시된 시간 한도를 snapshot에서 제거하는 것은 허용하지 않는다. 상한 확장/재개는 별도 권한 있는 명령으로 처리하며 현재 counter를 초기화하지 않는다.

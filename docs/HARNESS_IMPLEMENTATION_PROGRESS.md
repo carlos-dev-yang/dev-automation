@@ -660,3 +660,10 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - legacy 증거 교정 commit hook에서 실제 MCP fixture가 process_unknown 대기 중인 순간을 관측해 실패했다. 조사 중 running 관측 뒤 signal 전 소유 leader가 자연 종료되면 ESRCH를 곧바로 unknown으로 반환하는 경합을 확인했다. 실제 자식을 종료/회수한 뒤 신호 직전 경로를 호출해 Red를 결정론적으로 재현했다.
 - leader 부재 때 전체 group을 다시 관측한다. group까지 사라진 경우만 exited이며 남은 자식/다른 birth/unreadable 상태는 계속 unknown이다. PID 부재만으로 완료하지 않는다.
 - 실제 app 시나리오는 회수 중 보일 수 있는 process_unknown/cleanup_required/evidence_unavailable 전이를 기존 60초 한도 안에서 관측하고 최종 완료·증거·정리를 확인한다. 예산/결정/미지원 등 일반 대기는 계속 즉시 실패한다. 프로세스 race/소유권 검사와 MCP 실제 SDK/OS 시나리오 3회 집중 race, lint 통과. 전체 phase 재검사는 반복하지 않는다.
+
+### Run 모델 실행 시간 예산
+
+- 테스트 선작성 Red 후 승인 설정의 model_time_budget_millis와 기본 유한 호출 수×최대 역할 기한을 Plan snapshot에 고정했다. 필수 평가 시간 예비분도 유지한다. 명시 한도를 snapshot에서 제거/증가하는 변경은 거부한다. 이전 명시 한도 없는 plan의 호출/개별 기한 계약은 보존한다.
+- migration023: 모델 시간 counter와 Attempt별 예약량을 추가했다. worker 및 A/B 전체의 호출/시간/발급을 같은 tx에서 예약한다. 실제 초과 시간은 그대로 정산하고 다음 A/B가 부족하면 부분 발급 없이 rollback한다. 미관측 시간은 예약 유지, 미실행 증명은 반환, 회수 재전송은 중복 차감하지 않는다.
+- 실제 SQLite 시나리오(known/unknown/overrun/not_started), 승인 snapshot·legacy 계약, app 코드/문서/MCP 흐름 집중 race/lint 통과. HTTP budget 조회에서 실제 Attempt elapsed 합계와 집계 원장이 일치함을 확인했다.
+- 자기 대조: 모델 프로세스 실행 시간 admission이며 사용자 대기·기계 검사·Stop/Collect 관리 시간과 분리한다. 모델 청구 시간/금액 hard cap이라고 주장하지 않는다. 토큰/금액은 관측 원장만 있고 상한 집행·예산 확장/재개는 후속이다.

@@ -14,18 +14,24 @@ type StepSpec struct {
 	RequiredRoles []string    `json:"required_roles"`
 }
 type Plan struct {
-	Source       *SourceBinding `json:"source,omitempty"`
-	Snapshot     ArtifactRef    `json:"snapshot"`
-	Workflow     string         `json:"workflow"`
-	Version      string         `json:"version"`
-	ContractHash string         `json:"contract_hash"`
-	InputRef     string         `json:"input_ref"`
-	BudgetCalls  int64          `json:"budget_calls"`
-	GateReserve  int64          `json:"gate_reserve"`
-	Steps        []StepSpec     `json:"steps"`
+	ModelTimeBudgetMillis      int64          `json:"model_time_budget_millis,omitempty"`
+	ModelTimeGateReserveMillis int64          `json:"model_time_gate_reserve_millis,omitempty"`
+	Source                     *SourceBinding `json:"source,omitempty"`
+	Snapshot                   ArtifactRef    `json:"snapshot"`
+	Workflow                   string         `json:"workflow"`
+	Version                    string         `json:"version"`
+	ContractHash               string         `json:"contract_hash"`
+	InputRef                   string         `json:"input_ref"`
+	BudgetCalls                int64          `json:"budget_calls"`
+	GateReserve                int64          `json:"gate_reserve"`
+	Steps                      []StepSpec     `json:"steps"`
 }
 
 func (p Plan) Validate() error {
+	if !p.validModelTimeBudget() {
+		return ErrInvalidRequest
+	}
+
 	if !p.Source.ValidForWorkflow(p.Workflow) {
 		return ErrInvalidRequest
 	}
@@ -89,27 +95,28 @@ type Workspace struct {
 	Generation                                            int64
 }
 type Attempt struct {
-	RawOutputRef             string
-	Usage                    ExecutionUsage
-	TranscriptRef            string
-	ExitCode                 KnownInt64
-	BatchID                  string
-	StartOutcome             string
-	Handle                   ExecutionHandle
-	OutputRef                string
-	CleanupComplete, Dirty   bool
-	ID                       AttemptID
-	RunID                    RunID
-	StepID                   StepID
-	PlanRevision             int64
-	WorkspaceID              WorkspaceID
-	Generation               int64
-	Status                   AttemptStatus
-	Role, Purpose, TokenHash string
-	TokenRevoked             bool
-	Deadline                 int64
-	InputRef                 string
-	Mutable                  bool
+	ModelTimeReservationMillis int64
+	RawOutputRef               string
+	Usage                      ExecutionUsage
+	TranscriptRef              string
+	ExitCode                   KnownInt64
+	BatchID                    string
+	StartOutcome               string
+	Handle                     ExecutionHandle
+	OutputRef                  string
+	CleanupComplete, Dirty     bool
+	ID                         AttemptID
+	RunID                      RunID
+	StepID                     StepID
+	PlanRevision               int64
+	WorkspaceID                WorkspaceID
+	Generation                 int64
+	Status                     AttemptStatus
+	Role, Purpose, TokenHash   string
+	TokenRevoked               bool
+	Deadline                   int64
+	InputRef                   string
+	Mutable                    bool
 }
 type Claim struct {
 	Attempt Attempt

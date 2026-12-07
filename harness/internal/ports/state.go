@@ -78,6 +78,8 @@ type StateTx interface {
 	InsertBudget(context.Context, domain.RunID, domain.Budget) error
 	ReadBudget(context.Context, domain.RunID) (domain.Budget, error)
 	WriteBudget(context.Context, domain.RunID, domain.Budget) error
+	ReadModelTimeBudget(context.Context, domain.RunID) (domain.Budget, error)
+	WriteModelTimeBudget(context.Context, domain.RunID, domain.Budget) error
 	HasActiveWriter(context.Context) (bool, error)
 	InsertAttempt(context.Context, domain.Attempt) error
 	RevokeRunTokens(context.Context, domain.RunID) error

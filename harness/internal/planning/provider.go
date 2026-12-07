@@ -40,6 +40,10 @@ func (c *Compiler) loadPlan(ctx context.Context, run domain.Run, plan domain.Pla
 	if err != nil {
 		return p, settings, err
 	}
+	if !p.matchesModelTimeBudget(settings) {
+		return p, settings, domain.ErrConflict
+	}
+
 	if p.Version != settings.Version || p.BudgetCalls != settings.BudgetCalls || p.GateReserve != settings.GateReserve || len(p.Steps) != len(settings.Steps) {
 		return p, settings, domain.ErrConflict
 	}
@@ -183,4 +187,14 @@ func (c *Compiler) ValidatePlan(ctx context.Context, run domain.Run, plan domain
 func validBatchScope(s domain.InputScope) bool {
 	b := s.Batch
 	return b != nil && b.ID != "" && b.RunID == s.Run.ID && b.StepID == s.Step.ID && b.PlanRevision == s.Run.PlanRevision && b.Generation == s.Generation && b.ContractHash == s.Plan.ContractHash && slices.Contains(b.Roles, s.Role) && reflect.DeepEqual(b.Roles, s.Step.Spec.RequiredRoles) && reflect.DeepEqual(b.Requirements, s.Step.Spec.Requirements) && reflect.DeepEqual(b.Checks, s.Step.Spec.Checks)
+}
+
+func (p planSnapshot) matchesModelTimeBudget(settings domain.WorkflowSettings) bool {
+	// Old snapshots without an explicit aggregate time policy retain their
+	// approved finite call/deadline envelope. An explicit limit cannot opt out.
+	if p.ModelTimeBudgetMillis == 0 && p.ModelTimeGateReserveMillis == 0 && settings.ModelTimeBudgetMillis == 0 {
+		return true
+	}
+	budget, err := settings.ModelTimeBudget()
+	return err == nil && p.ModelTimeBudgetMillis == budget.Limit && p.ModelTimeGateReserveMillis == budget.GateReserve
 }
