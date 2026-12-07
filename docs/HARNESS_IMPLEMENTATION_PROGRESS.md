@@ -773,3 +773,11 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - 연결 테스트에서 기존 evaluator input이 모든 Step에 자기 worker Attempt가 있다고 가정해 독립 gate에서 conflict를 내는 불일치도 드러났다. gate에 producer ID를 억지로 할당하지 않고 직전 인수 후보·모든 선행 Step 인수·원래 producer 종료/세대/소유를 다시 확인하도록 교정했다.
 - plan 생산자→계획 평가→선행 후보를 이어받는 독립 gate→별도 평가에서 producer 1회+평가 2회만 발급되고 Git 관측 0회임을 확인한다. gate 후보의 producer 바꿔치기도 거부한다. 본문 유실은 평가 발급을 막고 평가 후 변조는 최종 인수를 막는다. 테스트 보고서의 nil coverage 배열은 schema가 요구하는 명시 빈 배열로 교정했다(판정 기준 유지).
 - 영향 integration race·lint 통과. 실제 OS planner/유료 provider, artifact 기계 검사·청사진 승인·RunDriver의 dev-feature 실행 연결은 아직 미완료다. 기존 commit 검사/관측 경로의 회귀도 함께 확인했다.
+
+
+### 반복 전체 테스트를 줄이는 커밋 검사 범위
+
+- artifact gate 커밋 `879b8c1`의 기본 hook 통과(app 94.7초/integration 55.6초). P3 초입 `c0fdf7c..879b8c1`의 읽기 전용 리뷰에서 새 핵심 계약 위반 없음으로 확인됐다.
+- 작은 변경마다 기존 pre-commit이 모든 실행 테스트를 반복하는 비용을 확인했다. 사용자의 ‘영향 검증 우선·전체 검증은 phase 경계’ 지침에 맞춰 staged package 검사 모드를 도입한다. 훅 우회가 아니라 전체 컴파일·린트는 유지하고 실행 범위만 명시적으로 구분한다.
+- 임시 실제 Git/Go 프로젝트 테스트를 먼저 작성하고 선택기 부재 Red→Green. 변경 package/하위 testdata·rename 양쪽·삭제/기반 변경 fallback을 확인한다. 관련 없는 실행 테스트는 생략하면서 다른 package의 컴파일 오류는 전체 compile-only 검사에서 차단한다.
+- 영향 시나리오는 메인 구현자가 별도 실행해 기록하며, 선택기가 의미적 영향까지 증명한다고 주장하지 않는다. static/full에 선택기 자체 시나리오를 추가하고 기존 fast/full 명령·Node 스킬 필수 검증은 유지한다. 기반 변경인 이 커밋 자체는 전체 기본 테스트 대상이다.

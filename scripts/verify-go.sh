@@ -18,8 +18,8 @@ require_cmd() {
 }
 
 case "${MODE}" in
-  fast|static|test|build|smoke|fuzz|full|audit) ;;
-  *) echo "Usage: $0 {fast [pkg...]|static|test|build|smoke|fuzz|full|audit}" >&2; exit 2 ;;
+  staged|fast|static|test|build|smoke|fuzz|full|audit) ;;
+  *) echo "Usage: $0 {staged|fast [pkg...]|static|test|build|smoke|fuzz|full|audit}" >&2; exit 2 ;;
 esac
 
 verify_scaffold() {
@@ -41,7 +41,7 @@ verify_scaffold() {
 sources="$(find "${HARNESS_DIR}" -type f -name '*.go' -not -path '*/vendor/*' -not -path '*/testdata/*')"
 if [ -z "${sources}" ]; then
   case "${MODE}" in
-    fast|static|full|audit)
+    staged|fast|static|full|audit)
       verify_scaffold
       echo "[verify-go:${MODE}] SCAFFOLD ONLY: repository checks passed; no Go implementation exists."
       echo "[verify-go:${MODE}] Go build, tests, race, fuzz, runtime smoke and Go audit: NOT APPLICABLE."
@@ -73,6 +73,7 @@ run_static() {
   golangci-lint run ./...
   go vet ./...
   bash "${SCRIPT_DIR}/verify-boundaries.sh"
+  bash "${SCRIPT_DIR}/test-go-test-scope.sh"
 }
 
 run_fuzz() {
@@ -103,6 +104,23 @@ run_smoke() {
 }
 
 case "${MODE}" in
+  staged)
+    verify_scaffold
+    check_gofmt
+    # Compile every package/test and check every import/lint boundary even when
+    # executing only changed package tests. Impact scenarios are run explicitly.
+    golangci-lint run --new-from-rev=HEAD ./...
+    go test -run='^$' ./...
+    scope="$(bash "${SCRIPT_DIR}/go-test-scope.sh" "${REPO_ROOT}" harness)"
+    packages=()
+    count=0
+    while IFS= read -r package; do
+      if [ -n "$package" ]; then packages[$count]="$package"; count=$((count+1)); fi
+    done <<< "$scope"
+    if [ "$count" -gt 0 ]; then
+      go test "${packages[@]}"
+    fi
+    ;;
   fast)
     verify_scaffold
     check_gofmt

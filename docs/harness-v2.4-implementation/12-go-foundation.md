@@ -148,3 +148,10 @@ macOS `serve --config`은 위 순서로 OS 잠금·DB·evidencefs·process·work
 `RuntimeConfig.check_commands`는 검사 이름별 `{executable, env_names}`를 등록한다. executable은 절대 경로이고 환경 변수는 공급 이름만 명시한다. operator 토큰 변수와 `RD_*`는 검사/provider로 전달하지 않는다. 승인된 CheckSpec은 이 이름과 인자·기한·기준 hash를 고정하며, 등록되지 않은 검사가 있으면 계획 컴파일에서 대기하고 worker 비용을 쓰지 않는다. `protected_paths`는 프로젝트 ID별 상대 경로 목록이며 quick 경로의 위험 하한에 추가된다.
 
 daemon은 inquiry와 명시 분류된 quick-document/quick-code에 같은 PlanningDriver/RunDriver를 사용한다. 기계 검사와 평가 입력·판정, runtime capture 후처리는 공통 서비스에 연결한다. 시작 복구와 종료 drain은 이미 발급된 Attempt뿐 아니라 run_check effect도 회수하고 새 검사를 발급하지 않는다. 회수 중 detached context도 전체 관리 기한을 보존한다. managed worker MCP는 명시적 provider.managed_mcp 설정과 역할별 require_mcp로 연결하며 실제 SDK/OS helper 경로를 검증한다. 실제 유료 provider 및 I07 운영 인수는 별도 검증이다.
+
+
+### 커밋 훅의 실행 검사 범위
+
+커밋 훅은 `verify-go.sh staged`를 사용한다. 전체 저장소 gofmt·lint/import 경계와 `go test -run='^$' ./...`의 전체 코드/테스트 컴파일은 유지하되 실제 테스트 실행은 staged 파일을 소유한 Go package에 한정한다. rename은 삭제+추가로 보고 양쪽 package를 선택하며 testdata는 가장 가까운 상위 package를 선택한다. 삭제 후 소유 package를 찾을 수 없거나 go.mod/go.sum·lint 설정·검증 스크립트/훅 등 기반이 바뀌면 전체 기본 테스트로 확장한다.
+
+이 선택은 의미적 영향 분석을 대신하지 않는다. 구현자는 변경한 실행/상태 전이의 영향 시나리오를 별도로 실행하고 진행 기록에 명령/근거를 남긴다. 주요 phase의 `full`은 기존처럼 전체 race/build/fuzz/smoke를 실행한다. 수동 `fast [pkg...]`도 유지한다. 새 검사 모드가 모듈 전체 컴파일·직접 exec/SQL 경계를 우회하도록 하지 않는다. 선택기 시나리오는 임시 Git/Go 프로젝트에서 변경·nested fixture·rename·패키지 삭제·의존 메타데이터·미변경 package의 컴파일 오류를 검증하며 static/full에 포함한다.
