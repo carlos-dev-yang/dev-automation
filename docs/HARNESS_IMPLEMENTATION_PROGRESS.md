@@ -435,3 +435,10 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - 프로젝트 identity로 결정되는 하나의 detached view를 생성하고 같은 경로를 세대별로 재사용한다. stable ref가 전진해도 현재 조회 공간은 바뀌지 않으며, 관리 준비 요청에 고정된 OID로만 clean view를 갱신한다. 원본 checkout을 읽기 작업 cwd로 직접 넘기거나 reset/clean하지 않는다.
 - 테스트 선작성 Red→Green: 실제 stable branch 전진 후 기존 view OID 유지, foreign owner/dirty 거부와 진행 파일 보존, 다음 세대 갱신에도 같은 디렉터리 inode 유지, Git worktree 수 증가 없음, 이전 세대 요청 거부. focused workspace 테스트와 lint 통과.
 - 물리 provider는 공통 reservation을 획득한 커널 관리 effect가 호출하는 계약이다. 아직 프로젝트 소유 Resource/SQLite reservation 및 immutable 조회 source manifest에 연결 전이므로 코드 기반 inquiry 공개 지원 완료가 아니다. preparing marker만 남은 crash는 소유/완료가 확인되지 않은 상태로 보류하며 디렉터리 존재만으로 채택하지 않는다.
+
+### stable_view 공통 소유·준비·취소 원장
+
+- migration 017은 같은 resources에 프로젝트 소유 stable_view를 추가했다. Run/프로젝트 소유는 상호 배타적 DB 제약이며 프로젝트당 view는 하나다. 관리 준비 effect가 기존 workspace generation/점유를 먼저 획득하고 실제 완료 후 같은 generation을 Run에 넘긴다. 별도 reader lock이나 큐를 만들지 않았다.
+- 준비 중에는 마지막으로 확인한 source record를 유지하고 새 OID는 effect payload에 기록한다. unknown 준비를 새 호출로 대체하지 않고 StableViewDriver가 관측으로만 회복한다. terminal tx는 취소 전 미실행 또는 종료/회수된 clean 조회의 점유를 해제하며 dirty view는 보류한다. 프로젝트 view는 Run 후처리 목록에 나타나지 않는다.
+- 핵심 시나리오 선작성 Red→Green: 두 Run의 같은 view 경쟁, 준비 전 취소/준비 중 응답 유실 후 취소, 새 driver 관측 복구, 점유 반환, 동일 공간 다음 generation 재사용, 오래된 준비 callback 거부. 기존 worktree 소유와 reservation을 보존하는 실제 SQLite 업그레이드 테스트도 통과했다. 과거 schema fixture는 과거 SQL로 seed하도록 고쳐 운영 adapter에 호환 우회를 넣지 않았다.
+- 공통 Resource/terminal 변경 단위의 `bash scripts/verify-go.sh full` Green: lint/경계 반례/vet/race/build/fuzz/preview smoke. 다음은 고정 source OID/ref를 계획·입력 manifest·실제 조회/candidate에 연결하는 작업이다. daemon/HTTP/managed MCP/원격 인수와 P3~P5는 여전히 미완료다.

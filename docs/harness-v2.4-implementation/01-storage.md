@@ -35,7 +35,7 @@
 | attempts | id, step_id, role, plan_revision, workspace_id nullable, generation nullable, status, purpose(work/submission_finalize 등), batch_id nullable, execution_input_ref, execution_handle_json, deadline, stop_reason | P1 |
 | attempt_authorizations | attempt_id, token_hash UNIQUE, actions, expires_at, revoked_at | P1 |
 | effects | id, scope_key, run_id nullable, attempt_id nullable, kind, step_id/batch_id nullable, action_slot/retry_ordinal, idempotency_key UNIQUE, payload_hash, state, request_json, result_json, next_retry_at | P1 |
-| resources | id, effect_id, owner identity/generation, ownership(exclusive/shared/borrowed), kind, handle_json, cleanup_phase(execution/post_run), disposition(remove/preserve), cleanup_required, cleanup_state, removed_at | P1 |
+| resources | id, effect_id, owner_run_id 또는 owner_project_id, owner identity/generation, ownership(exclusive/shared/borrowed), kind, handle_json, cleanup_phase(execution/post_run/project), disposition(remove/preserve), cleanup_required, cleanup_state, removed_at | P1 |
 | post_run_finalizations | run_id PK/FK, effect_id UNIQUE, policy_version, trigger_revision, status, blocker, next_eligible_at, manifest_ref, completed_at | I13-S1/P1 |
 | command_receipts | (actor_scope,command_id) PK, input_hash, run_id, result_json | P1 |
 | events | sequence PK, scope_key, run_id nullable, kind, entity_id, payload, created_at | P1 |

@@ -5,25 +5,35 @@ import (
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/domain"
 )
 
-const resourceSQL = `SELECT id,owner_run_id,coalesce(workspace_id,''),effect_id,kind,ownership,cleanup_phase,state,version,identity_json FROM resources`
+const resourceSQL = `SELECT id,coalesce(owner_run_id,''),coalesce(owner_project_id,''),coalesce(workspace_id,''),effect_id,kind,ownership,cleanup_phase,state,version,identity_json FROM resources`
 
 func scanResource(row scanner) (domain.Resource, error) {
 	var r domain.Resource
 	var raw string
-	err := row.Scan(&r.ID, &r.OwnerRunID, &r.WorkspaceID, &r.EffectID, &r.Kind, &r.Ownership, &r.CleanupPhase, &r.State, &r.Version, &raw)
+	err := row.Scan(&r.ID, &r.OwnerRunID, &r.OwnerProjectID, &r.WorkspaceID, &r.EffectID, &r.Kind, &r.Ownership, &r.CleanupPhase, &r.State, &r.Version, &raw)
 	if err != nil {
 		return r, mapError(err)
 	}
-	if r.Kind == "local_execution" {
+	switch r.Kind {
+	case "stable_view":
+		r.StableView = &domain.StableViewRecord{}
+		err = domain.DecodeStrict([]byte(raw), r.StableView)
+	case "local_execution":
 		r.Runtime = &domain.RuntimeSpec{}
 		err = domain.DecodeStrict([]byte(raw), r.Runtime)
-	} else {
+	default:
 		err = domain.DecodeStrict([]byte(raw), &r.Worktree)
 	}
 	return r, err
 }
 func (t *transaction) InsertResource(ctx context.Context, r domain.Resource) error {
 	var identity any = r.Worktree
+	if r.Kind == "stable_view" {
+		if r.StableView == nil || !r.StableView.Spec.Valid() || r.StableView.Generation < 0 || r.StableView.Spec.ProjectID != r.OwnerProjectID {
+			return domain.ErrInvalidRequest
+		}
+		identity = r.StableView
+	}
 	if r.Kind == "local_execution" {
 		if r.Runtime == nil || !r.Runtime.Valid() {
 			return domain.ErrInvalidRequest
@@ -34,7 +44,7 @@ func (t *transaction) InsertResource(ctx context.Context, r domain.Resource) err
 	if err != nil {
 		return err
 	}
-	_, err = t.tx.ExecContext(ctx, `INSERT INTO resources(id,owner_run_id,workspace_id,effect_id,kind,ownership,cleanup_phase,state,version,identity_json) VALUES(?,?,NULLIF(?,''),?,?,?,?,?,?,?)`, r.ID, r.OwnerRunID, r.WorkspaceID, r.EffectID, r.Kind, r.Ownership, r.CleanupPhase, r.State, r.Version, string(raw))
+	_, err = t.tx.ExecContext(ctx, `INSERT INTO resources(id,owner_run_id,owner_project_id,workspace_id,effect_id,kind,ownership,cleanup_phase,state,version,identity_json) VALUES(?,NULLIF(?,''),NULLIF(?,''),NULLIF(?,''),?,?,?,?,?,?,?)`, r.ID, r.OwnerRunID, r.OwnerProjectID, r.WorkspaceID, r.EffectID, r.Kind, r.Ownership, r.CleanupPhase, r.State, r.Version, string(raw))
 	return mapError(err)
 }
 func (t *transaction) ReadResource(ctx context.Context, id string) (domain.Resource, error) {

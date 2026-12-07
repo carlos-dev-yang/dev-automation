@@ -21,17 +21,19 @@ func (s WorktreeSpec) Valid(run RunID) bool {
 }
 
 type Resource struct {
-	Runtime      *RuntimeSpec `json:"runtime,omitempty"`
-	ID           string       `json:"id"`
-	OwnerRunID   RunID        `json:"owner_run_id"`
-	WorkspaceID  WorkspaceID  `json:"workspace_id"`
-	EffectID     EffectID     `json:"effect_id"`
-	Kind         string       `json:"kind"`
-	Ownership    string       `json:"ownership"`
-	CleanupPhase string       `json:"cleanup_phase"`
-	State        string       `json:"state"`
-	Version      int64        `json:"version"`
-	Worktree     WorktreeSpec `json:"worktree"`
+	OwnerProjectID string            `json:"owner_project_id,omitempty"`
+	StableView     *StableViewRecord `json:"stable_view,omitempty"`
+	Runtime        *RuntimeSpec      `json:"runtime,omitempty"`
+	ID             string            `json:"id"`
+	OwnerRunID     RunID             `json:"owner_run_id"`
+	WorkspaceID    WorkspaceID       `json:"workspace_id"`
+	EffectID       EffectID          `json:"effect_id"`
+	Kind           string            `json:"kind"`
+	Ownership      string            `json:"ownership"`
+	CleanupPhase   string            `json:"cleanup_phase"`
+	State          string            `json:"state"`
+	Version        int64             `json:"version"`
+	Worktree       WorktreeSpec      `json:"worktree"`
 }
 
 type RuntimeSpec struct {

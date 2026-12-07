@@ -175,6 +175,9 @@ func (s *Service) FinishRun(ctx context.Context, id domain.RunID) (domain.Run, e
 		if err := tx.CancelPendingWorkEffects(ctx, id); err != nil {
 			return err
 		}
+		if err := tx.ReleaseStableReservations(ctx, id); err != nil {
+			return err
+		}
 		if err := tx.AppendEvent(ctx, domain.Event{RunID: id, Kind: "run.terminal", EntityID: string(id), Payload: string(current.status), CreatedAt: s.now().UTC().UnixMilli()}); err != nil {
 			return err
 		}

@@ -34,6 +34,10 @@ type StateTx interface {
 	ReadResource(context.Context, string) (domain.Resource, error)
 	ResourceForEffect(context.Context, domain.EffectID) (domain.Resource, error)
 	CASResource(context.Context, domain.Resource, int64) error
+	CASStableView(context.Context, domain.Resource, int64) error
+	ReserveStablePreparation(context.Context, domain.WorkspaceID, domain.EffectID, int64) error
+	CompleteStablePreparation(context.Context, domain.WorkspaceID, domain.EffectID, domain.RunID, int64) error
+	ReleaseStableReservations(context.Context, domain.RunID) error
 	CompleteWorkspacePreparation(context.Context, domain.WorkspaceID, domain.EffectID) error
 	RetireWorkspace(context.Context, domain.WorkspaceID, domain.RunID, domain.EffectID, int64) error
 	MarkWorkspaceRemoved(context.Context, domain.WorkspaceID, domain.EffectID, int64) error

@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"crypto/sha256"
 	"encoding/hex"
 	"path/filepath"
 	"strings"
@@ -29,4 +30,17 @@ type StableViewRequest struct {
 	PreviousOID  string         `json:"previous_oid"`
 	Generation   int64          `json:"generation"`
 	OperationKey string         `json:"operation_key"`
+}
+
+// StableViewRecord tracks the last confirmed view. Generation zero means no
+// preparation has ever completed. A pending refresh
+// keeps the previous confirmed record until its result is observed.
+type StableViewRecord struct {
+	Spec       StableViewSpec `json:"spec"`
+	Generation int64          `json:"generation"`
+}
+
+func StableViewPath(root, project string) string {
+	sum := sha256.Sum256([]byte(project))
+	return filepath.Join(root, "views", hex.EncodeToString(sum[:]))
 }

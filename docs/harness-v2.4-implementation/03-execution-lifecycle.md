@@ -77,6 +77,10 @@ bootstrap은 등록된 명령·입력/버전·시간 한도로 실행한다. 준
 
 같은 stable_view의 조회는 처음에는 순차 실행한다. 별도 Run worktree의 변경 작업과는 진행할 수 있고, 요청별 worktree·공유 reader lock·범용 병렬 scheduler는 만들지 않는다. 조회 종료 후 source 변경이 있으면 답변의 근거 일관성을 수락하지 않고 view를 blocked로 둔다. 해당 역할은 OS read-only 보장을 갖지 않으므로 소유/진행 확인 없이 변경을 삭제하지 않는다.
 
+`stable_view`는 동일 resources 원장에 `owner_project_id`, `ownership=shared`, `cleanup_phase=project`로 등록한다. Run 소유 자원과 프로젝트 소유 자원은 DB 제약으로 구분하며 Run 후처리의 대상 조회에 프로젝트 view를 포함하지 않는다. 준비 effect가 기존 workspace reservation을 먼저 획득하고 generation을 증가시킨다. 실제 준비 완료를 확인하면 같은 generation을 조회 Run에 넘기며 Attempt claim이 다시 증가시키지 않는다. 준비 중에는 마지막으로 확인한 source spec을 유지하고 원하는 새 spec은 effect payload에 둔다. 미실행 취소가 generation을 소비할 수 있으므로 물리 provider는 이전보다 높은 generation을 수용하되 이전 세대 callback은 거부한다.
+
+준비 전 취소는 pending effect를 cancelled로 확정한 뒤 점유를 해제한다. 준비 중 취소는 unknown 실행 관측이 끝나기 전 terminal/재사용을 허용하지 않는다. terminal tx는 정상적으로 회수된 조회의 held reservation을 반환한다. dirty 관측이 있으면 blocked를 유지하며 자동 reset/clean으로 해소하지 않는다. 확인된 source OID/ref와 실행 generation은 후속 입력 manifest에 각각 연결한다.
+
 코드가 필요 없는 inquiry는 소유권이 기록된 runtime 임시 cwd를 사용한다. 기존 Run 재계획은 정지·회수된 자기 worktree의 명시적 진행 자료도 입력받을 수 있으며 stable 조회로 위장하지 않는다. needs_decision의 질문/답변은 해당 Run 상태 조회이므로 stable_view를 기다리지 않는다.
 
 ## 7. 재시작 시 확인 순서

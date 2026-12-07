@@ -26,7 +26,7 @@ func (p *Provider) PathForStableView(project string) (string, error) {
 	if !domain.ValidProjectID(project) {
 		return "", domain.ErrInvalidRequest
 	}
-	return filepath.Join(p.path, "views", viewName(project)), nil
+	return domain.StableViewPath(p.path, project), nil
 }
 func (p *Provider) validateView(r domain.StableViewRequest) error {
 	path, err := p.PathForStableView(r.Spec.ProjectID)
@@ -63,13 +63,13 @@ func (p *Provider) PrepareView(ctx context.Context, r domain.StableViewRequest) 
 		}
 		prior := r.Spec
 		prior.OID = r.PreviousOID
-		if record.Request.Spec != prior || record.Request.Generation+1 != r.Generation {
+		if record.Request.Spec != prior || record.Request.Generation >= r.Generation {
 			return domain.StableViewSpec{}, domain.ErrConflict
 		}
 		if _, err := p.InspectView(ctx, prior, record.Request.Generation); err != nil {
 			return domain.StableViewSpec{}, err
 		}
-	} else if r.PreviousOID != "" || r.Generation != 1 {
+	} else if r.PreviousOID != "" {
 		return domain.StableViewSpec{}, domain.ErrConflict
 	}
 	if err := p.viewRepository(ctx, r.Spec); err != nil {
