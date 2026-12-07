@@ -42,25 +42,8 @@ func (r *issuedCheckRunner) Recover(context.Context, domain.CheckExecution) (dom
 	return domain.CheckResult{}, domain.ErrUnsupported
 }
 func TestCheckDriverIssuesBeforeIOAndRecordsAfterCancellation(t *testing.T) {
-	store, _, run := plannedRunWithChecks(t, []domain.CheckSpec{{ID: "test", Version: "1", Command: "go", Required: true, TimeoutMillis: 1000, DefinitionHash: "trusted"}})
+	store, svc, run, batch, ref := checkFixture(t)
 	ctx := context.Background()
-	fs, err := evidencefs.Open(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer fs.Close()
-	svc := testService(store, kernel.WithEvidence(fs))
-	ids, _ := store.FindActionCandidates(ctx, 10)
-	ref := evidence(t, fs, "candidate/check evidence")
-	worker := finishWorker(t, store, svc, ids[0], false, ref)
-	target := domain.Target{Kind: domain.TargetCommit, Commit: &domain.CommitTarget{RepoID: "r", OID: "head"}}
-	if err := svc.CaptureCandidate(ctx, worker.ID, domain.CandidateObservation{OwnershipKnown: true, Target: target, Manifest: ref, Report: ref}); err != nil {
-		t.Fatal(err)
-	}
-	batch, err := svc.BeginVerification(ctx, ids[0])
-	if err != nil {
-		t.Fatal(err)
-	}
 	runner := &issuedCheckRunner{store: store, service: svc, run: run.ID, ref: ref}
 	driver := kernel.NewCheckDriver(svc, runner)
 	if err := driver.Execute(ctx, batch.ID, "test"); err != nil {
@@ -75,5 +58,86 @@ func TestCheckDriverIssuesBeforeIOAndRecordsAfterCancellation(t *testing.T) {
 	}
 	if err := driver.Execute(ctx, batch.ID, "test"); err == nil || runner.calls != 1 {
 		t.Fatal("check replayed")
+	}
+}
+
+func checkFixture(t *testing.T) (*sqlite.Store, *kernel.Service, domain.Run, domain.EvaluationBatch, domain.ArtifactRef) {
+	t.Helper()
+	store, _, run := plannedRunWithChecks(t, []domain.CheckSpec{{ID: "test", Version: "1", Command: "go", Required: true, TimeoutMillis: 1000, DefinitionHash: "trusted"}})
+	ctx := context.Background()
+	fs, err := evidencefs.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { fs.Close() })
+	svc := testService(store, kernel.WithEvidence(fs))
+	ids, _ := store.FindActionCandidates(ctx, 10)
+	ref := evidence(t, fs, "candidate/check evidence")
+	worker := finishWorker(t, store, svc, ids[0], false, ref)
+	target := domain.Target{Kind: domain.TargetCommit, Commit: &domain.CommitTarget{RepoID: "r", OID: "head"}}
+	if err := svc.CaptureCandidate(ctx, worker.ID, domain.CandidateObservation{OwnershipKnown: true, Target: target, Manifest: ref, Report: ref}); err != nil {
+		t.Fatal(err)
+	}
+	batch, err := svc.BeginVerification(ctx, ids[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	project, err := store.ReadProject(ctx, "p")
+	if err != nil {
+		t.Fatal(err)
+	}
+	workspace, err := store.ReadWorkspace(ctx, "w")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Transact(ctx, func(tx ports.StateTx) error {
+		effect := domain.Effect{ID: "fixture-workspace", RunID: run.ID, Kind: "prepare_workspace", Key: "fixture-workspace", State: "succeeded", Payload: "{}"}
+		if err := tx.InsertEffect(ctx, effect); err != nil {
+			return err
+		}
+		return tx.InsertResource(ctx, domain.Resource{ID: "workspace:" + string(run.ID), OwnerRunID: run.ID, WorkspaceID: "w", EffectID: effect.ID, Kind: "worktree", Ownership: "exclusive", CleanupPhase: "post_run", State: "present", Version: 1, Worktree: domain.WorktreeSpec{RepoPath: project.RepoPath, CommonDir: project.CommonDir, Path: workspace.Path, BaseOID: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", Branch: "refs/heads/codex/" + string(run.ID), OwnerToken: "fixture-owner"}})
+	}); err != nil {
+		t.Fatal(err)
+	}
+	return store, svc, run, batch, ref
+
+}
+
+type partialCheckFailure struct{ handle domain.ExecutionHandle }
+
+func (e partialCheckFailure) Error() string                                  { return "spawn marker persistence failure" }
+func (e partialCheckFailure) PartialExecutionHandle() domain.ExecutionHandle { return e.handle }
+
+type partialCheckRunner struct {
+	handle    domain.ExecutionHandle
+	ref       domain.ArtifactRef
+	recovered bool
+}
+
+func (r *partialCheckRunner) Execute(context.Context, domain.CheckExecution) (domain.CheckResult, error) {
+	return domain.CheckResult{}, partialCheckFailure{handle: r.handle}
+}
+func (r *partialCheckRunner) Recover(_ context.Context, req domain.CheckExecution) (domain.CheckResult, error) {
+	if req.PartialHandle != r.handle {
+		return domain.CheckResult{}, domain.ErrEvidenceUnavailable
+	}
+	r.recovered = true
+	return domain.CheckResult{ID: req.Spec.ID, Target: req.Target, DefinitionHash: req.Spec.DefinitionHash, Verdict: domain.Error, Output: r.ref}, nil
+}
+func TestCheckPartialIdentitySurvivesNewDriverRecovery(t *testing.T) {
+	store, svc, _, batch, ref := checkFixture(t)
+	ctx := context.Background()
+	runner := &partialCheckRunner{handle: domain.ExecutionHandle{Adapter: "process", PID: 123, GroupID: 123, StartIdentity: "birth"}, ref: ref}
+	if err := kernel.NewCheckDriver(svc, runner).Execute(ctx, batch.ID, "test"); err == nil {
+		t.Fatal("partial failure concealed")
+	}
+	// Recreate the driver: recovery must use persisted state, not an in-memory error.
+	if err := kernel.NewCheckDriver(svc, runner).Recover(ctx, batch.ID, "test"); err != nil || !runner.recovered {
+		t.Fatalf("partial identity lost: %v", err)
+	}
+	saved, err := store.ReadBatch(ctx, batch.ID)
+	if err != nil || len(saved.CheckResults) != 1 || saved.CheckResults[0].Verdict != domain.Error {
+		t.Fatalf("recovery outcome: %+v %v", saved, err)
 	}
 }

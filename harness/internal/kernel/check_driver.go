@@ -2,6 +2,7 @@ package kernel
 
 import (
 	"context"
+	"errors"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/domain"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/ports"
 	"slices"
@@ -28,7 +29,7 @@ func (d *CheckDriver) Execute(ctx context.Context, batch, id string) error {
 	defer cancel()
 	result, err := d.runner.Execute(work, request)
 	if err != nil {
-		return err
+		return errors.Join(err, d.recordPartial(ctx, batch, id, err))
 	} // issued effect remains unresolved; never mark cleanup complete.
 	return d.record(ctx, batch, result)
 }
@@ -82,8 +83,76 @@ func (d *CheckDriver) request(ctx context.Context, batch, id, state string) (dom
 		if workspace.OwnerRunID != b.RunID || workspace.Generation != b.Generation || workspace.Lifecycle != "active" || workspace.Reservation == "free" {
 			return domain.ErrConflict
 		}
-		request = domain.CheckExecution{OperationKey: string(effect.ID), CWD: workspace.Path, Spec: b.Checks[i], Target: b.Target}
+		resource, err := checkResource(ctx, tx, b, workspace)
+		if err != nil {
+			return err
+		}
+		var recovery checkRecovery
+		if err := domain.DecodeStrict([]byte(effect.Payload), &recovery); err != nil {
+			return err
+		}
+		if recovery.BatchID != batch || recovery.CheckID != id {
+			return domain.ErrConflict
+		}
+		request = domain.CheckExecution{Resource: resource, PartialHandle: recovery.Handle, OperationKey: string(effect.ID), CWD: workspace.Path, Spec: b.Checks[i], Target: b.Target}
 		return nil
 	})
 	return request, err
+}
+
+type checkRecovery struct {
+	BatchID string                 `json:"batch_id"`
+	CheckID string                 `json:"check_id"`
+	Handle  domain.ExecutionHandle `json:"partial_handle"`
+}
+type partialExecution interface{ PartialExecutionHandle() domain.ExecutionHandle }
+
+func (d *CheckDriver) recordPartial(ctx context.Context, batch, id string, cause error) error {
+	var partial partialExecution
+	if !errors.As(cause, &partial) {
+		return nil
+	}
+	handle := partial.PartialExecutionHandle()
+	if handle.StartIdentity == "" || handle.PID <= 0 || handle.PID != handle.GroupID {
+		return nil
+	}
+	raw, err := domain.EncodeStrict(checkRecovery{BatchID: batch, CheckID: id, Handle: handle})
+	if err != nil {
+		return err
+	}
+	record, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+	defer cancel()
+	return d.service.store.Transact(record, func(tx ports.StateTx) error {
+		effect, err := tx.ReadEffect(record, checkEffectID(batch, id))
+		if err != nil {
+			return err
+		}
+		if effect.State != "executing" {
+			return domain.ErrConflict
+		}
+		effect.Payload = string(raw)
+		return tx.WriteManagedEffect(record, effect, "executing")
+	})
+}
+func checkResource(ctx context.Context, tx ports.StateTx, b domain.EvaluationBatch, w domain.Workspace) (domain.Resource, error) {
+	var r domain.Resource
+	run, err := tx.ReadRun(ctx, b.RunID)
+	if err != nil {
+		return r, err
+	}
+	project, err := tx.ReadProject(ctx, run.Request.ProjectID)
+	if err != nil {
+		return r, err
+	}
+	if w.Mode != "run_worktree" || w.CreatedForRunID != run.ID || w.ProjectID != project.ID || w.RepoID != project.RepoID || b.Target.Kind != domain.TargetCommit || b.Target.Commit.RepoID != project.RepoID {
+		return r, domain.ErrUnauthorized
+	}
+	r, err = tx.ReadResource(ctx, "workspace:"+string(run.ID))
+	if err != nil {
+		return r, err
+	}
+	if r.OwnerRunID != run.ID || r.WorkspaceID != w.ID || r.State != "present" || r.Worktree.Path != w.Path || r.Worktree.RepoPath != project.RepoPath || r.Worktree.CommonDir != project.CommonDir {
+		return r, domain.ErrConflict
+	}
+	return r, nil
 }

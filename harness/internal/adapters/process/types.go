@@ -1,6 +1,9 @@
 package process
 
-import "time"
+import (
+	"github.com/carlos-dev-yang/dev-automation/harness/internal/domain"
+	"time"
+)
 
 type Spec struct {
 	OperationKey, Executable, CWD string
@@ -42,3 +45,9 @@ type ExecutionError struct {
 
 func (e *ExecutionError) Error() string { return "process execution incomplete: " + e.Cause.Error() }
 func (e *ExecutionError) Unwrap() error { return e.Cause }
+
+// PartialExecutionHandle exposes recovery identity without coupling the kernel to
+// an OS adapter. The operation key separately identifies the persistent marker.
+func (e *ExecutionError) PartialExecutionHandle() domain.ExecutionHandle {
+	return domain.ExecutionHandle{Adapter: "process", StartIdentity: e.Handle.StartIdentity, PID: e.Handle.PID, GroupID: e.Handle.GroupID}
+}

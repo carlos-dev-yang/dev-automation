@@ -46,7 +46,7 @@ func (t *transaction) ReadEffectByKey(ctx context.Context, key string) (domain.E
 	return scanEffect(t.tx.QueryRowContext(ctx, effectSQL+" WHERE idempotency_key=?", key))
 }
 func (t *transaction) WriteManagedEffect(ctx context.Context, e domain.Effect, expected string) error {
-	r, err := t.tx.ExecContext(ctx, `UPDATE effects SET state=?,execution_tries=?,management_deadline=?,next_eligible_at=? WHERE id=? AND state=?`, e.State, e.ExecutionTries, e.ManagementDeadline, e.NextEligibleAt, e.ID, expected)
+	r, err := t.tx.ExecContext(ctx, `UPDATE effects SET state=?,execution_tries=?,management_deadline=?,next_eligible_at=?,payload=? WHERE id=? AND state=?`, e.State, e.ExecutionTries, e.ManagementDeadline, e.NextEligibleAt, e.Payload, e.ID, expected)
 	return changed(r, err)
 }
 func (t *transaction) SetEffectState(ctx context.Context, id domain.EffectID, from, to string) error {

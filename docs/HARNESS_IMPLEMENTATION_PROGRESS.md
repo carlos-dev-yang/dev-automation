@@ -330,3 +330,10 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - 실제 SDK client/server와 CLI stdio pipe로 공통 response/오류, worker preview 우회 거부, body actor 위조 거부, stdout protocol-only와 EOF 종료를 확인했다. focused MCP race/app/lint Green.
 - managed daemon proxy는 후속 조립이다. transport 추가가 실행 capability의 완료를 뜻하지 않는다.
 - 독립 리뷰 0de9fc3..e7ebc07에서 check spawn 후 부분 핸들 보존과 실제 repository/worktree identity 연결 2건을 받았다. 다음 단위에서 재현 후 교정한다.
+
+### 검사 부분 spawn/실제 workspace identity 독립 리뷰 교정
+
+- 0de9fc3..e7ebc07 리뷰 2건 모두 실제 Red를 재현했다. 동일 OID clone으로 관리 경로를 바꾸면 기존 검사는 PASS였고, spawn 후 오류는 이미 확보된 PID/birth를 버려 즉시 회수하지 못했다.
+- CheckDriver는 등록 project/repo·고정 Run resource·workspace owner/generation을 묶어 CheckExecution에 전달한다. CheckRunner는 기존 WorkspaceProvider.Inspect로 marker/owner token/canonical path/common-dir/branch/Git 등록을 실행 전후 확인한다. OID만 같아서는 실행하거나 PASS를 기록할 수 없다.
+- spawn 후 오류에서도 확인된 identity가 있으면 즉시 유한 Stop/Collect를 수행한다. 해결되지 않은 경우 typed partial handle을 반환하고 커널은 같은 effect payload에 저장한다. 새 driver가 이 저장된 hint와 기존 operation marker를 대조하여 복구하며 재시작하지 않는다.
+- 실제 살아 있는 프로세스의 즉시 회수, Stop 일시 실패→이전 marker+보존된 hint로 후속 회수, 다른 clone 치환 차단, SQLite 새 driver의 partial identity 복구 시나리오 Green. focused checkrunner race 및 integration/SQLite/lint 통과.

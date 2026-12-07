@@ -1,8 +1,10 @@
 package domain
 
 type CheckExecution struct {
-	OperationKey string
-	CWD          string
-	Spec         CheckSpec
-	Target       Target
+	Resource      Resource
+	PartialHandle ExecutionHandle
+	OperationKey  string
+	CWD           string
+	Spec          CheckSpec
+	Target        Target
 }

@@ -22,7 +22,7 @@ type Process interface {
 	Lookup(context.Context, string) (process.Handle, error)
 }
 type Source interface {
-	Snapshot(context.Context, string) (gitadapter.Snapshot, error)
+	Inspect(context.Context, domain.Resource) (gitadapter.Snapshot, error)
 }
 type Command struct {
 	Executable string
@@ -50,13 +50,13 @@ func New(p Process, source Source, store ports.EvidenceStore, commands map[strin
 	return r, nil
 }
 func valid(r domain.CheckExecution) bool {
-	return r.OperationKey != "" && filepath.IsAbs(r.CWD) && r.Spec.Valid() && r.Target.Valid() && r.Target.Kind == domain.TargetCommit
+	return r.OperationKey != "" && filepath.IsAbs(r.CWD) && r.Spec.Valid() && r.Target.Valid() && r.Target.Kind == domain.TargetCommit && r.Resource.State == "present" && r.Resource.Worktree.Valid(r.Resource.OwnerRunID) && r.CWD == r.Resource.Worktree.Path
 }
 func (r *Runner) Execute(ctx context.Context, req domain.CheckExecution) (domain.CheckResult, error) {
 	if !valid(req) {
 		return domain.CheckResult{}, domain.ErrInvalidRequest
 	}
-	before, err := r.source.Snapshot(ctx, req.CWD)
+	before, err := r.source.Inspect(ctx, req.Resource)
 	if err != nil {
 		return domain.CheckResult{}, err
 	}
@@ -72,7 +72,15 @@ func (r *Runner) Execute(ctx context.Context, req domain.CheckExecution) (domain
 		return r.saveResult(ctx, req, process.Output{}, domain.Error, false, "not_started")
 	}
 	if err != nil || started.Outcome != "started" {
-		return domain.CheckResult{}, errors.Join(err, domain.ErrConflict)
+		cause := errors.Join(err, domain.ErrConflict)
+		if started.Handle.StartIdentity != "" && started.Handle.PID > 0 {
+			result, recoveryErr := r.recoverHandle(ctx, req, started.Handle)
+			if recoveryErr == nil {
+				return result, nil
+			}
+			cause = errors.Join(cause, recoveryErr)
+		}
+		return domain.CheckResult{}, &process.ExecutionError{Handle: started.Handle, Cause: cause}
 	}
 	return r.wait(ctx, req, started.Handle)
 }
@@ -110,6 +118,15 @@ func (r *Runner) Recover(ctx context.Context, req domain.CheckExecution) (domain
 	if err != nil {
 		return domain.CheckResult{}, err
 	}
+	if req.PartialHandle.StartIdentity != "" {
+		hint := req.PartialHandle
+		if hint.Adapter != "process" || hint.PID <= 0 || hint.PID != hint.GroupID || (h.PID != 0 && (h.PID != hint.PID || h.GroupID != hint.GroupID || h.StartIdentity != hint.StartIdentity)) {
+			return domain.CheckResult{}, domain.ErrConflict
+		}
+		h.PID = hint.PID
+		h.GroupID = hint.GroupID
+		h.StartIdentity = hint.StartIdentity
+	}
 	return r.recoverHandle(ctx, req, h)
 }
 func (r *Runner) recoverHandle(ctx context.Context, req domain.CheckExecution, h process.Handle) (domain.CheckResult, error) {
@@ -134,7 +151,7 @@ func (r *Runner) recoverHandle(ctx context.Context, req domain.CheckExecution, h
 func (r *Runner) finish(ctx context.Context, req domain.CheckExecution, out process.Output, interrupted bool) (domain.CheckResult, error) {
 	management, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
 	defer cancel()
-	after, err := r.source.Snapshot(management, req.CWD)
+	after, err := r.source.Inspect(management, req.Resource)
 	if err != nil {
 		return domain.CheckResult{}, err
 	}
