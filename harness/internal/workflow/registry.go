@@ -3,7 +3,7 @@ package workflow
 
 import (
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/domain"
-	"io/fs"
+
 	"path"
 	"slices"
 	"strings"
@@ -51,7 +51,7 @@ func Select(a Assessment) (string, error) {
 		return "", domain.ErrUnsupported
 	}
 	for _, p := range a.Paths {
-		if !safeScope(p) {
+		if !domain.ValidSourcePath(p) {
 			return "", domain.ErrUnsupported
 		}
 	}
@@ -72,9 +72,7 @@ func Select(a Assessment) (string, error) {
 		return "", domain.ErrUnsupported
 	}
 }
-func safeScope(p string) bool {
-	return p != "." && fs.ValidPath(p) && !strings.Contains(p, "\\") && !strings.Contains(p, "\x00") && !strings.EqualFold(p, ".git") && !strings.HasPrefix(strings.ToLower(p), ".git/")
-}
+
 func documentPath(p string) bool {
 	base := strings.ToLower(path.Base(p))
 	lower := strings.ToLower(p)

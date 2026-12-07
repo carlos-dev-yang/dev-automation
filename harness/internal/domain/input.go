@@ -36,6 +36,7 @@ func (p RolePolicy) validFields() bool {
 // ExecutionContract is the immutable policy referenced by an ExecutionPlan, not
 // a second mutable routing authority. Grade is a preset; each role is explicit.
 type ExecutionContract struct {
+	DeclaredPaths   []string         `json:"declared_paths"`
 	SchemaVersion   string           `json:"schema_version"`
 	RunID           RunID            `json:"run_id"`
 	PlanRevision    int64            `json:"plan_revision"`
@@ -53,14 +54,11 @@ func (c ExecutionContract) Validate() error {
 	if c.SchemaVersion != "v2" || c.RunID == "" || c.PlanRevision <= 0 || c.Workflow == "" || c.WorkflowVersion == "" || !slices.Contains([]string{"lean", "standard", "deep"}, c.Grade) || !c.Input.Valid() || len(c.Requirements) == 0 || c.Checks == nil || len(c.Roles) == 0 {
 		return ErrInvalidRequest
 	}
-	sources := map[string]bool{}
-	for _, source := range c.Sources {
-		if !slices.Contains([]string{"settings", "skills"}, source.Kind) || sources[source.Kind] || source.Scope == "" || source.Generation <= 0 || !source.Snapshot.Valid() {
-			return ErrInvalidRequest
-		}
-		sources[source.Kind] = true
+	if err := c.validateSources(); err != nil {
+		return err
 	}
-	if !sources["settings"] || !sources["skills"] {
+
+	if !validDeclaredPaths(c.DeclaredPaths) {
 		return ErrInvalidRequest
 	}
 	roles := map[string]bool{}
@@ -115,4 +113,18 @@ type ExecutionInputManifest struct {
 	EffectiveModel   KnownString       `json:"effective_model"`
 	EffectiveEffort  KnownString       `json:"effective_effort"`
 	EffectiveSession KnownString       `json:"effective_session"`
+}
+
+func (c ExecutionContract) validateSources() error {
+	sources := map[string]bool{}
+	for _, source := range c.Sources {
+		if !slices.Contains([]string{"settings", "skills"}, source.Kind) || sources[source.Kind] || source.Scope == "" || source.Generation <= 0 || !source.Snapshot.Valid() {
+			return ErrInvalidRequest
+		}
+		sources[source.Kind] = true
+	}
+	if !sources["settings"] || !sources["skills"] {
+		return ErrInvalidRequest
+	}
+	return nil
 }

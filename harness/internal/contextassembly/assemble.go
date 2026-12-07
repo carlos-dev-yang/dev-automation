@@ -17,7 +17,7 @@ import (
 //go:embed input.tmpl
 var inputTemplate string
 
-const assemblerVersion = "context-v2"
+const assemblerVersion = "context-v3"
 
 type Summary struct {
 	Kind string
@@ -112,6 +112,7 @@ func validateRequest(r Request) (domain.RolePolicy, error) {
 }
 
 type templateData struct {
+	PathsJSON                                                                                                                        string
 	BindingJSON                                                                                                                      string
 	ReportSchemaJSON                                                                                                                 string
 	Assembler, ContractID, PolicyJSON, TargetJSON, RequirementsJSON, ChecksJSON, BundleID, Must, InputJSON, SummaryKind, SummaryJSON string
@@ -179,6 +180,10 @@ func Assemble(r Request) (PreparedInput, error) {
 func renderData(r Request, m domain.ExecutionInputManifest) (templateData, error) {
 	data := templateData{Assembler: assemblerVersion, ContractID: m.Contract.ID, BundleID: r.Bundle.ID, Must: r.Bundle.Must, SummaryKind: "none", SummaryJSON: "null"}
 	var err error
+	data.PathsJSON, err = jsonText(r.Contract.DeclaredPaths)
+	if err != nil {
+		return data, err
+	}
 	data.BindingJSON, err = jsonText(r.Binding)
 	if err != nil {
 		return data, err

@@ -136,7 +136,7 @@ func (c *Compiler) Compile(ctx context.Context, run domain.Run, a workflow.Asses
 		return domain.Plan{}, err
 	}
 	for _, step := range settings.Steps {
-		bound, err := c.bindStep(ctx, run, settings, step, workspace, input, skills, catalog)
+		bound, err := c.bindStep(ctx, run, settings, step, a.Paths, workspace, input, skills, catalog)
 		if err != nil {
 			return domain.Plan{}, err
 		}
@@ -158,9 +158,9 @@ func stepSpec(step domain.WorkflowStep, roles []domain.RolePolicy, workspace dom
 	}
 	return domain.StepSpec{Name: step.Name, Kind: step.Kind, Role: step.Role, Mutable: step.Mutable, WorkspaceID: workspace, TimeoutMillis: timeout, RequiredRoles: step.RequiredRoles, Checks: step.Checks, Requirements: step.Requirements}
 }
-func (c *Compiler) bindStep(ctx context.Context, run domain.Run, w domain.WorkflowSettings, step domain.WorkflowStep, workspace domain.WorkspaceID, input, source domain.ArtifactRef, catalog *skillset.Catalog) (boundStep, error) {
+func (c *Compiler) bindStep(ctx context.Context, run domain.Run, w domain.WorkflowSettings, step domain.WorkflowStep, paths []string, workspace domain.WorkspaceID, input, source domain.ArtifactRef, catalog *skillset.Catalog) (boundStep, error) {
 	bound := boundStep{Spec: stepSpec(step, w.Roles, workspace), Bundles: []roleBundle{}}
-	contract := domain.ExecutionContract{SchemaVersion: "v2", RunID: run.ID, PlanRevision: run.PlanRevision, Workflow: w.Name, WorkflowVersion: w.Version, Grade: w.Grade, Input: input, Sources: run.TrustSources, Requirements: step.Requirements, Checks: step.Checks}
+	contract := domain.ExecutionContract{DeclaredPaths: slices.Clone(paths), SchemaVersion: "v2", RunID: run.ID, PlanRevision: run.PlanRevision, Workflow: w.Name, WorkflowVersion: w.Version, Grade: w.Grade, Input: input, Sources: run.TrustSources, Requirements: step.Requirements, Checks: step.Checks}
 	if contract.Checks == nil {
 		contract.Checks = []domain.CheckSpec{}
 	}

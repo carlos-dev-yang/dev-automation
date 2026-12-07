@@ -12,6 +12,7 @@ import (
 
 	gitadapter "github.com/carlos-dev-yang/dev-automation/harness/internal/adapters/git"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/adapters/process"
+	"github.com/carlos-dev-yang/dev-automation/harness/internal/domain"
 )
 
 func gitFixture(t *testing.T) (*gitadapter.Client, string, *process.Manager) {
@@ -175,5 +176,43 @@ func TestReviewRefEffectsNeverFollowSymbolicBranchAliases(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestChangedPathsIncludesBothRenameSidesAndRejectsUnrelatedBase(t *testing.T) {
+	client, repo, manager := gitFixture(t)
+	ctx := context.Background()
+	base, err := client.ResolveCommit(ctx, repo, "HEAD")
+	if err != nil {
+		t.Fatal(err)
+	}
+	command := func(args ...string) {
+		t.Helper()
+		out, err := manager.Run(ctx, process.Spec{OperationKey: rand.Text(), Executable: "/usr/bin/git", Args: args, CWD: repo, Env: []string{"PATH=/usr/bin:/bin", "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_NOSYSTEM=1"}, Timeout: 3 * time.Second, MaxOutputBytes: 1 << 20})
+		if err != nil || out.ExitCode != 0 {
+			t.Fatalf("fixture: %v %+v", err, out)
+		}
+	}
+	command("mv", "source.txt", "renamed.txt")
+	command("-c", "commit.gpgsign=false", "commit", "-m", "rename")
+	head, err := client.ResolveCommit(ctx, repo, "HEAD")
+	if err != nil {
+		t.Fatal(err)
+	}
+	paths, err := client.ChangedPaths(ctx, repo, base, head)
+	if err != nil || len(paths) != 2 || paths[0] != "renamed.txt" || paths[1] != "source.txt" {
+		t.Fatalf("rename scope lost: %v %v", paths, err)
+	}
+	if domain.ChangesWithinScope(paths, []string{"renamed.txt"}) || !domain.ChangesWithinScope(paths, []string{"source.txt", "renamed.txt"}) {
+		t.Fatal("rename scope ignored removed source path")
+	}
+	command("checkout", "--orphan", "unrelated")
+	command("-c", "commit.gpgsign=false", "commit", "-m", "unrelated root")
+	unrelated, err := client.ResolveCommit(ctx, repo, "HEAD")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := client.ChangedPaths(ctx, repo, base, unrelated); err == nil {
+		t.Fatal("unrelated history accepted as bounded change")
 	}
 }

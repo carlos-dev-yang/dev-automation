@@ -337,3 +337,10 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - CheckDriver는 등록 project/repo·고정 Run resource·workspace owner/generation을 묶어 CheckExecution에 전달한다. CheckRunner는 기존 WorkspaceProvider.Inspect로 marker/owner token/canonical path/common-dir/branch/Git 등록을 실행 전후 확인한다. OID만 같아서는 실행하거나 PASS를 기록할 수 없다.
 - spawn 후 오류에서도 확인된 identity가 있으면 즉시 유한 Stop/Collect를 수행한다. 해결되지 않은 경우 typed partial handle을 반환하고 커널은 같은 effect payload에 저장한다. 새 driver가 이 저장된 hint와 기존 operation marker를 대조하여 복구하며 재시작하지 않는다.
 - 실제 살아 있는 프로세스의 즉시 회수, Stop 일시 실패→이전 marker+보존된 hint로 후속 회수, 다른 clone 치환 차단, SQLite 새 driver의 partial identity 복구 시나리오 Green. focused checkrunner race 및 integration/SQLite/lint 통과.
+
+### 후보 범위 준비: 고정 계약과 실제 Git diff
+
+- 자체 설계 대조에서 Assessment의 선언 경로가 Plan snapshot에만 있고 실제 역할 prompt에는 빠져 있음을 확인했다. ExecutionContract.declared_paths와 context-v3 prompt에 동일한 literal 파일 범위를 고정했다. glob으로 확장하지 않는다.
+- 공통 source path 규칙으로 상대 경로/상위 탈출/Git metadata 대소문자 우회를 통일했다. 실제 Git diff는 base가 HEAD의 ancestor임을 확인하고 no-renames 경로 목록을 사용해 rename의 삭제/추가 양쪽을 모두 대조할 수 있게 한다.
+- 실제 rename 양쪽 경로와 한쪽만 허용한 범위 거부, 관련 없는 orphan 이력 거부, 승인 범위가 평가 입력 계약/prompt에도 보존되는 시나리오 Red→Green. focused Git/domain/planning/contextassembly/workflow 및 lint 통과.
+- 다음 단위는 이 관측을 실제 CandidateCollector에 연결하고 inquiry 답변 artifact 완료 경로를 분리한다. 선언 범위의 prompt 전달만으로 실제 결과 검사를 완료했다고 간주하지 않는다.

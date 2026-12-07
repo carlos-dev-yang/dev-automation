@@ -270,6 +270,13 @@ func TestEvaluatorInputUsesPlanHashAndCannotBorrowAnotherBatch(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	var contract domain.ExecutionContract
+	if err := domain.DecodeStrict(loaded.Contract, &contract); err != nil {
+		t.Fatal(err)
+	}
+	if len(contract.DeclaredPaths) != 1 || contract.DeclaredPaths[0] != "main.go" || !strings.Contains(string(loaded.Prompt), "main.go") {
+		t.Fatal("declared change scope missing from execution contract")
+	}
 	if loaded.Manifest.Binding.PlanHash != plan.ContractHash || loaded.Manifest.Binding.PlanHash == loaded.Manifest.Contract.ID || !loaded.Manifest.Target.Equal(target) {
 		t.Fatal("evaluation contract/target identity is ambiguous")
 	}
