@@ -11,11 +11,21 @@ import (
 )
 
 type Service struct {
-	store ports.StateStore
-	now   func() time.Time
+	store    ports.StateStore
+	evidence ports.EvidenceStore
+	now      func() time.Time
 }
 
-func New(store ports.StateStore) *Service { return &Service{store: store, now: time.Now} }
+type Option func(*Service)
+
+func WithEvidence(e ports.EvidenceStore) Option { return func(s *Service) { s.evidence = e } }
+func New(store ports.StateStore, options ...Option) *Service {
+	s := &Service{store: store, now: time.Now}
+	for _, option := range options {
+		option(s)
+	}
+	return s
+}
 func newID() (string, error) {
 	var b [16]byte
 	if _, err := rand.Read(b[:]); err != nil {

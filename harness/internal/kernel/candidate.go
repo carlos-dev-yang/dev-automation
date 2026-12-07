@@ -1,0 +1,95 @@
+package kernel
+
+import (
+	"context"
+	"errors"
+	"github.com/carlos-dev-yang/dev-automation/harness/internal/domain"
+	"github.com/carlos-dev-yang/dev-automation/harness/internal/ports"
+)
+
+// CaptureCandidate accepts a trusted workspace observation, never a worker's PASS assertion.
+func (s *Service) CaptureCandidate(ctx context.Context, id domain.AttemptID, o domain.CandidateObservation) error {
+	incomplete := o.Dirty || !o.Report.Valid()
+	if !incomplete {
+		if !o.Target.Valid() || !o.Manifest.Valid() {
+			return domain.ErrInvalidRequest
+		}
+		if err := s.verifyEvidence(ctx, o.Manifest, o.Report); err != nil {
+			return err
+		}
+	}
+	decisionID, err := newID()
+	if err != nil {
+		return err
+	}
+	return s.store.Transact(ctx, func(tx ports.StateTx) error {
+		x, err := readExecution(ctx, tx, id)
+		if err != nil {
+			return err
+		}
+		if !x.current() || x.run.CancelRequested || x.run.Status != domain.RunActive || x.step.Status != domain.StepSubmitting || x.attempt.Status != domain.AttemptExited || !x.attempt.CleanupComplete {
+			return domain.ErrConflict
+		}
+		if err := checkLease(ctx, tx, x.attempt); err != nil {
+			return err
+		}
+		if !o.OwnershipKnown {
+			return s.submissionDecision(ctx, tx, x, decisionID, "작업 결과의 소유/허용 범위를 확인해 주세요.")
+		}
+		if incomplete {
+			return s.finalizeSubmission(ctx, tx, x, decisionID)
+		}
+		if o.Target.Kind == domain.TargetCommit && o.Target.Commit.RepoID != x.run.Request.RepoID {
+			return domain.ErrUnauthorized
+		}
+		for _, ref := range []domain.ArtifactRef{o.Manifest, o.Report} {
+			if err := tx.PutArtifact(ctx, ref); err != nil {
+				return err
+			}
+		}
+		return tx.PutCandidate(ctx, domain.Candidate{StepID: x.step.ID, AttemptID: id, PlanRevision: x.run.PlanRevision, Generation: x.attempt.Generation, Target: o.Target, Manifest: o.Manifest, Report: o.Report})
+	})
+}
+func (s *Service) verifyEvidence(ctx context.Context, refs ...domain.ArtifactRef) error {
+	if s.evidence == nil {
+		return domain.ErrEvidenceUnavailable
+	}
+	for _, ref := range refs {
+		if err := s.evidence.Verify(ctx, ref); err != nil {
+			return errors.Join(domain.ErrEvidenceUnavailable, err)
+		}
+	}
+	return nil
+}
+func (s *Service) finalizeSubmission(ctx context.Context, tx ports.StateTx, x executionState, decisionID string) error {
+	if x.step.FinalizationsAllocated >= 1 {
+		return s.submissionDecision(ctx, tx, x, decisionID, "마무리 시도 후에도 제출이 미완료입니다. 남은 결과와 추가 작업 범위를 결정해 주세요.")
+	}
+	budget, err := tx.ReadBudget(ctx, x.run.ID)
+	if err != nil {
+		return err
+	}
+	// This is only eligibility; the reservation and durable count occur together at Claim.
+	if err := budget.Reserve(1, false); err != nil {
+		if errors.Is(err, domain.ErrBudgetExhausted) {
+			return s.waitExecution(ctx, tx, x, "budget")
+		}
+		return err
+	}
+	facts := domain.TransitionFacts{FinalizationEligible: true, FinalizationsAllocated: x.step.FinalizationsAllocated, ExecutionStopped: true, ExecutionCleanupComplete: true, ReservationHeld: true}
+	if err := domain.CheckStepTransition(x.step.Spec.Kind, x.step.Status, domain.StepReady, facts); err != nil {
+		return err
+	}
+	x.step.Status = domain.StepReady
+	x.step.NextPurpose = "submission_finalize"
+	return tx.CASStep(ctx, x.step, x.step.Version)
+}
+func (s *Service) submissionDecision(ctx context.Context, tx ports.StateTx, x executionState, id, question string) error {
+	if err := tx.InsertDecision(ctx, domain.Decision{ID: id, RunID: x.run.ID, StepID: x.step.ID, AttemptID: x.attempt.ID, PlanRevision: x.run.PlanRevision, Question: question, Status: "open"}); err != nil {
+		return err
+	}
+	if err := blockWorkspace(ctx, tx, x.attempt); err != nil {
+		return err
+	}
+	return s.waitExecution(ctx, tx, x, "decision")
+}

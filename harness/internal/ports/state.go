@@ -6,6 +6,7 @@ import (
 )
 
 type StateStore interface {
+	ReadCandidate(context.Context, domain.StepID) (domain.Candidate, error)
 	Transact(context.Context, func(StateTx) error) error
 	ReadRun(context.Context, domain.RunID) (domain.Run, error)
 	Events(context.Context, domain.RunID, int64) ([]domain.Event, error)
@@ -17,6 +18,10 @@ type StateStore interface {
 	PendingDecision(context.Context, domain.RunID) (domain.Decision, error)
 }
 type StateTx interface {
+	PutArtifact(context.Context, domain.ArtifactRef) error
+	ReadArtifact(context.Context, string) (domain.ArtifactRef, error)
+	PutCandidate(context.Context, domain.Candidate) error
+	ReadCandidate(context.Context, domain.StepID) (domain.Candidate, error)
 	FindIntake(context.Context, string, string) (domain.Run, error)
 	ReadRun(context.Context, domain.RunID) (domain.Run, error)
 	InsertRun(context.Context, domain.Run) error

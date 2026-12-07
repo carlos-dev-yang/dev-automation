@@ -83,3 +83,10 @@
 - evidencefs 핵심 시나리오 테스트를 먼저 작성해 미구현 Red 확인. 실제 임시 FS에서 같은 내용 dedup, bounded Stage 실패 시 임시 파일 제거, Stage 변조·확정 파일 변조/소실·경로 탈출 거부 Green.
 - runtime root의 os.Root 안에서 전용 tmp/objects만 접근. SHA-256·크기 확인 후 exclusive hard link로 확정하여 기존 객체를 덮어쓰지 않는다. file/디렉터리 Sync 오류는 반환한다. Read도 매번 내용 검증.
 - I05의 rename 예시는 동일 FS에서 no-replace 보장을 갖는 link→dir sync→tmp 제거로 구체화했다. 전원 장애/공유 FS 전체 보장은 주장하지 않으며 DB 연계는 다음 단위다.
+
+### P1-E 후보·자동 마무리 한도
+
+- 핵심 시나리오 선작성 Red 후, 종료된 현재 Attempt의 후보/manifest/보고서만 DB에 채택하는 경로 구현. 실제 evidencefs Verify 후 artifact/candidate를 같은 tx에 기록한다.
+- dirty/필수 보고 누락은 같은 Step의 submission_finalize 최대 1회. 횟수 증가·예산 예약·Attempt·start 의도는 Claim tx에서 함께 확정한다. 새 Service로 재개해도 한도가 되살아나지 않음.
+- 두 번째 incomplete와 소유 불명은 질문을 남기고 worktree를 보존한다. 예산 부족은 budget 대기. 이 후보 API는 trusted workspace 관측 경계이며 worker 제출을 후보 진실로 사용하는 공개 API가 아니다.
+- 실제 Git 관측·검증 batch/A/B·최종 수락은 아직 미연결. 현재 P1 전체 완료 아님.

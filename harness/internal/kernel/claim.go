@@ -57,6 +57,12 @@ func (s *Service) Claim(ctx context.Context, id domain.StepID) (domain.Claim, er
 		if err := domain.CheckStepTransition(step.Spec.Kind, step.Status, domain.StepRunning, domain.TransitionFacts{ExecutionAuthorized: true}); err != nil {
 			return err
 		}
+		if step.NextPurpose == "submission_finalize" {
+			if step.FinalizationsAllocated >= 1 {
+				return domain.ErrConflict
+			}
+			step.FinalizationsAllocated++
+		}
 		step.Status = domain.StepRunning
 		step.CurrentAttemptID = a.ID
 		if err := tx.CASStep(ctx, step, step.Version); err != nil {
