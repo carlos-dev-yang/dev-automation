@@ -29,3 +29,12 @@
 ## 다음 작업
 
 기계적 import/exec 경계를 V2.4 패키지 구조로 보강하고 P0 시나리오 테스트를 먼저 작성한다. 각 phase 결과와 리뷰 대상 커밋을 여기에 갱신한다.
+
+### 준비 완료
+
+- 설계·스킬 기준 커밋: `8a23a32`.
+- `impl-design-driven`: 저장소 23개 스킬 검증 및 skill-creator quick_validate 통과. quick_validate의 PyYAML은 `/tmp` 전용 venv에만 설치했다.
+- 경계 반례 Red: domain의 database/sql import가 기존 lint를 통과함을 확인.
+- Green: domain SQL, 직접 exec 우회는 거부하고 process/spawn 경계만 허용하는 실제 lint fixture 통과.
+- 기존 lint에 nilerr/nolintlint·domain/core/workflow depguard를 보강. G204 전역 제외를 spawn 한 파일로 축소. 전체 static 때만 boundary fixture 실행.
+- 기존 공식 구현 스킬의 매 Slice full/중단 규칙보다 이번 사용자 지침(phase 검증·설계 결함 교정)을 우선한다. 공식 스킬 원문은 변경하지 않음.

@@ -18,6 +18,8 @@ linters:
     - unused
     - ineffassign
     - errorlint
+    - nilerr
+    - nolintlint
     # Resource, HTTP, SQL & context safety
     - bodyclose
     - sqlclosecheck
@@ -60,7 +62,6 @@ linters:
       excludes:
         - G104 # Covered by errcheck
         - G118 # Graceful http.Server.Shutdown intentionally creates a fresh timeout ctx after parent cancel
-        - G204 # Intentional subprocess execution in runner/executor (guarded by design)
         - G301 # Non-secret project directories (.agents, .claude) intentionally use 0755
         - G304 # Intentional dynamic file paths in local harness runtime
         - G306 # Non-secret project scaffold files (rd-project.yaml) intentionally use 0644
@@ -77,9 +78,46 @@ linters:
       analyze-types: true
       forbid:
         - pattern: '^exec\.Command(Context)?$'
-          msg: "Direct os/exec.Command calls are forbidden; use the reviewed internal/runner subprocess boundary."
+          msg: "Direct os/exec.Command calls are forbidden; use the reviewed internal/adapters/process/spawn.go boundary."
+    nolintlint:
+      require-explanation: true
+      require-specific: true
     depguard:
       rules:
+        pure-domain:
+          files: ["**/internal/domain/**/*.go", "**/internal/domain/*.go"]
+          deny:
+            - pkg: "database/sql"
+              desc: "Domain transitions must be pure; SQL belongs to adapters/sqlite"
+            - pkg: "os"
+              desc: "Domain must not perform filesystem or process I/O"
+            - pkg: "os/exec"
+              desc: "Subprocess creation belongs to adapters/process"
+            - pkg: "net/http"
+              desc: "Domain must not perform network I/O"
+            - pkg: "github.com/carlos-dev-yang/dev-automation/harness/internal/ports"
+              desc: "Domain must not import execution or storage ports"
+            - pkg: "github.com/carlos-dev-yang/dev-automation/harness/internal/kernel"
+              desc: "Domain must not import kernel"
+            - pkg: "github.com/carlos-dev-yang/dev-automation/harness/internal/adapters"
+              desc: "Domain must not import adapters"
+        core-boundary:
+          files: ["**/internal/kernel/**/*.go", "**/internal/kernel/*.go", "**/internal/ports/**/*.go", "**/internal/ports/*.go", "**/internal/workflow/**/*.go", "**/internal/workflow/*.go"]
+          deny:
+            - pkg: "database/sql"
+              desc: "Core uses StateTx, never concrete SQL"
+            - pkg: "os/exec"
+              desc: "Core uses execution ports"
+            - pkg: "modernc.org/sqlite"
+              desc: "SQLite driver belongs to adapters/sqlite"
+            - pkg: "github.com/carlos-dev-yang/dev-automation/harness/internal/adapters"
+              desc: "Concrete adapters are assembled by app"
+        workflow-boundary:
+          files: ["**/internal/workflow/**/*.go", "**/internal/workflow/*.go"]
+          deny:
+            - pkg: "github.com/carlos-dev-yang/dev-automation/harness/internal/kernel"
+              desc: "Workflow proposes domain plans; kernel executes"
+
         mcp-sdk-boundary:
           files:
             - "**/*.go"
@@ -100,9 +138,12 @@ linters:
           - unparam
           - bodyclose
           - forbidigo
-      - path: internal/runner/runner\.go
+      - path: internal/adapters/process/spawn\.go
         linters:
           - forbidigo
+      - path: internal/adapters/process/spawn\.go
+        linters: [gosec]
+        text: "G204" # Only registered executable/argv enter this reviewed process boundary
 
 issues:
   max-issues-per-linter: 0

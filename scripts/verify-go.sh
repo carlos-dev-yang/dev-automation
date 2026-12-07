@@ -72,6 +72,7 @@ run_static() {
   check_gofmt
   golangci-lint run ./...
   go vet ./...
+  bash "${SCRIPT_DIR}/verify-boundaries.sh"
 }
 
 run_fuzz() {
