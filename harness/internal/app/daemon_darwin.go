@@ -145,9 +145,13 @@ func openRuntime(ctx context.Context, config RuntimeConfig, logs io.Writer) (res
 	r.closers = append(r.closers, executor)
 	compiler := planning.New(evidence, []domain.ExecutorCapability{executor.Capability()})
 	service := kernel.New(state, kernel.WithEvidence(evidence), kernel.WithExecutionInputs(compiler), kernel.WithOperators([]string{config.Operator}), kernel.WithTrustValidator(trust.New(evidence)), kernel.WithProjectInspector(workspace.NewProjectInspector(git)))
+	router, err := planning.NewRouter(compiler, config.defaultGrade())
+	if err != nil {
+		return nil, err
+	}
 	r.execution = kernel.NewExecutionDriver(service, executor)
 	r.finalization = kernel.NewFinalizationDriver(service, executor, kernel.WithResultPreservation(archives, spaces))
-	driver := kernel.NewRunDriver(service, kernel.RunDrivers{Execution: r.execution, Candidate: kernel.NewCandidateDriver(service, candidate.New(evidence, spaces, git)), Finalization: r.finalization, Workspace: kernel.NewWorkspaceDriver(service, spaces), StableView: kernel.NewStableViewDriver(service, spaces)})
+	driver := kernel.NewRunDriver(service, kernel.RunDrivers{Planning: kernel.NewPlanningDriver(service, router, spaces), Execution: r.execution, Candidate: kernel.NewCandidateDriver(service, candidate.New(evidence, spaces, git)), Finalization: r.finalization, Workspace: kernel.NewWorkspaceDriver(service, spaces), StableView: kernel.NewStableViewDriver(service, spaces)})
 	r.dispatcher, err = kernel.NewDispatcher(state, kernel.DispatchConfig{PollInterval: time.Duration(config.PollMillis) * time.Millisecond, Concurrency: config.ManagementConcurrency, PageSize: 100, OnError: r.report}, driver.Advance)
 	if err != nil {
 		return nil, err
@@ -295,7 +299,7 @@ func (r *daemonRuntime) serve(ctx context.Context, ready func(string)) (outErr e
 	if ready != nil {
 		ready(listener.Addr().String())
 	}
-	r.log.Info("daemon ready", "address", listener.Addr().String(), "execution_workflows", []string{"inquiry"}, "automatic_planning", false)
+	r.log.Info("daemon ready", "address", listener.Addr().String(), "execution_workflows", []string{"inquiry"}, "automatic_planning", true)
 	var serveErr, dispatchErr error
 	var serverDone, dispatchDone bool
 	select {

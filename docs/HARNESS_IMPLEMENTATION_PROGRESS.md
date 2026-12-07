@@ -6,7 +6,7 @@
 
 - 메인 에이전트가 구현. 서브에이전트 없음. 주요 phase별 읽기 전용 리뷰는 별도 채팅.
 - 테스트 선작성→실패 확인→구현→영향 검사→커밋. 주요 phase에서 전체 검증·설계 대조.
-- 현재: P0 계약, P1 접수/실행권/제출·검증·terminal, P2 스킬 조회 CLI·MCP preview, 실제 macOS 프로세스/로컬 CLI 입력·후보 회수, Run worktree 소유·결과 보존·후처리와 프로젝트 stable_view 고정 출처 조회를 구현했다. 실제 유료 AI/단일 daemon 운영 조립·원격 인수는 진행 전이며 전체 구현 완료 전이다.
+- 현재: P0 계약, P1 접수/실행권/제출·검증·terminal, P2 스킬 조회 CLI·MCP preview, 실제 macOS 프로세스/로컬 CLI 입력·후보 회수, Run worktree 소유·결과 보존·후처리와 프로젝트 stable_view 고정 출처 조회를 구현했다. 단일 daemon과 조회의 자동 경로는 연결했으며 실제 유료 AI·변경 workflow 자동 진행·원격 인수는 진행 전이다. 전체 구현 완료 전이다.
 - 기존 Go 1.26.3 최소 버전, 로컬 Go 1.27.4 / golangci-lint 2.15.0. Node 스킬 검증기는 유지.
 - 외부 runtime·임시 테스트 자원만 사용. 운영 DB/원격 설정/실제 작업 브랜치를 변경하지 않는다.
 
@@ -523,3 +523,13 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - `36f22fc` full에서 source-answer 후보 조회가 not_found로 실패했다. 전체 통과로 기록하지 않는다. 같은 경로와 실제 workspace 패키지를 집중 race로 재실행하면 통과했으며 당시 실행 증거가 테스트 종료 후 제거되어 단일 원인을 확정하지 않았다.
 - 출처 identity/불변 답변을 검사하는 OS·Git 수직 fixture가 1초 Attempt 한도를 공유하고 있었다. 이 테스트는 처리량 SLA 검사가 아니므로 source 시나리오에만 10초의 명시한 fixture 계약을 사용한다. 기본/기한 초과 테스트와 production 정책은 변경하지 않았다. 재발 시 Run 대기 상태와 실제 저장 보고서를 출력하도록 진단도 추가했다.
 - 보강 후 출처 정상/변조 시나리오 집중 race 통과. 같은 커밋에서 full을 다시 확인한다. 독립 리뷰 `697ff91..36f22fc`는 신규 핵심 계약 위반 없음으로 종료했다.
+
+
+### I06 조회 자동 계획부터 결과 전달
+
+- `30a7ad8` full 통과: lint/vet/경계 반례/race/build/fuzz/preview smoke. 이전 실패를 덮어쓰지 않고 이 고정 커밋의 성공을 기록한다.
+- 테스트 선작성 Red 후 PlanBuilder/StableSourceResolver를 붙인 PlanningDriver와 inquiry Router를 연결했다. 승인 snapshot·설정 등급을 쓰고 준비된 source를 재사용하며 별도 분류 AI를 호출하지 않는다. 미지원 goal은 원본 목표 그대로 Waiting(unsupported_workflow)에 기록한다.
+- runtime `default_grade` 기본 standard, 명시 lean/standard/deep 지원. 해당 승인 설정이 없으면 다른 등급으로 낮추지 않는다. 요청별 자동 강도 추론·변경 workflow 분류는 아직 다음 단계다.
+- 실제 임시 Git + 인증 HTTP + 실제 OS helper CLI로 register/import/activate→submit/retransmit→stable OID→계획→claim→실행→후보→답변→terminal→runtime 후처리까지 연결했다. 하나의 Run/Attempt 유지, 별도 plan/A/B 호출 0, 공유 view 반환/보존을 관찰했다. 유료 모델은 호출하지 않음.
+- `read resource_type=result`는 actor·Run done·accepted 후보를 확인하고 증거 본문을 재검증해 답변/고정 출처를 반환한다. 임의 artifact 조회나 worker 권한 확대가 없다.
+- app/planning 집중 race 및 lint 통과. 변경 workflow 자동 진행, 계획 대기의 명시적 재계획, usage ledger/managed worker/I07/P3~P5는 남아 있다.

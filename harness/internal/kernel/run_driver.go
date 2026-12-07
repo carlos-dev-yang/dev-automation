@@ -9,6 +9,7 @@ import (
 
 // RunDrivers provides the existing lifecycle drivers used by the coordinator.
 type RunDrivers struct {
+	Planning     *PlanningDriver
 	Execution    *ExecutionDriver
 	Candidate    *CandidateDriver
 	Finalization *FinalizationDriver
@@ -68,7 +69,10 @@ func (d *RunDriver) Advance(ctx context.Context, id domain.RunID, recovering boo
 	case domain.RunWaiting:
 		return false, nil
 	case domain.RunPlanning:
-		return false, domain.ErrUnsupported // runtime planner is attached separately; no synthetic plan.
+		if d.drivers.Planning == nil {
+			return false, domain.ErrUnsupported
+		}
+		return false, d.drivers.Planning.Advance(ctx, run.ID)
 	case domain.RunActive:
 		return false, d.advancePlan(ctx, run)
 	default:

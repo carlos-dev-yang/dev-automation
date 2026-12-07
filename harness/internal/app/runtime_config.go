@@ -6,6 +6,7 @@ import (
 	"net"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -18,6 +19,7 @@ type ProviderConfig struct {
 	EnvNames   []string `json:"env_names"`
 }
 type RuntimeConfig struct {
+	DefaultGrade          string         `json:"default_grade,omitempty"`
 	SchemaVersion         string         `json:"schema_version"`
 	StateDir              string         `json:"state_dir"`
 	Listen                string         `json:"listen"`
@@ -43,6 +45,9 @@ func ReadRuntimeConfig(input io.Reader) (RuntimeConfig, error) {
 	return config, config.Validate()
 }
 func (c RuntimeConfig) Validate() error {
+	if c.DefaultGrade != "" && !slices.Contains([]string{"lean", "standard", "deep"}, c.DefaultGrade) {
+		return domain.ErrInvalidRequest
+	}
 	if c.SchemaVersion != "v2" || !filepath.IsAbs(c.StateDir) || filepath.Clean(c.StateDir) != c.StateDir || c.StateDir == string(filepath.Separator) || c.Operator == "" || strings.ContainsAny(c.Operator, "\x00\r\n") || !environmentName.MatchString(c.TokenEnv) || c.PollMillis < 1 || c.PollMillis > 60000 || c.ShutdownMillis < 100 || c.ShutdownMillis > 120000 || c.ManagementConcurrency < 1 || c.ManagementConcurrency > 32 {
 		return domain.ErrInvalidRequest
 	}
@@ -82,4 +87,11 @@ func uniqueNames(values []string) bool {
 		seen[v] = true
 	}
 	return true
+}
+
+func (c RuntimeConfig) defaultGrade() string {
+	if c.DefaultGrade == "" {
+		return "standard"
+	}
+	return c.DefaultGrade
 }
