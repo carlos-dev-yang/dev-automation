@@ -115,7 +115,8 @@ Stage(reader, maxBytes):
   제한 크기 streaming copy + sha256 + size; write/flush/close 오류 확인
 Finalize(staged):
   hash/size 확인; 같은 filesystem의 content-addressed 경로로 확정
-  파일 Sync와 rename/상위 디렉터리 내구성 처리를 지원 OS에서 검증
+  파일 Sync와 상위 디렉터리 내구성 처리를 지원 OS에서 검증
+  초기 로컬 FS 구현은 exclusive hard link→대상 디렉터리 Sync→tmp 제거로 기존 객체 덮어쓰기 방지
   이미 같은 hash 경로가 있으면 bytes/hash를 확인하고 재사용
 RecordVerdict:
   파일 확정 확인 후 DB tx에서 artifact ready + verdict + Step/event

@@ -77,3 +77,9 @@
 - 시나리오 Red→Green: 정리 실패 중 답변 저장 후 회수 복구가 재개되지 않던 전이 누락을 교정. I00에 동일 Attempt의 blocked→submitting 회수 복구를 명시했다.
 - 취소 중 회수 실패 반례에서 stopping→waiting 전이 오류를 재현. stopping/cancel intent를 유지하며 cleanup blocker만 기록하도록 교정했다. 정상 경로와 취소 모두 필수 정리 전 workspace 재사용 불가.
 - 집중 SQLite/race 및 lint 검증. 제출/회수는 내부 관측 API이며 실제 OS·증거 파일 검증은 다음 단위에서 연결한다.
+
+### P1-D 증거 파일 기반
+
+- evidencefs 핵심 시나리오 테스트를 먼저 작성해 미구현 Red 확인. 실제 임시 FS에서 같은 내용 dedup, bounded Stage 실패 시 임시 파일 제거, Stage 변조·확정 파일 변조/소실·경로 탈출 거부 Green.
+- runtime root의 os.Root 안에서 전용 tmp/objects만 접근. SHA-256·크기 확인 후 exclusive hard link로 확정하여 기존 객체를 덮어쓰지 않는다. file/디렉터리 Sync 오류는 반환한다. Read도 매번 내용 검증.
+- I05의 rename 예시는 동일 FS에서 no-replace 보장을 갖는 link→dir sync→tmp 제거로 구체화했다. 전원 장애/공유 FS 전체 보장은 주장하지 않으며 DB 연계는 다음 단위다.
