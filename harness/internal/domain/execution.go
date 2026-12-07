@@ -28,7 +28,7 @@ func CheckAttemptTransition(from, to AttemptStatus, f ExecutionFacts) error {
 	case AttemptUnknown:
 		allowed = from == AttemptStarting || from == AttemptRunning || from == AttemptStopping
 	case AttemptCollecting:
-		allowed = ((from == AttemptRunning || from == AttemptStopping || from == AttemptUnknown) && f.Stopped) || (from == AttemptStarting && f.NotStarted)
+		allowed = ((from == AttemptRunning || from == AttemptStopping || from == AttemptUnknown) && f.Stopped) || ((from == AttemptStarting || from == AttemptAllocated) && f.NotStarted)
 	case AttemptExited, AttemptFailed, AttemptCancelled:
 		allowed = from == AttemptCollecting && f.Collected && f.CleanupComplete && (f.Stopped || f.NotStarted)
 	}

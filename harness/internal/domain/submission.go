@@ -65,7 +65,7 @@ type CollectedResult struct {
 	CleanupComplete bool
 	OutputRef       string
 	Dirty           bool
-	ExitCode        int
+	ExitCode        KnownInt64
 }
 type Decision struct {
 	ResumePurpose            string

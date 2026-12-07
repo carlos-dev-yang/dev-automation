@@ -253,3 +253,5 @@ ID는 `crypto/rand`로 생성한 opaque 문자열이며 서로 다른 ID 타입�
 완료: I01~I05 담당자가 공통 타입으로 연결할 수 있다. 실제 프로세스·SQLite·MCP SDK 도입은 후속 단위다. 새 포트를 추가할 때는 현재 필요한 호출자가 있어야 한다.
 
 회수 정리 실패 시 정상 Run은 waiting(cleanup_required), 취소 중 Run은 stopping을 유지하고 cleanup_required 원인을 기록한다. 두 경우 모두 workspace reservation을 blocked로 보존하며, 회수 성공만으로 취소 의도를 해제하지 않는다.
+
+allocated Attempt는 start effect가 pending인 사실을 같은 tx에서 확인한 취소에 한해 NotStarted 증명으로 collecting에 들어갈 수 있다. starting 이후 PID/handle 부재만으로 이 경로를 선택하지 않는다.

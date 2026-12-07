@@ -1,0 +1,162 @@
+package kernel
+
+import (
+	"context"
+	"errors"
+	"github.com/carlos-dev-yang/dev-automation/harness/internal/domain"
+	"github.com/carlos-dev-yang/dev-automation/harness/internal/ports"
+	"time"
+)
+
+type ExecutionDriver struct {
+	service           *Service
+	executor          ports.AgentExecutor
+	managementTimeout time.Duration
+}
+
+func NewExecutionDriver(service *Service, executor ports.AgentExecutor) *ExecutionDriver {
+	return &ExecutionDriver{service: service, executor: executor, managementTimeout: 5 * time.Second}
+}
+func (d *ExecutionDriver) StartEffect(ctx context.Context, id domain.EffectID) error {
+	claim, err := d.service.BeginStart(ctx, id)
+	if err != nil {
+		return err
+	}
+	request := domain.StartRequest{OperationKey: "attempt:" + string(claim.Attempt.ID), AttemptID: claim.Attempt.ID, RunID: claim.Attempt.RunID, Role: claim.Attempt.Role, Purpose: claim.Attempt.Purpose, Token: claim.Token, InputRef: claim.Attempt.InputRef, SessionPolicy: "fresh", Deadline: claim.Attempt.Deadline}
+	if claim.Attempt.WorkspaceID != "" {
+		workspace, err := d.service.store.ReadWorkspace(ctx, claim.Attempt.WorkspaceID)
+		if err != nil {
+			return errors.Join(err, d.service.RecordStart(ctx, id, domain.StartObservation{Outcome: "not_started"}))
+		}
+		request.CWD = workspace.Path
+	}
+	startCtx, cancel := context.WithDeadline(ctx, time.UnixMilli(request.Deadline))
+	defer cancel()
+	var observation domain.StartObservation
+	var startErr error
+	if startCtx.Err() != nil {
+		observation.Outcome = "not_started"
+	} else {
+		observation, startErr = d.executor.Start(startCtx, request)
+	}
+	if observation.Outcome == "" {
+		observation.Outcome = "unknown"
+	}
+	// The effect may have started even when Start returns an error or request context expires.
+	management, cancelManagement := context.WithTimeout(context.WithoutCancel(ctx), d.managementTimeout)
+	defer cancelManagement()
+	return errors.Join(startErr, d.service.RecordStart(management, id, observation))
+}
+func (d *ExecutionDriver) ReconcileRun(ctx context.Context, id domain.RunID, recovering bool) error {
+	attempts, err := d.service.store.Attempts(ctx, id)
+	if err != nil {
+		return err
+	}
+	var failures []error
+	for _, attempt := range attempts {
+		if attempt.Status == domain.AttemptExited || attempt.Status == domain.AttemptFailed || attempt.Status == domain.AttemptCancelled {
+			continue
+		}
+		management, cancel := context.WithTimeout(context.WithoutCancel(ctx), d.managementTimeout)
+		err := d.reconcileAttempt(management, attempt, recovering)
+		cancel()
+		if err != nil {
+			failures = append(failures, err)
+		}
+	}
+	return errors.Join(failures...)
+}
+func (d *ExecutionDriver) reconcileAttempt(ctx context.Context, a domain.Attempt, recovering bool) error {
+	run, err := d.service.store.ReadRun(ctx, a.RunID)
+	if err != nil {
+		return err
+	}
+	identity := domain.ExecutionIdentity{AttemptID: a.ID, OperationKey: "attempt:" + string(a.ID), Handle: a.Handle}
+	if a.Status == domain.AttemptAllocated {
+		if !run.CancelRequested {
+			return nil
+		}
+		if err := d.service.CancelAllocation(ctx, a.ID); err != nil {
+			return err
+		}
+		return d.collect(ctx, a, identity)
+	}
+	if a.Status == domain.AttemptCollecting {
+		return d.collect(ctx, a, identity)
+	}
+	observation, observeErr := d.executor.Observe(ctx, identity)
+	if observeErr != nil || observation.State == "" {
+		observation.State = "unknown"
+	}
+	if a.Status == domain.AttemptStarting {
+		if err := d.recoverStarting(ctx, a, observation); err != nil {
+			return err
+		}
+		if observation.Handle.StartIdentity != "" {
+			identity.Handle = observation.Handle
+		}
+	}
+	switch observation.State {
+	case "unknown":
+		return errors.Join(observeErr, d.service.RecordUnknown(ctx, a.ID))
+	case "running":
+		if !run.CancelRequested && !recovering && !a.TokenRevoked && d.service.now().UTC().UnixMilli() < a.Deadline {
+			return nil
+		}
+		reason := "deadline_or_submission"
+		if run.CancelRequested {
+			reason = "cancelled"
+		}
+		if recovering {
+			reason = "restart_recovery"
+		}
+		stopped, err := d.executor.Stop(ctx, identity, reason)
+		if err != nil || (stopped.State != "exited" && stopped.State != "absent_confirmed") {
+			return errors.Join(err, d.service.RecordUnknown(ctx, a.ID))
+		}
+	case "exited", "absent_confirmed":
+	default:
+		return domain.ErrInvalidRequest
+	}
+	if err := d.service.RecordStopped(ctx, a.ID); err != nil {
+		return err
+	}
+	return d.collect(ctx, a, identity)
+}
+func (d *ExecutionDriver) recoverStarting(ctx context.Context, a domain.Attempt, observed domain.Observation) error {
+	var effect domain.Effect
+	if err := d.service.store.Transact(ctx, func(tx ports.StateTx) error { var err error; effect, err = tx.FindStartEffect(ctx, a.ID); return err }); err != nil {
+		return err
+	}
+	start := domain.StartObservation{Outcome: "unknown", Handle: observed.Handle}
+	if observed.State == "absent_confirmed" && observed.NotStartedConfirmed {
+		start.Outcome = "not_started"
+	}
+	if observed.Handle.StartIdentity != "" && (observed.State == "running" || observed.State == "exited") {
+		start.Outcome = "started"
+	}
+	return d.service.RecordStart(ctx, effect.ID, start)
+}
+func (d *ExecutionDriver) collect(ctx context.Context, a domain.Attempt, identity domain.ExecutionIdentity) error {
+	collection, err := d.executor.Collect(ctx, identity)
+	if err != nil {
+		return errors.Join(err, d.service.BlockCollection(ctx, a.ID, "evidence_unavailable"))
+	}
+	if err := d.service.RegisterEvidence(ctx, collection.Output); err != nil {
+		return errors.Join(err, d.service.BlockCollection(ctx, a.ID, "evidence_unavailable"))
+	}
+	if err := d.service.RecordCollected(ctx, a.ID, domain.CollectedResult{OutputRef: collection.Output.ID, CleanupComplete: collection.CleanupComplete, Dirty: collection.Dirty, ExitCode: collection.ExitCode}); err != nil {
+		return err
+	}
+	if !collection.CleanupComplete {
+		return nil
+	}
+	run, err := d.service.store.ReadRun(ctx, a.RunID)
+	if err != nil {
+		return err
+	}
+	if a.BatchID != "" && !run.CancelRequested && run.Status == domain.RunActive {
+		return d.service.RecordEvaluationOutput(ctx, a.ID, collection.Output)
+	}
+	return nil
+}

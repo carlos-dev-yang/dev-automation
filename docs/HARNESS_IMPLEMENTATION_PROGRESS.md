@@ -119,3 +119,24 @@
 - 선행 Step 수락 전 다음 Step을 ready로 만들 수 없는 시나리오 Red 후 구현. 순서가 고정된 현재 계획의 다음 Step만 전진한다.
 - gate는 직전 수락 후보/증거를 이어받아 같은 검증 배치 경로로 들어간다. Claim으로 worker를 발급하지 않고, Workspace/현재 revision/선행 수락을 다시 확인한다.
 - 실제 SQLite에서 work fast→gate full→Run done, 전체 worker Attempt 1개 유지 시나리오 및 기존 A/B 시나리오 통과. lint Green.
+
+### P1-I 실행 드라이버·중간 주요 검증
+
+- AgentExecutor의 Start/Observe/Stop/Collect 포트와 공통 ExecutionDriver를 연결. Start 권한 저장 뒤 취소가 도착해도 새 관리 context로 실제 종료/회수를 수행한다. 작업 context 취소를 정리 취소로 전파하지 않는다.
+- fake 경계 시나리오: 시작 직후 취소→한 번 Stop/Collect→cancelled, starting 기록 뒤 재시작→Observe(unknown)→종료 관측→동일 Attempt 회수·unknown 예산 유지, 미시작 allocation 취소→호출 0회. 코드 미구현 Red 후 Green.
+- `absent_confirmed`는 현재 부재이며 과거 미실행의 증거가 아니다. 별도 NotStartedConfirmed 관측만 0회 정산으로 사용한다. exit code도 known/unknown으로 저장한다.
+- `bash scripts/verify-go.sh full`: 실제 lint 경계 fixture, lint/vet/race/build/JSON fuzz 통과. 아직 main 없음으로 smoke 미대상. 현재까지 동작은 실제 SQLite/FS와 fake executor 경계이며 실제 OS/provider 보장이 아니다.
+
+### 중간 설계 대조와 남은 연결
+
+| 설계 의도 | 현재 근거 | 후속 구현 전 열지 않을 경로 |
+|---|---|---|
+| 동일 Run·원자 실행권 | 접수/claim/취소 경합·실제 DB 재조회 | 공개 API·프로젝트 등록/인증 연결 전 외부 실행 |
+| 작업 자율성·유한 마무리 | dirty 질문·1회 finalizer·명시적 decision_resume | 범용 무한 재시도 없음 |
+| 고정 후보·증거·독립 판정 | 파일 Verify·batch·check·A/B·terminal 재확인 | 실제 Git 관측/별도 프로세스는 P2 |
+| 종료와 비용 불명 보존 | StartOutcome·회수 복구·unknown 예약 | token/금액 ledger 및 실제 계측은 추가 필요 |
+| 완료 후 별도 정리 | terminal+post_run effect atomic·중복 방지 | resources 소유/보존/삭제·유한 관리 retry는 미연결 |
+| 입력/스킬 고정 | 현재 내부 Plan/InputRef 참조 | I04 snapshot/ContextAssembler 검증 전 실제 provider 실행 금지 |
+| 하나의 dispatcher | 공통 kernel 발급/driver API | 주기 조회·NextAction·지속 재시도 정책은 다음 단위 |
+
+P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관리 retry·resource/usage 영속 범위와 dispatcher 연결, 이어 P2 process/workspace/skillset/api다.

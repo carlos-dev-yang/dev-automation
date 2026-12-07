@@ -1,0 +1,149 @@
+package integration_test
+
+import (
+	"context"
+	"github.com/carlos-dev-yang/dev-automation/harness/internal/adapters/evidencefs"
+	"github.com/carlos-dev-yang/dev-automation/harness/internal/domain"
+	"github.com/carlos-dev-yang/dev-automation/harness/internal/kernel"
+	"testing"
+)
+
+type lifecycleExecutor struct {
+	starts, stops, collects int
+	observation             domain.Observation
+	ref                     domain.ArtifactRef
+	onStart                 func()
+}
+
+func (e *lifecycleExecutor) Start(context.Context, domain.StartRequest) (domain.StartObservation, error) {
+	e.starts++
+	if e.onStart != nil {
+		e.onStart()
+	}
+	return domain.StartObservation{Outcome: "started", Handle: domain.ExecutionHandle{Adapter: "fake", StartIdentity: "owned"}}, nil
+}
+func (e *lifecycleExecutor) Observe(context.Context, domain.ExecutionIdentity) (domain.Observation, error) {
+	return e.observation, nil
+}
+func (e *lifecycleExecutor) Stop(context.Context, domain.ExecutionIdentity, string) (domain.Observation, error) {
+	e.stops++
+	e.observation = domain.Observation{State: "exited"}
+	return e.observation, nil
+}
+func (e *lifecycleExecutor) Collect(context.Context, domain.ExecutionIdentity) (domain.ExecutionCollection, error) {
+	e.collects++
+	return domain.ExecutionCollection{Output: e.ref, CleanupComplete: true}, nil
+}
+
+// T03/T05: cancellation after durable start authority still stops and collects the real execution.
+func TestDriverCancelRacingStartDoesNotLoseCleanup(t *testing.T) {
+	store, _, run := plannedRun(t)
+	ctx := context.Background()
+	fs, err := evidencefs.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer fs.Close()
+	svc := kernel.New(store, kernel.WithEvidence(fs))
+	ids, _ := store.FindActionCandidates(ctx, 10)
+	if _, err := svc.Claim(ctx, ids[0]); err != nil {
+		t.Fatal(err)
+	}
+	executor := &lifecycleExecutor{ref: evidence(t, fs, "cancelled process output"), observation: domain.Observation{State: "running"}}
+	executor.onStart = func() {
+		if err := svc.Cancel(ctx, run.ID, "owner"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	driver := kernel.NewExecutionDriver(svc, executor)
+	effects, _ := store.PendingEffects(ctx, 10)
+	if err := driver.StartEffect(ctx, effects[0].ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := driver.ReconcileRun(ctx, run.ID, false); err != nil {
+		t.Fatal(err)
+	}
+	if executor.starts != 1 || executor.stops != 1 || executor.collects != 1 {
+		t.Fatalf("lifecycle counts: %+v", executor)
+	}
+	done, err := svc.FinishRun(ctx, run.ID)
+	if err != nil || done.Status != domain.RunCancelled {
+		t.Fatalf("cancel not finalized: %+v %v", done, err)
+	}
+}
+
+// T03: daemon restart observes uncertain spawn; it must never call Start again.
+func TestDriverRestartObservesSpawnGapInsteadOfStartingAgain(t *testing.T) {
+	store, _, run := plannedRun(t)
+	ctx := context.Background()
+	fs, err := evidencefs.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer fs.Close()
+	svc := kernel.New(store, kernel.WithEvidence(fs))
+	ids, _ := store.FindActionCandidates(ctx, 10)
+	claim, err := svc.Claim(ctx, ids[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	effects, _ := store.PendingEffects(ctx, 10)
+	if _, err := svc.BeginStart(ctx, effects[0].ID); err != nil {
+		t.Fatal(err)
+	}
+	executor := &lifecycleExecutor{ref: evidence(t, fs, "recovered output"), observation: domain.Observation{State: "unknown"}}
+	restarted := kernel.New(store, kernel.WithEvidence(fs))
+	driver := kernel.NewExecutionDriver(restarted, executor)
+	if err := driver.ReconcileRun(ctx, run.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	waiting, _ := store.ReadRun(ctx, run.ID)
+	if waiting.WaitReason != "process_unknown" || executor.starts != 0 {
+		t.Fatalf("unknown spawn restarted: %+v %+v", waiting, executor)
+	}
+	executor.observation = domain.Observation{State: "exited"}
+	if err := driver.ReconcileRun(ctx, run.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	attempts, _ := store.Attempts(ctx, run.ID)
+	if len(attempts) != 1 || attempts[0].ID != claim.Attempt.ID || attempts[0].Status != domain.AttemptExited {
+		t.Fatalf("recovery replaced attempt: %+v", attempts)
+	}
+	budget, _ := store.ReadBudget(ctx, run.ID)
+	if budget.Reserved != 1 {
+		t.Fatal("unobserved usage invented")
+	}
+	if executor.starts != 0 || executor.collects != 1 {
+		t.Fatalf("recovery lifecycle: %+v", executor)
+	}
+}
+
+func TestDriverCancelsUnstartedAllocationWithoutSpendingCall(t *testing.T) {
+	store, _, run := plannedRun(t)
+	ctx := context.Background()
+	fs, err := evidencefs.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer fs.Close()
+	svc := kernel.New(store, kernel.WithEvidence(fs))
+	ids, _ := store.FindActionCandidates(ctx, 10)
+	if _, err := svc.Claim(ctx, ids[0]); err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.Cancel(ctx, run.ID, "owner"); err != nil {
+		t.Fatal(err)
+	}
+	executor := &lifecycleExecutor{ref: evidence(t, fs, "never started")}
+	driver := kernel.NewExecutionDriver(svc, executor)
+	if err := driver.ReconcileRun(ctx, run.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	budget, _ := store.ReadBudget(ctx, run.ID)
+	if budget.Reserved != 0 || budget.Spent != 0 || executor.starts != 0 || executor.stops != 0 {
+		t.Fatalf("unstarted cancellation: %+v %+v", budget, executor)
+	}
+	if _, err := svc.FinishRun(ctx, run.ID); err != nil {
+		t.Fatal(err)
+	}
+}

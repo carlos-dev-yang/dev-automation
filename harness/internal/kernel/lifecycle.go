@@ -237,6 +237,7 @@ func (s *Service) RecordCollected(ctx context.Context, id domain.AttemptID, resu
 		x.attempt.CleanupComplete = true
 		x.attempt.OutputRef = result.OutputRef
 		x.attempt.Dirty = result.Dirty
+		x.attempt.ExitCode = result.ExitCode
 		if err := tx.WriteAttempt(ctx, x.attempt, domain.AttemptCollecting); err != nil {
 			return err
 		}
@@ -297,7 +298,7 @@ func (s *Service) implicitSubmission(ctx context.Context, tx ports.StateTx, x ex
 }
 
 func (s *Service) resumeCollection(ctx context.Context, tx ports.StateTx, x *executionState) error {
-	if x.run.Status != domain.RunWaiting || (x.run.WaitReason != "cleanup_required" && x.run.WaitReason != "process_unknown") {
+	if x.run.Status != domain.RunWaiting || (x.run.WaitReason != "cleanup_required" && x.run.WaitReason != "process_unknown" && x.run.WaitReason != "evidence_unavailable") {
 		return nil
 	}
 	facts := domain.TransitionFacts{WaitResolved: true, PlanReady: true, ExecutionStopped: true, ExecutionCleanupComplete: true, CollectionRecovered: true}

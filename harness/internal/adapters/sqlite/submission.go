@@ -6,14 +6,14 @@ import (
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/domain"
 )
 
-const attemptColumns = `id,run_id,step_id,plan_revision,coalesce(workspace_id,''),coalesce(generation,0),status,role,purpose,token_hash,token_revoked,deadline,input_ref,mutable,handle_json,output_ref,cleanup_complete,dirty,batch_id,start_outcome`
+const attemptColumns = `id,run_id,step_id,plan_revision,coalesce(workspace_id,''),coalesce(generation,0),status,role,purpose,token_hash,token_revoked,deadline,input_ref,mutable,handle_json,output_ref,cleanup_complete,dirty,batch_id,start_outcome,exit_known,exit_code`
 
 type scanner interface{ Scan(...any) error }
 
 func scanAttempt(row scanner) (domain.Attempt, error) {
 	var a domain.Attempt
 	var handle string
-	err := row.Scan(&a.ID, &a.RunID, &a.StepID, &a.PlanRevision, &a.WorkspaceID, &a.Generation, &a.Status, &a.Role, &a.Purpose, &a.TokenHash, &a.TokenRevoked, &a.Deadline, &a.InputRef, &a.Mutable, &handle, &a.OutputRef, &a.CleanupComplete, &a.Dirty, &a.BatchID, &a.StartOutcome)
+	err := row.Scan(&a.ID, &a.RunID, &a.StepID, &a.PlanRevision, &a.WorkspaceID, &a.Generation, &a.Status, &a.Role, &a.Purpose, &a.TokenHash, &a.TokenRevoked, &a.Deadline, &a.InputRef, &a.Mutable, &handle, &a.OutputRef, &a.CleanupComplete, &a.Dirty, &a.BatchID, &a.StartOutcome, &a.ExitCode.Known, &a.ExitCode.Value)
 	if err != nil {
 		return a, mapError(err)
 	}
@@ -28,7 +28,7 @@ func (t *transaction) WriteAttempt(ctx context.Context, a domain.Attempt, expect
 	if err != nil {
 		return err
 	}
-	result, err := t.tx.ExecContext(ctx, `UPDATE attempts SET status=?,token_hash=?,token_revoked=?,handle_json=?,output_ref=?,cleanup_complete=?,dirty=?,start_outcome=? WHERE id=? AND status=?`, a.Status, a.TokenHash, a.TokenRevoked, string(b), a.OutputRef, a.CleanupComplete, a.Dirty, a.StartOutcome, a.ID, expected)
+	result, err := t.tx.ExecContext(ctx, `UPDATE attempts SET status=?,token_hash=?,token_revoked=?,handle_json=?,output_ref=?,cleanup_complete=?,dirty=?,start_outcome=?,exit_known=?,exit_code=? WHERE id=? AND status=?`, a.Status, a.TokenHash, a.TokenRevoked, string(b), a.OutputRef, a.CleanupComplete, a.Dirty, a.StartOutcome, a.ExitCode.Known, a.ExitCode.Value, a.ID, expected)
 	return changed(result, err)
 }
 func (t *transaction) ReadEffect(ctx context.Context, id domain.EffectID) (domain.Effect, error) {
@@ -95,4 +95,12 @@ func (s *Store) PendingDecision(ctx context.Context, id domain.RunID) (domain.De
 func (t *transaction) AnswerDecision(ctx context.Context, id, answer string) error {
 	result, err := t.tx.ExecContext(ctx, "UPDATE decisions SET answer=?,status='answered',resume_purpose='decision_resume' WHERE id=? AND status='open'", answer, id)
 	return changed(result, err)
+}
+
+func (t *transaction) FindStartEffect(ctx context.Context, id domain.AttemptID) (domain.Effect, error) {
+	var effectID domain.EffectID
+	if err := t.tx.QueryRowContext(ctx, `SELECT id FROM effects WHERE attempt_id=? AND kind='start_attempt'`, id).Scan(&effectID); err != nil {
+		return domain.Effect{}, mapError(err)
+	}
+	return t.ReadEffect(ctx, effectID)
 }
