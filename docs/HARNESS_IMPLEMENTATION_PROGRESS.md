@@ -352,3 +352,10 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - 성공 시 같은 검증 원장에 answer_artifact_ready 사유를 기록하고 Step을 accepted로 전이한다. 이는 코드 품질/A/B 통과라는 주장이 아니며 GoalAnswer에만 적용한다. terminal·post_run intent는 기존 공통 경로를 사용한다.
 - 실제 SQLite/evidencefs의 한 Attempt→답변→Done→단일 후처리 트리거, 본문 치환 거부, 코드 workflow의 우회 거부, idempotent acceptance 시나리오 Red→Green. focused integration/domain/contextassembly/planning와 lint 통과.
 - 실제 CandidateCollector와 AI CLI는 아직 연결 전이다. 이 상태 전이 테스트의 fake executor/input 경계와 실제 공급/프로세스 인수는 구분한다.
+
+### 실제 후보 수집과 확정 입력→답변 완료 연결
+
+- CandidateDriver가 현재 Run/Step/Attempt/계획·입력·출력과 workspace 소유권을 읽고, I/O 이후 커널이 취소·revision·세대를 다시 검사한다. collector는 저장된 실행 binding을 검증하며 worker의 PASS 선언을 사용하지 않는다.
+- 코드 후보는 실제 소유 worktree 관측→clean HEAD→base ancestry/전체 변경 경로와 계약 범위 대조→manifest 저장→소스 재관측 순서다. 범위/소유 불명은 사용자 결정으로, dirty/보고 누락은 기존 한 번의 마무리 정책으로 연결한다. artifact 저장 실패나 관측 경합은 후보로 확정하지 않는다.
+- inquiry는 보고서의 실제 artifact.content를 보존한다. 실제 승인 source/계획 compiler/입력 manifest/evidencefs/SQLite를 거쳐 Claim→보고 수집→CandidateDriver→답변 수락→Done까지 연결했다. AI 프로세스 경계만 시나리오가 공급하며, 추가 평가자를 만들지 않는다.
+- focused candidate/planning/integration 및 lint Green. stable_view가 필요한 조회는 아직 명시적 미지원이며 실제 CLI executor/daemon 연결도 계속 구현 중이다. 독립 리뷰의 관리자 재시작 부분 identity 복구와 submodule diff 누락 2건은 다음 단위에서 교정한다.

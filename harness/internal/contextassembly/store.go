@@ -140,19 +140,23 @@ func loadRequest(ctx context.Context, store ports.EvidenceStore, m domain.Execut
 	return request, nil
 }
 
-// VerifyStored verifies historical content using its recorded adapter contract.
+// LoadStored restores and verifies historical content using its recorded adapter contract.
 // It does not claim that the current host can execute that contract.
-func VerifyStored(ctx context.Context, store ports.EvidenceStore, ref domain.ArtifactRef) error {
+func LoadStored(ctx context.Context, store ports.EvidenceStore, ref domain.ArtifactRef) (PreparedInput, error) {
 	raw, err := store.Read(ctx, ref)
 	if err != nil {
-		return err
+		return PreparedInput{}, err
 	}
 	var m domain.ExecutionInputManifest
 	if err := domain.DecodeStrict(raw, &m); err != nil {
-		return err
+		return PreparedInput{}, err
 	}
 	p := m.Requested
 	historical := domain.ExecutorCapability{Adapter: p.Adapter, Version: m.AdapterVersion, Models: []string{p.Model}, Efforts: []string{p.Effort}, ReportSchemas: []string{p.ReportSchema}, FreshSession: true, ManagedMCP: p.RequireMCP}
-	_, err = Load(ctx, store, ref, historical)
+	return Load(ctx, store, ref, historical)
+}
+
+func VerifyStored(ctx context.Context, store ports.EvidenceStore, ref domain.ArtifactRef) error {
+	_, err := LoadStored(ctx, store, ref)
 	return err
 }

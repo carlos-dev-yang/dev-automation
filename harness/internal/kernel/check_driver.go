@@ -140,11 +140,18 @@ func checkResource(ctx context.Context, tx ports.StateTx, b domain.EvaluationBat
 	if err != nil {
 		return r, err
 	}
+	if b.Target.Kind != domain.TargetCommit || b.Target.Commit.RepoID != run.Request.RepoID {
+		return r, domain.ErrUnauthorized
+	}
+	return ownedWorktree(ctx, tx, run, w)
+}
+func ownedWorktree(ctx context.Context, tx ports.StateTx, run domain.Run, w domain.Workspace) (domain.Resource, error) {
+	var r domain.Resource
 	project, err := tx.ReadProject(ctx, run.Request.ProjectID)
 	if err != nil {
 		return r, err
 	}
-	if w.Mode != "run_worktree" || w.CreatedForRunID != run.ID || w.ProjectID != project.ID || w.RepoID != project.RepoID || b.Target.Kind != domain.TargetCommit || b.Target.Commit.RepoID != project.RepoID {
+	if w.Mode != "run_worktree" || w.CreatedForRunID != run.ID || w.ProjectID != project.ID || w.RepoID != project.RepoID || run.Request.RepoID != project.RepoID {
 		return r, domain.ErrUnauthorized
 	}
 	r, err = tx.ReadResource(ctx, "workspace:"+string(run.ID))

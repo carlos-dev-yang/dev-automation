@@ -3,6 +3,7 @@ package planning_test
 import (
 	"bytes"
 	"context"
+	"github.com/carlos-dev-yang/dev-automation/harness/internal/adapters/candidate"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/adapters/evidencefs"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/adapters/sqlite"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/contextassembly"
@@ -138,7 +139,7 @@ func TestKernelActivatesAndClaimsOnlyPersistedCompiledInput(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	svc := kernel.New(state, kernel.WithExecutionInputs(compiler))
+	svc := kernel.New(state, kernel.WithExecutionInputs(compiler), kernel.WithEvidence(evidence))
 	changed := plan
 	changed.BudgetCalls++
 	if _, err := svc.SetPlan(ctx, run.ID, "owner", run.Version, changed); err == nil {
@@ -177,6 +178,39 @@ func TestKernelActivatesAndClaimsOnlyPersistedCompiledInput(t *testing.T) {
 	budget, err := state.ReadBudget(ctx, run.ID)
 	if err != nil || budget.Reserved != 1 {
 		t.Fatalf("claim budget: %+v %v", budget, err)
+	}
+	// Exercise actual immutable input → report → candidate → terminal artifacts.
+	// Only the AI process boundary is supplied by the scenario.
+	effects, err := state.PendingEffects(ctx, 10)
+	if err != nil || len(effects) != 1 {
+		t.Fatalf("start effect: %+v %v", effects, err)
+	}
+	effect := effects[0].ID
+	if _, err := svc.BeginStart(ctx, effect); err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.RecordStart(ctx, effect, domain.StartObservation{Outcome: "started", Handle: domain.ExecutionHandle{Adapter: "test", StartIdentity: "test-birth"}}); err != nil {
+		t.Fatal(err)
+	}
+	report := save(t, evidence, domain.WorkerReport{SchemaVersion: "v2", Intent: "completed", Summary: "answer ready", ProgressRef: "answer", Checks: []string{}, Risks: []string{}, EvidenceRefs: []string{}, Artifact: &domain.ArtifactDelivery{Format: "markdown", Content: "원문과 payload를 보존한 답변"}})
+	if err := svc.RegisterEvidence(ctx, report); err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.RecordStopped(ctx, claim.Attempt.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.RecordCollected(ctx, claim.Attempt.ID, domain.CollectedResult{OutputRef: report.ID, CleanupComplete: true}); err != nil {
+		t.Fatal(err)
+	}
+	if err := kernel.NewCandidateDriver(svc, candidate.New(evidence, nil, nil)).Capture(ctx, claim.Attempt.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.AcceptInquiry(ctx, claim.Step.ID); err != nil {
+		t.Fatal(err)
+	}
+	done, err := svc.FinishRun(ctx, run.ID)
+	if err != nil || done.Status != domain.RunDone {
+		t.Fatalf("compiled answer completion: %+v %v", done, err)
 	}
 }
 

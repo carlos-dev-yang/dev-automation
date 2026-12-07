@@ -94,6 +94,11 @@ func TestProcessStopOwnsGroupAndRejectsStaleIdentity(t *testing.T) {
 		t.Fatalf("group not stopped: %+v %v", stopped, err)
 	}
 	waitExited(t, manager, result.Handle)
+	// OS quiescence precedes the local Wait/output flush. Drain it before
+	// TempDir cleanup so the scenario cannot race the marker writer.
+	if _, err := manager.Collect(stopCtx, result.Handle); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func TestProcessDeadlineStopsItsOwnedExecution(t *testing.T) {

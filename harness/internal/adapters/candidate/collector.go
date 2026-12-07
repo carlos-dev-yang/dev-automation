@@ -1,0 +1,176 @@
+package candidate
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	gitadapter "github.com/carlos-dev-yang/dev-automation/harness/internal/adapters/git"
+	"github.com/carlos-dev-yang/dev-automation/harness/internal/contextassembly"
+	"github.com/carlos-dev-yang/dev-automation/harness/internal/domain"
+	"github.com/carlos-dev-yang/dev-automation/harness/internal/ports"
+)
+
+type Source interface {
+	Inspect(context.Context, domain.Resource) (gitadapter.Snapshot, error)
+}
+type Changes interface {
+	ChangedPaths(context.Context, string, string, string) ([]string, error)
+}
+type Collector struct {
+	store   ports.EvidenceStore
+	source  Source
+	changes Changes
+}
+
+func New(store ports.EvidenceStore, source Source, changes Changes) *Collector {
+	return &Collector{store: store, source: source, changes: changes}
+}
+func (c *Collector) Capture(ctx context.Context, r domain.CandidateCapture) (domain.CandidateObservation, error) {
+	contract, err := c.inputContract(ctx, r)
+	if err != nil {
+		return domain.CandidateObservation{}, err
+	}
+	if r.Step.Spec.Mutable {
+		return c.captureCommit(ctx, r, contract)
+	}
+	if contract.Workflow != "inquiry" || r.Run.Request.Goal != domain.GoalAnswer {
+		return domain.CandidateObservation{}, domain.ErrUnsupported
+	}
+	if r.Attempt.WorkspaceID != "" {
+		return domain.CandidateObservation{}, domain.ErrUnsupported
+	} // stable_view observation is connected with its provider, never silently skipped.
+	return c.captureAnswer(ctx, r)
+}
+func (c *Collector) inputContract(ctx context.Context, r domain.CandidateCapture) (domain.ExecutionContract, error) {
+	var contract domain.ExecutionContract
+	a := r.Attempt
+	if a.Status != domain.AttemptExited || !a.CleanupComplete || a.BatchID != "" || a.RunID != r.Run.ID || a.StepID != r.Step.ID || a.PlanRevision != r.Run.PlanRevision || a.PlanRevision != r.Step.PlanRevision || a.Role != r.Step.Spec.Role || a.InputRef != r.Input.ID || a.OutputRef != r.Report.ID || a.Mutable != r.Step.Spec.Mutable {
+		return contract, domain.ErrConflict
+	}
+	loaded, err := contextassembly.LoadStored(ctx, c.store, r.Input)
+	if err != nil {
+		return contract, err
+	}
+	b := loaded.Manifest.Binding
+	if b == nil || b.RunID != a.RunID || b.StepID != a.StepID || b.PlanRevision != a.PlanRevision || b.PlanHash != r.Plan.ContractHash || b.WorkspaceID != a.WorkspaceID || b.Generation != a.Generation || b.Role != a.Role || b.Purpose != a.Purpose {
+		return contract, domain.ErrConflict
+	}
+	if err := domain.DecodeStrict(loaded.Contract, &contract); err != nil {
+		return contract, err
+	}
+	return contract, nil
+}
+func (c *Collector) report(ctx context.Context, r domain.CandidateCapture) (domain.WorkerReport, bool, error) {
+	raw, err := c.store.Read(ctx, r.Report)
+	if err != nil {
+		return domain.WorkerReport{}, false, err
+	}
+	report, err := domain.ParseWorkerReport(raw)
+	if err != nil {
+		return report, false, nil //nolint:nilerr // Malformed output is an incomplete submission, handled by the bounded finalizer.
+	}
+	if report.Intent != "completed" {
+		return report, false, domain.ErrConflict
+	}
+	return report, true, nil
+}
+func (c *Collector) captureAnswer(ctx context.Context, r domain.CandidateCapture) (domain.CandidateObservation, error) {
+	observation := domain.CandidateObservation{OwnershipKnown: true}
+	report, valid, err := c.report(ctx, r)
+	if err != nil {
+		return observation, err
+	}
+	if !valid || report.Artifact == nil {
+		return observation, nil
+	}
+	observation.Report = r.Report
+	body, err := c.storeBytes(ctx, []byte(report.Artifact.Content))
+	if err != nil {
+		return observation, err
+	}
+	observation.Body = body
+	observation.Target = domain.Target{Kind: domain.TargetArtifact, Artifact: &domain.ArtifactTarget{ID: body.ID, ContentHash: body.Hash}}
+	observation.Manifest, err = c.manifest(ctx, r, observation, []string{}, report.Artifact.Format)
+	return observation, err
+}
+func (c *Collector) captureCommit(ctx context.Context, r domain.CandidateCapture, contract domain.ExecutionContract) (domain.CandidateObservation, error) {
+	var observation domain.CandidateObservation
+	if c.source == nil || c.changes == nil {
+		return observation, domain.ErrUnsupported
+	}
+	resource := r.Resource
+	if resource == nil || resource.OwnerRunID != r.Run.ID || resource.WorkspaceID != r.Attempt.WorkspaceID || resource.State != "present" || resource.Kind != "worktree" || resource.Ownership != "exclusive" {
+		return observation, domain.ErrConflict
+	}
+	before, err := c.source.Inspect(ctx, *resource)
+	if err != nil {
+		if errors.Is(err, domain.ErrConflict) || errors.Is(err, domain.ErrUnauthorized) {
+			return observation, nil
+		}
+		return observation, err
+	}
+	observation.OwnershipKnown = true
+	observation.Dirty = before.Dirty
+	_, valid, err := c.report(ctx, r)
+	if err != nil {
+		return observation, err
+	}
+	if !valid {
+		return observation, nil
+	}
+	observation.Report = r.Report
+	if observation.Dirty {
+		return observation, nil
+	}
+	paths, err := c.changes.ChangedPaths(ctx, resource.Worktree.Path, resource.Worktree.BaseOID, before.OID)
+	if err != nil {
+		if errors.Is(err, domain.ErrConflict) || errors.Is(err, domain.ErrUnauthorized) {
+			return domain.CandidateObservation{}, nil
+		}
+		return observation, err
+	}
+	if !domain.ChangesWithinScope(paths, contract.DeclaredPaths) {
+		return domain.CandidateObservation{}, nil
+	}
+	observation.Target = domain.Target{Kind: domain.TargetCommit, Commit: &domain.CommitTarget{RepoID: r.Run.Request.RepoID, OID: before.OID}}
+	observation.Manifest, err = c.manifest(ctx, r, observation, paths, "")
+	if err != nil {
+		return observation, err
+	}
+	after, err := c.source.Inspect(ctx, *resource)
+	if err != nil {
+		return domain.CandidateObservation{}, err
+	}
+	if after.OID != before.OID || after.Dirty || after.Path != before.Path || after.CommonDir != before.CommonDir || after.Branch != before.Branch {
+		return domain.CandidateObservation{}, domain.ErrConflict
+	}
+	return observation, nil
+}
+func (c *Collector) storeBytes(ctx context.Context, raw []byte) (domain.ArtifactRef, error) {
+	stage, err := c.store.Stage(ctx, bytes.NewReader(raw), 1<<20)
+	if err != nil {
+		return domain.ArtifactRef{}, err
+	}
+	return c.store.Finalize(ctx, stage)
+}
+func (c *Collector) manifest(ctx context.Context, r domain.CandidateCapture, o domain.CandidateObservation, paths []string, format string) (domain.ArtifactRef, error) {
+	raw, err := domain.EncodeStrict(struct {
+		SchemaVersion string             `json:"schema_version"`
+		RunID         domain.RunID       `json:"run_id"`
+		StepID        domain.StepID      `json:"step_id"`
+		AttemptID     domain.AttemptID   `json:"attempt_id"`
+		PlanHash      string             `json:"plan_hash"`
+		Generation    int64              `json:"generation"`
+		Target        domain.Target      `json:"target"`
+		Input         domain.ArtifactRef `json:"input"`
+		Report        domain.ArtifactRef `json:"report"`
+		Body          domain.ArtifactRef `json:"body"`
+		TranscriptRef string             `json:"transcript_ref"`
+		ChangedPaths  []string           `json:"changed_paths"`
+		Format        string             `json:"format"`
+	}{"v2", r.Run.ID, r.Step.ID, r.Attempt.ID, r.Plan.ContractHash, r.Attempt.Generation, o.Target, r.Input, r.Report, o.Body, r.Attempt.TranscriptRef, paths, format})
+	if err != nil {
+		return domain.ArtifactRef{}, err
+	}
+	return c.storeBytes(ctx, raw)
+}
