@@ -7,6 +7,7 @@ import (
 	"crypto/rand"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -47,6 +48,28 @@ func gitFixture(t *testing.T) (*gitadapter.Client, string, *process.Manager) {
 		t.Fatal(err)
 	}
 	return client, repo, manager
+}
+
+func TestWorkingChangesIncludeIndexRenameAndUntrackedWithoutCommitting(t *testing.T) {
+	client, repo, manager := gitFixture(t)
+	ctx := context.Background()
+	out, err := manager.Run(ctx, process.Spec{OperationKey: rand.Text(), Executable: "/usr/bin/git", Args: []string{"mv", "source.txt", "renamed.txt"}, CWD: repo, Env: []string{"PATH=/usr/bin:/bin", "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_NOSYSTEM=1"}, Timeout: time.Second, MaxOutputBytes: 1024})
+	if err != nil || out.ExitCode != 0 {
+		t.Fatalf("fixture rename: %+v %v", out, err)
+	}
+	if err := os.WriteFile(filepath.Join(repo, "renamed.txt"), []byte("unstaged edit"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(repo, "outside.go"), []byte("untracked"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	snapshot, err := client.Snapshot(ctx, repo)
+	if err != nil || !snapshot.Dirty || !slices.Equal(snapshot.ChangedPaths, []string{"outside.go", "renamed.txt", "source.txt"}) {
+		t.Fatalf("working changes lost: %+v %v", snapshot, err)
+	}
+	if domain.ChangesWithinScope(snapshot.ChangedPaths, []string{"renamed.txt", "source.txt"}) {
+		t.Fatal("untracked source escaped finalizer eligibility")
+	}
 }
 func TestGitSnapshotDistinguishesDirtyIgnoredAndCommittedTargets(t *testing.T) {
 	client, repo, _ := gitFixture(t)

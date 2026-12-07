@@ -8,6 +8,7 @@ import (
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/contextassembly"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/domain"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/ports"
+	"slices"
 )
 
 type Source interface {
@@ -109,19 +110,6 @@ func (c *Collector) captureCommit(ctx context.Context, r domain.CandidateCapture
 		}
 		return observation, err
 	}
-	observation.OwnershipKnown = true
-	observation.Dirty = before.Dirty
-	_, valid, err := c.report(ctx, r)
-	if err != nil {
-		return observation, err
-	}
-	if !valid {
-		return observation, nil
-	}
-	observation.Report = r.Report
-	if observation.Dirty {
-		return observation, nil
-	}
 	paths, err := c.changes.ChangedPaths(ctx, resource.Worktree.Path, resource.Worktree.BaseOID, before.OID)
 	if err != nil {
 		if errors.Is(err, domain.ErrConflict) || errors.Is(err, domain.ErrUnauthorized) {
@@ -129,22 +117,38 @@ func (c *Collector) captureCommit(ctx context.Context, r domain.CandidateCapture
 		}
 		return observation, err
 	}
-	if !domain.ChangesWithinScope(paths, contract.DeclaredPaths) {
+	if (before.Dirty && len(before.ChangedPaths) == 0) || !domain.ChangesWithinScope(paths, contract.DeclaredPaths) || !domain.ChangesWithinScope(before.ChangedPaths, contract.DeclaredPaths) {
 		return domain.CandidateObservation{}, nil
 	}
-	observation.Target = domain.Target{Kind: domain.TargetCommit, Commit: &domain.CommitTarget{RepoID: r.Run.Request.RepoID, OID: before.OID}}
-	observation.Manifest, err = c.manifest(ctx, r, observation, paths, "")
+	// Automatic finalization needs both physical ownership and complete approved
+	// scope, including dirty/index/untracked paths, even when the report is bad.
+	observation.OwnershipKnown = true
+	observation.Dirty = before.Dirty
+	_, valid, err := c.report(ctx, r)
 	if err != nil {
 		return observation, err
+	}
+	if valid {
+		observation.Report = r.Report
+	}
+	if valid && !before.Dirty {
+		observation.Target = domain.Target{Kind: domain.TargetCommit, Commit: &domain.CommitTarget{RepoID: r.Run.Request.RepoID, OID: before.OID}}
+		observation.Manifest, err = c.manifest(ctx, r, observation, paths, "")
+		if err != nil {
+			return observation, err
+		}
 	}
 	after, err := c.source.Inspect(ctx, *resource)
 	if err != nil {
 		return domain.CandidateObservation{}, err
 	}
-	if after.OID != before.OID || after.Dirty || after.Path != before.Path || after.CommonDir != before.CommonDir || after.Branch != before.Branch {
+	if !sameSource(before, after) {
 		return domain.CandidateObservation{}, domain.ErrConflict
 	}
 	return observation, nil
+}
+func sameSource(a, b gitadapter.Snapshot) bool {
+	return a.OID == b.OID && a.Dirty == b.Dirty && a.Path == b.Path && a.CommonDir == b.CommonDir && a.Branch == b.Branch && slices.Equal(a.ChangedPaths, b.ChangedPaths)
 }
 func (c *Collector) storeBytes(ctx context.Context, raw []byte) (domain.ArtifactRef, error) {
 	stage, err := c.store.Stage(ctx, bytes.NewReader(raw), 1<<20)

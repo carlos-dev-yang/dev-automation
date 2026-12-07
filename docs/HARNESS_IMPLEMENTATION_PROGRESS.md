@@ -375,3 +375,10 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - 보고와 transcript를 별도 evidence로 보존하고 저장/flush 실패는 완료로 넘기지 않는다. 비정상/불완전 실행의 valid-looking 보고는 오류 artifact에 포함하여 completed/PASS로 파싱되지 않게 한다. runtime execution marker에는 토큰을 기록하지 않는다. 조회용 임시 cwd는 운영 root 밖의 테스트 fixture에만 생성했다.
 - managed MCP capability, stable_view, provider usage 정산, runtime 임시 자원의 I13 원장/폐기는 후속 단위다. 현재 실제 AI 호출·daemon 운영·유료 provider 인수 완료를 의미하지 않는다. 다음 교정은 후보 범위 확인이 dirty/보고 누락보다 앞서야 한다는 독립 리뷰 사항이다.
 - focused planning/integration race와 lint Green. 초기 연동 Red에서는 driver가 확정 input ref/binding과 미실행 증거를 전달하지 않아 막혔으며, 이를 커널 계약에 연결했다. mutable workspace fixture도 동일한 resource 소유 자료를 공급하도록 보강했다.
+
+### 자동 마무리 이전의 전체 승인 범위 리뷰 교정
+
+- 50bd75d..0d9e6ec 독립 리뷰 P1을 수용했다. dirty 결과/잘못된 보고는 범위 대조 이전에 반환되어 물리적 소유 확인만으로 자동 마무리가 가능했다.
+- 실제 Red: dirty 범위 밖 파일, malformed 보고+범위 밖 commit, dirty인데 경로 자료가 없는 세 경우가 기존 collector의 소유 확인을 통과했다. Git snapshot은 index rename 양쪽·unstaged·untracked 경로를 보존하지 않아 실제 fixture도 실패했다.
+- Git porcelain -z 경로를 구조적으로 읽고 전체 committed/working 경로를 먼저 대조한다. dirty인데 경로가 없으면 불완전 관측으로 취급한다. 보고가 없더라도 범위 검사는 생략하지 않고, incomplete 반환 전에도 소스 identity/HEAD/dirty/경로 집합을 재관측한다. 경량 마무리 정책이나 최대 1회 한도를 늘리지 않는다.
+- candidate/Git/planning/integration 집중 테스트와 lint Green. 실제 Git 경로 관측과 collector 분기 반례를 검증했고 전체 골든셋/AI 평가를 반복하지 않았다.

@@ -34,6 +34,7 @@ func save(t *testing.T, store *evidencefs.Store, value any) domain.ArtifactRef {
 type observedSource struct {
 	dirty   bool
 	changed []string
+	working []string
 	calls   int
 	move    bool
 }
@@ -44,7 +45,7 @@ func (s *observedSource) Inspect(_ context.Context, r domain.Resource) (gitadapt
 	if s.move && s.calls > 1 {
 		oid = "moved"
 	}
-	return gitadapter.Snapshot{Path: r.Worktree.Path, CommonDir: r.Worktree.CommonDir, Branch: r.Worktree.Branch, OID: oid, Dirty: s.dirty}, nil
+	return gitadapter.Snapshot{Path: r.Worktree.Path, CommonDir: r.Worktree.CommonDir, Branch: r.Worktree.Branch, OID: oid, Dirty: s.dirty, ChangedPaths: s.working}, nil
 }
 func (s *observedSource) ChangedPaths(context.Context, string, string, string) ([]string, error) {
 	return s.changed, nil
@@ -133,14 +134,23 @@ func TestActualInputAndReportProduceFrozenAnswerBody(t *testing.T) {
 	}
 }
 func TestScopeDirtyAndConcurrentChangeCannotBecomeAcceptedCandidate(t *testing.T) {
-	for _, kind := range []string{"clean", "dirty", "outside", "changed_during_capture", "invalid_report"} {
+	for _, kind := range []string{"clean", "dirty", "outside", "changed_during_capture", "invalid_report", "dirty_outside", "invalid_report_outside", "dirty_unknown_paths"} {
 		t.Run(kind, func(t *testing.T) {
 			store, request := fixture(t, true)
-			source := &observedSource{changed: []string{"allowed.go"}, dirty: kind == "dirty", move: kind == "changed_during_capture"}
-			if kind == "outside" {
+			source := &observedSource{changed: []string{"allowed.go"}, dirty: kind == "dirty" || kind == "dirty_outside" || kind == "dirty_unknown_paths", move: kind == "changed_during_capture"}
+			if source.dirty {
+				source.working = []string{"allowed.go"}
+			}
+			if kind == "dirty_outside" {
+				source.working = append(source.working, "outside.go")
+			}
+			if kind == "dirty_unknown_paths" {
+				source.working = nil
+			}
+			if kind == "outside" || kind == "invalid_report_outside" {
 				source.changed = append(source.changed, "outside.go")
 			}
-			if kind == "invalid_report" {
+			if kind == "invalid_report" || kind == "invalid_report_outside" {
 				request.Report = save(t, store, map[string]string{"summary": "incomplete"})
 				request.Attempt.OutputRef = request.Report.ID
 			}
@@ -154,7 +164,7 @@ func TestScopeDirtyAndConcurrentChangeCannotBecomeAcceptedCandidate(t *testing.T
 				if err != nil || !result.Dirty || result.Manifest.Valid() {
 					t.Fatal("dirty result became fixed candidate")
 				}
-			case "outside":
+			case "outside", "dirty_outside", "invalid_report_outside", "dirty_unknown_paths":
 				if err != nil || result.OwnershipKnown || result.Manifest.Valid() {
 					t.Fatal("scope expansion accepted")
 				}

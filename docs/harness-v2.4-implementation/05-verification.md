@@ -20,6 +20,8 @@
 
 P2의 submission_incomplete 기본 정책은 같은 Run/Step의 **자동 마무리 Attempt 최대 1회**다. 이전 writer 종료·필수 정리 완료, dirty 변경의 Run 귀속/승인 범위, 잔여 실행·필수 검증 예산을 확인한 뒤 새 Attempt를 발급한다. 작업은 기존 결과의 커밋·필수 보고 마무리로 제한하고 전체 기능 재구현을 지시하지 않는다. 이 Attempt도 fresh 세션·기존 계약·원래 비용 한도를 따르고 결과는 정상 검증 경로를 거친다.
 
+승인 범위 관측은 보고서의 유효성/dirty 분기보다 먼저 수행한다. base→HEAD의 committed 변경과 index·미커밋·untracked 경로의 합집합을 대조하며 rename 양쪽 경로와 submodule gitlink도 포함한다. 물리적 worktree 소유권만으로 범위 확인을 대신하지 않는다. 범위 밖/경로 관측 불완전이면 자동 마무리 예산을 발급하지 않고 decision으로 보낸다. 조회 중 HEAD·dirty 여부·경로 집합이 바뀌어도 기존 관측을 사용하지 않는다.
+
 횟수는 해당 Step의 `submission_finalize` 목적 Attempt 할당 이력으로 영속 집계하며 claim과 함께 예약한다. 할당 후 재시작·plan revision 변경이 자동 1회를 되살리지 않는다. 다시 incomplete면 Waiting(decision), 소유/범위 불명은 즉시 decision, 예산 부족은 budget, 종료/정리 불명은 I03의 대기다. 사용자 결정 없이 자동 반복하지 않으며 추가 시도는 원인 해소·명시적 추가 허용 범위와 잔여 예산을 확인한다.
 
 inquiry와 Blueprint는 내용 hash로 고정한 artifact를 판정 대상으로 사용한다. 코드 후보만 commit을 요구한다. needs_decision의 진행 참조는 known HEAD와 dirty/보존 상태이며 최종 후보 PASS가 아니다. dirty 질문도 즉시 접수하고 I02의 Decision 경로로 연결한다. 질문 때문에 submission_finalize를 발급하지 않는다.
