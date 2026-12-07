@@ -11,20 +11,44 @@ import (
 )
 
 type CheckDriver struct {
-	service *Service
-	runner  ports.CheckRunner
+	service   *Service
+	runner    ports.CheckRunner
+	artifacts ports.CheckRunner
 }
 
-func NewCheckDriver(service *Service, runner ports.CheckRunner) *CheckDriver {
-	return &CheckDriver{service: service, runner: runner}
+type CheckDriverOption func(*CheckDriver)
+
+func WithArtifactChecks(runner ports.CheckRunner) CheckDriverOption {
+	return func(d *CheckDriver) { d.artifacts = runner }
+}
+func NewCheckDriver(service *Service, runner ports.CheckRunner, options ...CheckDriverOption) *CheckDriver {
+	d := &CheckDriver{service: service, runner: runner}
+	for _, option := range options {
+		option(d)
+	}
+	return d
+}
+func (d *CheckDriver) runnerFor(target domain.Target) (ports.CheckRunner, error) {
+	runner := d.runner
+	if target.Kind == domain.TargetArtifact {
+		runner = d.artifacts
+	}
+	if runner == nil {
+		return nil, domain.ErrUnsupported
+	}
+	return runner, nil
 }
 func (d *CheckDriver) Execute(ctx context.Context, batch, id string) error {
 	request, err := d.request(ctx, batch, id, "pending")
 	if err != nil {
 		return err
 	}
+	runner, err := d.runnerFor(request.Target)
+	if err != nil {
+		return err
+	}
 	var capture *domain.CheckCapture
-	if owner, ok := d.runner.(ports.CheckCaptureProvider); ok {
+	if owner, ok := runner.(ports.CheckCaptureProvider); ok {
 		spec, err := owner.DescribeCheckCapture(request)
 		if err != nil {
 			return err
@@ -36,7 +60,7 @@ func (d *CheckDriver) Execute(ctx context.Context, batch, id string) error {
 	}
 	work, cancel := context.WithTimeout(ctx, time.Duration(request.Spec.TimeoutMillis)*time.Millisecond)
 	defer cancel()
-	result, err := d.runner.Execute(work, request)
+	result, err := runner.Execute(work, request)
 	if err != nil {
 		return errors.Join(err, d.recordPartial(ctx, batch, id, err))
 	} // issued effect remains unresolved; never mark cleanup complete.
@@ -47,9 +71,13 @@ func (d *CheckDriver) Recover(ctx context.Context, batch, id string) error {
 	if err != nil {
 		return err
 	}
+	runner, err := d.runnerFor(request.Target)
+	if err != nil {
+		return err
+	}
 	work, cancel := context.WithTimeout(lifecycle.Detach(ctx), 30*time.Second)
 	defer cancel()
-	result, err := d.runner.Recover(work, request)
+	result, err := runner.Recover(work, request)
 	if err != nil {
 		return err
 	}
@@ -80,6 +108,10 @@ func (d *CheckDriver) request(ctx context.Context, batch, id, state string) (dom
 		}
 		step, err := tx.ReadStep(ctx, b.StepID)
 		if err != nil {
+			return err
+		}
+		if b.Target.Kind == domain.TargetArtifact {
+			request, err = artifactCheckRequest(ctx, tx, b, b.Checks[i], effect)
 			return err
 		}
 		if step.Spec.WorkspaceID == "" {

@@ -14,20 +14,24 @@ type StepSpec struct {
 	RequiredRoles []string    `json:"required_roles"`
 }
 type Plan struct {
-	ModelTimeBudgetMillis      int64          `json:"model_time_budget_millis,omitempty"`
-	ModelTimeGateReserveMillis int64          `json:"model_time_gate_reserve_millis,omitempty"`
-	Source                     *SourceBinding `json:"source,omitempty"`
-	Snapshot                   ArtifactRef    `json:"snapshot"`
-	Workflow                   string         `json:"workflow"`
-	Version                    string         `json:"version"`
-	ContractHash               string         `json:"contract_hash"`
-	InputRef                   string         `json:"input_ref"`
-	BudgetCalls                int64          `json:"budget_calls"`
-	GateReserve                int64          `json:"gate_reserve"`
-	Steps                      []StepSpec     `json:"steps"`
+	BlueprintBoundary          *BlueprintBoundary `json:"blueprint_boundary,omitempty"`
+	ModelTimeBudgetMillis      int64              `json:"model_time_budget_millis,omitempty"`
+	ModelTimeGateReserveMillis int64              `json:"model_time_gate_reserve_millis,omitempty"`
+	Source                     *SourceBinding     `json:"source,omitempty"`
+	Snapshot                   ArtifactRef        `json:"snapshot"`
+	Workflow                   string             `json:"workflow"`
+	Version                    string             `json:"version"`
+	ContractHash               string             `json:"contract_hash"`
+	InputRef                   string             `json:"input_ref"`
+	BudgetCalls                int64              `json:"budget_calls"`
+	GateReserve                int64              `json:"gate_reserve"`
+	Steps                      []StepSpec         `json:"steps"`
 }
 
 func (p Plan) Validate() error {
+	if !p.validBlueprintBoundary() {
+		return ErrInvalidRequest
+	}
 	if !p.validModelTimeBudget() {
 		return ErrInvalidRequest
 	}
@@ -50,19 +54,8 @@ func (p Plan) Validate() error {
 		if s.Mutable && (s.WorkspaceID == "" || s.Kind == StepGate) {
 			return ErrInvalidRequest
 		}
-		checkNames := map[string]bool{}
-		for _, check := range s.Checks {
-			if !check.Valid() || checkNames[check.ID] {
-				return ErrInvalidRequest
-			}
-			checkNames[check.ID] = true
-		}
-		roles := map[string]bool{}
-		for _, role := range s.RequiredRoles {
-			if role == "" || roles[role] {
-				return ErrInvalidRequest
-			}
-			roles[role] = true
+		if err := s.validateVerification(); err != nil {
+			return err
 		}
 		names[s.Name] = true
 	}
@@ -137,4 +130,26 @@ type Effect struct {
 
 func (p Plan) validSnapshot() bool {
 	return p.Snapshot.ID == "" || (p.Snapshot.Valid() && p.InputRef == p.Snapshot.ID && p.ContractHash == p.Snapshot.ID)
+}
+
+func (p Plan) validBlueprintBoundary() bool {
+	return p.BlueprintBoundary == nil || (p.Workflow == "dev-feature" && p.BlueprintBoundary.Valid() && int64(p.BlueprintBoundary.MaxRecoveryAttempts) <= p.BudgetCalls)
+}
+
+func (s StepSpec) validateVerification() error {
+	checkNames := map[string]bool{}
+	for _, check := range s.Checks {
+		if !check.Valid() || checkNames[check.ID] {
+			return ErrInvalidRequest
+		}
+		checkNames[check.ID] = true
+	}
+	roles := map[string]bool{}
+	for _, role := range s.RequiredRoles {
+		if role == "" || roles[role] {
+			return ErrInvalidRequest
+		}
+		roles[role] = true
+	}
+	return nil
 }

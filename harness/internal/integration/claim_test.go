@@ -19,7 +19,7 @@ func plannedRun(t *testing.T) (*sqlite.Store, *kernel.Service, domain.Run) {
 func plannedRunWithChecks(t *testing.T, checks []domain.CheckSpec) (*sqlite.Store, *kernel.Service, domain.Run) {
 	return plannedRunWithSteps(t, []domain.StepSpec{{Name: "implement", Kind: domain.StepWork, Role: "worker", Mutable: true, WorkspaceID: "w", TimeoutMillis: 1000, RequiredRoles: []string{"a", "b"}, Checks: checks}})
 }
-func plannedRunWithSteps(t *testing.T, specs []domain.StepSpec) (*sqlite.Store, *kernel.Service, domain.Run) {
+func plannedRunWithSteps(t *testing.T, specs []domain.StepSpec, configure ...func(domain.Run, *domain.Plan)) (*sqlite.Store, *kernel.Service, domain.Run) {
 	t.Helper()
 	ctx := context.Background()
 	store, err := sqlite.Open(ctx, filepath.Join(t.TempDir(), "state.sqlite"))
@@ -40,6 +40,9 @@ func plannedRunWithSteps(t *testing.T, specs []domain.StepSpec) (*sqlite.Store, 
 		t.Fatal(err)
 	}
 	plan := domain.Plan{Workflow: "quick-code", Version: "v2.4", ContractHash: "sha256:contract", InputRef: "snapshot:approved", BudgetCalls: 5, GateReserve: 2, Steps: specs}
+	for _, apply := range configure {
+		apply(run, &plan)
+	}
 	run, err = svc.SetPlan(ctx, run.ID, "owner", run.Version, plan)
 	if err != nil {
 		t.Fatal(err)

@@ -803,3 +803,11 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - 실제 SQLite artifact 계획→gate 인수 시나리오를 연장하여 기존 FinishRun이 계획만으로 validated를 완료하는 Red를 재현했다. validated의 마지막 후보가 commit이어야 하고 마지막 Step이 plan이면 안 되도록 교정했다. 조회 answer 및 commit 최종 gate 완료는 유지한다. 최종 A/B·청사진 승인까지 이 조건만으로 보장한다고 주장하지 않는다.
 - 계획 source의 dirty/이동/다른 소유, 본문 누락/형식 불일치 반례를 확인했다. source가 변한 계획은 ownership 판정을 보류하므로 자동 마무리로 코드 변경을 덮지 않는다. 영향 candidate/domain/integration race·lint 통과. localexec는 plan-v1 capability를 선언하며 실제 provider 호출은 아직 미검증이다.
 - 다음: artifact 기계 검사와 dev-feature 계획/승인 compiler·dispatch 연결. 합성 승인 입력을 사용하는 수집 테스트이며 production compiler가 dev-feature를 이미 발급한다고 간주하지 않는다.
+
+### P3-E: Blueprint 기계 검사와 공통 검증 effect
+
+- 계획 산출물 `007ad33` 독립 리뷰: 새 핵심 계약 위반 없음. 계획 source 관측과 validated 완료 분리 교정 확인.
+- 실제 SQLite/evidencefs 시나리오 선작성 패키지 부재 Red→Green. fixed artifact와 Plan의 승인 Boundary를 기존 run_check effect/CheckDriver/RecordCheck에 연결했다. 정상 제안 PASS·경로 확장 FAIL·본문 유실 ERROR를 실제 진단 증거와 함께 기록한다. 기계 PASS는 품질·청사진 승인·Run 완료를 의미하지 않는다.
+- 출력 증거 실패 및 DB commit 실패 시 부분 PASS가 없고 기존 executing effect가 남는다. 재구성한 driver가 같은 고정 입력을 순수 재계산해 정산하며 추가 Attempt·외부 프로세스·check_capture는 0개다. native capability 미등록은 effect 발급 전에 거부한다. commit 셸 검사/참고 검사 경로는 기존 어댑터를 유지한다.
+- BlueprintBoundary를 Go domain DTO로 옮겨 Plan에 고정하고 workflow는 타입 별칭으로 기존 순수 검증을 유지한다. native check는 고정 ID/version/hash/기한이며 임의 args/실행 파일을 받지 않는다. 입력/출력 evidence I/O 외 부수 효과가 없어 외부 실행의 ‘재발송 금지’와 다른 복구 조건을 I05에 명시했다.
+- 관련 integration race와 domain/workflow 회귀·lint 통과. production daemon의 dev-feature admission/compiler 연결 전이므로 native capability의 daemon 등록도 그 연결 단위에서 수행한다. Frame 생성/연결·Gate0 승인·동적 Slice Plan·checkpoint/recovery 및 P2 잔여/P4~P5는 계속 남아 있다.

@@ -10,13 +10,7 @@ import (
 
 // BlueprintBoundary is supplied by the approved Run contract, never by a
 // planner's JSON. Paths are literal repository-relative filenames (no globs).
-type BlueprintBoundary struct {
-	RunID               domain.RunID
-	PlanRevision        int64
-	Paths               []string
-	Checks              []domain.CheckSpec
-	MaxRecoveryAttempts int
-}
+type BlueprintBoundary = domain.BlueprintBoundary
 type BlueprintLayout struct{ SliceOrder []string }
 
 func blueprintError(reason string) error {

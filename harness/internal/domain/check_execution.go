@@ -1,6 +1,7 @@
 package domain
 
 type CheckExecution struct {
+	Blueprint     *BlueprintCheckInput
 	AdvisoryID    EffectID
 	BatchID       string
 	Resource      Resource

@@ -42,3 +42,31 @@ type BlueprintCheckpoint struct {
 	Checks        []string `json:"checks"`
 	RecoveryScope []string `json:"recovery_scope"`
 }
+
+// BlueprintBoundary is frozen by the approved Run plan, never supplied by the planner report.
+type BlueprintBoundary struct {
+	RunID               RunID       `json:"run_id"`
+	PlanRevision        int64       `json:"plan_revision"`
+	Paths               []string    `json:"paths"`
+	Checks              []CheckSpec `json:"checks"`
+	MaxRecoveryAttempts int         `json:"max_recovery_attempts"`
+}
+
+func (b BlueprintBoundary) Valid() bool {
+	if b.RunID == "" || b.PlanRevision <= 0 || b.MaxRecoveryAttempts < 0 || len(b.Paths) == 0 || len(b.Paths) > 256 || !validDeclaredPaths(b.Paths) || b.Checks == nil || len(b.Checks) > 256 {
+		return false
+	}
+	seen := map[string]bool{}
+	for _, check := range b.Checks {
+		if !check.Valid() || seen[check.ID] {
+			return false
+		}
+		seen[check.ID] = true
+	}
+	return true
+}
+
+type BlueprintCheckInput struct {
+	Body     ArtifactRef
+	Boundary BlueprintBoundary
+}
