@@ -18,7 +18,7 @@
 | P0 / I00 | 기본 계약·리뷰 교정 완료, DTO/포트는 소비 단위에서 확장 | 전이·후보/증거·취소 우선·goal·검증 fan-in 순수 계약 |
 | P1 / I01~I05·I13 fake | 진행 | 실제 SQLite 접수/claim/CAS·예산·재시작·결정·증거·후처리 |
 | P2 / I03~I07·I13 | 부분 구현 | 프로세스/워크트리/스킬/CLI·HTTP·MCP·실제 provider/머지 capability별 검증 |
-| P3 / I08 | 미착수 | Blueprint/Slice/국소 복구/최종 인수 |
+| P3 / I08 | 순수 계약 착수, 실행 미연결 | Blueprint 기계 검증/직렬 의존 순서/국소 영향 closure |
 | P4 / I09 | 미착수 | 원인·사례·승인 발행/활성화 |
 | P5 / I10 | 미착수 | 동일 접수·질문·결과의 채널 연결 |
 
@@ -28,7 +28,7 @@
 
 ## 다음 작업
 
-다음: managed advisory check의 확정 커밋 독립 리뷰를 수집하고 복구·정리 사용자 제어를 이어간다. 로컬 stable 통합과 branch 폐기는 연결됐다. 원격 sync/PR/최초 merged goal, P3~P5는 후속이다. 입력/신뢰 snapshot·ContextAssembler·조회/변경 기본 실행·예산·제보 인박스·보존/정리를 다시 처음부터 작성하지 않는다. 아래 이력 마지막 항목과 git 상태를 함께 확인한다.
+다음: 참고 검사 교정의 독립 리뷰를 확인하고 P3 artifact plan/gate와 Blueprint 승인·Slice 실행을 연결한다. 로컬 통합/branch 폐기·managed advisory check는 연결됐다. P2 원격 sync/PR/최초 merged goal·추가 복구 제어 및 P4~P5는 후속이다. 구현된 입력/신뢰 snapshot·ContextAssembler·기본 실행·예산·제보·보존/정리를 다시 작성하지 않는다. 마지막 이력과 git 상태를 함께 확인한다.
 
 ### 준비 완료
 
@@ -755,3 +755,12 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - 실제 임시 Git/process 테스트를 선작성해 미시작 복구 실패 Red를 확인했다. partial handle 전체가 비어 있고 ObserveOperationAbsent가 캡처 디렉터리 전체 부재를 확인한 경우만 ERROR 증거를 저장한다. `recovered_capture_absent`는 PASS도 새 실행도 아니다. 원래 effect는 기존 기록/cleanup 경로로 정산한다.
 - 관측된 spawn identity 또는 marker만 사라진 실제 capture는 오류/보존을 유지한다. 출력 증거 확인 뒤 부재 정리를 허용하며 source 검사 실패 후 복구도 같은 시나리오로 검증한다. 영향 checkrunner race/lint를 수행한다.
 - 진행 중 Blueprint 순수 계약 파일 4개는 명명된 stash에 보존했고 이 교정 커밋 후 즉시 복원한다. 다음은 독립 교정 확인과 P3 기계적 Gate 0/의존 범위 계약이다. P3 실행 활성화나 G3 완료를 주장하지 않는다.
+
+
+### P3-A: Blueprint 기계 계약과 의존 범위
+
+- 미시작 복구 교정 커밋 `c0fdf7c`; `a1d35f3..c0fdf7c` 독립 재검토에서 이전 지적 교정과 신규 핵심 결함 없음을 확인했다. Blueprint 파일 stash는 충돌 없이 복원·삭제했다. 첫 Blueprint DTO/API 부재에서 테스트 선작성 Red→Green.
+- 4-Slice 시나리오에서 JSON 저장 순서가 바뀌어도 같은 직렬 순서이며, 가운데 Slice 실패는 명시 의존하는 뒤쪽만 포함한다. 앞선 진전과 같은 파일을 쓰지만 독립인 Slice는 무효화 목록에 넣지 않는다. 이는 자동 파일 복원 권한이 아니다.
+- 순환/없는 의존·VR 미커버·미등록 검사·승인 범위 이탈·stale Run/revision·미결 결정·복구 상한 초과·이른 checkpoint를 거부한다. review 기반 조건에 매 Slice full을 강제하지 않으며 planner의 자체 approved 필드는 strict JSON에서 거부한다.
+- 경량 기계 검사의 한계를 I08 §3.1에 명시했다. 의미 품질·청사진 승인·실행 권한까지 문자열 검사로 대체하지 않는다. parser/graph는 외부 실행·저장 없이 순수 Go이며 새 scheduler/lock은 없다. 영향 workflow/domain race와 lint 통과.
+- 아직 dev-feature를 router/daemon에서 활성화하지 않았다. 다음은 artifact 대상 plan/gate와 청사진 승인·동적 Slice 계약/누적 진전 연결이다. P2의 원격/추가 복구 제어와 G1/G2/G3 인수도 남아 있다.
