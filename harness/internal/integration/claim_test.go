@@ -33,7 +33,7 @@ func plannedRunWithSteps(t *testing.T, specs []domain.StepSpec) (*sqlite.Store, 
 		t.Fatal(err)
 	}
 	err = store.Transact(ctx, func(tx ports.StateTx) error {
-		return tx.InsertWorkspace(ctx, domain.Workspace{ID: "w", ProjectID: "p", RepoID: "r", Path: filepath.Join(t.TempDir(), "worktree"), Mode: "run_worktree", Lifecycle: "active", Reservation: "free"})
+		return tx.InsertWorkspace(ctx, domain.Workspace{CreatedForRunID: run.ID, ID: "w", ProjectID: "p", RepoID: "r", Path: filepath.Join(t.TempDir(), "worktree"), Mode: "run_worktree", Lifecycle: "active", Reservation: "free"})
 	})
 	if err != nil {
 		t.Fatal(err)

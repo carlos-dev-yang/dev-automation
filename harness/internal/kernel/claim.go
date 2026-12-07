@@ -107,6 +107,9 @@ func reserveExecution(ctx context.Context, tx ports.StateTx, r domain.Run, step 
 	if err != nil {
 		return 0, err
 	}
+	if w.Mode == "run_worktree" && w.CreatedForRunID != r.ID {
+		return 0, domain.ErrUnauthorized
+	}
 	if w.ProjectID != r.Request.ProjectID || w.RepoID != r.Request.RepoID || (step.Spec.Mutable && w.Mode != "run_worktree") {
 		return 0, domain.ErrUnauthorized
 	}

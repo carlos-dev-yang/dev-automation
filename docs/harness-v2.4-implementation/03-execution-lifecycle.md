@@ -59,7 +59,7 @@ Stop이 성공해도 Collect가 실패할 수 있다. Collect가 성공해도 Cl
 
 ## 6. WorkspaceProvider
 
-프로젝트 등록으로 stable_ref와 재사용 stable_view, Run worktree 생성 위치를 지정한다. 변경성 작업은 항상 Run 소유 worktree에서 한다. 조회마다 새 worktree를 만들지 않으며 풀 관리자를 만들지 않는다. identity(project/repo/canonical path/mode)와 현재 reservation owner/generation, Run의 branch·base/progress/checkpoint/candidate 보존 참조를 구분한다. repo common dir와 허용 경로를 확인한다.
+프로젝트 등록으로 stable_ref와 재사용 stable_view, Run worktree 생성 위치를 지정한다. 변경성 작업은 항상 Run 소유 worktree에서 한다. 조회마다 새 worktree를 만들지 않으며 풀 관리자를 만들지 않는다. identity(project/repo/canonical path/mode), Run worktree의 고정 생성 소유자(created_for_run_id)와 현재 reservation owner/generation, Run의 branch·base/progress/checkpoint/candidate 보존 참조를 구분한다. repo common dir와 허용 경로를 확인한다.
 
 작업 브랜치는 설정 prefix와 Run 연결로 생성한다. 같은 이름이 있다고 소유로 간주하지 않는다. 재사용 시 이전 실행 종료·필수 정리·이전 결과 보존·dirty 상태를 확인하고 준비 의도를 기록한 뒤 branch/base를 설정한다. 사용자 원본 변경은 자동 포함하지 않고 reset/clean하지 않는다. Run별 worktree는 작업 분리 수단이며 보안 격리 기능이 아니다.
 

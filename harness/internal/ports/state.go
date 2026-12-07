@@ -6,6 +6,8 @@ import (
 )
 
 type StateStore interface {
+	ReadResource(context.Context, string) (domain.Resource, error)
+	Resources(context.Context, domain.RunID) ([]domain.Resource, error)
 	ReadFinalization(context.Context, domain.RunID) (domain.Finalization, error)
 	ReadBatch(context.Context, string) (domain.EvaluationBatch, error)
 	ReadCandidate(context.Context, domain.StepID) (domain.Candidate, error)
@@ -20,6 +22,11 @@ type StateStore interface {
 	PendingDecision(context.Context, domain.RunID) (domain.Decision, error)
 }
 type StateTx interface {
+	InsertResource(context.Context, domain.Resource) error
+	ReadResource(context.Context, string) (domain.Resource, error)
+	ResourceForEffect(context.Context, domain.EffectID) (domain.Resource, error)
+	CASResource(context.Context, domain.Resource, int64) error
+	CompleteWorkspacePreparation(context.Context, domain.WorkspaceID, domain.EffectID) error
 	ReadEffectByKey(context.Context, string) (domain.Effect, error)
 	WriteManagedEffect(context.Context, domain.Effect, string) error
 	FindStartEffect(context.Context, domain.AttemptID) (domain.Effect, error)

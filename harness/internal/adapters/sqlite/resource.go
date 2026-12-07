@@ -1,0 +1,60 @@
+package sqlite
+
+import (
+	"context"
+	"github.com/carlos-dev-yang/dev-automation/harness/internal/domain"
+)
+
+const resourceSQL = `SELECT id,owner_run_id,workspace_id,effect_id,kind,ownership,cleanup_phase,state,version,identity_json FROM resources`
+
+func scanResource(row scanner) (domain.Resource, error) {
+	var r domain.Resource
+	var raw string
+	err := row.Scan(&r.ID, &r.OwnerRunID, &r.WorkspaceID, &r.EffectID, &r.Kind, &r.Ownership, &r.CleanupPhase, &r.State, &r.Version, &raw)
+	if err != nil {
+		return r, mapError(err)
+	}
+	err = domain.DecodeStrict([]byte(raw), &r.Worktree)
+	return r, err
+}
+func (t *transaction) InsertResource(ctx context.Context, r domain.Resource) error {
+	raw, err := domain.EncodeStrict(r.Worktree)
+	if err != nil {
+		return err
+	}
+	_, err = t.tx.ExecContext(ctx, `INSERT INTO resources(id,owner_run_id,workspace_id,effect_id,kind,ownership,cleanup_phase,state,version,identity_json) VALUES(?,?,?,?,?,?,?,?,?,?)`, r.ID, r.OwnerRunID, r.WorkspaceID, r.EffectID, r.Kind, r.Ownership, r.CleanupPhase, r.State, r.Version, string(raw))
+	return mapError(err)
+}
+func (t *transaction) ReadResource(ctx context.Context, id string) (domain.Resource, error) {
+	return scanResource(t.tx.QueryRowContext(ctx, resourceSQL+" WHERE id=?", id))
+}
+func (s *Store) ReadResource(ctx context.Context, id string) (domain.Resource, error) {
+	return scanResource(s.db.QueryRowContext(ctx, resourceSQL+" WHERE id=?", id))
+}
+func (t *transaction) ResourceForEffect(ctx context.Context, id domain.EffectID) (domain.Resource, error) {
+	return scanResource(t.tx.QueryRowContext(ctx, resourceSQL+" WHERE effect_id=?", id))
+}
+func (t *transaction) CASResource(ctx context.Context, r domain.Resource, expected int64) error {
+	result, err := t.tx.ExecContext(ctx, `UPDATE resources SET state=?,version=version+1 WHERE id=? AND version=?`, r.State, r.ID, expected)
+	return changed(result, err)
+}
+func (s *Store) Resources(ctx context.Context, id domain.RunID) ([]domain.Resource, error) {
+	rows, err := s.db.QueryContext(ctx, resourceSQL+" WHERE owner_run_id=? ORDER BY id", id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	result := []domain.Resource{}
+	for rows.Next() {
+		r, err := scanResource(rows)
+		if err != nil {
+			return nil, err
+		}
+		result = append(result, r)
+	}
+	return result, rows.Err()
+}
+func (t *transaction) CompleteWorkspacePreparation(ctx context.Context, id domain.WorkspaceID, effect domain.EffectID) error {
+	result, err := t.tx.ExecContext(ctx, `UPDATE workspaces SET reservation='free',owner_effect_id=NULL WHERE id=? AND reservation='blocked' AND owner_effect_id=? AND generation=0 AND lifecycle='active'`, id, effect)
+	return changed(result, err)
+}

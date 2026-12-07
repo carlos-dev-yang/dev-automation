@@ -91,15 +91,15 @@ func (t *transaction) WriteBudget(ctx context.Context, id domain.RunID, b domain
 	return changed(result, err)
 }
 func (t *transaction) InsertWorkspace(ctx context.Context, w domain.Workspace) error {
-	_, err := t.tx.ExecContext(ctx, `INSERT INTO workspaces(id,project_id,repo_id,path,mode,lifecycle,reservation,owner_run_id,owner_effect_id,generation) VALUES(?,?,?,?,?,?,?,NULLIF(?,''),NULLIF(?,''),?)`, w.ID, w.ProjectID, w.RepoID, w.Path, w.Mode, w.Lifecycle, w.Reservation, w.OwnerRunID, w.OwnerEffectID, w.Generation)
+	_, err := t.tx.ExecContext(ctx, `INSERT INTO workspaces(id,project_id,repo_id,path,mode,lifecycle,reservation,owner_run_id,owner_effect_id,generation,created_for_run_id) VALUES(?,?,?,?,?,?,?,NULLIF(?,''),NULLIF(?,''),?,NULLIF(?,''))`, w.ID, w.ProjectID, w.RepoID, w.Path, w.Mode, w.Lifecycle, w.Reservation, w.OwnerRunID, w.OwnerEffectID, w.Generation, w.CreatedForRunID)
 	return mapError(err)
 }
 
-const workspaceColumns = `SELECT id,project_id,repo_id,path,mode,lifecycle,reservation,coalesce(owner_run_id,''),coalesce(owner_effect_id,''),generation FROM workspaces WHERE id=?`
+const workspaceColumns = `SELECT id,project_id,repo_id,path,mode,lifecycle,reservation,coalesce(owner_run_id,''),coalesce(owner_effect_id,''),generation,coalesce(created_for_run_id,'') FROM workspaces WHERE id=?`
 
 func scanWorkspace(row *sql.Row) (domain.Workspace, error) {
 	var w domain.Workspace
-	err := row.Scan(&w.ID, &w.ProjectID, &w.RepoID, &w.Path, &w.Mode, &w.Lifecycle, &w.Reservation, &w.OwnerRunID, &w.OwnerEffectID, &w.Generation)
+	err := row.Scan(&w.ID, &w.ProjectID, &w.RepoID, &w.Path, &w.Mode, &w.Lifecycle, &w.Reservation, &w.OwnerRunID, &w.OwnerEffectID, &w.Generation, &w.CreatedForRunID)
 	return w, mapError(err)
 }
 func (t *transaction) ReadWorkspace(ctx context.Context, id domain.WorkspaceID) (domain.Workspace, error) {

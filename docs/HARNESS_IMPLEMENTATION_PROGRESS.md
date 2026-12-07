@@ -199,3 +199,10 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - 실제 Red에서 full branch ref를 worktree add에 넘기면 detached가 되는 Git 동작과 ignored 데이터가 기본 worktree remove로 삭제되는 동작을 발견했다. branch 생성 입력을 구분하고 dirty/ignored/다른 common-dir이면 제거를 거부하도록 교정했다.
 - 모든 Git 호출은 process primitive의 명령/argv/출력 제한을 사용하며 ambient GIT_*·global config·credential을 상속하지 않는다. 현재 로컬 명령만 제공한다. 등록된 repo config 자체를 악성 입력 sandbox로 취급하지 않는다.
 - 집중 실제 Git/process race·lint Green. 저수준 effect는 소유권/보존/승인 판정이 아니며 아직 API에 노출하지 않았다. DB resource와 workspace provider의 소유·보존 연결 후에만 자동 정리를 활성화한다.
+
+### P1/I03 workspace 생성·소유 원장
+
+- Run 전용 worktree를 다른 Run이 빌리는 반례와 생성 도중 취소·unknown 이후 늦은 관측 시나리오 선작성 후 구현.
+- created_for_run_id는 현재 reservation owner와 분리한다. 이전 owner가 없는 기존 unbound Run worktree는 자동 채택하지 않는다. 테스트 fixture도 실제 생성 소유자를 지정하도록 맞췄다.
+- PrepareWorktree는 blocked workspace·prepare_workspace effect·exclusive/post_run resource를 같은 tx에 만든다. 실제 호출 전 Begin으로 발급하며, 실패 불명은 동일 resource/effect에 unknown으로 보존한다. 확인된 늦은 결과는 취소 이후에도 수집하되 Run을 재활성화하지 않는다.
+- 실제 SQLite 시나리오·lint Green. 현재 spec은 내부 trusted 등록 해석 결과만 허용하는 경계이며 외부 요청에서 경로/소유 token을 직접 받는 API는 없다. 실제 Git provider·프로젝트 등록 연결은 다음 단위다.

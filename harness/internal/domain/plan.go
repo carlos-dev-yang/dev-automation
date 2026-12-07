@@ -72,6 +72,7 @@ type Step struct {
 	NextPurpose            string
 }
 type Workspace struct {
+	CreatedForRunID                                       RunID
 	ID                                                    WorkspaceID
 	ProjectID, RepoID, Path, Mode, Lifecycle, Reservation string
 	OwnerRunID                                            RunID
