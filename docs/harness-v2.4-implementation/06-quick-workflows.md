@@ -135,3 +135,7 @@ G2 완료는 실제 첫 어댑터 기준이다. 나머지 모델을 동시에 �
 초기 `workflow.Registry` 구현은 한 work Step을 가진 세 정의로 시작한다. 선택 planning Step 및 다중 Slice는 후속 정의에서 추가하며 settings 파일로 임의 실행 topology를 늘리지 않는다. inquiry는 추가 AI 평가자 0, 비규범 문서는 경량 평가자 1, 코드는 독립 평가자 2 및 required 기계 검사를 최소로 둔다. lean은 모델/effort/선택 스킬 비용을 줄이는 preset이며 이 하한을 제거하지 않는다.
 
 계획 시 Assessment에는 intent, 요구 명확성, 한 Slice 여부, 선언 경로, 비규범 확인, 위험 신호를 기록한다. 미확정 요구/위험이 있으면 경량 경로가 적격하다고 추정하지 않는다. 이 선언은 파일 시스템 차단이나 실제 결과 범위 검사 대신이 아니므로 후속 후보 수집에서 관측된 변경 경로도 대조한다. 문서 확장자만으로 정책/스킬을 비규범으로 판단하지 않는다.
+
+### inquiry의 완료 predicate
+
+조회는 형식적인 코드 검사나 A/B를 붙이지 않는다. completed WorkerReport는 `artifact.format`(text/markdown)과 `artifact.content`에 완전한 답변을 제공하고 evidence_refs에 출처 참조를 남긴다. 커널은 저장된 답변 본문과 보고서가 일치하고 실행 종료/정리·소유 조건을 만족하는지 확인해 answer_artifact_ready를 기록한다. 이 기록은 코드 품질 PASS가 아니며 원래 workflow=inquiry, goal=answer인 비변경 단계에서만 허용한다. 검증 원장과 terminal/post_run trigger는 공통 경로를 유지한다.

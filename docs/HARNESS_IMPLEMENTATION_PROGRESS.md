@@ -344,3 +344,11 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - 공통 source path 규칙으로 상대 경로/상위 탈출/Git metadata 대소문자 우회를 통일했다. 실제 Git diff는 base가 HEAD의 ancestor임을 확인하고 no-renames 경로 목록을 사용해 rename의 삭제/추가 양쪽을 모두 대조할 수 있게 한다.
 - 실제 rename 양쪽 경로와 한쪽만 허용한 범위 거부, 관련 없는 orphan 이력 거부, 승인 범위가 평가 입력 계약/prompt에도 보존되는 시나리오 Red→Green. focused Git/domain/planning/contextassembly/workflow 및 lint 통과.
 - 다음 단위는 이 관측을 실제 CandidateCollector에 연결하고 inquiry 답변 artifact 완료 경로를 분리한다. 선언 범위의 prompt 전달만으로 실제 결과 검사를 완료했다고 간주하지 않는다.
+
+### I06 inquiry 답변 artifact의 경량 완료
+
+- 초기 입력/계획을 실제 완료 경로에 대조하면서, inquiry는 checks/A/B가 없는데 기존 BeginVerification이 무조건 하나 이상 요구한다는 연결 공백을 확인했다. dummy 검사나 평가자를 추가하지 않고 answer 전용 predicate를 구현했다.
+- WorkerReport에 text/markdown ArtifactDelivery를 추가하고 inquiry 완료 입력(context-v4)에서 완전한 답변 본문을 요구한다. summary만 답변으로 추정하지 않는다. AcceptInquiry는 실제 저장 본문과 report artifact.content가 일치하는지, 종료/정리/소유, 원래 inquiry workflow와 answer goal, 비변경/추가 gate 없음 등을 확인한다.
+- 성공 시 같은 검증 원장에 answer_artifact_ready 사유를 기록하고 Step을 accepted로 전이한다. 이는 코드 품질/A/B 통과라는 주장이 아니며 GoalAnswer에만 적용한다. terminal·post_run intent는 기존 공통 경로를 사용한다.
+- 실제 SQLite/evidencefs의 한 Attempt→답변→Done→단일 후처리 트리거, 본문 치환 거부, 코드 workflow의 우회 거부, idempotent acceptance 시나리오 Red→Green. focused integration/domain/contextassembly/planning와 lint 통과.
+- 실제 CandidateCollector와 AI CLI는 아직 연결 전이다. 이 상태 전이 테스트의 fake executor/input 경계와 실제 공급/프로세스 인수는 구분한다.

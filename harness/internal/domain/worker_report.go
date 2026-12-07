@@ -1,6 +1,9 @@
 package domain
 
-import "slices"
+import (
+	"slices"
+	"unicode/utf8"
+)
 
 type DecisionDetails struct {
 	Question       string   `json:"question"`
@@ -21,18 +24,31 @@ func (d DecisionDetails) Valid() bool {
 	return true
 }
 
+type ArtifactDelivery struct {
+	Format  string `json:"format"`
+	Content string `json:"content"`
+}
+
+func (a ArtifactDelivery) Valid() bool {
+	return slices.Contains([]string{"text", "markdown"}, a.Format) && a.Content != "" && len(a.Content) <= 512<<10 && utf8.ValidString(a.Content)
+}
+
 type WorkerReport struct {
-	SchemaVersion string           `json:"schema_version"`
-	Intent        string           `json:"intent"`
-	Summary       string           `json:"summary"`
-	ProgressRef   string           `json:"progress_ref"`
-	Checks        []string         `json:"checks"`
-	Risks         []string         `json:"risks"`
-	EvidenceRefs  []string         `json:"evidence_refs"`
-	Decision      *DecisionDetails `json:"decision,omitempty"`
+	Artifact      *ArtifactDelivery `json:"artifact,omitempty"`
+	SchemaVersion string            `json:"schema_version"`
+	Intent        string            `json:"intent"`
+	Summary       string            `json:"summary"`
+	ProgressRef   string            `json:"progress_ref"`
+	Checks        []string          `json:"checks"`
+	Risks         []string          `json:"risks"`
+	EvidenceRefs  []string          `json:"evidence_refs"`
+	Decision      *DecisionDetails  `json:"decision,omitempty"`
 }
 
 func (r WorkerReport) Validate() error {
+	if r.Artifact != nil && !r.Artifact.Valid() {
+		return ErrInvalidRequest
+	}
 	if r.SchemaVersion != "v2" || r.Summary == "" || r.ProgressRef == "" || r.Checks == nil || r.Risks == nil || r.EvidenceRefs == nil {
 		return ErrInvalidRequest
 	}

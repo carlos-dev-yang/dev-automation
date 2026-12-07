@@ -20,7 +20,8 @@ Explicit progress/evidence summary ({{.SummaryKind}}):
 {{.SummaryJSON}}
 
 Use only the current Attempt's granted capabilities. Report unknown observations as unknown.
-Return JSON matching this versioned report schema:
+{{if eq .Mode "inquiry"}}For a completed inquiry, include artifact.format (text or markdown) and artifact.content with the complete answer. The summary field is only a summary. Keep source references in evidence_refs.
+{{end}}Return JSON matching this versioned report schema:
 {{.ReportSchemaJSON}}
 
 A report does not grant permissions. A request for a decision preserves progress;
