@@ -7,6 +7,8 @@ import (
 )
 
 type continuation struct {
+	PlanningContext  *domain.PlanningContext `json:"planning_context,omitempty"`
+	PlanningBody     string                  `json:"planning_body,omitempty"`
 	AcceptedProgress *domain.Candidate       `json:"accepted_progress,omitempty"`
 	PreviousAttempt  domain.AttemptID        `json:"previous_attempt"`
 	PreviousReport   string                  `json:"previous_report"`
@@ -30,31 +32,26 @@ func (c *Compiler) continuation(ctx context.Context, scope domain.InputScope) (*
 	if scope.Purpose == "evaluate" {
 		return c.acceptanceSummary(ctx, scope)
 	}
+	summary, err := c.progressSummary(ctx, scope)
+	if err != nil {
+		return nil, err
+	}
 	if scope.Purpose == "work" {
-		if scope.Progress == nil {
+		if scope.Progress == nil && scope.PlanningContext == nil {
 			return nil, nil
 		}
-		return c.saveContinuation(ctx, continuation{AcceptedProgress: scope.Progress}, "progress")
+		return c.saveContinuation(ctx, summary, "progress")
 	}
 	a := scope.Previous
 	if a == nil || a.RunID != scope.Run.ID || a.StepID != scope.Step.ID || a.PlanRevision != scope.Run.PlanRevision || a.Status != domain.AttemptExited || !a.CleanupComplete {
 		return nil, domain.ErrConflict
 	}
-	summary := continuation{AcceptedProgress: scope.Progress, PreviousAttempt: a.ID, PreviousReport: a.OutputRef}
+	summary.PreviousAttempt = a.ID
+	summary.PreviousReport = a.OutputRef
 	kind := "progress"
 	switch scope.Purpose {
 	case "decision_resume":
-		d := scope.Decision
-		if d == nil || d.RunID != scope.Run.ID || d.StepID != scope.Step.ID || d.PlanRevision != scope.Run.PlanRevision || d.AttemptID != a.ID || d.Status != "answered" || d.Answer == "" || !d.Details.Valid() {
-			return nil, domain.ErrConflict
-		}
-		summary.DecisionID = d.ID
-		summary.Decision = &d.Details
-		summary.Answer = d.Answer
-		summary.ProgressRef = d.ProgressRef
-		var err error
-		summary.Verification, err = c.failedContinuation(ctx, scope)
-		if err != nil {
+		if err := c.decisionContinuation(ctx, scope, &summary); err != nil {
 			return nil, err
 		}
 		kind = "decision"
@@ -117,4 +114,33 @@ func (c *Compiler) failedContinuation(ctx context.Context, scope domain.InputSco
 		return nil, domain.ErrConflict
 	}
 	return c.verificationSummary(ctx, *b)
+}
+
+func (c *Compiler) progressSummary(ctx context.Context, scope domain.InputScope) (continuation, error) {
+	summary := continuation{AcceptedProgress: scope.Progress, PlanningContext: scope.PlanningContext}
+	if scope.PlanningContext != nil {
+		raw, err := c.store.Read(ctx, scope.PlanningContext.Body)
+		if err != nil {
+			return summary, err
+		}
+		summary.PlanningBody = string(raw)
+	}
+	return summary, nil
+}
+
+func (c *Compiler) decisionContinuation(ctx context.Context, scope domain.InputScope, summary *continuation) error {
+	d := scope.Decision
+	if d == nil || d.RunID != scope.Run.ID || d.StepID != scope.Step.ID || d.PlanRevision != scope.Run.PlanRevision || d.AttemptID != scope.Previous.ID || d.Status != "answered" || d.Answer == "" || !d.Details.Valid() {
+		return domain.ErrConflict
+	}
+	summary.DecisionID = d.ID
+	summary.Decision = &d.Details
+	summary.Answer = d.Answer
+	summary.ProgressRef = d.ProgressRef
+	var err error
+	summary.Verification, err = c.failedContinuation(ctx, scope)
+	if err != nil {
+		return err
+	}
+	return nil
 }

@@ -26,7 +26,7 @@ func (c *Collector) capturePlan(ctx context.Context, r domain.CandidateCapture, 
 		return empty, err
 	}
 	if before.Dirty || len(before.Ignored) > 0 || r.Attempt.Dirty {
-		return domain.CandidateObservation{Dirty: true}, nil
+		return domain.CandidateObservation{Dirty: true, PlanningContext: r.PlanningContext}, nil
 	}
 	artifact, err := c.captureArtifact(ctx, r, "json", before.OID)
 	if err != nil {

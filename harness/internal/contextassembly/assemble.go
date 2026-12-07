@@ -25,15 +25,16 @@ type Summary struct {
 	Text []byte
 }
 type Request struct {
-	Progress   *domain.Candidate
-	Binding    *domain.ExecutionBinding
-	Contract   domain.ExecutionContract
-	Bundle     skillset.Bundle
-	Role       string
-	Capability domain.ExecutorCapability
-	Input      []byte
-	Summary    *Summary
-	Target     *domain.Target
+	PlanningContext *domain.PlanningContext
+	Progress        *domain.Candidate
+	Binding         *domain.ExecutionBinding
+	Contract        domain.ExecutionContract
+	Bundle          skillset.Bundle
+	Role            string
+	Capability      domain.ExecutorCapability
+	Input           []byte
+	Summary         *Summary
+	Target          *domain.Target
 }
 type PreparedInput struct {
 	Manifest         domain.ExecutionInputManifest
@@ -101,6 +102,9 @@ func validateRequest(r Request) (domain.RolePolicy, error) {
 	if (p.Mode == "evaluate" && r.Target == nil) || (r.Target != nil && !r.Target.Valid()) {
 		return p, domain.ErrInvalidRequest
 	}
+	if r.PlanningContext != nil && (p.Mode != "plan" || !r.PlanningContext.ValidFor(r.Binding)) {
+		return p, domain.ErrConflict
+	}
 	if !validProgress(r.Progress, r.Binding) {
 		return p, domain.ErrConflict
 	}
@@ -139,7 +143,7 @@ func Assemble(r Request) (PreparedInput, error) {
 	if err != nil {
 		return result, err
 	}
-	manifest := domain.ExecutionInputManifest{Progress: r.Progress, Source: r.Contract.Source.Clone(), SchemaVersion: "v2", AssemblerVersion: assemblerVersion, Template: contentRef([]byte(inputTemplate)), Contract: contentRef(contract), UserInput: r.Contract.Input, BundleID: r.Bundle.ID, Target: r.Target, Requested: policy, AdapterVersion: r.Capability.Version}
+	manifest := domain.ExecutionInputManifest{PlanningContext: r.PlanningContext, Progress: r.Progress, Source: r.Contract.Source.Clone(), SchemaVersion: "v2", AssemblerVersion: assemblerVersion, Template: contentRef([]byte(inputTemplate)), Contract: contentRef(contract), UserInput: r.Contract.Input, BundleID: r.Bundle.ID, Target: r.Target, Requested: policy, AdapterVersion: r.Capability.Version}
 	if r.Binding != nil {
 		binding := *r.Binding
 		manifest.Binding = &binding

@@ -58,6 +58,10 @@ func inputScope(ctx context.Context, tx ports.StateTx, step domain.Step, role, p
 			scope.Generation++
 		}
 	}
+	scope.PlanningContext, err = planningContext(ctx, tx, scope)
+	if err != nil {
+		return scope, err
+	}
 	if err := readContinuation(ctx, tx, &scope); err != nil {
 		return scope, err
 	}
@@ -141,6 +145,11 @@ func (s *Service) prepareEvaluatorInputs(ctx context.Context, batch domain.Evalu
 func (s *Service) prepareScopedInput(ctx context.Context, scope domain.InputScope) (domain.ReadyInput, error) {
 	bounded, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
+	if scope.PlanningContext != nil {
+		if err := s.verifyCandidateEvidence(bounded, scope.PlanningContext.Candidate); err != nil {
+			return domain.ReadyInput{}, err
+		}
+	}
 	if scope.Progress != nil {
 		if err := s.verifyCandidateEvidence(bounded, *scope.Progress); err != nil {
 			return domain.ReadyInput{}, err

@@ -30,6 +30,9 @@ func Persist(ctx context.Context, store ports.EvidenceStore, request Request) (d
 	if err := verifyProgress(ctx, store, request.Progress); err != nil {
 		return domain.ArtifactRef{}, err
 	}
+	if err := verifyPlanningContext(ctx, store, request.PlanningContext); err != nil {
+		return domain.ArtifactRef{}, err
+	}
 	prepared, err := Assemble(request)
 	if err != nil {
 		return domain.ArtifactRef{}, err
@@ -108,8 +111,11 @@ func Load(ctx context.Context, store ports.EvidenceStore, ref domain.ArtifactRef
 	return prepared, nil
 }
 func loadRequest(ctx context.Context, store ports.EvidenceStore, m domain.ExecutionInputManifest, cap domain.ExecutorCapability) (Request, error) {
-	request := Request{Progress: m.Progress, Binding: m.Binding, Role: m.Requested.Role, Capability: cap, Target: m.Target}
+	request := Request{PlanningContext: m.PlanningContext, Progress: m.Progress, Binding: m.Binding, Role: m.Requested.Role, Capability: cap, Target: m.Target}
 	if err := verifyProgress(ctx, store, m.Progress); err != nil {
+		return request, err
+	}
+	if err := verifyPlanningContext(ctx, store, m.PlanningContext); err != nil {
 		return request, err
 	}
 	if m.SchemaVersion != "v2" || m.AssemblerVersion != assemblerVersion || m.AdapterVersion != cap.Version {
@@ -173,6 +179,18 @@ func verifyProgress(ctx context.Context, store ports.EvidenceStore, progress *do
 		return nil
 	}
 	for _, ref := range []domain.ArtifactRef{progress.Manifest, progress.Report} {
+		if err := store.Verify(ctx, ref); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func verifyPlanningContext(ctx context.Context, store ports.EvidenceStore, p *domain.PlanningContext) error {
+	if p == nil {
+		return nil
+	}
+	for _, ref := range []domain.ArtifactRef{p.Body, p.Candidate.Manifest, p.Candidate.Report} {
 		if err := store.Verify(ctx, ref); err != nil {
 			return err
 		}

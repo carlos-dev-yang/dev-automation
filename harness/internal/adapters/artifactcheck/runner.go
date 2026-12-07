@@ -19,6 +19,11 @@ func BlueprintSpec() domain.CheckSpec {
 	return domain.CheckSpec{ID: "blueprint-schema", Version: "1", Command: "harness.blueprint", Args: []string{}, TimeoutMillis: 1000, Required: true, DefinitionHash: hex.EncodeToString(sum[:])}
 }
 
+func FrameSpec() domain.CheckSpec {
+	sum := sha256.Sum256([]byte("harness.frame:frame-v1:bounded-planning-input-v1"))
+	return domain.CheckSpec{ID: "frame-schema", Version: "1", Command: "harness.frame", Args: []string{}, TimeoutMillis: 1000, Required: true, DefinitionHash: hex.EncodeToString(sum[:])}
+}
+
 type Runner struct{ store ports.EvidenceStore }
 
 func New(store ports.EvidenceStore) *Runner { return &Runner{store: store} }
@@ -39,15 +44,19 @@ func (r *Runner) check(ctx context.Context, req domain.CheckExecution) (domain.C
 	if err := ctx.Err(); err != nil {
 		return empty, err
 	}
-	verdict, reason := domain.Pass, "blueprint_structure_valid"
+	kind := "blueprint"
+	if req.Spec.Command == "harness.frame" {
+		kind = "frame"
+	}
+	verdict, reason := domain.Pass, kind+"_structure_valid"
 	layout := workflow.BlueprintLayout{}
 	raw, err := r.store.Read(ctx, req.Blueprint.Body)
 	if err != nil {
-		verdict, reason = domain.Error, "blueprint_body_unavailable"
+		verdict, reason = domain.Error, kind+"_body_unavailable"
 	} else {
-		_, layout, err = workflow.ParseBlueprint(raw, req.Blueprint.Boundary)
+		layout, err = checkPlanningBody(raw, req)
 		if err != nil {
-			verdict, reason = domain.Fail, "blueprint_contract_invalid"
+			verdict, reason = domain.Fail, kind+"_contract_invalid"
 		}
 	}
 	if err != nil && !errors.Is(err, domain.ErrInvalidRequest) && verdict != domain.Error {
@@ -86,8 +95,17 @@ func (r *Runner) check(ctx context.Context, req domain.CheckExecution) (domain.C
 
 // Validate rejects unsupported definitions without issuing external or durable effects.
 func (r *Runner) Validate(req domain.CheckExecution) error {
-	if r.store == nil || req.AdvisoryID != "" || req.OperationKey == "" || req.BatchID == "" || !reflect.DeepEqual(req.Spec, BlueprintSpec()) || req.Blueprint == nil || !req.Blueprint.Boundary.Valid() || !req.Target.Valid() || req.Target.Kind != domain.TargetArtifact || req.Target.Artifact.ID != req.Blueprint.Body.ID || req.Target.Artifact.ContentHash != req.Blueprint.Body.Hash {
+	if r.store == nil || req.AdvisoryID != "" || req.OperationKey == "" || req.BatchID == "" || (!reflect.DeepEqual(req.Spec, BlueprintSpec()) && !reflect.DeepEqual(req.Spec, FrameSpec())) || req.Blueprint == nil || !req.Blueprint.Boundary.Valid() || !req.Target.Valid() || req.Target.Kind != domain.TargetArtifact || req.Target.Artifact.ID != req.Blueprint.Body.ID || req.Target.Artifact.ContentHash != req.Blueprint.Body.Hash {
 		return domain.ErrUnsupported
 	}
 	return nil
+}
+
+func checkPlanningBody(raw []byte, req domain.CheckExecution) (workflow.BlueprintLayout, error) {
+	if req.Spec.Command == "harness.frame" {
+		_, err := workflow.ParseFrame(raw, req.Blueprint.Boundary)
+		return workflow.BlueprintLayout{}, err
+	}
+	_, layout, err := workflow.ParseBlueprint(raw, req.Blueprint.Boundary)
+	return layout, err
 }

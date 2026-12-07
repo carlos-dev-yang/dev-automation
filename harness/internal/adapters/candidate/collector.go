@@ -70,7 +70,7 @@ func (c *Collector) inputContract(ctx context.Context, r domain.CandidateCapture
 	if err != nil {
 		return contract, err
 	}
-	if !reflect.DeepEqual(r.Progress, loaded.Manifest.Progress) {
+	if !reflect.DeepEqual(r.Progress, loaded.Manifest.Progress) || !r.PlanningContext.Equal(loaded.Manifest.PlanningContext) {
 		return contract, domain.ErrConflict
 	}
 	b := loaded.Manifest.Binding
@@ -100,7 +100,7 @@ func (c *Collector) captureAnswer(ctx context.Context, r domain.CandidateCapture
 	return c.captureArtifact(ctx, r, "", "")
 }
 func (c *Collector) captureArtifact(ctx context.Context, r domain.CandidateCapture, format, sourceOID string) (domain.CandidateObservation, error) {
-	observation := domain.CandidateObservation{OwnershipKnown: true}
+	observation := domain.CandidateObservation{OwnershipKnown: true, PlanningContext: r.PlanningContext}
 	report, valid, err := c.report(ctx, r)
 	if err != nil {
 		return observation, err
@@ -197,24 +197,25 @@ func (c *Collector) storeBytes(ctx context.Context, raw []byte) (domain.Artifact
 }
 func (c *Collector) manifest(ctx context.Context, r domain.CandidateCapture, o domain.CandidateObservation, paths []string, format, sourceOID string) (domain.ArtifactRef, error) {
 	raw, err := domain.EncodeStrict(struct {
-		ObservedSourceOID string                `json:"observed_source_oid,omitempty"`
-		Progress          *domain.Candidate     `json:"progress,omitempty"`
-		ChangeBaseOID     string                `json:"change_base_oid,omitempty"`
-		Source            *domain.SourceBinding `json:"source,omitempty"`
-		SchemaVersion     string                `json:"schema_version"`
-		RunID             domain.RunID          `json:"run_id"`
-		StepID            domain.StepID         `json:"step_id"`
-		AttemptID         domain.AttemptID      `json:"attempt_id"`
-		PlanHash          string                `json:"plan_hash"`
-		Generation        int64                 `json:"generation"`
-		Target            domain.Target         `json:"target"`
-		Input             domain.ArtifactRef    `json:"input"`
-		Report            domain.ArtifactRef    `json:"report"`
-		Body              domain.ArtifactRef    `json:"body"`
-		TranscriptRef     string                `json:"transcript_ref"`
-		ChangedPaths      []string              `json:"changed_paths"`
-		Format            string                `json:"format"`
-	}{sourceOID, r.Progress, changeBase(r), r.Plan.Source.Clone(), "v2", r.Run.ID, r.Step.ID, r.Attempt.ID, r.Plan.ContractHash, r.Attempt.Generation, o.Target, r.Input, r.Report, o.Body, r.Attempt.TranscriptRef, paths, format})
+		PlanningContext   *domain.PlanningContext `json:"planning_context,omitempty"`
+		ObservedSourceOID string                  `json:"observed_source_oid,omitempty"`
+		Progress          *domain.Candidate       `json:"progress,omitempty"`
+		ChangeBaseOID     string                  `json:"change_base_oid,omitempty"`
+		Source            *domain.SourceBinding   `json:"source,omitempty"`
+		SchemaVersion     string                  `json:"schema_version"`
+		RunID             domain.RunID            `json:"run_id"`
+		StepID            domain.StepID           `json:"step_id"`
+		AttemptID         domain.AttemptID        `json:"attempt_id"`
+		PlanHash          string                  `json:"plan_hash"`
+		Generation        int64                   `json:"generation"`
+		Target            domain.Target           `json:"target"`
+		Input             domain.ArtifactRef      `json:"input"`
+		Report            domain.ArtifactRef      `json:"report"`
+		Body              domain.ArtifactRef      `json:"body"`
+		TranscriptRef     string                  `json:"transcript_ref"`
+		ChangedPaths      []string                `json:"changed_paths"`
+		Format            string                  `json:"format"`
+	}{r.PlanningContext, sourceOID, r.Progress, changeBase(r), r.Plan.Source.Clone(), "v2", r.Run.ID, r.Step.ID, r.Attempt.ID, r.Plan.ContractHash, r.Attempt.Generation, o.Target, r.Input, r.Report, o.Body, r.Attempt.TranscriptRef, paths, format})
 	if err != nil {
 		return domain.ArtifactRef{}, err
 	}

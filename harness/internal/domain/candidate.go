@@ -1,13 +1,14 @@
 package domain
 
 type CandidateObservation struct {
-	Progress       *Candidate  `json:"progress,omitempty"`
-	Body           ArtifactRef `json:"body"`
-	Target         Target      `json:"target"`
-	Manifest       ArtifactRef `json:"manifest"`
-	Report         ArtifactRef `json:"report"`
-	Dirty          bool        `json:"dirty"`
-	OwnershipKnown bool        `json:"ownership_known"`
+	PlanningContext *PlanningContext `json:"planning_context,omitempty"`
+	Progress        *Candidate       `json:"progress,omitempty"`
+	Body            ArtifactRef      `json:"body"`
+	Target          Target           `json:"target"`
+	Manifest        ArtifactRef      `json:"manifest"`
+	Report          ArtifactRef      `json:"report"`
+	Dirty           bool             `json:"dirty"`
+	OwnershipKnown  bool             `json:"ownership_known"`
 }
 type Candidate struct {
 	StepID       StepID      `json:"step_id"`

@@ -63,7 +63,7 @@ func acceptedProgressBatch(ctx context.Context, tx ports.StateTx, step domain.St
 	}
 	return nil
 }
-func recheckProgress(ctx context.Context, tx ports.StateTx, x executionState, observed *domain.Candidate) error {
+func recheckCaptureContext(ctx context.Context, tx ports.StateTx, x executionState, observed domain.CandidateObservation) error {
 	plan, err := tx.ReadPlan(ctx, x.run.ID, x.run.PlanRevision)
 	if err != nil {
 		return err
@@ -72,7 +72,14 @@ func recheckProgress(ctx context.Context, tx ports.StateTx, x executionState, ob
 	if err != nil {
 		return err
 	}
-	if !reflect.DeepEqual(progress, observed) {
+	if !reflect.DeepEqual(progress, observed.Progress) {
+		return domain.ErrConflict
+	}
+	planning, err := planningContext(ctx, tx, domain.InputScope{Step: x.step, Plan: plan.Plan, Purpose: x.attempt.Purpose})
+	if err != nil {
+		return err
+	}
+	if !planning.Equal(observed.PlanningContext) {
 		return domain.ErrConflict
 	}
 	return nil

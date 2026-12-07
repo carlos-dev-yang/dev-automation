@@ -23,6 +23,11 @@ func (d *CandidateDriver) Capture(ctx context.Context, id domain.AttemptID) erro
 	}
 	work, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
+	if request.PlanningContext != nil {
+		if err := d.service.verifyCandidateEvidence(work, request.PlanningContext.Candidate); err != nil {
+			return err
+		}
+	}
 	if request.Progress != nil {
 		if err := d.service.verifyCandidateEvidence(work, *request.Progress); err != nil {
 			return err
@@ -56,6 +61,10 @@ func (d *CandidateDriver) request(ctx context.Context, id domain.AttemptID) (dom
 		}
 		r.Run, r.Step, r.Attempt, r.Plan = x.run, x.step, x.attempt, plan.Plan
 		r.Progress, err = acceptedProgress(ctx, tx, x.step, plan.Plan)
+		if err != nil {
+			return err
+		}
+		r.PlanningContext, err = planningContext(ctx, tx, domain.InputScope{Step: x.step, Plan: plan.Plan, Purpose: x.attempt.Purpose})
 		if err != nil {
 			return err
 		}

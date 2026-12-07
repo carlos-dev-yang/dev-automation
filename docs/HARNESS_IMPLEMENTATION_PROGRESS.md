@@ -18,7 +18,7 @@
 | P0 / I00 | 기본 계약·리뷰 교정 완료, DTO/포트는 소비 단위에서 확장 | 전이·후보/증거·취소 우선·goal·검증 fan-in 순수 계약 |
 | P1 / I01~I05·I13 fake | 진행 | 실제 SQLite 접수/claim/CAS·예산·재시작·결정·증거·후처리 |
 | P2 / I03~I07·I13 | 부분 구현 | 프로세스/워크트리/스킬/CLI·HTTP·MCP·실제 provider/머지 capability별 검증 |
-| P3 / I08 | 순수 계약 착수, 실행 미연결 | Blueprint 기계 검증/직렬 의존 순서/국소 영향 closure |
+| P3 / I08 | 기반 계약·후보/검증 연결, production 실행 미연결 | Frame/Blueprint 기계 검증·artifact 후보/gate·인정 진전 delta·계획 본문 인계 |
 | P4 / I09 | 미착수 | 원인·사례·승인 발행/활성화 |
 | P5 / I10 | 미착수 | 동일 접수·질문·결과의 채널 연결 |
 
@@ -817,3 +817,11 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - `5b3ac78`에서 `bash scripts/verify-go.sh full` 최종 exit 0 확인. 23개 스킬, lint/vet, 실제 SQL/exec 금지 반례, staged 선택기/rename hook 반례, 전체 race(app 122.5초/integration 106.4초/workspace 92.8초/planning 84.3초), build, JSON/스킬 fuzz, 실제 바이너리 preview smoke 통과. 실제 유료 AI·원격 인수·dev-feature 자동 실행 완료와는 구분한다.
 - 독립 리뷰 P2 수용: native runner가 존재해도 미지원 version/hash/args는 beginCheck 후 거절되어 영구 executing이 될 수 있었다. 세 경우 모두 실제 SQLite에서 Red 재현했다. 전용 ArtifactCheckRunner 포트가 부수 효과 없는 Validate를 필수 제공하고 CheckDriver가 발급 전에 호출한다. 실제 계산/복구의 검증도 유지한다.
 - 반례 Green은 오류 반환뿐 아니라 effect가 pending으로 남고 owner 취소가 cancelled terminal에 도달함을 확인한다. 관련 integration race/lint와 단계 hook을 수행하며 전체 phase 검사를 다시 돌리지 않는다.
+
+### P3-F: Frame 계약과 고정 계획 본문 인계
+
+- native 사전 검증 교정 `6c27814` 독립 리뷰에서 이전 지적 해결·추가 핵심 문제 없음.
+- Frame DTO/검사·PlanningContext API 부재 Red→Green. Frame native 검사는 현재 Run/revision, 목표/인수 조건, 미결 없음만 확인한다. 의미 품질이나 승인까지 문자열 검사로 대체하지 않는다. 기존 순수 artifact runner와 effect를 재사용한다.
+- 실제 SQLite/evidencefs에서 Frame 인수→본문 유실 시 다음 claim 차단→복원 후 Blueprint input 준비→고정 본문/후보 동일성→수집 시 context 누락 거부를 확인했다. Frame 검사로 추가 AI Attempt를 만들지 않으며 실제 작업자 두 번만 발급한다.
+- PlanningContext는 immutable manifest에 고정되고 복원 시 본문/manifest/report 증거를 확인한다. 공개 본문은 compiler의 구조화된 진행 요약에 담고 이전 세션/평가자 입력을 전달하지 않는다. 다른 revision·유실 본문·누락 수집 context 반례와 실제 요약 본문 보존을 테스트했다.
+- 영향 integration/workflow/contextassembly/planning/candidate race와 lint를 수행한다. Frame/Blueprint production compiler, Gate 0의 전체 계획 검토 범위·승인, dynamic Slice Plan/회복 및 daemon 활성화는 아직 다음 단위다. 자동 실행을 먼저 열지 않는다.

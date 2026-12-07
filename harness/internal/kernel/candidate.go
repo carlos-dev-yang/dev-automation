@@ -30,7 +30,7 @@ func (s *Service) CaptureCandidate(ctx context.Context, id domain.AttemptID, o d
 		if err := checkLease(ctx, tx, x.attempt); err != nil {
 			return err
 		}
-		if err := recheckProgress(ctx, tx, x, o.Progress); err != nil {
+		if err := recheckCaptureContext(ctx, tx, x, o); err != nil {
 			return err
 		}
 		if !o.OwnershipKnown {

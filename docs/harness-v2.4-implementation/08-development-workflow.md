@@ -29,6 +29,10 @@ Frame/Blueprint는 plan Step, 각 Slice는 work Step으로 저장한다. Gate 0�
 
 ## 3. Blueprint 최소 schema
 
+Frame의 최초 typed 계약은 `frame-v1`이다. `run_id`, `plan_revision`, `goals`, `acceptance_criteria`, `constraints`, `unresolved_decisions`를 보관한다. `harness.frame` native 검사는 identity·비어 있지 않은 목표/인수 조건·미결 결정 없음과 크기 제한만 확인한다. 내용의 적절성이나 사용자 승인을 추론하지 않는다. 미결 사항은 plan worker의 needs_decision 경로로 보내고, Frame 인수는 Blueprint 작성의 입력 준비일 뿐이다.
+
+Blueprint 작성 입력에는 앞선 accepted plan Step의 `PlanningContext`(후보와 고정 본문 ref)를 연결한다. 같은 Run/revision·완료된 PASS batch·원래 producer 종료/회수·workspace를 확인하고 본문 증거를 검증한 뒤 claim한다. 공개 본문을 구조화된 진행 요약에 넣으며 이전 에이전트 대화나 평가자 비공개 입력을 넘기지 않는다. immutable input 복원과 후보 수집/저장에서도 같은 planning context를 확인한다. 이 입력 연결은 Gate 0의 최종 검토에 필요한 Frame/Blueprint 범위 연결을 자동 충족했다고 보지 않는다.
+
 ```text
 Blueprint:
   version, run_id, plan_revision, goals, non_goals

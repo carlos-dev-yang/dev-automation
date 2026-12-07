@@ -119,7 +119,7 @@ func (c *Compiler) Prepare(ctx context.Context, scope domain.InputScope) (domain
 	if scope.Batch != nil {
 		binding.BatchID = scope.Batch.ID
 	}
-	request := contextassembly.Request{Progress: scope.Progress, Binding: &binding, Contract: contract, Role: scope.Role, Capability: c.capabilities[role.Adapter]}
+	request := contextassembly.Request{PlanningContext: scope.PlanningContext, Progress: scope.Progress, Binding: &binding, Contract: contract, Role: scope.Role, Capability: c.capabilities[role.Adapter]}
 	request.Input, err = c.store.Read(ctx, p.Input)
 	if err != nil {
 		return domain.ReadyInput{}, err
