@@ -78,6 +78,9 @@ func (m *Manager) Start(ctx context.Context, spec Spec) (StartResult, error) {
 		return StartResult{Outcome: "not_started"}, err
 	}
 	id := operationID(spec.OperationKey)
+	if _, err := m.root.Lstat("retired/" + id + ".json"); !errors.Is(err, os.ErrNotExist) {
+		return StartResult{Outcome: "unknown", Handle: Handle{ID: id}}, errors.Join(domain.ErrConflict, err)
+	}
 	if err := m.root.Mkdir(id, 0700); err != nil {
 		return StartResult{Outcome: "unknown", Handle: Handle{ID: id}}, errors.Join(domain.ErrConflict, err)
 	}

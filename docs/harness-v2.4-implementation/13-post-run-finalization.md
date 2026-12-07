@@ -111,6 +111,8 @@ resources에는 `owner_run_id/operation`, `ownership=exclusive/shared/borrowed`,
 
 어댑터는 현재 필요한 Git/workspace/evidence 제거·보존 메서드만 제공한다. Docker는 provider 도입 시에만 어댑터를 추가한다. 범용 플러그인 registry나 shell cleanup 스크립트 실행기를 만들지 않는다. Context는 terminal Run의 취소된 작업 context가 아니라 daemon 소유의 유한 관리 context를 사용한다.
 
+로컬 CLI의 `RuntimeCleaner`는 원장의 runtime resource와 실제 Attempt의 입력·보고·transcript 참조를 함께 받는다. 이 증거와 프로세스 종료/출력 회수를 확인한 뒤 정확한 operation 디렉터리만 제거한다. 삭제 의도와 완료 영수증은 제거 대상 밖에 두며, 원래 디렉터리의 device/inode·operation·owner token을 보존한다. 재시작 후 경로가 재사용됐으면 새 자원을 삭제하지 않는다. 명시된 파일과 비어 있는 전용 cwd만 제거하며 미등록 파일·심볼릭 링크·비어 있지 않은 cwd는 보류한다. 삭제된 operation의 Start 재호출은 거부한다. 미실행 자원의 부재는 커널에 저장된 not_started 확인이 있을 때만 수용한다. 영수증과 증거는 보존 자산이며 일회성 실행 디렉터리와 구분한다.
+
 ReadRun에 `finalization.status, removed/pending counts, blocker, retained result refs`를 추가한다. 사용자 명령 `run cleanup status|retry`는 같은 API 서비스로 연결하고 worker 토큰에는 허용하지 않는다. CLI부터 제공하며 채팅 구현을 기다리지 않는다. 완료 이벤트, 정리 완료 이벤트, 조치 필요 이벤트는 구분하고 반복 retry 로그마다 사용자에게 알리지 않는다.
 
 ## 9. 구현 Slice·인수

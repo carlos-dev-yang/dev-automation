@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -192,12 +193,57 @@ func TestLocalExecutorConsumesApprovedInputAndCollectsBoundedProcessEvidence(t *
 			if err != nil || strings.Contains(string(transcript), "ephemeral-token") {
 				t.Fatal("transcript missing or token persisted")
 			}
+			if scenario == "answer" {
+				resource := *request.Runtime
+				resource.State = "retiring"
+				cleanup := domain.RuntimeCleanup{Resource: resource, Attempt: domain.Attempt{ID: id.AttemptID, RunID: run.ID, Status: domain.AttemptExited, CleanupComplete: true, StartOutcome: "started", Handle: id.Handle, InputRef: ready.Manifest.ID, OutputRef: collected.Output.ID, TranscriptRef: collected.Transcript.ID}, Input: ready.Manifest, Output: collected.Output, Transcript: collected.Transcript}
+				userFile := filepath.Join(resource.Runtime.Path, "user-data")
+				if err := os.WriteFile(userFile, []byte("unregistered"), 0600); err != nil {
+					t.Fatal(err)
+				}
+				if err := executor.RemoveRuntime(ctx, cleanup); err == nil {
+					t.Fatal("unregistered runtime file discarded")
+				}
+				if _, err := os.Stat(userFile); err != nil {
+					t.Fatal("user data lost")
+				}
+				if err := os.Remove(userFile); err != nil {
+					t.Fatal(err)
+				}
+				if err := executor.RemoveRuntime(ctx, cleanup); err != nil {
+					t.Fatal(err)
+				}
+				if replay, err := executor.Start(ctx, request); err == nil || replay.Outcome != "unknown" {
+					t.Fatal("retired operation respawned")
+				}
+				if _, err := os.Lstat(resource.Runtime.Path); !os.IsNotExist(err) {
+					t.Fatal("execution directory retained")
+				}
+				if _, err := manager.Lookup(ctx, id.OperationKey); !os.IsNotExist(err) {
+					t.Fatal("duplicate process output retained")
+				}
+				if err := executor.RemoveRuntime(ctx, cleanup); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.Mkdir(resource.Runtime.Path, 0700); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(userFile, []byte("new occupant"), 0600); err != nil {
+					t.Fatal(err)
+				}
+				if err := executor.RemoveRuntime(ctx, cleanup); err == nil {
+					t.Fatal("recreated path removed")
+				}
+				if _, err := os.Stat(userFile); err != nil {
+					t.Fatal("replacement occupant lost")
+				}
+			}
 		})
 	}
 }
 
 func TestLocalExecutorRequiresPositiveNonExecutionProof(t *testing.T) {
-	_, evidence, _, cap, _ := fixture(t)
+	compiler, evidence, run, cap, _ := fixture(t)
 	manager, err := process.Open(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -216,5 +262,25 @@ func TestLocalExecutorRequiresPositiveNonExecutionProof(t *testing.T) {
 	result, err := executor.Collect(context.Background(), id)
 	if err != nil || !result.CleanupComplete || !result.Output.Valid() {
 		t.Fatalf("proven unstarted cancellation stuck: %+v %v", result, err)
+	}
+	ctx := context.Background()
+	plan, err := compiler.Compile(ctx, run, workflow.Assessment{Intent: "inquiry", RequirementsClear: true}, "lean", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	run.Status = domain.RunActive
+	input, err := compiler.Prepare(ctx, domain.InputScope{Run: run, Plan: plan, Step: domain.Step{ID: "step", RunID: run.ID, PlanRevision: 1, Spec: plan.Steps[0]}, Role: "reader", Purpose: "work"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	spec, err := executor.DescribeRuntime(domain.StartRequest{AttemptID: id.AttemptID, OperationKey: id.OperationKey})
+	if err != nil {
+		t.Fatal(err)
+	}
+	spec.OwnerToken = "never-spawned-owner"
+	resource := domain.Resource{ID: "execution:" + string(id.AttemptID), OwnerRunID: run.ID, Kind: "local_execution", Ownership: "exclusive", CleanupPhase: "post_run", State: "retiring", Runtime: &spec}
+	cleanup := domain.RuntimeCleanup{Resource: resource, Attempt: domain.Attempt{ID: id.AttemptID, RunID: run.ID, Status: domain.AttemptExited, StartOutcome: "not_started", CleanupComplete: true, InputRef: input.Manifest.ID, OutputRef: result.Output.ID, TranscriptRef: result.Transcript.ID}, Input: input.Manifest, Output: result.Output, Transcript: result.Transcript}
+	if err := executor.RemoveRuntime(ctx, cleanup); err != nil {
+		t.Fatalf("unstarted runtime cleanup blocked: %v", err)
 	}
 }

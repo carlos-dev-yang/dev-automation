@@ -22,6 +22,7 @@ import (
 )
 
 type Process interface {
+	RemoveOperation(context.Context, string, process.Handle) error
 	Start(context.Context, process.Spec) (process.StartResult, error)
 	Lookup(context.Context, string) (process.Handle, error)
 	RecoverIdentity(context.Context, string, process.Handle) (process.Handle, error)
@@ -92,6 +93,9 @@ func (e *Executor) Start(ctx context.Context, request domain.StartRequest) (doma
 	notStarted := domain.StartObservation{Outcome: "not_started"}
 	if !validIdentity(domain.ExecutionIdentity{AttemptID: request.AttemptID, OperationKey: request.OperationKey}) {
 		return notStarted, domain.ErrInvalidRequest
+	}
+	if _, err := e.root.Lstat("retired/" + operationID(request.OperationKey) + ".json"); !errors.Is(err, os.ErrNotExist) {
+		return domain.StartObservation{Outcome: "unknown"}, errors.Join(domain.ErrConflict, err)
 	}
 	if _, err := e.root.Lstat(operationID(request.OperationKey)); !errors.Is(err, os.ErrNotExist) {
 		return domain.StartObservation{Outcome: "unknown"}, errors.Join(domain.ErrConflict, err)

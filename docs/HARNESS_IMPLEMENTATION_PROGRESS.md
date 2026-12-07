@@ -397,3 +397,9 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - AgentExecutor.DescribeRuntime은 I/O 없이 생성 위치/operation identity를 설명한다. 커널은 별도 owner token과 현재 start effect를 묶어 creating resource를 저장한 뒤 Start를 호출한다. 임시 자원 식별은 로컬 실행 marker에도 보존하며 일회 worker 인증 토큰과 구분한다.
 - 실제 SQLite 시나리오 Red는 spawn 시점에 runtime 소유 행이 없음을 재현했다. Green에서는 Start callback 이전에 같은 Run/effect의 자원 행을 확인한다. 기존 resource migration을 적용한 임시 DB를 재오픈해 worktree owner/spec/version·reservation generation이 그대로 유지됨도 확인했다.
 - focused integration/planning/SQLite 및 lint Green. 현재 원장/생성 연결까지이며 실제 임시 파일 제거·전체 후처리 complete 판정은 계속 구현 중이다. 운영 DB는 변경하지 않았다.
+
+### 실제 CLI 임시 자원의 멱등 제거
+
+- RuntimeCleaner는 실제 보존된 input/report/transcript와 종료·출력 회수 증거를 대조한다. process operation과 local execution 디렉터리의 삭제 의도/완료를 밖의 영수증에 기록하고 device/inode를 확인한다. 미등록 파일이나 새로 생긴 디렉터리를 재귀 삭제하지 않는다. 이미 삭제한 operation은 재실행할 수 없다.
+- 실제 CLI helper 시나리오를 확장해 미등록 파일 보존 → 해소 후 디렉터리 제거 → 중복 제거 → 같은 경로의 새 데이터 보존을 검증했다. 미실행 자원은 확정된 not_started와 실제 부재가 있어야만 정리된다. 이 경로의 최초 Red는 없던 execution marker를 필수로 읽는 오류였으며 양성 미실행 증거와 모호한 부분 생성을 구분해 교정했다.
+- 전체 기계 검증 `bash scripts/verify-go.sh full` Green: lint/경계 차단/race/build/fuzz/실제 binary preview smoke. 현재 실제 테스트는 임시 OS/Git 자원과 CLI helper이며 유료 모델 호출은 하지 않았다. 다음은 terminal 후처리 원장에 이 primitive들을 연결하는 작업이다. 자동 후처리 조립·daemon은 아직 미완료다.
