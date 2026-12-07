@@ -206,6 +206,9 @@ func (s *Service) RecordStopped(ctx context.Context, id domain.AttemptID) error 
 	})
 }
 func (s *Service) RecordCollected(ctx context.Context, id domain.AttemptID, result domain.CollectedResult) error {
+	if result.ObservedSubmission != nil && (result.ObservedSubmission.Validate() != nil || result.ObservedSubmission.ReportRef != result.OutputRef) {
+		return domain.ErrInvalidRequest
+	}
 	return s.store.Transact(ctx, func(tx ports.StateTx) error {
 		x, err := readExecution(ctx, tx, id)
 		if err != nil {
@@ -236,6 +239,7 @@ func (s *Service) RecordCollected(ctx context.Context, id domain.AttemptID, resu
 		x.attempt.Status = domain.AttemptExited
 		x.attempt.CleanupComplete = true
 		x.attempt.OutputRef = result.OutputRef
+		x.attempt.TranscriptRef = result.TranscriptRef
 		x.attempt.Dirty = result.Dirty
 		x.attempt.ExitCode = result.ExitCode
 		if err := tx.WriteAttempt(ctx, x.attempt, domain.AttemptCollecting); err != nil {
@@ -263,32 +267,7 @@ func (s *Service) RecordCollected(ctx context.Context, id domain.AttemptID, resu
 		if err := tx.WriteBudget(ctx, x.run.ID, b); err != nil {
 			return err
 		}
-		if !x.current() || x.run.CancelRequested {
-			return nil
-		}
-		if err := s.resumeCollection(ctx, tx, &x); err != nil {
-			return err
-		}
-		if x.run.Status != domain.RunActive {
-			return nil
-		}
-		if err := restoreWorkspace(ctx, tx, x.attempt); err != nil {
-			return err
-		}
-		if x.attempt.BatchID != "" {
-			return nil
-		}
-		receipt, err := tx.SubmissionForAttempt(ctx, id)
-		if errors.Is(err, domain.ErrNotFound) {
-			return s.implicitSubmission(ctx, tx, x)
-		}
-		if err != nil {
-			return err
-		}
-		if receipt.Submission.Kind == "needs_decision" {
-			return s.collectedDecision(ctx, tx, x)
-		}
-		return nil // Candidate capture/verification is a separate durable next action (I05).
+		return s.advanceCollected(ctx, tx, x, result.ObservedSubmission)
 	})
 }
 func (s *Service) implicitSubmission(ctx context.Context, tx ports.StateTx, x executionState) error {
@@ -343,4 +322,36 @@ func (s *Service) resumeCollection(ctx context.Context, tx ports.StateTx, x *exe
 	}
 	x.step.Version++
 	return nil
+}
+
+func (s *Service) advanceCollected(ctx context.Context, tx ports.StateTx, x executionState, observed *domain.Submission) error {
+	if !x.current() || x.run.CancelRequested {
+		return nil
+	}
+	if err := s.resumeCollection(ctx, tx, &x); err != nil {
+		return err
+	}
+	if x.run.Status != domain.RunActive {
+		return nil
+	}
+	if err := restoreWorkspace(ctx, tx, x.attempt); err != nil {
+		return err
+	}
+	if x.attempt.BatchID != "" {
+		return nil
+	}
+	if err := recordObservedSubmission(ctx, tx, x, observed); err != nil {
+		return err
+	}
+	receipt, err := tx.SubmissionForAttempt(ctx, x.attempt.ID)
+	if errors.Is(err, domain.ErrNotFound) {
+		return s.implicitSubmission(ctx, tx, x)
+	}
+	if err != nil {
+		return err
+	}
+	if receipt.Submission.Kind == "needs_decision" {
+		return s.collectedDecision(ctx, tx, x)
+	}
+	return s.implicitSubmission(ctx, tx, x) // Candidate capture/verification is a separate durable next action.
 }

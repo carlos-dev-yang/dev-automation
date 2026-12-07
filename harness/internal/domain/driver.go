@@ -18,6 +18,7 @@ type Observation struct {
 	Handle              ExecutionHandle
 }
 type ExecutionCollection struct {
+	Transcript      ArtifactRef
 	Output          ArtifactRef
 	CleanupComplete bool
 	Dirty           bool

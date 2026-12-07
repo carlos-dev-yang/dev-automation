@@ -85,6 +85,7 @@ type Workspace struct {
 	Generation                                            int64
 }
 type Attempt struct {
+	TranscriptRef            string
 	ExitCode                 KnownInt64
 	BatchID                  string
 	StartOutcome             string

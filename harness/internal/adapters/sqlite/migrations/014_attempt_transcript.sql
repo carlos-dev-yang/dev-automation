@@ -1,0 +1,1 @@
+ALTER TABLE attempts ADD COLUMN transcript_ref TEXT NOT NULL DEFAULT '';

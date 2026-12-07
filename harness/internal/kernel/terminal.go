@@ -198,7 +198,7 @@ func sameTerminalSnapshot(a, b terminalSnapshot) bool {
 		}
 	}
 	for i, attempt := range a.attempts {
-		if attempt.ID != b.attempts[i].ID || attempt.OutputRef != b.attempts[i].OutputRef || attempt.InputRef != b.attempts[i].InputRef {
+		if attempt.ID != b.attempts[i].ID || attempt.OutputRef != b.attempts[i].OutputRef || attempt.InputRef != b.attempts[i].InputRef || attempt.TranscriptRef != b.attempts[i].TranscriptRef {
 			return false
 		}
 	}
@@ -246,6 +246,13 @@ func (x *terminalSnapshot) collectAttemptEvidence(ctx context.Context, tx ports.
 			return err
 		}
 		x.refs = append(x.refs, ref)
+		if a.TranscriptRef != "" {
+			transcript, err := tx.ReadArtifact(ctx, a.TranscriptRef)
+			if err != nil {
+				return err
+			}
+			x.refs = append(x.refs, transcript)
+		}
 		input, err := tx.ReadArtifact(ctx, a.InputRef)
 		if err != nil {
 			return err

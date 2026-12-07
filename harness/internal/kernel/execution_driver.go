@@ -165,12 +165,14 @@ func (d *ExecutionDriver) collect(ctx context.Context, a domain.Attempt, identit
 	if err != nil {
 		return errors.Join(err, d.service.BlockCollection(ctx, a.ID, "evidence_unavailable"))
 	}
-	if err := d.service.RegisterEvidence(ctx, collection.Output); err != nil {
+	result, err := d.collectedResult(ctx, a, collection)
+	if err != nil {
 		return errors.Join(err, d.service.BlockCollection(ctx, a.ID, "evidence_unavailable"))
 	}
-	if err := d.service.RecordCollected(ctx, a.ID, domain.CollectedResult{OutputRef: collection.Output.ID, CleanupComplete: collection.CleanupComplete, Dirty: collection.Dirty, ExitCode: collection.ExitCode}); err != nil {
+	if err := d.service.RecordCollected(ctx, a.ID, result); err != nil {
 		return err
 	}
+
 	if !collection.CleanupComplete {
 		return domain.ErrConflict
 	}
@@ -195,4 +197,34 @@ func (d *ExecutionDriver) stopOwned(ctx context.Context, a domain.Attempt, ident
 		return false, errors.Join(err, d.service.RecordUnknown(ctx, a.ID))
 	}
 	return true, nil
+}
+
+func (d *ExecutionDriver) collectedResult(ctx context.Context, a domain.Attempt, collection domain.ExecutionCollection) (domain.CollectedResult, error) {
+	result := domain.CollectedResult{OutputRef: collection.Output.ID, TranscriptRef: collection.Transcript.ID, CleanupComplete: collection.CleanupComplete, Dirty: collection.Dirty, ExitCode: collection.ExitCode}
+	if err := d.service.RegisterEvidence(ctx, collection.Output); err != nil {
+		return result, err
+	}
+	if collection.Transcript.ID != "" {
+		if err := d.service.RegisterEvidence(ctx, collection.Transcript); err != nil {
+			return result, err
+		}
+	}
+	if a.BatchID == "" {
+		raw, err := d.service.evidence.Read(ctx, collection.Output)
+		if err != nil {
+			return result, err
+		}
+		report, err := domain.ParseWorkerReport(raw)
+		// Invalid/missing reports remain durable outputs, not completed/PASS assertions.
+		// Candidate capture decides whether bounded finalization is possible.
+		if err == nil {
+			submission, err := report.Submission(collection.Output.ID)
+			if err != nil {
+				return result, err
+			}
+			submission.Dirty = collection.Dirty
+			result.ObservedSubmission = &submission
+		}
+	}
+	return result, nil
 }

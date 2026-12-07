@@ -307,3 +307,11 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - 입력 준비 결과 ReadyInput은 manifest와 그 역할 계약에서 해석한 timeout을 함께 반환한다. Claim/평가자 할당은 이 기한으로 Attempt deadline을 계산한다. 단계 timeout을 평가자에게 복사하지 않는다.
 - SQLite 상태 시나리오에서 서로 다른 평가 기한 발급을 검증했고, `.GIT`/`.Git/config`는 선택 단계에서 거부하는 Red→Green을 확인했다. 실제 후보 변경 범위 검사에서도 동일 경로 규칙을 적용해야 한다.
 - focused planning/workflow/integration 및 lint Green. 이후 실제 executor는 이미 발급된 deadline을 받아 실행하며 임의의 provider 기본값으로 확장하지 않는다.
+
+### 주요 입력/계획 단위 검증과 실제 보고서 수집
+
+- 0cf9470에서 `bash scripts/verify-go.sh full` 통과: lint/vet, 금지 의존 negative fixture, 전체 race/build, domain/skill fuzz, 실제 CLI preview smoke. G1/G2 또는 실제 모델/원격 인수 완료를 의미하지 않는다.
+- CLI 최종 WorkerReport의 needs_decision을 실제 SQLite receipt/Decision과 같은 수집 tx에 연결했다. 미리 인증된 제출 receipt가 있다면 그것을 유지하고 최종 출력으로 덮어쓰지 않는다. 질문 결과는 종료·로그 보존 후 대기하고 사용자 답변으로 같은 Run을 재개한다.
+- 보고서 Output과 별도 Transcript 참조를 Attempt에 보존한다(migration 014). 둘 중 필수 제출된 artifact의 저장/검증이 실패하면 collected 성공으로 진행하지 않는다. terminal 증거 검증에도 transcript를 포함한다.
+- 실제 evidencefs+SQLite로 최종 질문→대기→답변→동일 Run 재개, 로그 파일 유실 시 종료 수집 차단 시나리오 Red→Green. 기존 integration/SQLite와 lint 통과.
+- invalid/missing WorkerReport는 원문 증거로 남고 completed/PASS로 변환하지 않는다. 후보 수집에서 필요한 보고가 없으면 기존 유한 마무리/decision 정책을 적용한다. 실제 CLI adapter와 후보/검사 driver 연결은 계속 진행 중이다.
