@@ -18,12 +18,13 @@ type liveProcess struct {
 	persistErr error
 }
 type Manager struct {
-	lifecycle sync.Mutex
-	closed    bool
-	root      *os.Root
-	mu        sync.Mutex
-	live      map[string]*liveProcess
-	wg        sync.WaitGroup
+	persistRecord func(record) error
+	lifecycle     sync.Mutex
+	closed        bool
+	root          *os.Root
+	mu            sync.Mutex
+	live          map[string]*liveProcess
+	wg            sync.WaitGroup
 }
 
 func Open(path string) (*Manager, error) {
@@ -37,7 +38,9 @@ func Open(path string) (*Manager, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Manager{root: root, live: map[string]*liveProcess{}}, nil
+	m := &Manager{root: root, live: map[string]*liveProcess{}}
+	m.persistRecord = m.writeRecord
+	return m, nil
 }
 func (m *Manager) Close() error {
 	m.lifecycle.Lock()
@@ -79,7 +82,7 @@ func (m *Manager) Start(ctx context.Context, spec Spec) (StartResult, error) {
 		return StartResult{Outcome: "unknown", Handle: Handle{ID: id}}, errors.Join(domain.ErrConflict, err)
 	}
 	r := record{Handle: Handle{ID: id}, State: "prepared", MaxOutputBytes: spec.MaxOutputBytes}
-	if err := m.writeRecord(r); err != nil {
+	if err := m.persistRecord(r); err != nil {
 		return StartResult{Outcome: "not_started", Handle: r.Handle}, err
 	}
 	stdout, err := m.outputFile(id, "stdout", spec.MaxOutputBytes)
@@ -92,7 +95,7 @@ func (m *Manager) Start(ctx context.Context, spec Spec) (StartResult, error) {
 		return StartResult{Outcome: "not_started", Handle: r.Handle}, errors.Join(err, closeErr)
 	}
 	r.State = "starting"
-	if err := m.writeRecord(r); err != nil {
+	if err := m.persistRecord(r); err != nil {
 		return failedBeforeSpawn(stdout, stderr, r.Handle, err)
 	}
 	cmd := command(spec, stdout, stderr)
@@ -101,7 +104,7 @@ func (m *Manager) Start(ctx context.Context, spec Spec) (StartResult, error) {
 		_, outErr := stdout.finish()
 		_, errErr := stderr.finish()
 		r.OutputReady = outErr == nil && errErr == nil
-		return StartResult{Outcome: "not_started", Handle: r.Handle}, errors.Join(err, outErr, errErr, m.writeRecord(r))
+		return StartResult{Outcome: "not_started", Handle: r.Handle}, errors.Join(err, outErr, errErr, m.persistRecord(r))
 	}
 	r.Handle.PID = cmd.Process.Pid
 	r.Handle.GroupID = cmd.Process.Pid
@@ -112,7 +115,7 @@ func (m *Manager) Start(ctx context.Context, spec Spec) (StartResult, error) {
 	} else {
 		r.State = "unknown"
 	}
-	persistErr := m.writeRecord(r)
+	persistErr := m.persistRecord(r)
 	p := &liveProcess{record: r, done: make(chan struct{}), persistErr: persistErr}
 	m.mu.Lock()
 	m.live[id] = p
@@ -146,7 +149,7 @@ func (m *Manager) wait(cmd *exec.Cmd, p *liveProcess, stdout, stderr *cappedFile
 	var exitErr *exec.ExitError
 	ioFailure := waitErr != nil && !errors.As(waitErr, &exitErr) && !errors.Is(waitErr, exec.ErrWaitDelay)
 	p.record.OutputReady = outErr == nil && errErr == nil && !ioFailure
-	p.persistErr = errors.Join(outErr, errErr, m.writeRecord(p.record))
+	p.persistErr = errors.Join(outErr, errErr, m.persistRecord(p.record))
 	persisted := p.persistErr == nil
 	p.mu.Unlock()
 	close(p.done)
@@ -168,7 +171,7 @@ func (m *Manager) enforceDeadline(p *liveProcess, timeout time.Duration) {
 	p.mu.Lock()
 	p.record.TimedOut = true
 	handle := p.record.Handle
-	p.persistErr = m.writeRecord(p.record)
+	p.persistErr = m.persistRecord(p.record)
 	p.mu.Unlock()
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()

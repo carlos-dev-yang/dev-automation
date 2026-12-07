@@ -6,7 +6,7 @@
 
 - 메인 에이전트가 구현. 서브에이전트 없음. 주요 phase별 읽기 전용 리뷰는 별도 채팅.
 - 테스트 선작성→실패 확인→구현→영향 검사→커밋. 주요 phase에서 전체 검증·설계 대조.
-- 현재: P0 계약과 P1 접수/실행권/제출·결정 경로 구현 중. 실제 OS 실행기·제품 진입점은 아직 미연결.
+- 현재: P0 계약, P1 접수/실행권/제출·검증·terminal과 P2 스킬 조회 CLI·macOS 프로세스 기반을 구현했다. 실제 AI·workspace·dispatcher 운영 연결은 진행 중이며 전체 구현 완료 전이다.
 - 기존 Go 1.26.3 최소 버전, 로컬 Go 1.27.4 / golangci-lint 2.15.0. Node 스킬 검증기는 유지.
 - 외부 runtime·임시 테스트 자원만 사용. 운영 DB/원격 설정/실제 작업 브랜치를 변경하지 않는다.
 
@@ -17,7 +17,7 @@
 | 준비 | 완료 | 스킬 영속화, guardrail, 설계 기준 커밋 |
 | P0 / I00 | 기본 계약·리뷰 교정 완료, DTO/포트는 소비 단위에서 확장 | 전이·후보/증거·취소 우선·goal·검증 fan-in 순수 계약 |
 | P1 / I01~I05·I13 fake | 진행 | 실제 SQLite 접수/claim/CAS·예산·재시작·결정·증거·후처리 |
-| P2 / I03~I07·I13 | 미착수 | 프로세스/워크트리/스킬/CLI·HTTP·MCP·실제 provider/머지 capability별 검증 |
+| P2 / I03~I07·I13 | 부분 구현 | 프로세스/워크트리/스킬/CLI·HTTP·MCP·실제 provider/머지 capability별 검증 |
 | P3 / I08 | 미착수 | Blueprint/Slice/국소 복구/최종 인수 |
 | P4 / I09 | 미착수 | 원인·사례·승인 발행/활성화 |
 | P5 / I10 | 미착수 | 동일 접수·질문·결과의 채널 연결 |
@@ -28,7 +28,7 @@
 
 ## 다음 작업
 
-다음: P1 증거 저장·후보·검증 batch·Fan-in·terminal 후처리 의도. 이후 실제 실행기/CLI를 연결한다.
+다음: 실제 Git/workspace 소유·보존·정리, 입력/신뢰 snapshot·ContextAssembler, usage/resource 영속 범위와 단일 dispatcher, CLI·HTTP·MCP 및 workflow 연결. 아래 이력의 마지막 항목과 git 상태를 함께 확인한다.
 
 ### 준비 완료
 
@@ -185,3 +185,10 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - Stop은 검증한 그룹과 시작 식별이 일치하는 자식만 종료한다. leader 소멸 뒤 미확인 자식·spawn 기록 공백·회수 파일 불명은 unknown/blocked로 남긴다. 임의 daemonized 자식/호스트 모든 자원 정리 보장은 없다.
 - 집중 race·lint Green. 이 OS provider는 현재 darwin만 구현했다. Linux/Windows 지원과 실제 AI provider 연동을 완료로 표시하지 않는다. Run은 trusted Git/check용 유한 명령 실행이며 workflow/retry 정책을 소유하지 않는다.
 - 다음: 실제 Git identity/stable_view/Run worktree, immutable 입력/공급 활성화, kernel·dispatcher 연결. 운영 runtime에는 접근하지 않았다.
+
+### 프로세스 독립 리뷰 교정
+
+- 1ac3e74..b3f779e의 spawn 후 marker 저장 실패·nil Env 상속 두 지적을 수용했다. 내부 영속 writer 장애 주입과 무해한 부모 환경변수로 두 실패를 실제 Red 재현했다.
+- Run은 spawn 이후 오류에서 소유 identity가 있으면 새 유한 context로 Stop/Collect한다. 실패/unknown 반환에도 ExecutionError에 원래 핸들을 보존한다. 미확인 identity는 무작정 signal하지 않는다.
+- nil Env도 명시 빈 환경으로 정규화한다. 환경 허용 목록은 실행 어댑터가 구성한다. PID 식별자는 환경·로그에 운영 비밀을 추가하지 않는다.
+- 실제 process/Git 집중 race와 lint를 실행했다. Git adapter 신규 파일은 별도 단위로 커밋한다.

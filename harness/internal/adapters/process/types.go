@@ -33,3 +33,12 @@ type Output struct {
 	ExitCode       int
 	TimedOut       bool
 }
+
+// ExecutionError preserves the partial execution identity even if persistence failed.
+type ExecutionError struct {
+	Handle Handle
+	Cause  error
+}
+
+func (e *ExecutionError) Error() string { return "process execution incomplete: " + e.Cause.Error() }
+func (e *ExecutionError) Unwrap() error { return e.Cause }

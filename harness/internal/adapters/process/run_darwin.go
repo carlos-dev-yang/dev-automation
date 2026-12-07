@@ -25,10 +25,19 @@ func (m *Manager) Lookup(ctx context.Context, operationKey string) (Handle, erro
 
 // Run is for bounded trusted commands, not a workflow or retry loop. A nonzero
 // process exit is returned as observed output for the caller to classify.
-func (m *Manager) Run(ctx context.Context, spec Spec) (Output, error) {
+func (m *Manager) Run(ctx context.Context, spec Spec) (out Output, outErr error) {
 	started, err := m.Start(ctx, spec)
+	defer func() {
+		if outErr != nil && started.Handle.ID != "" {
+			outErr = &ExecutionError{Handle: started.Handle, Cause: outErr}
+		}
+	}()
 	if err != nil || started.Outcome != "started" {
-		return Output{}, errors.Join(err, domain.ErrConflict)
+		cause := errors.Join(err, domain.ErrConflict)
+		if started.Handle.StartIdentity != "" && started.Outcome != "not_started" {
+			return m.stopAndCollect(ctx, started.Handle, cause)
+		}
+		return Output{}, cause
 	}
 	ticker := time.NewTicker(10 * time.Millisecond)
 	defer ticker.Stop()

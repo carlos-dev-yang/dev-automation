@@ -14,7 +14,7 @@ import (
 func command(spec Spec, stdout, stderr io.Writer) *exec.Cmd {
 	cmd := exec.Command(spec.Executable, spec.Args...)
 	cmd.Dir = spec.CWD
-	cmd.Env = spec.Env
+	cmd.Env = append([]string{}, spec.Env...)
 	cmd.Stdin = bytes.NewReader(spec.Stdin)
 	cmd.Stdout = stdout
 	cmd.Stderr = stderr

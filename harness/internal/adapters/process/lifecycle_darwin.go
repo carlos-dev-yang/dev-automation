@@ -175,7 +175,7 @@ func (m *Manager) settleLocal(ctx context.Context, h Handle) error {
 		return domain.ErrConflict
 	}
 	if p.persistErr != nil && p.record.OutputReady {
-		p.persistErr = m.writeRecord(p.record)
+		p.persistErr = m.persistRecord(p.record)
 	}
 	return p.persistErr
 }
