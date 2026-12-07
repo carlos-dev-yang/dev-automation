@@ -54,15 +54,15 @@ func (s *Store) PendingEffects(ctx context.Context, limit int) ([]domain.Effect,
 	if limit <= 0 || limit > 1000 {
 		return nil, domain.ErrInvalidRequest
 	}
-	rows, err := s.db.QueryContext(ctx, `SELECT id,run_id,coalesce(attempt_id,''),kind,idempotency_key,state,payload,created_at FROM effects WHERE state='pending' ORDER BY created_at,id LIMIT ?`, limit)
+	rows, err := s.db.QueryContext(ctx, effectSQL+` WHERE state='pending' ORDER BY created_at,id LIMIT ?`, limit)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	result := []domain.Effect{}
 	for rows.Next() {
-		var e domain.Effect
-		if err := rows.Scan(&e.ID, &e.RunID, &e.AttemptID, &e.Kind, &e.Key, &e.State, &e.Payload, &e.CreatedAt); err != nil {
+		e, err := scanEffect(rows)
+		if err != nil {
 			return nil, err
 		}
 		result = append(result, e)

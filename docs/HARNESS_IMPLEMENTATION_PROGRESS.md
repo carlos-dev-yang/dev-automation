@@ -140,3 +140,10 @@
 | 하나의 dispatcher | 공통 kernel 발급/driver API | 주기 조회·NextAction·지속 재시도 정책은 다음 단위 |
 
 P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관리 retry·resource/usage 영속 범위와 dispatcher 연결, 이어 P2 process/workspace/skillset/api다.
+
+### P1-J 유한 관리 재시도
+
+- 회수 실패를 서비스 재생성 후 반복하는 시나리오를 선작성. 기존 effect에 execution_tries/management_deadline/next_eligible_at을 영속화했다.
+- Stop/Collect는 최초 1회+자동 재시도 1회, 30초 관리 구간, 1초 backoff. 새 서비스/daemon 복구로 횟수를 초기화하지 않는다. 예산과 별도로 관리하며 한도 소진 시 기존 blocker·소유 공간을 유지한다.
+- 재시작의 진행 중 Stop/Collect는 같은 소유 identity의 멱등 관리만 재개하고 이전 시도 비용을 유지한다. Stop은 먼저 Observe한다. 임의 외부 Operation으로 이 복구를 확대하지 않는다.
+- 집중 테스트/lint 통과. 새 리뷰 범위 91f2269..1923d1b에서 평가자 dirty 판정 누락·exited 평가 보고서 연결 누락·취소 후 check 회수 차단 3건을 수신했다. 다음 교정 단위에서 각각 반례를 재현한다.

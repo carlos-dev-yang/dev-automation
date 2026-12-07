@@ -20,6 +20,8 @@ type StateStore interface {
 	PendingDecision(context.Context, domain.RunID) (domain.Decision, error)
 }
 type StateTx interface {
+	ReadEffectByKey(context.Context, string) (domain.Effect, error)
+	WriteManagedEffect(context.Context, domain.Effect, string) error
 	FindStartEffect(context.Context, domain.AttemptID) (domain.Effect, error)
 	ReadFinalization(context.Context, domain.RunID) (domain.Finalization, error)
 	InsertFinalization(context.Context, domain.Finalization) error

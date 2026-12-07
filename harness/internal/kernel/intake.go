@@ -18,6 +18,14 @@ type Service struct {
 
 type Option func(*Service)
 
+func WithClock(now func() time.Time) Option {
+	return func(s *Service) {
+		if now != nil {
+			s.now = now
+		}
+	}
+}
+
 func WithEvidence(e ports.EvidenceStore) Option { return func(s *Service) { s.evidence = e } }
 func New(store ports.StateStore, options ...Option) *Service {
 	s := &Service{store: store, now: time.Now}

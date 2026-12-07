@@ -2,14 +2,17 @@ package integration_test
 
 import (
 	"context"
+	"errors"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/adapters/evidencefs"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/domain"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/kernel"
 	"testing"
+	"time"
 )
 
 type lifecycleExecutor struct {
 	starts, stops, collects int
+	collectErr              error
 	observation             domain.Observation
 	ref                     domain.ArtifactRef
 	onStart                 func()
@@ -32,6 +35,9 @@ func (e *lifecycleExecutor) Stop(context.Context, domain.ExecutionIdentity, stri
 }
 func (e *lifecycleExecutor) Collect(context.Context, domain.ExecutionIdentity) (domain.ExecutionCollection, error) {
 	e.collects++
+	if e.collectErr != nil {
+		return domain.ExecutionCollection{}, e.collectErr
+	}
 	return domain.ExecutionCollection{Output: e.ref, CleanupComplete: true}, nil
 }
 
@@ -145,5 +151,43 @@ func TestDriverCancelsUnstartedAllocationWithoutSpendingCall(t *testing.T) {
 	}
 	if _, err := svc.FinishRun(ctx, run.ID); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestManagementRetriesRemainBoundedAcrossServiceRestart(t *testing.T) {
+	store, _, run := plannedRun(t)
+	ctx := context.Background()
+	fs, err := evidencefs.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer fs.Close()
+	now := time.Now()
+	clock := func() time.Time { return now }
+	svc := kernel.New(store, kernel.WithEvidence(fs), kernel.WithClock(clock))
+	ids, _ := store.FindActionCandidates(ctx, 10)
+	if _, err := svc.Claim(ctx, ids[0]); err != nil {
+		t.Fatal(err)
+	}
+	executor := &lifecycleExecutor{collectErr: errors.New("injected collection failure"), observation: domain.Observation{State: "exited"}}
+	driver := kernel.NewExecutionDriver(svc, executor)
+	effects, _ := store.PendingEffects(ctx, 10)
+	if err := driver.StartEffect(ctx, effects[0].ID); err != nil {
+		t.Fatal(err)
+	}
+	for range 4 {
+		if err := driver.ReconcileRun(ctx, run.ID, false); err == nil {
+			t.Fatal("collection failure hidden")
+		}
+		now = now.Add(2 * time.Second)
+		svc = kernel.New(store, kernel.WithEvidence(fs), kernel.WithClock(clock))
+		driver = kernel.NewExecutionDriver(svc, executor)
+	}
+	if executor.collects != 2 {
+		t.Fatalf("unbounded/forgotten retry allowance: %d", executor.collects)
+	}
+	waiting, _ := store.ReadRun(ctx, run.ID)
+	if waiting.Status != domain.RunWaiting || waiting.WaitReason != "evidence_unavailable" {
+		t.Fatalf("retry exhausted without retained blocker: %+v", waiting)
 	}
 }

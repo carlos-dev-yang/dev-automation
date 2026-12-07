@@ -31,10 +31,23 @@ func (t *transaction) WriteAttempt(ctx context.Context, a domain.Attempt, expect
 	result, err := t.tx.ExecContext(ctx, `UPDATE attempts SET status=?,token_hash=?,token_revoked=?,handle_json=?,output_ref=?,cleanup_complete=?,dirty=?,start_outcome=?,exit_known=?,exit_code=? WHERE id=? AND status=?`, a.Status, a.TokenHash, a.TokenRevoked, string(b), a.OutputRef, a.CleanupComplete, a.Dirty, a.StartOutcome, a.ExitCode.Known, a.ExitCode.Value, a.ID, expected)
 	return changed(result, err)
 }
-func (t *transaction) ReadEffect(ctx context.Context, id domain.EffectID) (domain.Effect, error) {
+
+const effectSQL = `SELECT id,run_id,coalesce(attempt_id,''),kind,idempotency_key,state,payload,created_at,execution_tries,management_deadline,next_eligible_at FROM effects`
+
+func scanEffect(row scanner) (domain.Effect, error) {
 	var e domain.Effect
-	err := t.tx.QueryRowContext(ctx, `SELECT id,run_id,coalesce(attempt_id,''),kind,idempotency_key,state,payload,created_at FROM effects WHERE id=?`, id).Scan(&e.ID, &e.RunID, &e.AttemptID, &e.Kind, &e.Key, &e.State, &e.Payload, &e.CreatedAt)
+	err := row.Scan(&e.ID, &e.RunID, &e.AttemptID, &e.Kind, &e.Key, &e.State, &e.Payload, &e.CreatedAt, &e.ExecutionTries, &e.ManagementDeadline, &e.NextEligibleAt)
 	return e, mapError(err)
+}
+func (t *transaction) ReadEffect(ctx context.Context, id domain.EffectID) (domain.Effect, error) {
+	return scanEffect(t.tx.QueryRowContext(ctx, effectSQL+" WHERE id=?", id))
+}
+func (t *transaction) ReadEffectByKey(ctx context.Context, key string) (domain.Effect, error) {
+	return scanEffect(t.tx.QueryRowContext(ctx, effectSQL+" WHERE idempotency_key=?", key))
+}
+func (t *transaction) WriteManagedEffect(ctx context.Context, e domain.Effect, expected string) error {
+	r, err := t.tx.ExecContext(ctx, `UPDATE effects SET state=?,execution_tries=?,management_deadline=?,next_eligible_at=? WHERE id=? AND state=?`, e.State, e.ExecutionTries, e.ManagementDeadline, e.NextEligibleAt, e.ID, expected)
+	return changed(r, err)
 }
 func (t *transaction) SetEffectState(ctx context.Context, id domain.EffectID, from, to string) error {
 	result, err := t.tx.ExecContext(ctx, "UPDATE effects SET state=? WHERE id=? AND state=?", to, id, from)

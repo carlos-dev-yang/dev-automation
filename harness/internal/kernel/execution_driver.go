@@ -54,6 +54,12 @@ func (d *ExecutionDriver) ReconcileRun(ctx context.Context, id domain.RunID, rec
 	}
 	var failures []error
 	for _, attempt := range attempts {
+		if recovering {
+			if err := d.service.RecoverManagement(ctx, attempt); err != nil {
+				failures = append(failures, err)
+				continue
+			}
+		}
 		if attempt.Status == domain.AttemptExited || attempt.Status == domain.AttemptFailed || attempt.Status == domain.AttemptCancelled {
 			continue
 		}
@@ -110,9 +116,9 @@ func (d *ExecutionDriver) reconcileAttempt(ctx context.Context, a domain.Attempt
 		if recovering {
 			reason = "restart_recovery"
 		}
-		stopped, err := d.executor.Stop(ctx, identity, reason)
-		if err != nil || (stopped.State != "exited" && stopped.State != "absent_confirmed") {
-			return errors.Join(err, d.service.RecordUnknown(ctx, a.ID))
+		confirmed, err := d.stopOwned(ctx, a, identity, reason)
+		if err != nil || !confirmed {
+			return err
 		}
 	case "exited", "absent_confirmed":
 	default:
@@ -137,7 +143,12 @@ func (d *ExecutionDriver) recoverStarting(ctx context.Context, a domain.Attempt,
 	}
 	return d.service.RecordStart(ctx, effect.ID, start)
 }
-func (d *ExecutionDriver) collect(ctx context.Context, a domain.Attempt, identity domain.ExecutionIdentity) error {
+func (d *ExecutionDriver) collect(ctx context.Context, a domain.Attempt, identity domain.ExecutionIdentity) (outErr error) {
+	effect, err := d.service.BeginManagement(ctx, a.ID, "collect_attempt")
+	if err != nil {
+		return err
+	}
+	defer func() { outErr = errors.Join(outErr, d.service.EndManagement(ctx, effect.ID, outErr == nil)) }()
 	collection, err := d.executor.Collect(ctx, identity)
 	if err != nil {
 		return errors.Join(err, d.service.BlockCollection(ctx, a.ID, "evidence_unavailable"))
@@ -149,7 +160,7 @@ func (d *ExecutionDriver) collect(ctx context.Context, a domain.Attempt, identit
 		return err
 	}
 	if !collection.CleanupComplete {
-		return nil
+		return domain.ErrConflict
 	}
 	run, err := d.service.store.ReadRun(ctx, a.RunID)
 	if err != nil {
@@ -159,4 +170,20 @@ func (d *ExecutionDriver) collect(ctx context.Context, a domain.Attempt, identit
 		return d.service.RecordEvaluationOutput(ctx, a.ID, collection.Output)
 	}
 	return nil
+}
+
+func (d *ExecutionDriver) stopOwned(ctx context.Context, a domain.Attempt, identity domain.ExecutionIdentity, reason string) (bool, error) {
+	effect, err := d.service.BeginManagement(ctx, a.ID, "stop_attempt")
+	if err != nil {
+		return false, err
+	}
+	stopped, err := d.executor.Stop(ctx, identity, reason)
+	success := err == nil && (stopped.State == "exited" || stopped.State == "absent_confirmed")
+	if recordErr := d.service.EndManagement(ctx, effect.ID, success); recordErr != nil {
+		return false, errors.Join(err, recordErr)
+	}
+	if !success {
+		return false, errors.Join(err, d.service.RecordUnknown(ctx, a.ID))
+	}
+	return true, nil
 }

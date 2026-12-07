@@ -1,0 +1,3 @@
+ALTER TABLE effects ADD COLUMN execution_tries INTEGER NOT NULL DEFAULT 0 CHECK(execution_tries>=0);
+ALTER TABLE effects ADD COLUMN management_deadline INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE effects ADD COLUMN next_eligible_at INTEGER NOT NULL DEFAULT 0;

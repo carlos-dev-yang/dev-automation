@@ -105,9 +105,11 @@ type Claim struct {
 	Plan    Plan
 }
 type Effect struct {
-	ID                        EffectID
-	RunID                     RunID
-	AttemptID                 AttemptID
-	Kind, Key, State, Payload string
-	CreatedAt                 int64
+	ExecutionTries                     int
+	ManagementDeadline, NextEligibleAt int64
+	ID                                 EffectID
+	RunID                              RunID
+	AttemptID                          AttemptID
+	Kind, Key, State, Payload          string
+	CreatedAt                          int64
 }
