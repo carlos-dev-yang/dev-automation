@@ -517,3 +517,9 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - 추가 같은 소유권 반례: HTTP socket close가 handler 종료를 보장하지 않으므로 admission을 먼저 닫고 실제 handler 반환을 추적한다. 미종료 handler가 있으면 DB/잠금을 해제하지 않는다. 종료 시간을 지키기 위해 실행 중 소유자를 두고 자원만 닫는 우회가 없다.
 - app/lifecycle/driver 집중 race와 전체 lint 통과. 일반 work cancellation·유한 관리 retry의 기존 의미는 유지한다.
 - 첫 커밋 훅의 병렬 테스트에서 새 테스트가 OS 종료 관측만 하고 logger/Wait join 전 close를 기대한 경합을 발견했다. production의 Stop→Collect 순서와 같게 실제 Collect를 먼저 확인하도록 fixture를 교정하고 해당 경합 시나리오 race 3회 통과했다. Close의 소유권 기준을 완화하지 않았다.
+
+### 전체 검증의 조회 fixture 시간 경계 점검
+
+- `36f22fc` full에서 source-answer 후보 조회가 not_found로 실패했다. 전체 통과로 기록하지 않는다. 같은 경로와 실제 workspace 패키지를 집중 race로 재실행하면 통과했으며 당시 실행 증거가 테스트 종료 후 제거되어 단일 원인을 확정하지 않았다.
+- 출처 identity/불변 답변을 검사하는 OS·Git 수직 fixture가 1초 Attempt 한도를 공유하고 있었다. 이 테스트는 처리량 SLA 검사가 아니므로 source 시나리오에만 10초의 명시한 fixture 계약을 사용한다. 기본/기한 초과 테스트와 production 정책은 변경하지 않았다. 재발 시 Run 대기 상태와 실제 저장 보고서를 출력하도록 진단도 추가했다.
+- 보강 후 출처 정상/변조 시나리오 집중 race 통과. 같은 커밋에서 full을 다시 확인한다. 독립 리뷰 `697ff91..36f22fc`는 신규 핵심 계약 위반 없음으로 종료했다.

@@ -42,6 +42,10 @@ func save(t *testing.T, store *evidencefs.Store, value any) domain.ArtifactRef {
 }
 func fixture(t *testing.T) (*planning.Compiler, *evidencefs.Store, domain.Run, domain.ExecutorCapability, string) {
 	t.Helper()
+	return fixtureWithTimeout(t, 1000)
+}
+func fixtureWithTimeout(t *testing.T, timeoutMillis int64) (*planning.Compiler, *evidencefs.Store, domain.Run, domain.ExecutorCapability, string) {
+	t.Helper()
 	ctx := context.Background()
 	root := t.TempDir()
 	store, err := evidencefs.Open(root)
@@ -58,7 +62,7 @@ func fixture(t *testing.T) (*planning.Compiler, *evidencefs.Store, domain.Run, d
 		t.Fatal(err)
 	}
 	settings := domain.SettingsSnapshot{SchemaVersion: "v2", Kind: "settings", Scope: "global", Workflows: []domain.WorkflowSettings{{Name: "inquiry", Version: "v2.4", Grade: "lean", BudgetCalls: 2,
-		Roles: []domain.RolePolicy{{Role: "reader", Mode: "inquiry", Adapter: "local", Model: "small", Effort: "low", SessionPolicy: "fresh", ReportSchema: "worker-v2", RequiredSkills: []string{"core"}, ContextBudgetBytes: 16384, TimeoutMillis: 1000}},
+		Roles: []domain.RolePolicy{{Role: "reader", Mode: "inquiry", Adapter: "local", Model: "small", Effort: "low", SessionPolicy: "fresh", ReportSchema: "worker-v2", RequiredSkills: []string{"core"}, ContextBudgetBytes: 16384, TimeoutMillis: timeoutMillis}},
 		Steps: []domain.WorkflowStep{{Name: "answer", Kind: domain.StepWork, Role: "reader", Requirements: []string{"cite-sources"}, RequiredRoles: []string{}, Checks: []domain.CheckSpec{}}}}}}
 	request := domain.IntakeRequest{Actor: "owner", ProjectID: "p", RepoID: "r", Source: "chat", ExternalKey: "message-1", Text: "설명해줘", Payload: `{"details":"원문 payload"}`, Attachments: []domain.Attachment{{Ref: "attachment-1", Hash: "known-hash"}}, Goal: domain.GoalAnswer}
 	run := domain.Run{ID: "run", PlanRevision: 1, Status: domain.RunPlanning, Version: 1, Request: request, InputHash: request.Hash(), TrustSources: []domain.TrustSourceRef{{Kind: "settings", Scope: "global", Generation: 1, Snapshot: save(t, store, settings)}, {Kind: "skills", Scope: "global", Generation: 1, Snapshot: skills}}}
@@ -139,7 +143,13 @@ func TestReadOnlySourceMutationPreservesViewAndRequiresDecision(t *testing.T) {
 func exerciseCompiledExecution(t *testing.T, sourceMode string) {
 	withSource := sourceMode != ""
 	t.Helper()
-	compiler, evidence, run, cap, _ := fixture(t)
+	// Source identity is the contract under test, not a one-second throughput SLA.
+	// Real Git observations and the race-instrumented child share package-test load.
+	timeoutMillis := int64(1000)
+	if withSource {
+		timeoutMillis = 10000
+	}
+	compiler, evidence, run, cap, _ := fixtureWithTimeout(t, timeoutMillis)
 	ctx := context.Background()
 	state, err := sqlite.Open(ctx, filepath.Join(t.TempDir(), "state.sqlite"))
 	if err != nil {
@@ -295,7 +305,18 @@ func exerciseCompiledExecution(t *testing.T, sourceMode string) {
 	if withSource {
 		result, err := state.ReadCandidate(ctx, claim.Step.ID)
 		if err != nil {
-			t.Fatal(err)
+			current, _ := state.ReadRun(ctx, run.ID)
+			attempts, _ := state.Attempts(ctx, run.ID)
+			var report domain.ArtifactRef
+			if len(attempts) > 0 {
+				state.Transact(ctx, func(tx ports.StateTx) error {
+					var e error
+					report, e = tx.ReadArtifact(ctx, attempts[0].OutputRef)
+					return e
+				})
+			}
+			output, _ := evidence.Read(ctx, report)
+			t.Fatalf("source candidate missing: %v; run=%s/%s report=%s", err, current.Status, current.WaitReason, output)
 		}
 		raw, err := evidence.Read(ctx, result.Manifest)
 		if err != nil || !strings.Contains(string(raw), pinned.OID) || !strings.Contains(string(raw), pinned.Ref) {
