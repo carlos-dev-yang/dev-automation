@@ -485,3 +485,9 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - 6bf3b2f..5af8aef 리뷰 P2를 수용했다. ready 단계에서는 inquiry 외 workflow를 거부했지만 이미 저장된 pending Start는 먼저 실행할 수 있었다. quick-code claim 후 dispatcher 재시작 반례가 Red에서 실제 Start로 진전했다.
 - RunDriver는 active plan 지원을 외부 실행 전에 검사한다. 같은 predicate를 BeginStart의 tx에서도 검사해 계획 변경과 pending effect 조회 사이의 경합으로 우회하지 못하게 했다. 기존 실행의 관측/Stop/Collect와 취소는 지원 범위 검사보다 먼저 계속 수행한다.
 - pending unsupported는 spawn 0회, 이미 시작된 unsupported는 추가 spawn 없이 회수, 두 경우 모두 사용자 취소가 terminal까지 진행되는 집중 race 테스트가 통과했다. 현재 inquiry-only 조립 제한 자체는 유지하며 quick-code 연결 전 성공 stub을 만들지 않았다.
+
+### CLI·MCP의 공통 daemon client
+
+- CLI의 endpoint 모드와 공식 SDK stdio MCP proxy가 동일 인증 HTTP 경로를 호출한다. 별도 SQLite/큐를 열지 않고 daemon의 오류와 Run receipt를 전달한다. run status/cancel/answer는 사용자 전용 경로다. worker token이 있으면 operator 환경 변수로 fallback하지 않는다.
+- 실제 임시 HTTP 서버·공식 SDK pipe 테스트 선작성 Red→Green: CLI request/Run receipt 전달, worker→operator 권한 대체 금지, 사용자 제어 경로 분리, MCP가 local catalog 없이 daemon을 조회, EOF join, redirect 인증 재전달 금지. 실패한 CLI를 감싼 테스트 pipe도 명시적으로 닫아 초기화 실패 시 fixture가 매달리지 않도록 교정했다.
+- 상태 응답은 기존 원문에 wrapper가 추가돼 1 MiB보다 커질 수 있어 응답에만 최대 4 MiB strict decode를 적용했다. 요청/계약은 기존 1 MiB이고 중복 키·키 표기·깊이 규칙을 완화하지 않았다. 관련 경계/race/lint 통과. 실제 serve 조립과 managed worker 기능은 계속 남아 있다.

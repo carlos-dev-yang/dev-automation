@@ -10,8 +10,12 @@ import (
 
 // DecodeStrict rejects ambiguous JSON before a typed decode. The size and depth
 // bounds apply even to authenticated but model-produced input.
-func DecodeStrict(data []byte, dst any) error {
-	if len(data) == 0 || len(data) > 1<<20 || !utf8.Valid(data) {
+func DecodeStrict(data []byte, dst any) error { return DecodeStrictBounded(data, dst, 1<<20) }
+
+// DecodeStrictBounded allows a response envelope to wrap a bounded request while
+// preserving the same ambiguity/depth rules. Callers cannot disable the cap.
+func DecodeStrictBounded(data []byte, dst any, limit int) error {
+	if limit <= 0 || limit > 4<<20 || len(data) == 0 || len(data) > limit || !utf8.Valid(data) {
 		return ErrInvalidRequest
 	}
 	d := json.NewDecoder(bytes.NewReader(data))
@@ -23,6 +27,7 @@ func DecodeStrict(data []byte, dst any) error {
 		return fmt.Errorf("%w: trailing JSON", ErrInvalidRequest)
 	}
 	d = json.NewDecoder(bytes.NewReader(data))
+	d.UseNumber()
 	d.DisallowUnknownFields()
 	if err := d.Decode(dst); err != nil {
 		return fmt.Errorf("%w: %w", ErrInvalidRequest, err)

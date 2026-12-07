@@ -48,6 +48,9 @@ type Fault struct {
 	Code    string `json:"code"`
 	Message string `json:"message"`
 }
+
+func (f *Fault) Error() string { return f.Code + ": " + f.Message }
+
 type Response struct {
 	SchemaVersion string `json:"schema_version"`
 	CommandID     string `json:"command_id,omitempty"`
@@ -156,6 +159,12 @@ func (s *Service) read(req Request) (any, error) {
 	}
 }
 func ErrorResponse(commandID string, err error) Response {
+	var remote *Fault
+	if errors.As(err, &remote) {
+		copy := *remote
+		return Response{SchemaVersion: "v2", CommandID: commandID, Error: &copy}
+	}
+
 	fault := &Fault{Code: "internal_error", Message: "request failed"}
 	switch {
 	case errors.Is(err, ErrKernelUnavailable):

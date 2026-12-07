@@ -1,6 +1,6 @@
 # 하네스 V2.4 구현
 
-V1 제거 후 V2.4를 Go로 구현 중입니다. 현재 CLI는 스킬 `guide/read` preview를 제공하며 SQLite 커널·실행 생명주기·검증은 내부 시나리오 테스트로 연결됐습니다. daemon·실제 AI 실행기·MCP/HTTP·원격 인수·자원 삭제는 아직 공개 실행 경로에 연결되지 않았습니다. 상세 완료 근거와 남은 작업은 [진행 기록](../docs/HARNESS_IMPLEMENTATION_PROGRESS.md)에 있습니다.
+V1 제거 후 V2.4를 Go로 구현 중입니다. SQLite 커널·실제 로컬 CLI·공통 실행권·증거/검증·worktree 보존/후처리·고정 stable 조회와 inquiry dispatcher를 시나리오 테스트로 연결했습니다. 공개 CLI는 스킬 preview와 인증된 HTTP API client/MCP proxy를 제공합니다. `serve` 수명주기·자동 계획·다른 workflow의 dispatcher·원격 인수는 아직 조립 중이며 운영 가능한 전체 시스템 완료를 뜻하지 않습니다. 상세 완료 근거와 남은 작업은 [진행 기록](../docs/HARNESS_IMPLEMENTATION_PROGRESS.md)에 있습니다.
 
 ## 현재 CLI
 
@@ -18,7 +18,7 @@ JSON
 
 `--request FILE` 또는 기본 stdin으로 JSON을 전달합니다. guide 결과의 `preview=true`는 현재 checkout의 미승인 preview라는 뜻입니다. managed 실행의 활성 스냅샷으로 사용됐다는 뜻이 아닙니다. 필수 내용은 예산을 넘으면 오류이며 자동으로 자르지 않습니다. 같은 bundle ID의 reference는 해당 bytes에만 연결됩니다.
 
-현재 `check/submit/report` 및 managed 요청은 `kernel_unavailable`, 종료 코드 2입니다. standalone 조회는 DB나 dispatcher를 열지 않습니다. runtime 상태·증거·인증은 저장소 밖에 두며 구버전 운영 DB를 자동으로 열거나 이전하지 않습니다.
+endpoint 없는 standalone의 `check/submit/report`는 `kernel_unavailable`, 종료 코드 2입니다. `--endpoint` 또는 `RD_ENDPOINT`가 있으면 등록된 loopback daemon으로 전달합니다. `--token-env`(기본 `RD_OPERATOR_TOKEN`)는 토큰 값이 아닌 환경 변수 이름입니다. worker 환경의 `RD_ATTEMPT_TOKEN`이 있으면 operator 토큰으로 대체하지 않습니다. standalone 조회는 DB나 dispatcher를 열지 않습니다. runtime 상태·증거·인증은 저장소 밖에 두며 구버전 운영 DB를 자동으로 열거나 이전하지 않습니다.
 
 ## 복구·참조 기준
 
@@ -79,3 +79,9 @@ bash scripts/verify-go.sh full
 ### Go MCP standalone preview
 
 `rd-harness mcp --skills-root /absolute/path/to/skills` serves `rd_guide`, `rd_read`, `rd_check`, `rd_submit`, and `rd_report` over stdio using the [official Go MCP SDK](https://github.com/modelcontextprotocol/go-sdk), pinned to v1.9.1. Only guide/read preview is currently enabled; the remaining operations return `kernel_unavailable`. A worker token never downgrades to preview. The process owns no SQLite store or dispatcher. stdout is protocol-only and diagnostics go to stderr.
+
+### 인증된 daemon client와 사용자 제어
+
+`guide/read/check/submit/report --endpoint <loopback URL> --request <JSON>`와 `mcp --endpoint <loopback URL>`는 같은 HTTP API를 사용하며 로컬 SQLite를 열지 않습니다. `run status|cancel|answer`는 별도 사용자 제어 경로이며 worker 환경에서는 거부됩니다. HTTP handler와 client는 임시 서버에서 검증했지만 이 바이너리의 `serve` 조립은 아직 진행 중입니다.
+
+현재 managed 사용자 API는 원문을 보존하는 submit, read(resource_type=run), status/cancel/answer를 연결했습니다. worker bundle/check/submit 및 feedback은 후속 연결 대상이며 미지원 응답을 성공으로 해석하지 않습니다. 요청은 1 MiB, 응답 wrapper는 최대 4 MiB이며 JSON 중복·키 alias·깊이 제한은 동일하게 적용합니다. redirect에 인증을 재전달하지 않습니다.

@@ -68,6 +68,7 @@ Go 설정 구조체는 `RuntimeConfig`, `ProjectRegistration`, `AdapterConfig`, 
 | DB 최대 연결 | 1, idle 1. 동시성을 높이기 전 계측·경합 검증 |
 | DB busy 대기 / tx 전체 기한 | 100ms / 2s를 시작값으로 검증. busy만 최대 2회 재시도, 상위 기한 우선 |
 | HTTP 요청 본문 | 1 MiB 기본. 첨부는 본문 base64 대신 참조, 초과는 명시 오류 |
+| HTTP 응답 wrapper | 최대 4 MiB. 보존된 원문+상태 메타데이터 때문에 요청보다 커질 수 있음. 요청/계약의 기본 1 MiB 제한은 유지 |
 | 실행 stdout/stderr 저장 | 각각 16 MiB 기본. 초과 뒤도 읽기는 계속하고 truncation 표시 |
 | provider·checker timeout / 총 budget | 프로젝트 등록에서 유한값 필수. 누락은 실행 불가 |
 | grace / force 확인 / cleanup 기한 | adapter/프로젝트에 유한값 명시. 0을 무제한으로 해석하지 않음 |

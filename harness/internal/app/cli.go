@@ -17,14 +17,19 @@ func RunCLI(ctx context.Context, args []string, input io.Reader, output, logs io
 	if len(args) == 0 {
 		return writeCLI(output, api.ErrorResponse("", domain.ErrInvalidRequest), 2)
 	}
+	if args[0] == "run" {
+		return runControl(ctx, args[1:], input, output, logs)
+	}
 	if args[0] == "mcp" {
 		return runMCP(ctx, args[1:], input, output, logs)
 	}
 	if args[0] == "version" {
-		return writeCLI(output, api.Response{SchemaVersion: "v2", Result: map[string]string{"version": "v2.4-dev", "capabilities": "standalone-guide-read,mcp-stdio-preview"}}, 0)
+		return writeCLI(output, api.Response{SchemaVersion: "v2", Result: map[string]string{"version": "v2.4-dev", "capabilities": "standalone-guide-read,mcp-stdio-preview,daemon-client,mcp-daemon-proxy,user-run-controls"}}, 0)
 	}
 	flags := flag.NewFlagSet(args[0], flag.ContinueOnError)
 	flags.SetOutput(logs)
+	endpoint := flags.String("endpoint", os.Getenv("RD_ENDPOINT"), "authenticated daemon URL")
+	tokenEnv := flags.String("token-env", "RD_OPERATOR_TOKEN", "operator token environment reference")
 	root := flags.String("skills-root", os.Getenv("RD_SKILLS_ROOT"), "skill catalog root for unapproved preview")
 	requestPath := flags.String("request", "-", "JSON request file; - reads stdin")
 	if err := flags.Parse(args[1:]); err != nil || flags.NArg() != 0 {
@@ -33,6 +38,22 @@ func RunCLI(ctx context.Context, args []string, input io.Reader, output, logs io
 	request, err := readRequest(input, *requestPath)
 	if err != nil {
 		return writeCLI(output, api.ErrorResponse("", err), 2)
+	}
+	if *endpoint != "" {
+		client, err := remoteClient(*endpoint, *tokenEnv)
+		if err != nil {
+			return writeCLI(output, api.ErrorResponse(request.CommandID, err), 2)
+		}
+		defer client.Close()
+		response, err := client.Invoke(ctx, args[0], request)
+		if err != nil {
+			return writeCLI(output, api.ErrorResponse(request.CommandID, err), 2)
+		}
+		code := 0
+		if response.Error != nil {
+			code = 2
+		}
+		return writeCLI(output, response, code)
 	}
 	var catalog *skillset.Catalog
 	if args[0] == "guide" || args[0] == "read" {
@@ -47,22 +68,26 @@ func RunCLI(ctx context.Context, args []string, input io.Reader, output, logs io
 	}
 	return writeCLI(output, api.Response{SchemaVersion: "v2", CommandID: request.CommandID, Result: result}, 0)
 }
-func readRequest(input io.Reader, path string) (request api.Request, outErr error) {
+func readRequest(input io.Reader, path string) (request api.Request, err error) {
+	err = readJSON(input, path, &request)
+	return request, err
+}
+func readJSON(input io.Reader, path string, value any) (outErr error) {
 	if path != "-" {
 		file, err := os.Open(path)
 		if err != nil {
-			return request, err
+			return err
 		}
 		defer func() { outErr = errors.Join(outErr, file.Close()) }()
 		input = file
 	}
 	raw, err := io.ReadAll(io.LimitReader(input, (1<<20)+1))
 	if err != nil {
-		return request, err
+		return err
 	}
-	err = domain.DecodeStrict(raw, &request)
-	return request, err
+	return domain.DecodeStrict(raw, value)
 }
+
 func loadPreview(ctx context.Context, path string) (catalog *skillset.Catalog, outErr error) {
 	if path == "" {
 		return nil, domain.ErrInvalidRequest
