@@ -648,3 +648,15 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - 실제 임시 daemon/SQLite/Git stable source/독립 OS helper에서 공식 SDK로 guide→submit을 호출했다. 별도 CLI 보고서 파일 없이 receipt 보고서로 결과를 전달하고 process capture/Run 실행 자료가 삭제되며 공유 stable view는 보존된다. actual 원격 AI가 아니라 SDK/프로세스 전송 경계 검증이다.
 - argv에는 endpoint·환경 변수 이름·required 설정만 전달한다. 토큰 값은 환경 전용이다. SDK는 internal/mcp 및 그 testdata 경계 안에 유지했다. 입력 loader 복잡도 lint를 넘긴 조건은 MCP 준비 검사 함수로 분리하고 기준을 완화하지 않았다.
 - app/localexec 영향 race와 lint, 앞선 커밋 hook에서 전체 fast 회귀 통과. 다음은 공통 제출/증거/정리 phase full 검사이며 G1/G2 전체 완료는 아직 아니다.
+
+### MCP/제출/증거 보존 phase 전체 검사와 legacy unknown 교정
+
+- `7da3618`의 full 통과: lint/vet/실제 SQL·exec 경계 반례/race/build/JSON fuzz/preview binary smoke. 실제 app MCP helper도 race suite에서 검증했다. 실제 유료 provider와 G1/G2 전체 인수는 미완료다.
+- `577bc7a..7da3618` 독립 리뷰의 legacy unknown 지적 수용. 이전 schema에서 실제 spawn 후 marker 실패→unknown→종료/회수된 행은 started만 검사한 원본 누락 차단을 우회했다. SQLite terminal과 실제 runtime 삭제 두 반례를 Red로 재현했다.
+- 원본 누락 면제를 긍정적으로 미실행이 확인된 not_started로만 한정했다. unknown/빈 관측은 자동 완료·삭제를 차단한다. 해당 두 반례와 기존 미실행 증명 시나리오 race 통과. 작은 교정으로 full을 반복하지 않는다.
+
+### Stop의 자연 종료 경합
+
+- legacy 증거 교정 commit hook에서 실제 MCP fixture가 process_unknown 대기 중인 순간을 관측해 실패했다. 조사 중 running 관측 뒤 signal 전 소유 leader가 자연 종료되면 ESRCH를 곧바로 unknown으로 반환하는 경합을 확인했다. 실제 자식을 종료/회수한 뒤 신호 직전 경로를 호출해 Red를 결정론적으로 재현했다.
+- leader 부재 때 전체 group을 다시 관측한다. group까지 사라진 경우만 exited이며 남은 자식/다른 birth/unreadable 상태는 계속 unknown이다. PID 부재만으로 완료하지 않는다.
+- 실제 app 시나리오는 회수 중 보일 수 있는 process_unknown/cleanup_required/evidence_unavailable 전이를 기존 60초 한도 안에서 관측하고 최종 완료·증거·정리를 확인한다. 예산/결정/미지원 등 일반 대기는 계속 즉시 실패한다. 프로세스 race/소유권 검사와 MCP 실제 SDK/OS 시나리오 3회 집중 race, lint 통과. 전체 phase 재검사는 반복하지 않는다.

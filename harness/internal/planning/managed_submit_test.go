@@ -188,6 +188,22 @@ func TestManagedSubmitPersistsBeforeRevokeAndRetriesWithoutNewAuthority(t *testi
 	if err := evidence.Verify(ctx, rawOutput); err != nil {
 		t.Fatal("raw collection lost", err)
 	}
+	// Model a migrated, collected local spawn whose start marker was uncertain.
+	// It is not evidence of non-execution and cannot waive the raw output.
+	savedAttempt := attempts[0]
+	legacy := savedAttempt
+	legacy.Handle.Adapter = "local"
+	legacy.StartOutcome = "unknown"
+	legacy.RawOutputRef = ""
+	if err := state.Transact(ctx, func(tx ports.StateTx) error { return tx.WriteAttempt(ctx, legacy, domain.AttemptExited) }); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := service.FinishRun(ctx, run.ID); err == nil {
+		t.Fatal("unknown legacy spawn waived raw evidence")
+	}
+	if err := state.Transact(ctx, func(tx ports.StateTx) error { return tx.WriteAttempt(ctx, savedAttempt, domain.AttemptExited) }); err != nil {
+		t.Fatal(err)
+	}
 	original, err := evidence.Read(ctx, rawOutput)
 	if err != nil {
 		t.Fatal(err)

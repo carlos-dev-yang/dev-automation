@@ -97,7 +97,7 @@ func (e *Executor) validateCleanup(ctx context.Context, r domain.RuntimeCleanup)
 	if x.Kind != "local_execution" || x.Ownership != "exclusive" || x.CleanupPhase != "post_run" || x.State != "retiring" || x.Runtime == nil || !x.Runtime.Valid() || x.Runtime.Adapter != "local" || x.ID != "execution:"+string(a.ID) || x.OwnerRunID != a.RunID || x.Runtime.AttemptID != a.ID || x.Runtime.Path != filepath.Join(e.path, operationID(x.Runtime.OperationKey)) || a.Status != domain.AttemptExited || !a.CleanupComplete || a.InputRef != r.Input.ID || a.OutputRef != r.Output.ID || a.TranscriptRef != r.Transcript.ID {
 		return domain.ErrConflict
 	}
-	if a.StartOutcome == "started" && a.RawOutputRef == "" {
+	if a.StartOutcome != "not_started" && a.RawOutputRef == "" {
 		return domain.ErrEvidenceUnavailable
 	}
 	if a.RawOutputRef != "" {

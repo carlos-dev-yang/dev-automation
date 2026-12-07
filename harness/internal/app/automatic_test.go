@@ -218,7 +218,9 @@ func runAutomaticHTTPMode(t *testing.T, workflow string, managedMCP bool) {
 		}
 		var status api.RunStatus
 		decodeResult(t, response, &status)
-		if status.Run.Status == domain.RunWaiting {
+		// Recovery waits may be visible between durable stop/collect actions.
+		// Completion still must occur within the same finite scenario deadline.
+		if status.Run.Status == domain.RunWaiting && !slices.Contains([]string{"process_unknown", "cleanup_required", "evidence_unavailable"}, status.Run.WaitReason) {
 			t.Fatal("automatic path paused", status)
 		}
 		if status.Run.Status == domain.RunDone && status.Cleanup != nil && (status.Cleanup.Status == "complete" || (workflow != "inquiry" && status.Cleanup.Blocker == "workspace:"+string(receipt.RunID)+":awaiting_integration")) {

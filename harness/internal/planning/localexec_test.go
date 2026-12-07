@@ -208,6 +208,11 @@ func TestLocalExecutorConsumesApprovedInputAndCollectsBoundedProcessEvidence(t *
 				resource := *request.Runtime
 				resource.State = "retiring"
 				cleanup := domain.RuntimeCleanup{Resource: resource, Attempt: domain.Attempt{ID: id.AttemptID, RunID: run.ID, Status: domain.AttemptExited, CleanupComplete: true, StartOutcome: "started", Handle: id.Handle, InputRef: ready.Manifest.ID, OutputRef: collected.Output.ID, TranscriptRef: collected.Transcript.ID}, Input: ready.Manifest, Output: collected.Output, Transcript: collected.Transcript}
+				legacy := cleanup
+				legacy.Attempt.StartOutcome = "unknown"
+				if err := executor.RemoveRuntime(ctx, legacy); err == nil {
+					t.Fatal("unknown legacy spawn waived raw evidence")
+				}
 				// A receipt report can replace the candidate input, but the original
 				// collection evidence must still exist before deleting captures.
 				original, err := evidence.Read(ctx, collected.Output)

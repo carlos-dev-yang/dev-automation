@@ -207,4 +207,4 @@ Go helper 프로세스는 provider의 argv/stdin/환경·출력을 검증하는 
 
 `Attempt.OutputRef`는 후보 입력 보고서이고 `RawOutputRef`는 executor가 회수한 원본 출력이다. MCP receipt가 먼저 접수되면 둘이 달라질 수 있다. `TranscriptRef`는 종료·usage·stdout/stderr 및 원본 출력 참조를 담는다. migration022는 원본 참조를 별도 컬럼으로 추가하며 회수 tx에 함께 고정한다. terminal manifest 검증과 runtime 삭제는 원본 출력 객체도 hash/크기로 검증한다. 원본이 손실되면 완료·삭제를 차단하고 원래 capture를 남긴다.
 
-과거 행의 미관측 원본 참조를 후보 보고서로 추정해 채우지 않는다. 이미 실행된 local Attempt에 원본 참조가 없는 경우 자동 완료/삭제를 막고 별도 데이터 복구/이전 대상으로 남긴다. 운영 DB 이전은 이 신규 구현과 별도 인수가 필요하다.
+과거 행의 미관측 원본 참조를 후보 보고서로 추정해 채우지 않는다. local Attempt에서 원본 참조가 없는 경우 긍정적으로 확인된 not_started만 면제한다. unknown·빈 시작 관측은 미실행 증명이 아니므로 자동 완료/삭제를 막고 별도 데이터 복구/이전 대상으로 남긴다. 운영 DB 이전은 이 신규 구현과 별도 인수가 필요하다.

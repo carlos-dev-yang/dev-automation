@@ -159,7 +159,7 @@ func runtimeCleanup(ctx context.Context, tx ports.StateTx, r domain.Resource) (d
 	if start.ID != r.EffectID {
 		return request, domain.ErrConflict
 	}
-	if a.Handle.Adapter == "local" && a.StartOutcome == "started" && a.RawOutputRef == "" {
+	if a.Handle.Adapter == "local" && a.StartOutcome != "not_started" && a.RawOutputRef == "" {
 		return request, domain.ErrEvidenceUnavailable
 	}
 	request.Resource = r

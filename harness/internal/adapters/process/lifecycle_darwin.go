@@ -59,12 +59,21 @@ func (m *Manager) Stop(ctx context.Context, h Handle, grace time.Duration) (Obse
 	if observed.State != "running" {
 		return observed, domain.ErrConflict
 	}
+	return m.stopRunning(ctx, h, grace)
+}
+func (m *Manager) stopRunning(ctx context.Context, h Handle, grace time.Duration) (Observation, error) {
+	observed := Observation{State: "running"}
 	// Capture birth identities before signalling; surviving known children may be killed individually.
 	members, err := groupMembers(h.GroupID)
 	if err != nil {
 		return observed, err
 	}
 	current, err := identity(h.PID)
+	if absent(err) {
+		// The owned leader may finish naturally after Observe. Re-observe the
+		// entire group; absence of the leader alone never proves quiescence.
+		return m.Observe(ctx, h)
+	}
 	if err != nil || current.Birth != h.StartIdentity || current.GroupID != h.GroupID {
 		return Observation{State: "unknown"}, errors.Join(domain.ErrConflict, err)
 	}

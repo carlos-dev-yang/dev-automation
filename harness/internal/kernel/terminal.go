@@ -241,7 +241,7 @@ func (s *Service) verifyTerminalEvidence(ctx context.Context, snapshot terminalS
 
 func (x *terminalSnapshot) collectAttemptEvidence(ctx context.Context, tx ports.StateTx) error {
 	for _, a := range x.attempts {
-		if a.Status != domain.AttemptExited || !a.CleanupComplete || (a.Handle.Adapter == "local" && a.StartOutcome == "started" && a.RawOutputRef == "") {
+		if a.Status != domain.AttemptExited || !a.CleanupComplete || (a.Handle.Adapter == "local" && a.StartOutcome != "not_started" && a.RawOutputRef == "") {
 			return domain.ErrConflict
 		}
 		ref, err := tx.ReadArtifact(ctx, a.OutputRef)
