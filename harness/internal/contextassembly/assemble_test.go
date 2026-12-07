@@ -9,6 +9,7 @@ import (
 	"testing"
 	"testing/fstest"
 
+	"github.com/carlos-dev-yang/dev-automation/harness/internal/adapters/evidencefs"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/contextassembly"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/domain"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/skillset"
@@ -25,12 +26,25 @@ func assembly(t *testing.T) contextassembly.Request {
 	if err != nil {
 		t.Fatal(err)
 	}
+	store, err := evidencefs.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	snapshot, err := catalog.SaveSnapshot(context.Background(), store)
+	if err != nil {
+		t.Fatal(err)
+	}
+	catalog, err = skillset.LoadSnapshot(context.Background(), store, snapshot)
+	if err != nil {
+		t.Fatal(err)
+	}
 	bundle, err := catalog.Select(skillset.Query{Channel: "prod", RequiredIDs: []string{"core"}, ContextBudgetBytes: 4096})
 	if err != nil {
 		t.Fatal(err)
 	}
 	input := []byte("작은 문서 수정. 외부에서 전달된 원문")
-	contract := domain.ExecutionContract{SchemaVersion: "v2", RunID: "run", PlanRevision: 1, Workflow: "quick-document", WorkflowVersion: "v2.4", Grade: "lean", Input: ref(input), Sources: []domain.TrustSourceRef{{Kind: "settings", Scope: "p", Generation: 1, Snapshot: ref([]byte("settings"))}, {Kind: "skills", Scope: "global", Generation: 2, Snapshot: ref([]byte("skills"))}}, Requirements: []string{"preserve-meaning"}, Checks: []domain.CheckSpec{}, Roles: []domain.RolePolicy{{Role: "writer", Mode: "work", Adapter: "local", Model: "small", Effort: "low", SessionPolicy: "fresh", ReportSchema: "worker-v2", BundleID: bundle.ID, RequiredSkills: []string{"core"}, ContextBudgetBytes: 16384, TimeoutMillis: 1000, RequireMCP: true}}}
+	contract := domain.ExecutionContract{SchemaVersion: "v2", RunID: "run", PlanRevision: 1, Workflow: "quick-document", WorkflowVersion: "v2.4", Grade: "lean", Input: ref(input), Sources: []domain.TrustSourceRef{{Kind: "settings", Scope: "p", Generation: 1, Snapshot: ref([]byte("settings"))}, {Kind: "skills", Scope: "global", Generation: 2, Snapshot: snapshot}}, Requirements: []string{"preserve-meaning"}, Checks: []domain.CheckSpec{}, Roles: []domain.RolePolicy{{Role: "writer", Mode: "work", Adapter: "local", Model: "small", Effort: "low", SessionPolicy: "fresh", ReportSchema: "worker-v2", BundleID: bundle.ID, RequiredSkills: []string{"core"}, ContextBudgetBytes: 16384, TimeoutMillis: 1000, RequireMCP: true}}}
 	return contextassembly.Request{Contract: contract, Bundle: bundle, Role: "writer", Capability: domain.ExecutorCapability{Adapter: "local", Version: "1", Models: []string{"small"}, Efforts: []string{"low"}, ReportSchemas: []string{"worker-v2"}, FreshSession: true, ManagedMCP: true}, Input: input}
 }
 func TestInputFreezesContractSkillsAndRequestedSettingsWithoutInventingObservedModel(t *testing.T) {
@@ -104,5 +118,13 @@ func TestPreparedManifestDoesNotAliasMutablePlanningSlices(t *testing.T) {
 	request.Contract.Roles[0].RequiredSkills[0] = "replacement"
 	if prepared.Manifest.Requested.RequiredSkills[0] != "core" {
 		t.Fatal("planning mutation changed prepared manifest")
+	}
+}
+
+func TestContractCannotSubstituteAnotherApprovedSkillSource(t *testing.T) {
+	request := assembly(t)
+	request.Contract.Sources[1].Snapshot = ref([]byte("different approved source"))
+	if _, err := contextassembly.Assemble(request); err == nil {
+		t.Fatal("bundle source did not match frozen contract")
 	}
 }

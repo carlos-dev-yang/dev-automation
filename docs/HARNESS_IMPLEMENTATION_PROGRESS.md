@@ -227,3 +227,10 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - 계약·원문·bundle·source snapshot·템플릿·출력 schema의 identity를 연결하고 계약 hash를 삽입한 prompt에는 별도 hash를 만든다. 출력 schema 원본은 domain/schemas에 두며 provider의 schema 준수를 게이트 PASS로 간주하지 않는다.
 - 입력은 필수 내용을 잘라 맞추지 않는다. reference는 본문에 전부 붙이지 않고 고정 bundle로 조회한다. evaluator는 고정 target과 명시 acceptance 요약만 받는다. 준비 이후 mutable planning slice 변경으로 manifest가 바뀌는 반례도 Red→Green 교정했다.
 - 집중 contextassembly/domain/skillset 검사와 lint 통과. 아직 EvidenceStore 확정/신뢰 source 활성화/실제 executor 공급·worker report 수집 검증 연결 전이며 실제 AI 실행은 열지 않았다.
+
+### I04 스킬 snapshot 증거 저장·재공급
+
+- 실제 evidencefs에서 snapshot 저장→checkout 변경→고정 source로 reload, bundle 출처 일치, 같은 snapshot 재저장, 필수 객체 삭제 시 로드 실패 시나리오 Red→Green.
+- catalog는 frontmatter 포함 원문 bytes도 보존한다. 파일별 content-addressed object와 정렬한 manifest를 확정하고 snapshot ID를 bundle identity에 포함한다. snapshot당 최대 4,096파일/64 MiB이며 파일·manifest의 기존 한도도 적용한다.
+- ContextAssembler는 계약의 skills source와 bundle의 source snapshot이 다르면 거부한다. mutable checkout preview를 managed 입력으로 그대로 전환하지 않는다. 별도 원문 치환 반례로 확인했다.
+- focused skillset/contextassembly/app 및 lint Green. 다음: 승인·활성화 포인터/CAS 이력과 Run 접수 시 source 고정, 이후 실제 executor 준비 입력 확정.

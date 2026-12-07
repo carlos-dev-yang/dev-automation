@@ -80,6 +80,11 @@ func validateRequest(r Request) (domain.RolePolicy, error) {
 	if err := r.Bundle.Verify(); err != nil {
 		return p, err
 	}
+	for _, source := range r.Contract.Sources {
+		if source.Kind == "skills" && r.Bundle.SourceSnapshotID != source.Snapshot.ID {
+			return p, domain.ErrEvidenceUnavailable
+		}
+	}
 	if r.Bundle.ID != p.BundleID {
 		return p, domain.ErrEvidenceUnavailable
 	}

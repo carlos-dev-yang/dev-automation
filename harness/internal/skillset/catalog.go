@@ -8,10 +8,14 @@ import (
 )
 
 type catalogSkill struct {
+	raw        []byte
 	skill      Skill
 	references map[string][]byte
 }
-type Catalog struct{ skills []catalogSkill }
+type Catalog struct {
+	skills     []catalogSkill
+	snapshotID string
+}
 
 func Load(ctx context.Context, source Source) (*Catalog, error) {
 	names, err := source.Names()
@@ -28,7 +32,7 @@ func Load(ctx context.Context, source Source) (*Catalog, error) {
 		if err != nil {
 			return nil, err
 		}
-		total += len(item.skill.Body)
+		total += len(item.raw)
 		for _, content := range item.references {
 			total += len(content)
 		}
@@ -89,6 +93,7 @@ func loadSkill(source Source, name string) (catalogSkill, error) {
 	if err != nil {
 		return result, err
 	}
+	result.raw = bytes.Clone(data["SKILL.md"])
 	delete(data, "SKILL.md")
 	result.skill = parsed
 	result.references = data

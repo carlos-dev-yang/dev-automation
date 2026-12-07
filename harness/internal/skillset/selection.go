@@ -31,6 +31,7 @@ type Reference struct {
 	Size  int    `json:"size"`
 }
 type Bundle struct {
+	SourceSnapshotID string          `json:"source_snapshot_id"`
 	SchemaVersion    string          `json:"schema_version"`
 	ID               string          `json:"id"`
 	SelectionVersion string          `json:"selection_version"`
@@ -79,7 +80,7 @@ func eligible(s Skill, q Query) bool {
 	return true
 }
 func (c *Catalog) Select(q Query) (Bundle, error) {
-	b := Bundle{SchemaVersion: "v2", SelectionVersion: "deterministic-v1", Skills: []SelectedSkill{}, References: []Reference{}, Warnings: []string{}, bodies: map[string][]byte{}}
+	b := Bundle{SourceSnapshotID: c.snapshotID, SchemaVersion: "v2", SelectionVersion: "deterministic-v1", Skills: []SelectedSkill{}, References: []Reference{}, Warnings: []string{}, bodies: map[string][]byte{}}
 	if (q.Channel != "dev" && q.Channel != "prod") || q.ContextBudgetBytes <= 0 || q.ContextBudgetBytes > 4<<20 {
 		return b, domain.ErrInvalidRequest
 	}
