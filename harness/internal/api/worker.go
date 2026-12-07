@@ -31,6 +31,9 @@ func (s *Service) invokeWorker(ctx context.Context, command string, req Request,
 	if principal.Actor != "" || principal.AttemptToken == "" {
 		return nil, domain.ErrUnauthorized
 	}
+	if command == "report" {
+		return s.reportFeedback(ctx, req, principal)
+	}
 	if command == "submit" {
 		if req.Guide != nil || req.Read != nil {
 			return nil, domain.ErrInvalidRequest
@@ -97,7 +100,7 @@ func (s *Service) invokeWorker(ctx context.Context, command string, req Request,
 }
 func readManagedReference(req *ReadRequest, bundle skillset.Bundle) (ManagedReference, error) {
 	var result ManagedReference
-	if req == nil || req.ResourceType != "reference" || req.RunID != "" || req.Guide != nil || req.BundleID != bundle.ID {
+	if req == nil || req.FeedbackID != "" || req.ResourceType != "reference" || req.RunID != "" || req.Guide != nil || req.BundleID != bundle.ID {
 		return result, domain.ErrInvalidRequest
 	}
 	data, err := bundle.ReadReference(req.SkillID, req.Path)

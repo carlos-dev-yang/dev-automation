@@ -28,7 +28,7 @@
 
 ## 다음 작업
 
-다음: 남은 managed check/report 계약을 구현한다. 호출/모델 시간 예약·정산·증액/재개는 연결됐다. 검증 결과 조회와 관측 usage 원장은 연결됐다. 이후 I07 통합 근거와 local branch 폐기, P3~P5를 진행한다. 입력/신뢰 snapshot·ContextAssembler와 로컬 실행/보존 어댑터는 구현돼 있으므로 다시 처음부터 작성하지 않는다. 아래 이력의 마지막 항목과 git 상태를 함께 확인한다.
+다음: 남은 managed check/evaluator 제출 계약과 복구·정리 사용자 제어를 구현한다. report는 저장 전용 인박스로 연결됐다. 호출/모델 시간 예약·정산·증액/재개는 연결됐다. 검증 결과 조회와 관측 usage 원장은 연결됐다. 이후 I07 통합 근거와 local branch 폐기, P3~P5를 진행한다. 입력/신뢰 snapshot·ContextAssembler와 로컬 실행/보존 어댑터는 구현돼 있으므로 다시 처음부터 작성하지 않는다. 아래 이력의 마지막 항목과 git 상태를 함께 확인한다.
 
 ### 준비 완료
 
@@ -689,3 +689,11 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - `14a77a0..4200ae0` 리뷰 P2 수용: 첫 inquiry의 예산 대기에서 공유 view 예약이 반환된 뒤 resume이 active만 만들고 다음 Claim은 unauthorized였다. 실제 Git/approved compiler/SQLite 시나리오로 원래 공간·다른 Run 준비 중·다른 Run 준비 완료의 세 경우 Red를 확인했다.
 - 아직 Attempt를 발급하지 않은 원래 성공 preparation만 같은 tx에서 재점유한다. 고정 source/effect/generation 검증 실패는 전체 rollback한다. 다른 Run이 재준비한 view를 가로채거나 Plan.Source를 최신 ref로 교체하지 않는다. 그런 경우 별도 고정 출처 재준비/재계획은 후속이며 현재 waiting을 유지한다.
 - 위 세 시나리오와 worker/finalizer/A-B budget resume의 집중 race, lint 통과. 전체 phase 검사는 작은 후속 교정에서 반복하지 않는다.
+
+### 출처 보존 report 인박스
+
+- stable_view 교정 커밋 `a71d7ac`; `4200ae0..a71d7ac` 독립 재검토에서 이전 지적 교정 확인, 새 핵심 계약 위반 없음.
+- 사용자/worker 제보의 실제 SQLite 저장·DB rollback·멱등 재전송·취소 뒤 동일 receipt·본문 충돌·foreign/project/Run 지정 거부·소유자 조회를 선작성 Red→Green. 본문/출처와 Run event를 같은 tx에 저장하며, source_kind와 owner를 구분한다.
+- 제보는 untriaged 관찰이다. 주장한 evidence ref를 자동 resolve/검증/인수하지 않는다. 제보가 worker 토큰을 폐기하거나 새 실행/Decision/스킬 활성화를 만들지 않음을 검사했다.
+- 공식 SDK 실제 OS helper가 guide→report 2회 재전송→submit을 실행하는 실제 daemon 시나리오를 추가했다. report event 1건, 완료 후 HTTP로 원문·Run/Attempt/InputRef 조회, 추가 AI 호출 없이 정상 종료·정리를 확인했다. 정확한 테스트 이름 재확인 후 Red→Green(처음 no-tests 선택 결과는 근거로 세지 않음).
+- 관련 integration/app race와 lint 통과. 상세/필드 검증 보강 후 집중 일반 테스트도 통과. P4 triage/원인 판정/교정 실행은 아직 미구현이며 인박스 저장을 개선 완료라고 표시하지 않는다.

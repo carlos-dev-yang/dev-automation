@@ -284,6 +284,7 @@ func runAutomaticHTTPMode(t *testing.T, workflow string, managedMCP bool) {
 		t.Fatal("extra AI planning/evaluation or missing collection", attempts, err)
 	}
 	if managedMCP {
+		assertManagedFeedback(t, ctx, runtime, client, receipt.RunID)
 		err := runtime.store.Transact(ctx, func(tx ports.StateTx) error {
 			submitted, err := tx.SubmissionForAttempt(ctx, attempts[0].ID)
 			if err != nil {
@@ -327,5 +328,33 @@ func decodeResult(t *testing.T, response api.Response, target any) {
 	}
 	if err := domain.DecodeStrict(raw, target); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func assertManagedFeedback(t *testing.T, ctx context.Context, runtime *daemonRuntime, client *protocol.Client, id domain.RunID) {
+	t.Helper()
+	events, err := runtime.store.Events(ctx, id, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var feedbackID string
+	count := 0
+	for _, event := range events {
+		if event.Kind == "feedback.received" {
+			feedbackID = event.EntityID
+			count++
+		}
+	}
+	if count != 1 {
+		t.Fatal("SDK report missing or duplicated", count)
+	}
+	response, err := client.Invoke(ctx, "read", api.Request{SchemaVersion: "v2", ProjectID: "project", Read: &api.ReadRequest{ResourceType: "feedback", FeedbackID: feedbackID}})
+	if err != nil || response.Error != nil {
+		t.Fatal(response, err)
+	}
+	var record domain.FeedbackRecord
+	decodeResult(t, response, &record)
+	if record.RunID != id || record.AttemptID == "" || record.InputRef == "" || record.Status != "untriaged" || record.SourceKind != "attempt" || record.Body.Summary != "source observation" {
+		t.Fatal(record)
 	}
 }

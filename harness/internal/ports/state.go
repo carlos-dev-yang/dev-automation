@@ -26,6 +26,9 @@ type StateStore interface {
 	PendingDecision(context.Context, domain.RunID) (domain.Decision, error)
 }
 type StateTx interface {
+	FindFeedback(context.Context, string, string, string) (domain.FeedbackRecord, error)
+	ReadFeedback(context.Context, string) (domain.FeedbackRecord, error)
+	InsertFeedback(context.Context, string, domain.FeedbackRecord) error
 	ReclaimUnissuedStableReservation(context.Context, domain.WorkspaceID, domain.RunID, int64) error
 	ReadBudgetWait(context.Context, domain.RunID) (domain.BudgetWait, error)
 	PutBudgetWait(context.Context, domain.BudgetWait) error

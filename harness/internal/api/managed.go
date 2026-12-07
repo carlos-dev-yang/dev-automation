@@ -64,6 +64,8 @@ func (s *Service) invokeManaged(ctx context.Context, command string, req Request
 		return nil, domain.ErrUnauthorized
 	}
 	switch command {
+	case "report":
+		return s.reportFeedback(ctx, req, p)
 	case "submit":
 		if req.CommandID == "" || req.ProjectID == "" || req.Read != nil || req.Guide != nil {
 			return nil, domain.ErrInvalidRequest
@@ -85,6 +87,12 @@ func (s *Service) invokeManaged(ctx context.Context, command string, req Request
 	}
 }
 func (s *Service) readManaged(ctx context.Context, req Request, p Principal) (any, error) {
+	if req.Read != nil && req.Read.ResourceType == "feedback" {
+		return s.readFeedback(ctx, req, p)
+	}
+	if req.Read != nil && req.Read.FeedbackID != "" {
+		return nil, domain.ErrInvalidRequest
+	}
 	if req.Read == nil || req.Guide != nil || len(req.Payload) > 0 || req.Read.RunID == "" || (req.Read.ResourceType != "run" && req.Read.ResourceType != "result" && req.Read.ResourceType != "usage" && req.Read.ResourceType != "budget") || req.Read.Guide != nil || req.Read.SkillID != "" || req.Read.Path != "" || req.Read.BundleID != "" {
 		return nil, domain.ErrInvalidRequest
 	}

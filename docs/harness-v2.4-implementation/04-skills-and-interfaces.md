@@ -145,7 +145,7 @@ managed `guide`는 `{"schema_version":"v2"}`로 현재 고정 계약을 요청�
 
 HTTP 인증은 operator와 worker를 구분하고, 커널은 token hash로 찾은 현재 Attempt의 Run/계획/Step 또는 batch/기한/회수·취소/Workspace generation을 확인한다. BeginStart가 이미 발급한 토큰은 starting 중에도 읽기를 허용한다. 파일 로딩 후 같은 권한을 다시 확인해 취소 중 반환을 막는다. 이 토큰으로 사용자 run control/admin을 호출할 수 없다.
 
-stdio MCP의 기존 daemon proxy도 같은 API를 사용한다. daemon은 공식 SDK Streamable HTTP `/mcp`도 제공한다. 실행기의 MCP 사용은 runtime `provider.managed_mcp`와 고정 RolePolicy의 `require_mcp`를 모두 명시했을 때 열린다. 데몬 listener 주소를 dispatch 전에 한 번만 binding하며, endpoint 없는 실행이나 live endpoint 재지정은 거부한다. worker check/report와 evaluator MCP 제출은 후속 단위이며 성공 stub을 반환하지 않는다.
+stdio MCP의 기존 daemon proxy도 같은 API를 사용한다. daemon은 공식 SDK Streamable HTTP `/mcp`도 제공한다. 실행기의 MCP 사용은 runtime `provider.managed_mcp`와 고정 RolePolicy의 `require_mcp`를 모두 명시했을 때 열린다. 데몬 listener 주소를 dispatch 전에 한 번만 binding하며, endpoint 없는 실행이나 live endpoint 재지정은 거부한다. worker check와 evaluator MCP 제출은 후속 단위이며 성공 stub을 반환하지 않는다. report는 아래 저장 전용 인박스로 연결한다.
 
 ### managed worker 제출과 회수
 
@@ -160,3 +160,13 @@ worker `submit`은 stable `command_id`와 `payload`의 worker-v2 보고서를 �
 Codex CLI에는 `mcp_servers.rd_harness.url`, `bearer_token_env_var="RD_ATTEMPT_TOKEN"`, `required=true`를 argv의 개별 `-c` 설정으로 공급한다. 토큰 값은 환경에만 있고 argv/config snapshot에 쓰지 않는다. endpoint는 자격정보/쿼리 없는 loopback HTTP `/mcp`로 제한한다. 사용자 설정을 무시하는 기존 실행 옵션을 유지한다. 설정 필드 근거는 [공식 config reference](https://learn.chatgpt.com/docs/config-file/config-reference)다.
 
 실제 OS 테스트용 provider는 공식 MCP SDK client로 현재 bundle을 읽고 보고서를 제출하며 마지막 CLI 파일을 쓰지 않는다. 이 경로의 receipt→회수→결과 전달→runtime 정리를 검증한다. 실제 설치 Codex의 모델 호출·인증·MCP 운용(G2)은 별도이며, helper 통과를 유료 provider 운영 인수라고 표현하지 않는다. MCP가 필수인 정책을 미설정 runtime에서 조용히 파일 출력 모드로 낮추지 않는다.
+
+### 출처를 보존하는 report 인박스
+
+`report`의 payload는 `category`, `summary`, `details`, `claimed_evidence_refs`와 사용자 제보의 선택 `run_id`다. category는 skill/tool/model/process/harness/result/other 중 제보자가 고른 분류이며 원인 확정이 아니다. 본문은 64 KiB, summary는 4 KiB, details는 48 KiB, 주장 참조는 최대 32개로 제한한다. 참조는 파일/URL을 자동 조회하거나 검증 증거로 승격하지 않는다.
+
+인증된 사용자는 자신이 소유한 프로젝트에 제보하며 완료/취소 후 Run도 연결할 수 있다. managed worker는 Run을 지정하지 않고 token에서 현재 Run/Step/Attempt/revision/batch/InputRef를 연결한다. 시작 중/실행 중의 현재·미취소·기한 내 권한과 workspace 세대를 확인한다. `owner`는 프로젝트/Run 소유자이며 `source_kind=user|attempt`와 Attempt ID가 실제 제보 주체를 구분한다.
+
+migration026의 SQLite feedback 원장에 본문과 출처를 저장한다. `(project, user 또는 attempt identity, command_id)`로 멱등 처리하고, 본문이 달라진 재전송은 conflict다. Run에 연결된 경우 원장과 feedback.received event를 같은 tx에 쓴다. 실패하면 receipt를 반환하지 않는다. 토큰 회수 후에는 동일 제보 receipt만 재조회할 수 있으며 새 제보는 거부한다.
+
+응답은 ID와 `status=untriaged`인 저장 기록이다. 제보만으로 Run/Attempt/Decision을 생성하거나 토큰을 폐기하거나 dispatcher를 깨우지 않는다. 스킬·정책 활성화도 하지 않는다. 소유자는 `read {resource_type:"feedback", feedback_id:"..."}`로 원문/출처를 조회한다. 원인 분류·Finding/Proposal·개선 Run·승인은 I09의 별도 후속이다. 공식 SDK/HTTP·CLI proxy는 같은 API 경로를 사용한다.

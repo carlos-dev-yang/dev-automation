@@ -92,6 +92,9 @@ func run() error {
 	if envelope.Result.Binding.RunID == "" || envelope.Result.Preview || !strings.Contains(envelope.Result.Bundle.Must, "Read the fixed source.") {
 		return fmt.Errorf("wrong fixed guide")
 	}
+	if err := sendFeedback(ctx, session); err != nil {
+		return err
+	}
 	source, err := os.ReadFile(filepath.Join(value("-C"), "source.txt"))
 	if err != nil {
 		return err
@@ -107,6 +110,23 @@ func run() error {
 	}
 	if result.IsError {
 		return fmt.Errorf("submission rejected: %v", result.Content)
+	}
+	return nil
+}
+
+func sendFeedback(ctx context.Context, session *sdk.ClientSession) error {
+	payload, err := domain.EncodeStrict(domain.FeedbackBody{Category: "tool", Summary: "source observation", Details: "A possible improvement; no automatic rule change requested.", ClaimedEvidenceRefs: []string{}})
+	if err != nil {
+		return err
+	}
+	for range 2 {
+		result, err := session.CallTool(ctx, &sdk.CallToolParams{Name: "rd_report", Arguments: api.Request{SchemaVersion: "v2", CommandID: "mcp-observation", Payload: payload}})
+		if err != nil {
+			return err
+		}
+		if result.IsError {
+			return fmt.Errorf("feedback rejected: %v", result.Content)
+		}
 	}
 	return nil
 }
