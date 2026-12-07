@@ -163,3 +163,23 @@ func rank(s Skill) int {
 	}
 	return score
 }
+
+// Verify checks the immutable content identity and every frozen reference body.
+func (b Bundle) Verify() error {
+	expected := b.ID
+	b.ID = ""
+	data, err := json.Marshal(b)
+	if err != nil {
+		return err
+	}
+	if expected == "" || hash(data) != expected {
+		return domain.ErrEvidenceUnavailable
+	}
+	for _, reference := range b.References {
+		data, err := b.ReadReference(reference.Skill, reference.Path)
+		if err != nil || len(data) != reference.Size || hash(data) != reference.Hash {
+			return domain.ErrEvidenceUnavailable
+		}
+	}
+	return nil
+}

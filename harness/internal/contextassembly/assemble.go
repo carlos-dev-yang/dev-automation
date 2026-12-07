@@ -1,0 +1,193 @@
+package contextassembly
+
+import (
+	"bytes"
+	"crypto/sha256"
+	_ "embed"
+	"encoding/hex"
+	"encoding/json"
+	"slices"
+	"text/template"
+	"unicode/utf8"
+
+	"github.com/carlos-dev-yang/dev-automation/harness/internal/domain"
+	"github.com/carlos-dev-yang/dev-automation/harness/internal/skillset"
+)
+
+//go:embed input.tmpl
+var inputTemplate string
+
+const assemblerVersion = "context-v1"
+
+type Summary struct {
+	Kind string
+	Ref  domain.ArtifactRef
+	Text []byte
+}
+type Request struct {
+	Contract   domain.ExecutionContract
+	Bundle     skillset.Bundle
+	Role       string
+	Capability domain.ExecutorCapability
+	Input      []byte
+	Summary    *Summary
+	Target     *domain.Target
+}
+type PreparedInput struct {
+	Manifest         domain.ExecutionInputManifest
+	Contract, Prompt []byte
+}
+
+func contentRef(data []byte) domain.ArtifactRef {
+	sum := sha256.Sum256(data)
+	h := hex.EncodeToString(sum[:])
+	return domain.ArtifactRef{ID: "sha256:" + h, Hash: h, Size: int64(len(data))}
+}
+func verifyText(ref domain.ArtifactRef, data []byte) error {
+	if !ref.Valid() || contentRef(data) != ref || !utf8.Valid(data) {
+		return domain.ErrEvidenceUnavailable
+	}
+	return nil
+}
+func policyFor(r Request) (domain.RolePolicy, error) {
+	for _, policy := range r.Contract.Roles {
+		if policy.Role == r.Role {
+			return policy, nil
+		}
+	}
+	return domain.RolePolicy{}, domain.ErrUnauthorized
+}
+func checkCapability(policy domain.RolePolicy, cap domain.ExecutorCapability) error {
+	if cap.Adapter != policy.Adapter || cap.Version == "" || !slices.Contains(cap.Models, policy.Model) || !slices.Contains(cap.Efforts, policy.Effort) || !slices.Contains(cap.ReportSchemas, policy.ReportSchema) || !cap.FreshSession || (policy.RequireMCP && !cap.ManagedMCP) {
+		return domain.ErrUnsupported
+	}
+	return nil
+}
+func validateRequest(r Request) (domain.RolePolicy, error) {
+	if err := r.Contract.Validate(); err != nil {
+		return domain.RolePolicy{}, err
+	}
+	p, err := policyFor(r)
+	if err != nil {
+		return p, err
+	}
+	if err := checkCapability(p, r.Capability); err != nil {
+		return p, err
+	}
+	if err := verifyText(r.Contract.Input, r.Input); err != nil {
+		return p, err
+	}
+	if err := r.Bundle.Verify(); err != nil {
+		return p, err
+	}
+	if r.Bundle.ID != p.BundleID {
+		return p, domain.ErrEvidenceUnavailable
+	}
+	for _, id := range p.RequiredSkills {
+		if !slices.ContainsFunc(r.Bundle.Skills, func(s skillset.SelectedSkill) bool { return s.Name == id }) {
+			return p, domain.ErrEvidenceUnavailable
+		}
+	}
+	if (p.Mode == "evaluate" && r.Target == nil) || (r.Target != nil && !r.Target.Valid()) {
+		return p, domain.ErrInvalidRequest
+	}
+	if r.Summary != nil {
+		if !slices.Contains([]string{"progress", "decision", "failure", "acceptance"}, r.Summary.Kind) || (p.Mode == "evaluate" && r.Summary.Kind != "acceptance") {
+			return p, domain.ErrUnauthorized
+		}
+		if err := verifyText(r.Summary.Ref, r.Summary.Text); err != nil {
+			return p, err
+		}
+	}
+	return p, nil
+}
+
+type templateData struct {
+	ReportSchemaJSON                                                                                                                 string
+	Assembler, ContractID, PolicyJSON, TargetJSON, RequirementsJSON, ChecksJSON, BundleID, Must, InputJSON, SummaryKind, SummaryJSON string
+}
+
+func jsonText(value any) (string, error) { raw, err := json.Marshal(value); return string(raw), err }
+func Assemble(r Request) (PreparedInput, error) {
+	var result PreparedInput
+	policy, err := validateRequest(r)
+	if err != nil {
+		return result, err
+	}
+	schema, err := domain.ReportSchema(policy.ReportSchema)
+	if err != nil {
+		return result, err
+	}
+	contract, err := domain.EncodeStrict(r.Contract)
+	if err != nil {
+		return result, err
+	}
+	manifest := domain.ExecutionInputManifest{SchemaVersion: "v2", AssemblerVersion: assemblerVersion, Template: contentRef([]byte(inputTemplate)), Contract: contentRef(contract), UserInput: r.Contract.Input, BundleID: r.Bundle.ID, Target: r.Target, Requested: policy, AdapterVersion: r.Capability.Version}
+	manifest.ReportSchema = contentRef(schema)
+	manifest.Requested.RequiredSkills = slices.Clone(policy.RequiredSkills)
+	if r.Target != nil {
+		target := *r.Target
+		if target.Commit != nil {
+			commit := *target.Commit
+			target.Commit = &commit
+		}
+		if target.Artifact != nil {
+			artifact := *target.Artifact
+			target.Artifact = &artifact
+		}
+		manifest.Target = &target
+	}
+	data, err := renderData(r, manifest)
+	if err != nil {
+		return result, err
+	}
+	data.ReportSchemaJSON = string(schema)
+	parsed, err := template.New("execution-input").Option("missingkey=error").Parse(inputTemplate)
+	if err != nil {
+		return result, err
+	}
+	var rendered bytes.Buffer
+	if err := parsed.Execute(&rendered, data); err != nil {
+		return result, err
+	}
+	if rendered.Len() > policy.ContextBudgetBytes {
+		return result, skillset.ErrBundleBudget
+	}
+	if r.Summary != nil {
+		summary := r.Summary.Ref
+		manifest.Summary = &summary
+		manifest.SummaryKind = r.Summary.Kind
+	}
+	manifest.Prompt = contentRef(rendered.Bytes())
+	result = PreparedInput{Manifest: manifest, Contract: contract, Prompt: rendered.Bytes()}
+	return result, nil
+}
+func renderData(r Request, m domain.ExecutionInputManifest) (templateData, error) {
+	data := templateData{Assembler: assemblerVersion, ContractID: m.Contract.ID, BundleID: r.Bundle.ID, Must: r.Bundle.Must, SummaryKind: "none", SummaryJSON: "null"}
+	var err error
+	data.PolicyJSON, err = jsonText(m.Requested)
+	if err != nil {
+		return data, err
+	}
+	data.TargetJSON, err = jsonText(r.Target)
+	if err != nil {
+		return data, err
+	}
+	data.RequirementsJSON, err = jsonText(r.Contract.Requirements)
+	if err != nil {
+		return data, err
+	}
+	data.ChecksJSON, err = jsonText(r.Contract.Checks)
+	if err != nil {
+		return data, err
+	}
+	data.InputJSON, err = jsonText(string(r.Input))
+	if err != nil {
+		return data, err
+	}
+	if r.Summary != nil {
+		data.SummaryKind = r.Summary.Kind
+		data.SummaryJSON, err = jsonText(string(r.Summary.Text))
+	}
+	return data, err
+}

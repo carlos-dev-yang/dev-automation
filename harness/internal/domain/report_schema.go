@@ -1,0 +1,15 @@
+package domain
+
+import "embed"
+
+//go:embed schemas/*.json
+var reportSchemas embed.FS
+
+// ReportSchema supplies versioned output instructions. Kernel validation remains
+// authoritative; a provider's schema-constrained output is not evidence of PASS.
+func ReportSchema(name string) ([]byte, error) {
+	if name != "worker-v2" && name != "evaluation-v2" {
+		return nil, ErrUnsupported
+	}
+	return reportSchemas.ReadFile("schemas/" + name + ".json")
+}

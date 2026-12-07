@@ -219,3 +219,11 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - 8f33791에서 `bash scripts/verify-go.sh full` 전체 통과: 기계 경계 negative fixture, lint/vet/race/build, domain·skillset fuzz, 실제 CLI smoke. 실제 provider 운영·원격 보호 검증을 포함한 결과는 아니다.
 - b3f779e..8f33791 독립 리뷰의 symbolic ref 대상 확장 지적을 수용했다. 실제 임시 저장소에서 삭제가 main으로 향하고 생성이 다른 unborn ref로 향하는 두 Red를 재현했다.
 - CreateRef/DeleteRef는 symbolic ref를 거부하며 실제 update-ref에도 --no-deref를 지정한다. expected-old 값과 정확한 ref 이름 경계를 함께 지킨다. 집중 Git/workspace 검사와 lint Green.
+
+### I04 고정 실행 계약·ContextAssembler
+
+- 동일 입력의 결정론적 hash, 요청 model/effort와 실효 unknown 분리, 원문 치환·변조 bundle·미지원 effort·budget 초과 거부, 평가 대상 누락·worker private session 유입 거부를 선작성하고 Green 확인했다.
+- lean/standard/deep은 계약의 비용 preset이고 각 역할의 adapter/model/effort/fresh/session/본문 예산을 명시한다. 실제 ExecutionPlan이 참조할 immutable 계약이며 별도 동적 라우터가 아니다.
+- 계약·원문·bundle·source snapshot·템플릿·출력 schema의 identity를 연결하고 계약 hash를 삽입한 prompt에는 별도 hash를 만든다. 출력 schema 원본은 domain/schemas에 두며 provider의 schema 준수를 게이트 PASS로 간주하지 않는다.
+- 입력은 필수 내용을 잘라 맞추지 않는다. reference는 본문에 전부 붙이지 않고 고정 bundle로 조회한다. evaluator는 고정 target과 명시 acceptance 요약만 받는다. 준비 이후 mutable planning slice 변경으로 manifest가 바뀌는 반례도 Red→Green 교정했다.
+- 집중 contextassembly/domain/skillset 검사와 lint 통과. 아직 EvidenceStore 확정/신뢰 source 활성화/실제 executor 공급·worker report 수집 검증 연결 전이며 실제 AI 실행은 열지 않았다.

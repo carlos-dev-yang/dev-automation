@@ -126,3 +126,5 @@ stdio MCP는 SDK adapter→동일 API client로 연결한다. stdout을 SDK 전�
 frontmatter 검사·스킬 회귀는 fixture를 사용한다. 실제 스킬을 개정했다면 저장소 규칙대로 `node scripts/validate-skills.mjs`를 실행한다. 이 단위 자체는 스킬 개정을 요구하지 않는다.
 
 초기 선택 API의 `RequiredIDs`는 고정 workflow/profile이 제공하며 필수 core를 포함한다. 자동 추가 후보는 `AutoSelect`를 명시한 preview/정책에서만 사용한다. 기본 managed 계약에 모든 역할 일치 스킬을 무조건 넣지 않는다. 섹션 등급이 없는 스킬은 선택된 전체 본문이 필수이고, optional 후보는 본문 전체가 맞을 때만 추가한다. 현재 context budget 단위는 UTF-8 bytes로 명시하며 실제 provider token 수라고 주장하지 않는다.
+
+초기 ContextAssembler의 계약은 `domain.ExecutionContract`로 직렬화해 ExecutionPlan에서 참조한다. `lean/standard/deep`과 별도로 역할별 `RolePolicy`에 model/effort·fresh session·MCP 필요 여부·context bytes 한도를 고정한다. 실행기가 미지원 값을 조용히 버릴 수 없으며 실효 관측은 초기 unknown이다. 계약/템플릿/schema/prompt는 각각 content hash를 갖는다. schema 원본은 `internal/domain/schemas`이고 실제 판정은 기존 domain/kernel 검증기를 거친다. 평가자 요약은 명시 acceptance 자료만 허용하며 private session을 전달하지 않는다.
