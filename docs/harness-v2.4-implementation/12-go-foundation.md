@@ -140,3 +140,5 @@ P2-A까지 fake/fixture는 테스트 또는 명시적 개발 설정에서만 선
 macOS `serve --config`은 위 순서로 OS 잠금·DB·evidencefs·process·workspace·localexec·공통 드라이버를 조립한다. 현재 물리 배치는 `state.sqlite`, `artifacts/`, `processes/`, `executions/`, `workspaces/`, `preservation/`이며 논리 소유권은 resource/effect가 유지한다. 경로 예시를 별도 저장소나 두 번째 상태 원본으로 구현하지 않는다.
 
 `ExecutionDriver.DrainRun`은 dispatcher가 join된 뒤 호출한다. 이미 발급된 실행을 Observe/Stop/Collect하고 allocation을 새로 실행하지 않는다. Run 사용자 취소는 생성하지 않는다. 종료 기한이 소진되면 미확인 실행과 관리 의도를 남겨 복구하며, detached 기록 context도 이 바깥 기한을 넘기지 않는다. startup 실패 시 열린 자원은 역순으로 닫고 OS 잠금은 마지막에 해제한다.
+
+종료의 전체 기한은 dispatcher join **이전**에 확정한다. 개별 요청 취소에서 분리하는 관리 context도 이 daemon lifetime을 유지한다. 관리 작업/기록/HTTP handler의 join을 확인하지 못한 경우 DB/OS singleton부터 닫는 것을 금지한다. close 실패 시 남은 소유 자원을 보존한 fatal 상태로 반환하고 CLI 프로세스가 종료되어 OS가 잠금을 회수한다. 같은 프로세스 안에서 새 daemon을 띄우는 fallback은 하지 않는다. HTTP 연결 종료와 handler 반환은 별도 관측이다.

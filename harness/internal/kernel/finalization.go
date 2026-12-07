@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/carlos-dev-yang/dev-automation/harness/internal/lifecycle"
 	"strings"
 	"time"
 
@@ -68,7 +69,7 @@ func (d *FinalizationDriver) Advance(ctx context.Context, id domain.RunID) (doma
 		if !taken {
 			continue
 		}
-		work, cancel := context.WithDeadline(context.WithoutCancel(ctx), time.UnixMilli(grant.effect.ManagementDeadline))
+		work, cancel := context.WithDeadline(lifecycle.Detach(ctx), time.UnixMilli(grant.effect.ManagementDeadline))
 		callErr := d.verifyRuntime(work, grant.request)
 		if callErr == nil {
 			if d.runtime == nil {
@@ -78,7 +79,7 @@ func (d *FinalizationDriver) Advance(ctx context.Context, id domain.RunID) (doma
 			}
 		}
 		cancel()
-		record, done := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+		record, done := context.WithTimeout(lifecycle.Detach(ctx), 5*time.Second)
 		recordErr := d.recordRuntime(record, grant, callErr)
 		done()
 		if err := errors.Join(callErr, recordErr); err != nil {
@@ -361,7 +362,7 @@ func (d *FinalizationDriver) Recover(ctx context.Context, id domain.RunID) error
 		if grant.effect.ID == "" {
 			continue
 		}
-		work, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+		work, cancel := context.WithTimeout(lifecycle.Detach(ctx), 10*time.Second)
 		callErr := d.verifyRuntime(work, grant.request)
 		if callErr == nil {
 			if d.runtime == nil {
@@ -371,7 +372,7 @@ func (d *FinalizationDriver) Recover(ctx context.Context, id domain.RunID) error
 			}
 		}
 		cancel()
-		record, done := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+		record, done := context.WithTimeout(lifecycle.Detach(ctx), 5*time.Second)
 		err = d.recordRuntime(record, grant, callErr)
 		done()
 		if err != nil {

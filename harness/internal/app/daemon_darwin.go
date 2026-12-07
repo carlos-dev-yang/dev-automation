@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/adapters/candidate"
@@ -25,12 +26,16 @@ import (
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/api"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/domain"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/kernel"
+	"github.com/carlos-dev-yang/dev-automation/harness/internal/lifecycle"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/planning"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/protocol"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/trust"
 )
 
 type daemonRuntime struct {
+	httpJoined   <-chan struct{}
+	lifetime     context.Context
+	endLifetime  context.CancelFunc
 	config       RuntimeConfig
 	log          *slog.Logger
 	closers      []io.Closer
@@ -41,14 +46,35 @@ type daemonRuntime struct {
 	handler      http.Handler
 }
 
+// A fatal close cannot drop the last reference to a still-held OS lock. The CLI
+// exits after returning the error. Embedded tests may finish management and retry
+// close; until then this runtime remains quarantined and cannot be reopened.
+var quarantinedRuntimes sync.Map
+
 func (r *daemonRuntime) close() error {
-	var failures []error
-	for i := len(r.closers) - 1; i >= 0; i-- {
-		failures = append(failures, r.closers[i].Close())
+	if r.endLifetime != nil {
+		r.endLifetime()
 	}
-	r.closers = nil
-	return errors.Join(failures...)
+	if r.httpJoined != nil {
+		select {
+		case <-r.httpJoined:
+		default:
+			quarantinedRuntimes.Store(r, struct{}{})
+			return domain.ErrConflict
+		}
+	}
+	for len(r.closers) > 0 {
+		last := len(r.closers) - 1
+		if err := r.closers[last].Close(); err != nil {
+			quarantinedRuntimes.Store(r, struct{}{})
+			return err
+		}
+		r.closers = r.closers[:last]
+	}
+	quarantinedRuntimes.Delete(r)
+	return nil
 }
+
 func openRuntime(ctx context.Context, config RuntimeConfig, logs io.Writer) (result *daemonRuntime, outErr error) {
 	if err := config.Validate(); err != nil {
 		return nil, err
@@ -61,6 +87,7 @@ func openRuntime(ctx context.Context, config RuntimeConfig, logs io.Writer) (res
 		return nil, err
 	}
 	r := &daemonRuntime{config: config, log: slog.New(slog.NewJSONHandler(logs, nil))}
+	r.lifetime, r.endLifetime = context.WithCancel(context.Background())
 	defer func() {
 		if outErr != nil {
 			outErr = errors.Join(outErr, r.close())
@@ -247,7 +274,7 @@ func (r *daemonRuntime) recover(ctx context.Context, id domain.RunID) error {
 }
 func (r *daemonRuntime) serve(ctx context.Context, ready func(string)) (outErr error) {
 	defer func() { outErr = errors.Join(outErr, r.close()) }()
-	recovery, cancelRecovery := context.WithTimeout(ctx, time.Duration(r.config.ShutdownMillis)*time.Millisecond)
+	recovery, cancelRecovery := context.WithTimeout(lifecycle.Bind(ctx, r.lifetime), time.Duration(r.config.ShutdownMillis)*time.Millisecond)
 	err := r.scan(recovery, r.recover)
 	cancelRecovery()
 	if err != nil {
@@ -257,10 +284,11 @@ func (r *daemonRuntime) serve(ctx context.Context, ready func(string)) (outErr e
 	if err != nil {
 		return err
 	}
-	server := &http.Server{Handler: r.handler, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second, WriteTimeout: 30 * time.Second, IdleTimeout: 30 * time.Second, MaxHeaderBytes: 16 << 10}
+	activity := newHTTPLifetime(r.handler)
+	server := &http.Server{BaseContext: func(net.Listener) context.Context { return lifecycle.Bind(r.lifetime, r.lifetime) }, Handler: activity, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second, WriteTimeout: 30 * time.Second, IdleTimeout: 30 * time.Second, MaxHeaderBytes: 16 << 10}
 	served := make(chan error, 1)
 	dispatched := make(chan error, 1)
-	work, cancel := context.WithCancel(ctx)
+	work, cancel := context.WithCancel(lifecycle.Bind(ctx, r.lifetime))
 	defer cancel()
 	go func() { served <- server.Serve(listener) }()
 	go func() { dispatched <- r.dispatcher.Run(work) }()
@@ -277,12 +305,16 @@ func (r *daemonRuntime) serve(ctx context.Context, ready func(string)) (outErr e
 	case dispatchErr = <-dispatched:
 		dispatchDone = true
 	}
+	drain, cancelDrain := context.WithTimeout(lifecycle.Bind(context.WithoutCancel(ctx), r.lifetime), time.Duration(r.config.ShutdownMillis)*time.Millisecond)
+	defer cancelDrain()
+	r.httpJoined = activity.drain()
+	stopDeadline := context.AfterFunc(drain, r.endLifetime)
+	defer stopDeadline()
 	cancel()
 	// No driver can issue another claim after this join. Stop/collect keep their own finite recording contexts.
 	if !dispatchDone {
 		dispatchErr = <-dispatched
 	}
-	drain, cancelDrain := context.WithTimeout(context.WithoutCancel(ctx), time.Duration(r.config.ShutdownMillis)*time.Millisecond)
 	drainErr := r.scan(drain, r.execution.DrainRun)
 	shutdownErr := server.Shutdown(drain)
 	if shutdownErr != nil {

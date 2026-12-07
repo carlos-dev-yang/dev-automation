@@ -8,6 +8,7 @@ import (
 	gitadapter "github.com/carlos-dev-yang/dev-automation/harness/internal/adapters/git"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/adapters/process"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/domain"
+	"github.com/carlos-dev-yang/dev-automation/harness/internal/lifecycle"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/ports"
 	"path/filepath"
 	"slices"
@@ -135,7 +136,7 @@ func (r *Runner) Recover(ctx context.Context, req domain.CheckExecution) (domain
 	return r.recoverHandle(ctx, req, h)
 }
 func (r *Runner) recoverHandle(ctx context.Context, req domain.CheckExecution, h process.Handle) (domain.CheckResult, error) {
-	management, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+	management, cancel := context.WithTimeout(lifecycle.Detach(ctx), 5*time.Second)
 	defer cancel()
 	observed, err := r.process.Stop(management, h, 100*time.Millisecond)
 	if err != nil {
@@ -154,7 +155,7 @@ func (r *Runner) recoverHandle(ctx context.Context, req domain.CheckExecution, h
 	return r.finish(management, req, out, true)
 }
 func (r *Runner) finish(ctx context.Context, req domain.CheckExecution, out process.Output, interrupted bool) (domain.CheckResult, error) {
-	management, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
+	management, cancel := context.WithTimeout(lifecycle.Detach(ctx), 30*time.Second)
 	defer cancel()
 	after, err := r.source.Inspect(management, req.Resource)
 	if err != nil {

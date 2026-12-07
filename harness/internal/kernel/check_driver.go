@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/domain"
+	"github.com/carlos-dev-yang/dev-automation/harness/internal/lifecycle"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/ports"
 	"slices"
 	"time"
@@ -38,7 +39,7 @@ func (d *CheckDriver) Recover(ctx context.Context, batch, id string) error {
 	if err != nil {
 		return err
 	}
-	work, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
+	work, cancel := context.WithTimeout(lifecycle.Detach(ctx), 30*time.Second)
 	defer cancel()
 	result, err := d.runner.Recover(work, request)
 	if err != nil {
@@ -47,7 +48,7 @@ func (d *CheckDriver) Recover(ctx context.Context, batch, id string) error {
 	return d.record(ctx, batch, result)
 }
 func (d *CheckDriver) record(ctx context.Context, batch string, result domain.CheckResult) error {
-	record, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+	record, cancel := context.WithTimeout(lifecycle.Detach(ctx), 5*time.Second)
 	defer cancel()
 	return d.service.RecordCheck(record, batch, result)
 }
@@ -120,7 +121,7 @@ func (d *CheckDriver) recordPartial(ctx context.Context, batch, id string, cause
 	if err != nil {
 		return err
 	}
-	record, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+	record, cancel := context.WithTimeout(lifecycle.Detach(ctx), 5*time.Second)
 	defer cancel()
 	return d.service.store.Transact(record, func(tx ports.StateTx) error {
 		effect, err := tx.ReadEffect(record, checkEffectID(batch, id))

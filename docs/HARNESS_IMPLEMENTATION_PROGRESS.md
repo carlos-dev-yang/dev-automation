@@ -508,3 +508,12 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - 실제 임시 Git 프로젝트 등록→stable ref/common directory 관측→SQLite 저장을 HTTP로 검증했다. 현재 concrete provider의 runtime/workspaces 경계만 지원하고 다른 workspace root는 미지원이다.
 - 집중 race/lint 통과. 자동 계획/managed worker 도구는 다음 연결 대상이다.
 - 독립 리뷰 `898fb90..697ff91`에서 종료 기한 밖의 dispatcher join, manager close 실패 후 singleton 해제 2건을 수용했다. 다음 교정 단위에서 반례와 함께 수정한다. 종료 경계 수정 전 운영 인수 완료를 주장하지 않는다.
+
+### daemon 독립 리뷰 종료 경계 교정
+
+- 지적 두 건을 Red로 재현: 진행 중 관리 작업으로 join이 100ms 설정을 넘어 1초 대기, 실제 살아 있는 sleep 자식의 manager close 실패 후 다른 daemon이 singleton 획득. 둘 다 수용했다.
+- 종료 요청 시 전체 관리 기한을 먼저 만들고 모든 detached kernel/process/check 관리 context에 같은 daemon lifetime을 보존한다. 작업 취소에는 cleanup을 유지하지만 daemon 종료 한도를 새 기록 context로 탈출하지 않는다.
+- close 실패 지점 이후 자원과 singleton을 그대로 보존한다. fatal runtime은 강한 참조로 격리하고 CLI가 오류 종료할 때 OS가 잠금을 해제한다. 관리자를 회수해 close를 재시도하는 테스트도 통과. 실패를 무시하고 closers 목록을 비우지 않는다.
+- 추가 같은 소유권 반례: HTTP socket close가 handler 종료를 보장하지 않으므로 admission을 먼저 닫고 실제 handler 반환을 추적한다. 미종료 handler가 있으면 DB/잠금을 해제하지 않는다. 종료 시간을 지키기 위해 실행 중 소유자를 두고 자원만 닫는 우회가 없다.
+- app/lifecycle/driver 집중 race와 전체 lint 통과. 일반 work cancellation·유한 관리 retry의 기존 의미는 유지한다.
+- 첫 커밋 훅의 병렬 테스트에서 새 테스트가 OS 종료 관측만 하고 logger/Wait join 전 close를 기대한 경합을 발견했다. production의 Stop→Collect 순서와 같게 실제 Collect를 먼저 확인하도록 fixture를 교정하고 해당 경합 시나리오 race 3회 통과했다. Close의 소유권 기준을 완화하지 않았다.

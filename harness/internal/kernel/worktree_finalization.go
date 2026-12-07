@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/carlos-dev-yang/dev-automation/harness/internal/lifecycle"
 	"path/filepath"
 	"slices"
 	"time"
@@ -56,7 +57,7 @@ func (d *FinalizationDriver) advanceWorktree(ctx context.Context, run domain.Run
 	if err != nil || !taken {
 		return err
 	}
-	work, cancel := context.WithDeadline(context.WithoutCancel(ctx), time.UnixMilli(grant.effect.ManagementDeadline))
+	work, cancel := context.WithDeadline(lifecycle.Detach(ctx), time.UnixMilli(grant.effect.ManagementDeadline))
 	result := grant.payload.Result
 	if grant.effect.Kind == "preserve_result" {
 		result, err = d.preserver.Preserve(work, grant.payload.Request)
@@ -70,7 +71,7 @@ func (d *FinalizationDriver) advanceWorktree(ctx context.Context, run domain.Run
 	return d.finishWorktreeCall(ctx, grant, result, err)
 }
 func (d *FinalizationDriver) finishWorktreeCall(ctx context.Context, g worktreeGrant, result domain.PreservedResult, callErr error) error {
-	record, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+	record, cancel := context.WithTimeout(lifecycle.Detach(ctx), 5*time.Second)
 	defer cancel()
 	if callErr == nil {
 		callErr = d.verifyPreservation(record, g.payload.Request, result)

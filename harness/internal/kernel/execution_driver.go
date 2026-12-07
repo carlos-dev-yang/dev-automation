@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/domain"
+	"github.com/carlos-dev-yang/dev-automation/harness/internal/lifecycle"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/ports"
 	"time"
 )
@@ -255,5 +256,5 @@ func (d *ExecutionDriver) managementContext(ctx context.Context) (context.Contex
 	if bound, ok := ctx.Value(drainDeadlineKey{}).(time.Time); ok && bound.Before(deadline) {
 		deadline = bound
 	}
-	return context.WithDeadline(context.WithoutCancel(ctx), deadline)
+	return context.WithDeadline(lifecycle.Detach(ctx), deadline)
 }

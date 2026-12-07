@@ -3,6 +3,7 @@ package kernel
 import (
 	"context"
 	"errors"
+	"github.com/carlos-dev-yang/dev-automation/harness/internal/lifecycle"
 	"time"
 
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/domain"
@@ -55,7 +56,7 @@ func (d *FinalizationDriver) recoverWorktree(ctx context.Context, id domain.RunI
 			continue
 		}
 		result := grant.payload.Result
-		work, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+		work, cancel := context.WithTimeout(lifecycle.Detach(ctx), 10*time.Second)
 		if grant.effect.Kind == "preserve_result" {
 			if d.preserver == nil {
 				err = domain.ErrUnsupported
@@ -75,7 +76,7 @@ func (d *FinalizationDriver) recoverWorktree(ctx context.Context, id domain.RunI
 		cancel()
 		// An unsuccessful observation is persisted as a failed spent try. Recovery
 		// itself succeeds when that outcome is recorded; dispatch applies the budget.
-		record, done := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+		record, done := context.WithTimeout(lifecycle.Detach(ctx), 5*time.Second)
 		if err == nil {
 			err = d.verifyPreservation(record, grant.payload.Request, result)
 		}

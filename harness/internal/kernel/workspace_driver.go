@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/domain"
+	"github.com/carlos-dev-yang/dev-automation/harness/internal/lifecycle"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/ports"
 	"time"
 )
@@ -38,13 +39,13 @@ func (d *WorkspaceDriver) RecoverEffect(ctx context.Context, id domain.EffectID)
 	if r.State != "creating" && r.State != "unknown" {
 		return domain.ErrConflict
 	}
-	work, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
+	work, cancel := context.WithTimeout(lifecycle.Detach(ctx), 30*time.Second)
 	observed, observeErr := d.provider.ObserveCreated(work, r)
 	cancel()
 	return d.record(ctx, id, observed, observeErr)
 }
 func (d *WorkspaceDriver) record(ctx context.Context, id domain.EffectID, observed domain.WorktreeSpec, callErr error) error {
-	record, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+	record, cancel := context.WithTimeout(lifecycle.Detach(ctx), 5*time.Second)
 	defer cancel()
 	if callErr != nil {
 		return errors.Join(callErr, d.service.RecordWorkspaceUnknown(record, id))

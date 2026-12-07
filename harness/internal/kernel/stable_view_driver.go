@@ -3,6 +3,7 @@ package kernel
 import (
 	"context"
 	"errors"
+	"github.com/carlos-dev-yang/dev-automation/harness/internal/lifecycle"
 	"time"
 
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/domain"
@@ -65,14 +66,14 @@ func (d *StableViewDriver) RecoverEffect(ctx context.Context, id domain.EffectID
 	if err != nil || complete {
 		return err
 	}
-	work, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
+	work, cancel := context.WithTimeout(lifecycle.Detach(ctx), 30*time.Second)
 	if unstarted {
 		observeErr := d.provider.ObserveViewUnstarted(work, request)
 		cancel()
 		if observeErr != nil {
 			return observeErr
 		}
-		record, done := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+		record, done := context.WithTimeout(lifecycle.Detach(ctx), 5*time.Second)
 		defer done()
 		return d.service.recordStableViewRejected(record, id, true)
 	}
@@ -81,7 +82,7 @@ func (d *StableViewDriver) RecoverEffect(ctx context.Context, id domain.EffectID
 	return d.record(ctx, id, observed, callErr)
 }
 func (d *StableViewDriver) record(ctx context.Context, id domain.EffectID, observed domain.StableViewSpec, callErr error) error {
-	record, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+	record, cancel := context.WithTimeout(lifecycle.Detach(ctx), 5*time.Second)
 	defer cancel()
 	if errors.Is(callErr, domain.ErrPreparationNotStarted) {
 		return errors.Join(callErr, d.service.recordStableViewRejected(record, id, false))

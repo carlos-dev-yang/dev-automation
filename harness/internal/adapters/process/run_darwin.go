@@ -3,6 +3,7 @@ package process
 import (
 	"context"
 	"errors"
+	"github.com/carlos-dev-yang/dev-automation/harness/internal/lifecycle"
 	"time"
 
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/domain"
@@ -60,7 +61,7 @@ func (m *Manager) Run(ctx context.Context, spec Spec) (out Output, outErr error)
 	}
 }
 func (m *Manager) stopAndCollect(ctx context.Context, handle Handle, cause error) (Output, error) {
-	management, cancel := context.WithTimeout(context.WithoutCancel(ctx), 3*time.Second)
+	management, cancel := context.WithTimeout(lifecycle.Detach(ctx), 3*time.Second)
 	defer cancel()
 	if _, err := m.Stop(management, handle, 100*time.Millisecond); err != nil {
 		return Output{}, errors.Join(cause, err)
