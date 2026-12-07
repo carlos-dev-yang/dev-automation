@@ -272,3 +272,9 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - Claim과 평가자 할당은 DB 밖에서 ready manifest를 준비한 뒤 동일 tx에서 Run/Step/batch 버전·workspace 소유/세대·목적을 재확인한다. Attempt.InputRef에는 ready artifact만 기록한다. 완료 증거에는 입력 참조도 포함하고 provider의 실제 복원 검증을 요구한다.
 - 기존 상태 전이 통합 테스트는 명시적 test-only 입력 provider를 사용한다. production 기본값은 미지원 오류이며 opaque 입력을 성공시키는 fallback은 없다. 실제 workflow compiler/provider 연결은 다음 단위다.
 - 집중 integration 검사와 lint Green. terminal 증거 수집은 별도 함수로 분리하여 기존 복잡도 한도를 유지했다.
+
+### 프로젝트/global scope 리뷰 교정
+
+- a1fd7ef..0220130 독립 리뷰의 예약어 충돌을 수용했다. project ID `global`이 등록된 뒤 전역 activation과 같은 키를 쓰는 반례를 Red로 확인했다.
+- project 등록에서 정확한 예약어 `global`을 거부한다. 저장 전 검증하며 다른 프로젝트 식별자의 허용 문자는 그대로다. 현재 문자열 scope 모델에서는 전역과 프로젝트 이름 공간을 혼동하지 않도록 이 제약을 유지한다.
+- 집중 등록 시나리오 Green. 운영 DB의 기존 global 프로젝트 자동 변경/삭제는 수행하지 않는다.
