@@ -411,3 +411,9 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - 테스트 먼저 작성해 미구현 API Red를 확인했다. 실제 CLI 입력→답변 완료 시나리오에 런타임 경로 제거·증거 보존·AI 호출 수 불변을 연결했고, SQLite 장애 주입으로 삭제 후 DB 실패/복구와 backoff·한도 유지를 확인했다. focused integration/planning race + lint Green.
 - worktree 결과 보존/제거와 branch 통합은 아직 미연결이며 해당 자원이 있으면 후처리 complete가 되지 않는다. daemon 조립 전이므로 운영 자동 정리가 완료됐다는 의미가 아니다. 다음은 Git 결과 보존과 worktree retirement 연결이다.
 - 독립 리뷰 8ae8c1b..89cb446: 새 핵심 계약 위반 없음. 정적 리뷰 범위는 primitive/사전 소유 원장이고 후속 finalizer 조립은 별도 검토한다.
+
+### 실제 Git archive 보존 어댑터
+
+- 결과 ref 전체 bundle의 독립 bare 복원과 필수 객체 확인을 보존 어댑터에 연결했다. bundle/검증 manifest는 증거 저장소에 확정하고 private restore scratch는 영수증/identity에 따라 제거한다. source의 dirty·ignored·tip 변경과 잘못된 owner는 거부한다.
+- 테스트를 먼저 추가해 미구현 패키지 Red를 확인했다. 실제 Git에서 evidence에 저장된 bundle 바이트를 다시 꺼내 두 번째 독립 저장소에 복원했고, scratch 제거·반복 호출 시 같은 ref·foreign owner·재사용 경로 보존을 검증했다. focused workspace 테스트와 lint Green.
+- export/restore 중 crash로 명령 종료가 불명확한 경우 자동 재실행/강제 삭제하지 않는다. 해당 scratch와 원본은 보존하고 blocker로 노출하는 초기 복구 경계다. 현재 P2의 단일 결과 ref에 도달 가능한 base/candidate를 보존하며, P3의 분리된 checkpoint history는 해당 단계에서 명시 ref 확장이 필요하다. 커널 후처리의 보존/제거 발급 연결은 다음 단위다.
