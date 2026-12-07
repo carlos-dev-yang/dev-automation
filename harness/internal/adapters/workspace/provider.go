@@ -22,9 +22,10 @@ type Provider struct {
 	git  *gitadapter.Client
 }
 type marker struct {
-	ResourceID string              `json:"resource_id"`
-	Spec       domain.WorktreeSpec `json:"spec"`
-	Stage      string              `json:"stage"`
+	RetirementTip string              `json:"retirement_tip,omitempty"`
+	ResourceID    string              `json:"resource_id"`
+	Spec          domain.WorktreeSpec `json:"spec"`
+	Stage         string              `json:"stage"`
 }
 
 func Open(path string, git *gitadapter.Client) (*Provider, error) {

@@ -382,3 +382,11 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - 실제 Red: dirty 범위 밖 파일, malformed 보고+범위 밖 commit, dirty인데 경로 자료가 없는 세 경우가 기존 collector의 소유 확인을 통과했다. Git snapshot은 index rename 양쪽·unstaged·untracked 경로를 보존하지 않아 실제 fixture도 실패했다.
 - Git porcelain -z 경로를 구조적으로 읽고 전체 committed/working 경로를 먼저 대조한다. dirty인데 경로가 없으면 불완전 관측으로 취급한다. 보고가 없더라도 범위 검사는 생략하지 않고, incomplete 반환 전에도 소스 identity/HEAD/dirty/경로 집합을 재관측한다. 경량 마무리 정책이나 최대 1회 한도를 늘리지 않는다.
 - candidate/Git/planning/integration 집중 테스트와 lint Green. 실제 Git 경로 관측과 collector 분기 반례를 검증했고 전체 골든셋/AI 평가를 반복하지 않았다.
+
+### I13 실제 Git 보존·worktree 제거 primitive
+
+- 이름이 지정된 한 결과 ref의 전체 이력을 bundle로 만들고 expected tip을 대조한다. 원본에 객체가 있다는 이유로 불완전 archive를 통과시키지 않도록 독립 bare 저장소에 fetch하여 tip과 필수 base/candidate 객체를 실제 복원한다. branch가 전진했거나 bundle이 잘렸으면 실패한다.
+- WorkspaceProvider 제거는 retiring 권한과 기존 marker의 resource/owner token/spec, clean·ignored 없음·expected tip을 확인한다. 제거 의도를 먼저 marker에 남기고 정확한 worktree만 Git 명령으로 제거한 뒤 경로와 Git 등록 부재를 모두 확인한다. 일반 clean/prune/force 삭제가 없다.
+- 제거 후 재호출은 같은 marker와 실제 부재를 확인하며, 같은 경로에 새 파일/디렉터리가 들어오면 삭제하지 않는다. 이 primitive는 미머지 local branch를 남긴다. branch 폐기는 I07 증거를 받는 별도 단계다.
+- 실제 임시 Git의 bundle 복원/잘림 거부·stale tip·dirty/foreign owner 거부·반복 제거·재사용 경로 보존 테스트와 lint Green. 아직 커널의 후처리 원장/증거 저장/재시도와 조립 전이며 자동 정리가 완성됐다고 주장하지 않는다.
+- 독립 리뷰 0d9e6ec..8ae8c1b: 추가 핵심 계약 위반 없음. 읽기 전용 정적 리뷰이며 테스트/유료 CLI 인수를 대체하지 않는다.
