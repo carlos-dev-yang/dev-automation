@@ -747,3 +747,11 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - 기존 Run dispatcher/CheckDriver/process/resource를 확장했다. 새 큐·검증 batch·모델 호출 없음. 완료 결과는 같은 Run/Step/Attempt에 정보만 추가하고 gate/상태 인수를 수행하지 않는다. daemon 도구 요청은 최대 20초 대기로 불필요한 모델 polling을 줄인다. 실행은 승인 검사 timeout·Attempt 남은 기한·30초 중 최소값이다.
 - 실제 공식 MCP SDK/daemon/OS helper가 dirty 작업 중 check를 요청·재전송하고, 이어 commit→정식 검사→평가→보존/후처리로 진행했다. 참고 실행 1회·정식 검사 별도 유지·추가 Attempt 없음·모든 검사 capture 제거를 race로 확인했다(13.3초). 실제 유료 AI는 아니다.
 - I04에 초기 policy와 비보장 범위(검사 중 파일 불변 증명 없음)를 명시했다. assist/evaluator 검사·일반 셸/인자 지정은 미지원이며 권한을 넓히지 않았다. 영향 integration/checkrunner/domain race와 lint를 실행하고 단계 커밋 후 독립 리뷰한다.
+
+
+### 참고 검사 독립 리뷰: Start 전 장애 복구
+
+- 참고 검사 커밋 `a1d35f3`의 기본 전체 hook 통과(app 114.6초). `55c96fd..a1d35f3` 독립 리뷰 P2 수용: effect/capture 소유 등록 뒤 process.Start 전 종료나 source.Inspect 실패 시 없는 marker의 Lookup 오류가 영구 executing을 남겼다. 참고 검사뿐 아니라 같은 어댑터의 정식 검사에도 적용된다.
+- 실제 임시 Git/process 테스트를 선작성해 미시작 복구 실패 Red를 확인했다. partial handle 전체가 비어 있고 ObserveOperationAbsent가 캡처 디렉터리 전체 부재를 확인한 경우만 ERROR 증거를 저장한다. `recovered_capture_absent`는 PASS도 새 실행도 아니다. 원래 effect는 기존 기록/cleanup 경로로 정산한다.
+- 관측된 spawn identity 또는 marker만 사라진 실제 capture는 오류/보존을 유지한다. 출력 증거 확인 뒤 부재 정리를 허용하며 source 검사 실패 후 복구도 같은 시나리오로 검증한다. 영향 checkrunner race/lint를 수행한다.
+- 진행 중 Blueprint 순수 계약 파일 4개는 명명된 stash에 보존했고 이 교정 커밋 후 즉시 복원한다. 다음은 독립 교정 확인과 P3 기계적 Gate 0/의존 범위 계약이다. P3 실행 활성화나 G3 완료를 주장하지 않는다.

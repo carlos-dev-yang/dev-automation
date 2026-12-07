@@ -18,17 +18,19 @@ import (
 )
 
 type ownedFixture struct {
-	manager  *process.Manager
-	source   *workspace.Provider
-	store    *evidencefs.Store
-	resource domain.Resource
-	repo     string
+	processRoot string
+	manager     *process.Manager
+	source      *workspace.Provider
+	store       *evidencefs.Store
+	resource    domain.Resource
+	repo        string
 }
 
 func newOwnedFixture(t *testing.T) ownedFixture {
 	t.Helper()
 	ctx := context.Background()
-	manager, err := process.Open(t.TempDir())
+	processRoot := t.TempDir()
+	manager, err := process.Open(processRoot)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -73,7 +75,7 @@ func newOwnedFixture(t *testing.T) ownedFixture {
 		t.Fatal(err)
 	}
 	resource.State = "present"
-	return ownedFixture{manager: manager, source: provider, store: store, resource: resource, repo: repo}
+	return ownedFixture{processRoot: processRoot, manager: manager, source: provider, store: store, resource: resource, repo: repo}
 }
 func (f ownedFixture) request() domain.CheckExecution {
 	return domain.CheckExecution{Resource: f.resource, OperationKey: "check:review", CWD: f.resource.Worktree.Path, Spec: domain.CheckSpec{ID: "test", Version: "1", Command: "fixture", TimeoutMillis: 30000, Required: true, DefinitionHash: "approved"}, Target: domain.Target{Kind: domain.TargetCommit, Commit: &domain.CommitTarget{RepoID: "r", OID: f.resource.Worktree.BaseOID}}}

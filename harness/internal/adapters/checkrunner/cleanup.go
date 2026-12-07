@@ -33,7 +33,7 @@ func (r *Runner) DescribeCheckCapture(req domain.CheckExecution) (domain.CheckCa
 	return spec, nil
 }
 func unstartedReason(reason string) bool {
-	return reason == "not_started" || reason == "unsupported_command" || reason == "source_not_candidate"
+	return reason == "not_started" || reason == "unsupported_command" || reason == "source_not_candidate" || reason == "recovered_capture_absent"
 }
 
 func (r *Runner) cleanupEvidence(ctx context.Context, req domain.RuntimeCleanup) (checkEvidence, error) {

@@ -125,6 +125,12 @@ func (r *Runner) Recover(ctx context.Context, req domain.CheckExecution) (domain
 	}
 	h, err := r.process.Lookup(ctx, req.OperationKey)
 	if err != nil {
+		if errors.Is(err, os.ErrNotExist) && req.PartialHandle == (domain.ExecutionHandle{}) {
+			if absent := r.process.ObserveOperationAbsent(ctx, req.OperationKey); absent != nil {
+				return domain.CheckResult{}, errors.Join(err, absent)
+			}
+			return r.saveUnstartedResult(ctx, req, false, "recovered_capture_absent")
+		}
 		return domain.CheckResult{}, err
 	}
 	if req.PartialHandle.StartIdentity != "" {
