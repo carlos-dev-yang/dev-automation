@@ -85,6 +85,14 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	write(w, api.Response{SchemaVersion: "v2", CommandID: commandID, Result: result}, http.StatusOK)
 }
 func (h *Handler) principal(r *http.Request) (api.Principal, error) {
+	return AuthenticateRequest(h.authenticate, r)
+}
+
+// AuthenticateRequest is shared by JSON and official MCP HTTP transports.
+func AuthenticateRequest(authenticate Authenticate, r *http.Request) (api.Principal, error) {
+	if authenticate == nil {
+		return api.Principal{}, domain.ErrUnauthorized
+	}
 	values := r.Header.Values("Authorization")
 	if len(values) != 1 || !strings.HasPrefix(values[0], "Bearer ") {
 		return api.Principal{}, domain.ErrUnauthorized
@@ -93,7 +101,7 @@ func (h *Handler) principal(r *http.Request) (api.Principal, error) {
 	if token == "" || strings.ContainsAny(token, " \t\r\n") {
 		return api.Principal{}, domain.ErrUnauthorized
 	}
-	p, err := h.authenticate(r.Context(), token)
+	p, err := authenticate(r.Context(), token)
 	if err != nil || (p.Actor == "") == (p.AttemptToken == "") {
 		return api.Principal{}, domain.ErrUnauthorized
 	}

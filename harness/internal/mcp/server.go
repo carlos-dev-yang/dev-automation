@@ -25,7 +25,7 @@ func New(service Invoker, principal api.Principal, logs io.Writer) *Server {
 	s := &Server{invoke: service, principal: principal}
 	s.server = sdk.NewServer(&sdk.Implementation{Name: "rd-harness", Version: "v2.4-dev"}, &sdk.ServerOptions{Logger: slog.New(slog.NewTextHandler(logs, nil)), Instructions: "Use the shared harness API. Preview skill responses are unapproved. Execution operations require an active kernel; kernel_unavailable is not acceptance or completion."})
 	descriptions := map[string]string{
-		"guide":  "Get an immutable managed skill bundle, or an explicitly unapproved standalone preview. Supply guide selection fields.",
+		"guide":  "Get the current Attempt fixed skill bundle (omit guide/payload fields), or an explicitly unapproved standalone preview with guide selection fields.",
 		"read":   "Read the fixed bundle reference or authorized state. Standalone mode supports catalog and preview reference only.",
 		"check":  "Request checks through the active kernel. Unavailable in standalone preview mode.",
 		"submit": "Submit a user goal or current Attempt report through the active kernel. Accepted means receipt, not completion; unavailable in standalone mode.",

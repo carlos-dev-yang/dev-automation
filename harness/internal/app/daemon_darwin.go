@@ -28,6 +28,7 @@ import (
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/domain"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/kernel"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/lifecycle"
+	harnessmcp "github.com/carlos-dev-yang/dev-automation/harness/internal/mcp"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/planning"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/protocol"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/trust"
@@ -177,10 +178,19 @@ func openRuntime(ctx context.Context, config RuntimeConfig, logs io.Writer) (res
 	if err != nil {
 		return nil, err
 	}
-	r.handler, err = protocol.NewHandler(api.NewManaged(service, r.dispatcher.Wake, api.WithManagedInputs(evidence), api.WithAdministration(evidence, filepath.Join(config.StateDir, "workspaces"))), auth)
+	common := api.NewManaged(service, r.dispatcher.Wake, api.WithManagedInputs(evidence), api.WithAdministration(evidence, filepath.Join(config.StateDir, "workspaces")))
+	jsonHandler, err := protocol.NewHandler(common, auth)
 	if err != nil {
 		return nil, err
 	}
+	mcpHandler, err := harnessmcp.NewHTTP(common, auth, logs)
+	if err != nil {
+		return nil, err
+	}
+	mux := http.NewServeMux()
+	mux.Handle("/mcp", mcpHandler)
+	mux.Handle("/", jsonHandler)
+	r.handler = mux
 	return r, nil
 }
 func (r *daemonRuntime) report(id domain.RunID, err error) {

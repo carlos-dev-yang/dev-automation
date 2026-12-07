@@ -28,7 +28,7 @@
 
 ## 다음 작업
 
-다음: 검증된 변경 결과 전달 API와 usage 비용 기록·managed MCP를 연결한다. 이후 I07 통합 근거와 local branch 폐기, P3~P5를 진행한다. 입력/신뢰 snapshot·ContextAssembler와 로컬 실행/보존 어댑터는 구현돼 있으므로 다시 처음부터 작성하지 않는다. 아래 이력의 마지막 항목과 git 상태를 함께 확인한다.
+다음: managed MCP의 worker 제출/회수와 provider 자동 연결, 상위 예산 집행을 구현한다. 검증 결과 조회와 관측 usage 원장은 연결됐다. 이후 I07 통합 근거와 local branch 폐기, P3~P5를 진행한다. 입력/신뢰 snapshot·ContextAssembler와 로컬 실행/보존 어댑터는 구현돼 있으므로 다시 처음부터 작성하지 않는다. 아래 이력의 마지막 항목과 git 상태를 함께 확인한다.
 
 ### 준비 완료
 
@@ -620,3 +620,10 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - Red→Green: token hash의 유일 인덱스(migration021)로 현재 실행을 찾고 Run/plan/Step 또는 batch/기한/reservation을 검증한다. 시작 전 allocation 토큰·취소/revoke·다른 project·임의 역할/bundle·reference 경로 탈출을 거부한다.
 - 공통 API의 managed guide/read가 실제 입력 manifest와 동일한 bundle을 공급한다. 파일 로딩 중 취소 반례에서도 반환 전 재검증으로 접근을 닫는다. HTTP는 operator와 worker principal을 혼합하지 않으며 worker의 사용자 cancel 권한을 거부한다.
 - 실제 SQLite/불변 스킬 snapshot/인증 HTTP 시나리오와 기존 API·HTTP 경계 집중 race/lint 통과. provider MCP 자동 설정 주입과 worker submit/check/report는 후속이다. 기존 stdio proxy를 활용하며 새 DB/dispatcher를 만들지 않는다.
+
+### 공통 API의 공식 MCP HTTP 전송
+
+- `d46cfc0..1fb0e4e` 독립 리뷰는 신규 핵심 계약 위반 없음.
+- Red→Green: 공식 Go MCP SDK의 Streamable HTTP를 daemon `/mcp`에 연결했다. 매 요청 Bearer 인증을 수행하며 세션에 이전 worker 권한을 유지하지 않는다. SDK stateless/JSON 응답과 본문 한도·동일 출처 보호를 사용한다. 별도 JSON-RPC 구현이나 상태 저장소를 추가하지 않는다.
+- 공식 SDK client가 같은 연결에서 다른 worker 토큰을 사용했을 때 새 권한이 적용되고, revoke 후 공통 API가 호출되지 않는 시나리오를 race로 확인했다. 기존 공통 API/HTTP 인증 테스트와 lint 통과.
+- provider 설정 자동 주입 및 실제 CLI↔MCP 실행 인수는 아직 별도다. 전송 지원만으로 ManagedMCP capability를 활성화하지 않는다.
