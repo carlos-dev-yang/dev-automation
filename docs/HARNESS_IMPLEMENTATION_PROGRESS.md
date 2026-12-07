@@ -322,3 +322,11 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - 명령 executable/env는 운영 등록 allowlist에서만 해석하고 검증된 check의 args/기한을 사용한다. 검사 전후 committed target·dirty 상태를 관측한다. 로그 bytes는 evidence artifact로 보존하고 저장 실패/프로세스 종료 불명은 결과 성공으로 반환하지 않는다.
 - CheckDriver는 DB 검사 effect를 먼저 발급하고 I/O를 수행한다. 취소가 경합해도 결과 기록은 별도 유한 context로 완료하며, 취소된 Run이 A/B로 넘어가지 않는 SQLite 시나리오를 확인했다. 미해결 실행 effect는 그대로 남기며 Recover는 재실행하지 않는다. daemon의 유한 복구/대기 표시는 후속 조립에서 연결해야 한다.
 - 집중 integration 및 실제 checkrunner race/lint Green. race helper의 Go 종료 대기 때문에 1초 한도에 걸리는 테스트 환경 문제는 helper의 GORACE 종료 대기만 0으로 지정해 교정했다. production timeout을 완화하지 않았다.
+
+### I04 Go MCP stdio 전송
+
+- 공식 Go MCP SDK v1.9.1을 고정하고 internal/mcp에만 SDK 의존을 둔다. 공식 server 문서와 설치 버전 API를 확인했으며 JSON-RPC를 수작업 구현하지 않았다: https://github.com/modelcontextprotocol/go-sdk/blob/v1.9.1/docs/server.md
+- rd_guide/read/check/submit/report가 CLI와 같은 typed API를 호출한다. strict 원문 decode는 중복/대소문자/권한 필드 유입을 막고, 인증 문맥은 프로세스에서 공급한다. preview의 실행 도구는 kernel_unavailable이며 자체 DB/dispatcher를 만들지 않는다.
+- 실제 SDK client/server와 CLI stdio pipe로 공통 response/오류, worker preview 우회 거부, body actor 위조 거부, stdout protocol-only와 EOF 종료를 확인했다. focused MCP race/app/lint Green.
+- managed daemon proxy는 후속 조립이다. transport 추가가 실행 capability의 완료를 뜻하지 않는다.
+- 독립 리뷰 0de9fc3..e7ebc07에서 check spawn 후 부분 핸들 보존과 실제 repository/worktree identity 연결 2건을 받았다. 다음 단위에서 재현 후 교정한다.

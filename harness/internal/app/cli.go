@@ -17,8 +17,11 @@ func RunCLI(ctx context.Context, args []string, input io.Reader, output, logs io
 	if len(args) == 0 {
 		return writeCLI(output, api.ErrorResponse("", domain.ErrInvalidRequest), 2)
 	}
+	if args[0] == "mcp" {
+		return runMCP(ctx, args[1:], input, output, logs)
+	}
 	if args[0] == "version" {
-		return writeCLI(output, api.Response{SchemaVersion: "v2", Result: map[string]string{"version": "v2.4-dev", "capabilities": "standalone-guide-read"}}, 0)
+		return writeCLI(output, api.Response{SchemaVersion: "v2", Result: map[string]string{"version": "v2.4-dev", "capabilities": "standalone-guide-read,mcp-stdio-preview"}}, 0)
 	}
 	flags := flag.NewFlagSet(args[0], flag.ContinueOnError)
 	flags.SetOutput(logs)

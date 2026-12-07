@@ -75,3 +75,7 @@ bash scripts/verify-go.sh full
 - Node는 기존 스킬 검증 도구에만 남아 있고 하네스 runtime은 Go입니다. 검증기 전환은 동등성 확인 및 AGENTS/ADR/훅 동시 교정 이후에 수행합니다.
 
 현재 구현 기준은 [V2.4 설계](../docs/HARNESS_V2_4_DESIGN.md)와 [상세 구현 오버뷰](../docs/harness-v2.4-implementation/README.md)입니다. 과도기 제안은 [보관 목록](../docs/archive/harness/README.md)으로 이동했습니다. 스냅샷의 테스트는 새 기준에 맞는 인수 사례만 이식하며 구버전 정책을 복원하지 않습니다.
+
+### Go MCP standalone preview
+
+`rd-harness mcp --skills-root /absolute/path/to/skills` serves `rd_guide`, `rd_read`, `rd_check`, `rd_submit`, and `rd_report` over stdio using the [official Go MCP SDK](https://github.com/modelcontextprotocol/go-sdk), pinned to v1.9.1. Only guide/read preview is currently enabled; the remaining operations return `kernel_unavailable`. A worker token never downgrades to preview. The process owns no SQLite store or dispatcher. stdout is protocol-only and diagnostics go to stderr.
