@@ -32,6 +32,8 @@ inquiry와 Blueprint는 내용 hash로 고정한 artifact를 판정 대상으로
 
 Blueprint의 기계 검사는 `harness.blueprint`라는 고정 native check로 구분한다. `artifactcheck.BlueprintSpec()`의 version·definition hash·인자 없음·기한을 그대로 사용하며 설정 문자열을 실행 파일로 해석하지 않는다. `Plan.blueprint_boundary`의 Run/revision·허용 경로·승인 검사 목록·복구 상한을 커널이 artifact body ref와 함께 전달한다. Boundary는 planner JSON에서 가져오지 않는다. artifact target과 commit target은 같은 CheckDriver의 batch/effect/RecordCheck를 사용하되 실행 어댑터를 명시적으로 구분한다. native capability가 없으면 발급 전 거부하며 셸로 fallback하지 않는다.
 
+`ArtifactCheckRunner.Validate`는 실행 의도를 pending→executing으로 바꾸기 전에 실제 고정 정의의 지원 여부까지 검사한다. runner 등록 여부만 확인하는 것은 부족하다. version/hash/args가 미지원이면 pending 상태에서 거부하여 취소·후처리를 막는 유령 실행을 남기지 않는다. 실제 계산 시에도 같은 검사를 반복하며 발급 전 검사만으로 인수하지 않는다.
+
 native 검사는 외부 프로세스·모델 호출·workspace capture를 만들지 않는다. strict schema/graph/scope 검사와 진단 증거 저장만 수행하며 유효 제안은 PASS, 계약 불일치는 FAIL, body 접근 실패는 ERROR다. 출력 증거나 DB 기록이 실패하면 결과를 인수하지 않는다. 이미 발급된 effect의 재시작 복구는 같은 고정 입력의 유한 순수 계산만 재수행할 수 있다. 외부 API나 프로세스 재발송에 이 예외를 적용하지 않는다. artifact 본문 유실은 이후 최종 관측도 차단하며 PASS로 우회하지 않는다.
 
 ```text

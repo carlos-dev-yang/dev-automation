@@ -31,10 +31,19 @@ func (rejectCheckOutput) Finalize(context.Context, domain.StagedArtifact) (domai
 }
 
 func TestBlueprintArtifactCheckUsesCommonEffectAndRecoversWithoutExecution(t *testing.T) {
-	for _, mode := range []string{"valid", "invalid", "record_lost", "output_lost", "body_missing", "native_unavailable"} {
+	for _, mode := range []string{"valid", "invalid", "record_lost", "output_lost", "body_missing", "native_unavailable", "unsupported_version", "unsupported_hash", "unsupported_args"} {
 		t.Run(mode, func(t *testing.T) {
 			ctx := context.Background()
 			spec := artifactcheck.BlueprintSpec()
+			unsupported := mode == "unsupported_version" || mode == "unsupported_hash" || mode == "unsupported_args"
+			switch mode {
+			case "unsupported_version":
+				spec.Version = "future"
+			case "unsupported_hash":
+				spec.DefinitionHash = "different"
+			case "unsupported_args":
+				spec.Args = []string{"skip-check"}
+			}
 			fast := domain.CheckSpec{ID: "fast", Version: "1", Command: "go", TimeoutMillis: 1000, Required: true, DefinitionHash: "approved"}
 			specs := []domain.StepSpec{{Name: "blueprint", Kind: domain.StepPlan, Role: "planner", WorkspaceID: "w", TimeoutMillis: 1000, Checks: []domain.CheckSpec{spec}}}
 			state, _, run := plannedRunWithSteps(t, specs, func(run domain.Run, plan *domain.Plan) {
@@ -74,6 +83,28 @@ func TestBlueprintArtifactCheckUsesCommonEffectAndRecoversWithoutExecution(t *te
 				}
 			}
 			driver := kernel.NewCheckDriver(svc, nil, kernel.WithArtifactChecks(artifactcheck.New(fs)))
+			if unsupported {
+				if err := driver.Execute(ctx, batch.ID, spec.ID); err == nil {
+					t.Fatal("unsupported native definition accepted")
+				}
+				effects, err := state.RunEffects(ctx, run.ID)
+				if err != nil {
+					t.Fatal(err)
+				}
+				for _, effect := range effects {
+					if effect.Kind == "run_check" && effect.State != "pending" {
+						t.Fatal("unsupported native definition was issued", effect.State)
+					}
+				}
+				if err := svc.Cancel(ctx, run.ID, "owner"); err != nil {
+					t.Fatal(err)
+				}
+				cancelled, err := svc.FinishRun(ctx, run.ID)
+				if err != nil || cancelled.Status != domain.RunCancelled {
+					t.Fatal("unsupported definition blocked cancellation", cancelled, err)
+				}
+				return
+			}
 			if mode == "native_unavailable" {
 				unavailable := kernel.NewCheckDriver(svc, nil)
 				if err := unavailable.Execute(ctx, batch.ID, spec.ID); err == nil {

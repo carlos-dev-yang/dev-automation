@@ -21,3 +21,10 @@ type TargetInspector interface {
 type CheckCaptureProvider interface {
 	DescribeCheckCapture(domain.CheckExecution) (domain.CheckCapture, error)
 }
+
+// ArtifactCheckRunner performs only bounded pure validation and evidence I/O.
+// Validate checks the complete supported definition before an effect is issued.
+type ArtifactCheckRunner interface {
+	CheckRunner
+	Validate(domain.CheckExecution) error
+}

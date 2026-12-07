@@ -811,3 +811,9 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - 출력 증거 실패 및 DB commit 실패 시 부분 PASS가 없고 기존 executing effect가 남는다. 재구성한 driver가 같은 고정 입력을 순수 재계산해 정산하며 추가 Attempt·외부 프로세스·check_capture는 0개다. native capability 미등록은 effect 발급 전에 거부한다. commit 셸 검사/참고 검사 경로는 기존 어댑터를 유지한다.
 - BlueprintBoundary를 Go domain DTO로 옮겨 Plan에 고정하고 workflow는 타입 별칭으로 기존 순수 검증을 유지한다. native check는 고정 ID/version/hash/기한이며 임의 args/실행 파일을 받지 않는다. 입력/출력 evidence I/O 외 부수 효과가 없어 외부 실행의 ‘재발송 금지’와 다른 복구 조건을 I05에 명시했다.
 - 관련 integration race와 domain/workflow 회귀·lint 통과. production daemon의 dev-feature admission/compiler 연결 전이므로 native capability의 daemon 등록도 그 연결 단위에서 수행한다. Frame 생성/연결·Gate0 승인·동적 Slice Plan·checkpoint/recovery 및 P2 잔여/P4~P5는 계속 남아 있다.
+
+### P3 기반 묶음 전체 검사와 native 발급 리뷰 교정
+
+- `5b3ac78`에서 `bash scripts/verify-go.sh full` 최종 exit 0 확인. 23개 스킬, lint/vet, 실제 SQL/exec 금지 반례, staged 선택기/rename hook 반례, 전체 race(app 122.5초/integration 106.4초/workspace 92.8초/planning 84.3초), build, JSON/스킬 fuzz, 실제 바이너리 preview smoke 통과. 실제 유료 AI·원격 인수·dev-feature 자동 실행 완료와는 구분한다.
+- 독립 리뷰 P2 수용: native runner가 존재해도 미지원 version/hash/args는 beginCheck 후 거절되어 영구 executing이 될 수 있었다. 세 경우 모두 실제 SQLite에서 Red 재현했다. 전용 ArtifactCheckRunner 포트가 부수 효과 없는 Validate를 필수 제공하고 CheckDriver가 발급 전에 호출한다. 실제 계산/복구의 검증도 유지한다.
+- 반례 Green은 오류 반환뿐 아니라 effect가 pending으로 남고 owner 취소가 cancelled terminal에 도달함을 확인한다. 관련 integration race/lint와 단계 hook을 수행하며 전체 phase 검사를 다시 돌리지 않는다.

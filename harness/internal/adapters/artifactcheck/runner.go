@@ -33,8 +33,8 @@ func (r *Runner) Recover(ctx context.Context, req domain.CheckExecution) (domain
 }
 func (r *Runner) check(ctx context.Context, req domain.CheckExecution) (domain.CheckResult, error) {
 	var empty domain.CheckResult
-	if r.store == nil || req.AdvisoryID != "" || req.OperationKey == "" || req.BatchID == "" || !reflect.DeepEqual(req.Spec, BlueprintSpec()) || req.Blueprint == nil || !req.Blueprint.Boundary.Valid() || !req.Target.Valid() || req.Target.Kind != domain.TargetArtifact || req.Target.Artifact.ID != req.Blueprint.Body.ID || req.Target.Artifact.ContentHash != req.Blueprint.Body.Hash {
-		return empty, domain.ErrInvalidRequest
+	if err := r.Validate(req); err != nil {
+		return empty, err
 	}
 	if err := ctx.Err(); err != nil {
 		return empty, err
@@ -82,4 +82,12 @@ func (r *Runner) check(ctx context.Context, req domain.CheckExecution) (domain.C
 		return empty, err
 	}
 	return domain.CheckResult{ID: req.Spec.ID, Target: req.Target, DefinitionHash: req.Spec.DefinitionHash, Verdict: verdict, Output: ref}, nil
+}
+
+// Validate rejects unsupported definitions without issuing external or durable effects.
+func (r *Runner) Validate(req domain.CheckExecution) error {
+	if r.store == nil || req.AdvisoryID != "" || req.OperationKey == "" || req.BatchID == "" || !reflect.DeepEqual(req.Spec, BlueprintSpec()) || req.Blueprint == nil || !req.Blueprint.Boundary.Valid() || !req.Target.Valid() || req.Target.Kind != domain.TargetArtifact || req.Target.Artifact.ID != req.Blueprint.Body.ID || req.Target.Artifact.ContentHash != req.Blueprint.Body.Hash {
+		return domain.ErrUnsupported
+	}
+	return nil
 }

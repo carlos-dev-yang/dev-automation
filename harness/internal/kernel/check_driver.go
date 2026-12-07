@@ -13,12 +13,12 @@ import (
 type CheckDriver struct {
 	service   *Service
 	runner    ports.CheckRunner
-	artifacts ports.CheckRunner
+	artifacts ports.ArtifactCheckRunner
 }
 
 type CheckDriverOption func(*CheckDriver)
 
-func WithArtifactChecks(runner ports.CheckRunner) CheckDriverOption {
+func WithArtifactChecks(runner ports.ArtifactCheckRunner) CheckDriverOption {
 	return func(d *CheckDriver) { d.artifacts = runner }
 }
 func NewCheckDriver(service *Service, runner ports.CheckRunner, options ...CheckDriverOption) *CheckDriver {
@@ -46,6 +46,11 @@ func (d *CheckDriver) Execute(ctx context.Context, batch, id string) error {
 	runner, err := d.runnerFor(request.Target)
 	if err != nil {
 		return err
+	}
+	if request.Target.Kind == domain.TargetArtifact {
+		if err := d.artifacts.Validate(request); err != nil {
+			return err
+		}
 	}
 	var capture *domain.CheckCapture
 	if owner, ok := runner.(ports.CheckCaptureProvider); ok {
