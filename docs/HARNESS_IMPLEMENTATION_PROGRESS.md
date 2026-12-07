@@ -403,3 +403,11 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - RuntimeCleaner는 실제 보존된 input/report/transcript와 종료·출력 회수 증거를 대조한다. process operation과 local execution 디렉터리의 삭제 의도/완료를 밖의 영수증에 기록하고 device/inode를 확인한다. 미등록 파일이나 새로 생긴 디렉터리를 재귀 삭제하지 않는다. 이미 삭제한 operation은 재실행할 수 없다.
 - 실제 CLI helper 시나리오를 확장해 미등록 파일 보존 → 해소 후 디렉터리 제거 → 중복 제거 → 같은 경로의 새 데이터 보존을 검증했다. 미실행 자원은 확정된 not_started와 실제 부재가 있어야만 정리된다. 이 경로의 최초 Red는 없던 execution marker를 필수로 읽는 오류였으며 양성 미실행 증거와 모호한 부분 생성을 구분해 교정했다.
 - 전체 기계 검증 `bash scripts/verify-go.sh full` Green: lint/경계 차단/race/build/fuzz/실제 binary preview smoke. 현재 실제 테스트는 임시 OS/Git 자원과 CLI helper이며 유료 모델 호출은 하지 않았다. 다음은 terminal 후처리 원장에 이 primitive들을 연결하는 작업이다. 자동 후처리 조립·daemon은 아직 미완료다.
+
+### I13 terminal→실행 임시 자원 정리 연결
+
+- FinalizationDriver가 terminal 기록/manifest를 확인하고 기존 effects에 자원별 cleanup_runtime을 발급한다. 입력·출력·transcript와 종료 Attempt를 연결한 retiring 예약이 삭제보다 먼저 저장된다. 삭제 후 resource tombstone과 effect 성공은 같은 tx다. 작업 Run/AI 예산은 변경하지 않는다.
+- local-v1 관리 기한·자원별 1회 재시도/backoff를 영속화했다. DB 저장이 실패한 실행 중 정리는 새 driver의 시작 복구에서 정확한 영수증/부재를 관측해 완료하며 삭제 호출을 반복하지 않는다. 실제 확인이 안 되면 소진 횟수를 유지한다.
+- 테스트 먼저 작성해 미구현 API Red를 확인했다. 실제 CLI 입력→답변 완료 시나리오에 런타임 경로 제거·증거 보존·AI 호출 수 불변을 연결했고, SQLite 장애 주입으로 삭제 후 DB 실패/복구와 backoff·한도 유지를 확인했다. focused integration/planning race + lint Green.
+- worktree 결과 보존/제거와 branch 통합은 아직 미연결이며 해당 자원이 있으면 후처리 complete가 되지 않는다. daemon 조립 전이므로 운영 자동 정리가 완료됐다는 의미가 아니다. 다음은 Git 결과 보존과 worktree retirement 연결이다.
+- 독립 리뷰 8ae8c1b..89cb446: 새 핵심 계약 위반 없음. 정적 리뷰 범위는 primitive/사전 소유 원장이고 후속 finalizer 조립은 별도 검토한다.

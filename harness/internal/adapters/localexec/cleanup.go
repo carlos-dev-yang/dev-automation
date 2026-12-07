@@ -105,7 +105,7 @@ func (e *Executor) validateCleanup(ctx context.Context, r domain.RuntimeCleanup)
 }
 func (e *Executor) cleanupReceipt(r domain.RuntimeCleanup, name string) (cleanupReceipt, error) {
 	var receipt cleanupReceipt
-	raw, err := e.readFile(name, 1<<20)
+	raw, err := e.readFile(name)
 	if err == nil {
 		err = domain.DecodeStrict(raw, &receipt)
 		return receipt, err
@@ -144,4 +144,37 @@ func (e *Executor) saveCleanup(name string, receipt cleanupReceipt, create bool)
 }
 func sameCleanup(c cleanupReceipt, r domain.RuntimeCleanup) bool {
 	return c.ResourceID == r.Resource.ID && c.RunID == r.Attempt.RunID && c.Runtime == *r.Resource.Runtime && c.Handle == r.Attempt.Handle && c.Input == r.Input && c.Output == r.Output && c.Transcript == r.Transcript
+}
+
+// ObserveRuntimeRemoved is read-only recovery: it requires the durable deletion
+// intent and actual absence. Absence without a receipt never proves ownership.
+func (e *Executor) ObserveRuntimeRemoved(ctx context.Context, r domain.RuntimeCleanup) error {
+	if err := e.validateCleanup(ctx, r); err != nil {
+		return err
+	}
+	id := operationID(r.Resource.Runtime.OperationKey)
+	raw, err := e.readFile("retired/" + id + ".json")
+	if err != nil {
+		return err
+	}
+	var receipt cleanupReceipt
+	if err := domain.DecodeStrict(raw, &receipt); err != nil {
+		return err
+	}
+	if !sameCleanup(receipt, r) {
+		return domain.ErrConflict
+	}
+	if _, err := e.root.Lstat(id); !errors.Is(err, os.ErrNotExist) {
+		return domain.ErrConflict
+	}
+	h := process.Handle{ID: id, PID: r.Attempt.Handle.PID, GroupID: r.Attempt.Handle.GroupID, StartIdentity: r.Attempt.Handle.StartIdentity}
+	if r.Attempt.StartOutcome == "not_started" {
+		if h.PID != 0 || h.StartIdentity != "" {
+			return domain.ErrConflict
+		}
+		if _, err := e.process.Lookup(ctx, r.Resource.Runtime.OperationKey); errors.Is(err, os.ErrNotExist) {
+			return nil
+		}
+	}
+	return e.process.ObserveOperationRemoved(ctx, r.Resource.Runtime.OperationKey, h)
 }

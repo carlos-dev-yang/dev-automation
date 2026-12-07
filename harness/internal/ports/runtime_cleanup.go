@@ -7,4 +7,5 @@ import (
 
 type RuntimeCleaner interface {
 	RemoveRuntime(context.Context, domain.RuntimeCleanup) error
+	ObserveRuntimeRemoved(context.Context, domain.RuntimeCleanup) error
 }

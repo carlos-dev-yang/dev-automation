@@ -23,6 +23,7 @@ import (
 
 type Process interface {
 	RemoveOperation(context.Context, string, process.Handle) error
+	ObserveOperationRemoved(context.Context, string, process.Handle) error
 	Start(context.Context, process.Spec) (process.StartResult, error)
 	Lookup(context.Context, string) (process.Handle, error)
 	RecoverIdentity(context.Context, string, process.Handle) (process.Handle, error)

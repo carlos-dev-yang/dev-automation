@@ -40,6 +40,7 @@ type StateTx interface {
 	FindStartEffect(context.Context, domain.AttemptID) (domain.Effect, error)
 	ReadFinalization(context.Context, domain.RunID) (domain.Finalization, error)
 	InsertFinalization(context.Context, domain.Finalization) error
+	CASFinalization(context.Context, domain.Finalization, int64) error
 	ReadCleanupPolicy(context.Context, domain.RunID) (string, error)
 	ReadSteps(context.Context, domain.RunID, int64) ([]domain.Step, error)
 	Attempts(context.Context, domain.RunID) ([]domain.Attempt, error)

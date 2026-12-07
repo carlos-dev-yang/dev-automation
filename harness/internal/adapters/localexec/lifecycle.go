@@ -77,7 +77,7 @@ func (e *Executor) Collect(ctx context.Context, id domain.ExecutionIdentity) (do
 		}
 		result.Dirty = after.Dirty || (!record.Mutable && after.OID != record.Before.OID)
 	}
-	report, err := e.readFile(operationID(id.OperationKey)+"/report.json", 1<<20)
+	report, err := e.readFile(operationID(id.OperationKey) + "/report.json")
 	reason := ""
 	if errors.Is(err, os.ErrNotExist) {
 		reason = "missing_report"

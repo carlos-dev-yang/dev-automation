@@ -93,3 +93,25 @@ func (m *Manager) saveRemoval(name string, r removal, create bool) error {
 	}
 	return ownedfs.WriteReceipt(m.root, name, raw, create)
 }
+
+func (m *Manager) ObserveOperationRemoved(ctx context.Context, key string, h Handle) error {
+	m.lifecycle.Lock()
+	defer m.lifecycle.Unlock()
+	if m.closed || key == "" || h.ID != operationID(key) {
+		return domain.ErrConflict
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	r, err := m.readRemoval("retired/" + h.ID + ".json")
+	if err != nil {
+		return err
+	}
+	if r.Handle != h {
+		return domain.ErrConflict
+	}
+	if _, err := m.root.Lstat(h.ID); !errors.Is(err, os.ErrNotExist) {
+		return domain.ErrConflict
+	}
+	return nil
+}

@@ -5,11 +5,11 @@ import (
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/domain"
 )
 
-const finalizationSQL = `SELECT f.run_id,f.effect_id,f.policy_version,f.status,f.blocker,a.id,a.hash,a.size FROM post_run_finalizations f JOIN artifacts a ON a.id=f.manifest_id WHERE f.run_id=?`
+const finalizationSQL = `SELECT f.run_id,f.effect_id,f.policy_version,f.status,f.blocker,f.version,f.next_eligible_at,f.completed_at,a.id,a.hash,a.size FROM post_run_finalizations f JOIN artifacts a ON a.id=f.manifest_id WHERE f.run_id=?`
 
 func scanFinalization(row scanner) (domain.Finalization, error) {
 	var f domain.Finalization
-	err := row.Scan(&f.RunID, &f.EffectID, &f.PolicyVersion, &f.Status, &f.Blocker, &f.Manifest.ID, &f.Manifest.Hash, &f.Manifest.Size)
+	err := row.Scan(&f.RunID, &f.EffectID, &f.PolicyVersion, &f.Status, &f.Blocker, &f.Version, &f.NextEligibleAt, &f.CompletedAt, &f.Manifest.ID, &f.Manifest.Hash, &f.Manifest.Size)
 	return f, mapError(err)
 }
 func (t *transaction) ReadFinalization(ctx context.Context, id domain.RunID) (domain.Finalization, error) {
@@ -35,4 +35,9 @@ func (t *transaction) HasUnsafeEffects(ctx context.Context, id domain.RunID) (bo
 func (t *transaction) CancelPendingWorkEffects(ctx context.Context, id domain.RunID) error {
 	_, err := t.tx.ExecContext(ctx, `UPDATE effects SET state='cancelled' WHERE run_id=? AND kind IN ('start_attempt','stop_attempt','stop_run','run_check','sync','merge','create_pr','prepare_workspace') AND state='pending'`, id)
 	return err
+}
+
+func (t *transaction) CASFinalization(ctx context.Context, f domain.Finalization, expected int64) error {
+	result, err := t.tx.ExecContext(ctx, `UPDATE post_run_finalizations SET status=?,blocker=?,next_eligible_at=?,completed_at=?,version=version+1 WHERE run_id=? AND version=?`, f.Status, f.Blocker, f.NextEligibleAt, f.CompletedAt, f.RunID, expected)
+	return changed(result, err)
 }

@@ -107,6 +107,8 @@ Docker를 초기 필수 의존성으로 추가하지 않는다. 이후 컨테이
 
 `kernel/finalization.go`는 기존 `effects`의 `kind=post_run_finalize`와 자원별 cleanup effect를 조율한다. `post_run_finalizations`는 Run당 한 요약 행으로 `run_id PK, effect_id UNIQUE, policy_version, trigger_revision, status, blocker, next_eligible_at, manifest_ref, completed_at`를 저장한다. status는 `pending/running/blocked/complete`다. 실제 호출 상태는 기존 Effect enum을 유지하고 요약과 함께 갱신한다. 새로운 Job ID는 없다.
 
+초기 `local-v1` 정책은 후처리 첫 claim부터 전체 관리 기한 5분, 자원별 첫 호출부터 30초, 자동 재시도 1회와 1초 backoff를 원장에 고정한다. 개별 자원 제거와 effect 성공은 같은 tx에서 저장한다. 삭제 성공 후 DB 기록이 실패하면 `executing`을 유지하고 singleton 시작 복구에서 읽기 전용 부재 관측을 먼저 한다. 정확한 삭제 의도 영수증과 실제 부재가 확인되면 추가 삭제 호출 없이 성공을 기록한다. 미확인은 이미 사용한 횟수를 유지한 failed로 전환하며 한도 밖에서는 blocked다. 이 시간값은 정리 I/O 정책이며 AI 실행 등급·작업 예산을 변경하지 않는다.
+
 resources에는 `owner_run_id/operation`, `ownership=exclusive/shared/borrowed`, `cleanup_phase=execution/post_run`, `disposition=remove/preserve`, 외부 identity/generation, 의존 자원, 제거 결과/시각을 둔다. workspaces에는 `lifecycle=active/retiring/removed`를 추가하고 reservation과 함께 claim 조건으로 사용한다. 장기 I/O는 tx 밖, 준비/claim/완료 기록은 기존 StateTx를 사용한다. 자원별 effect의 멱등 키는 `run + resource identity/generation + action`이다.
 
 어댑터는 현재 필요한 Git/workspace/evidence 제거·보존 메서드만 제공한다. Docker는 provider 도입 시에만 어댑터를 추가한다. 범용 플러그인 registry나 shell cleanup 스크립트 실행기를 만들지 않는다. Context는 terminal Run의 취소된 작업 context가 아니라 daemon 소유의 유한 관리 context를 사용한다.

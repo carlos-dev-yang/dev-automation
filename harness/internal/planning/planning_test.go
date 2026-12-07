@@ -232,6 +232,28 @@ func TestKernelActivatesAndClaimsOnlyPersistedCompiledInput(t *testing.T) {
 	if err != nil || done.Status != domain.RunDone {
 		t.Fatalf("compiled answer completion: %+v %v", done, err)
 	}
+	finalizer := kernel.NewFinalizationDriver(svc, executor)
+	finalized, err := finalizer.Advance(ctx, run.ID)
+	if err != nil || finalized.Status != "complete" {
+		t.Fatalf("answer runtime not finalized: %+v %v", finalized, err)
+	}
+	resources, err := state.Resources(ctx, run.ID)
+	if err != nil || len(resources) != 1 || resources[0].State != "removed" {
+		t.Fatalf("runtime inventory: %+v %v", resources, err)
+	}
+	if _, err := os.Stat(resources[0].Runtime.Path); !os.IsNotExist(err) {
+		t.Fatalf("runtime directory remains: %v", err)
+	}
+	if err := evidence.Verify(ctx, finalized.Manifest); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := finalizer.Advance(ctx, run.ID); err != nil {
+		t.Fatal(err)
+	}
+	currentBudget, err := state.ReadBudget(ctx, run.ID)
+	if err != nil || currentBudget.Spent != 1 {
+		t.Fatalf("cleanup spent AI budget: %+v %v", currentBudget, err)
+	}
 }
 
 func TestExecutionBindingAndDecisionAnswerSurviveFreshInput(t *testing.T) {

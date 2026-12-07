@@ -82,7 +82,8 @@ func (e *Executor) writeExclusive(name string, raw []byte) error {
 	}
 	return errors.Join(dir.Sync(), dir.Close())
 }
-func (e *Executor) readFile(name string, limit int64) ([]byte, error) {
+func (e *Executor) readFile(name string) ([]byte, error) {
+	const limit int64 = 1 << 20
 	f, err := e.root.Open(name)
 	if err != nil {
 		return nil, err
@@ -102,7 +103,7 @@ func (e *Executor) record(id domain.ExecutionIdentity) (executionRecord, error) 
 	if !validIdentity(id) {
 		return r, domain.ErrInvalidRequest
 	}
-	raw, err := e.readFile(operationID(id.OperationKey)+"/execution.json", 1<<20)
+	raw, err := e.readFile(operationID(id.OperationKey) + "/execution.json")
 	if err != nil {
 		return r, err
 	}
