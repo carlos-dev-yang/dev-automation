@@ -473,6 +473,9 @@ func resourceCleanupProgress(ctx context.Context, tx ports.StateTx, r domain.Res
 		return false, 0, "", err
 	}
 	if e.State == "executing" {
+		if now >= parent.ManagementDeadline || (e.ManagementDeadline > 0 && now >= e.ManagementDeadline) {
+			return false, 0, "cleanup_recovery_required", nil
+		}
 		return true, 0, "", nil
 	}
 	if e.State == "failed" && e.ExecutionTries < 2 && now < e.ManagementDeadline && now < parent.ManagementDeadline {

@@ -424,3 +424,8 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - bundle/manifest 검증·DB 참조 확정 후 별도 remove_worktree effect가 정확한 경로를 제거한다. workspace는 removed tombstone이 되지만 Resource는 로컬 branch까지 포괄하므로 retiring으로 유지한다. 미머지는 awaiting_integration이며, cancelled/failed 결과는 result_decision_required다. 완료 Run을 다시 active로 전환하지 않는다.
 - 실제 Git+SQLite 테스트 선작성 Red→Green: 보존 실패 시 source 유지, 성공 보존만으로 source 미삭제, 물리 삭제 뒤 DB 장애/재시작 부재 관측 복구, 미머지 branch 유지, 반복 호출 무변화, 취소 결과 자동 폐기 금지. 셀프 리뷰에서 이미 끝난 worktree 정리를 전체 관리 기한 경과가 덮어 가리던 오류도 반례 Red로 확인하고 awaiting_integration을 유지하도록 교정했다.
 - focused workspace/integration/planning race와 lint Green. primitive와 커널 조합으로 로컬 폐기 경계를 검증했으며, 운영 daemon/실제 merge ledger/branch 삭제는 아직 미구현이다. 후처리 API 조회·명시 재시도와 Git 관리 명령 자체의 임시 capture 수거도 조립 과정에서 남은 항목이다.
+
+### I13 독립 리뷰: 기한 경과한 미확정 정리 표시 교정
+
+- 89cb446..ff0e560 리뷰 P2를 수용했다. runtime 제거 성공/DB 저장 실패 후 executing effect는 개별·전체 기한이 지나도 running으로 표시됐다. 원래 사용 횟수/효과를 유지하되 recovery_required blocker를 표시하도록 교정했고 worktree의 개별 기한도 같은 기준으로 맞췄다.
+- 장애 주입 테스트에 35초(개별 기한), 추가 6분(전체 기한), 이후 새 driver의 읽기 전용 부재 확인을 추가했다. Red에서 running 고착을 재현하고 Green에서 blocked→복구 완료를 확인했다. focused finalization 시나리오와 lint 통과. 모델/삭제 재호출 횟수는 늘리지 않았다.

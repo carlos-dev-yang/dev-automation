@@ -121,6 +121,9 @@ func worktreeFinalizationProgress(ctx context.Context, tx ports.StateTx, r domai
 	if now >= parent.ManagementDeadline {
 		return false, 0, "cleanup_deadline_exhausted", nil
 	}
+	if e.State == "executing" && e.ManagementDeadline > 0 && now >= e.ManagementDeadline {
+		return false, 0, "cleanup_recovery_required", nil
+	}
 	if e.State == "executing" || e.State == "pending" {
 		return true, 0, "", nil
 	}

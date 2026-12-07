@@ -147,7 +147,8 @@ func (t rejectCleanupTx) CASResource(ctx context.Context, r domain.Resource, ver
 func TestFinalizationRecoversRemovalBeforeDatabaseCommit(t *testing.T) {
 	store, fs, run := terminalRuntime(t)
 	wrapped := &rejectCleanupResult{StateStore: store, reject: true}
-	svc := testService(wrapped, kernel.WithEvidence(fs))
+	now := time.Now()
+	svc := testService(wrapped, kernel.WithEvidence(fs), kernel.WithClock(func() time.Time { return now }))
 	cleaner := &runtimeCleaner{}
 	ctx := context.Background()
 	if _, err := kernel.NewFinalizationDriver(svc, cleaner).Advance(ctx, run.ID); err == nil {
@@ -155,6 +156,16 @@ func TestFinalizationRecoversRemovalBeforeDatabaseCommit(t *testing.T) {
 	}
 	if cleaner.calls != 1 || !cleaner.removed {
 		t.Fatal("fixture did not remove")
+	}
+	now = now.Add(35 * time.Second)
+	stalled, err := kernel.NewFinalizationDriver(svc, cleaner).Advance(ctx, run.ID)
+	if err != nil || stalled.Status != "blocked" || stalled.Blocker == "" {
+		t.Fatalf("expired unknown cleanup still running: %+v %v", stalled, err)
+	}
+	now = now.Add(6 * time.Minute)
+	stalled, err = kernel.NewFinalizationDriver(svc, cleaner).Advance(ctx, run.ID)
+	if err != nil || stalled.Status != "blocked" || cleaner.calls != 1 {
+		t.Fatalf("expired cleanup repeated: %+v %v", stalled, err)
 	}
 	wrapped.reject = false
 	driver := kernel.NewFinalizationDriver(testService(wrapped, kernel.WithEvidence(fs)), cleaner)
