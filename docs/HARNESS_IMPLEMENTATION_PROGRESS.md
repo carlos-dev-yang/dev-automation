@@ -533,3 +533,9 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - 실제 임시 Git + 인증 HTTP + 실제 OS helper CLI로 register/import/activate→submit/retransmit→stable OID→계획→claim→실행→후보→답변→terminal→runtime 후처리까지 연결했다. 하나의 Run/Attempt 유지, 별도 plan/A/B 호출 0, 공유 view 반환/보존을 관찰했다. 유료 모델은 호출하지 않음.
 - `read resource_type=result`는 actor·Run done·accepted 후보를 확인하고 증거 본문을 재검증해 답변/고정 출처를 반환한다. 임의 artifact 조회나 worker 권한 확대가 없다.
 - app/planning 집중 race 및 lint 통과. 변경 workflow 자동 진행, 계획 대기의 명시적 재계획, usage ledger/managed worker/I07/P3~P5는 남아 있다.
+
+### 관리 명령 capture 정리
+
+- 자동 조회가 complete여도 Git 관측용 process 디렉터리가 남는 반례를 Red로 확인했다. app의 동기 Git 경로에 CommandRunner를 연결해 bounded output/종료 또는 확실한 미시작을 관측한 뒤 소유 capture를 정리한다. AI/기계 검사의 증거 회수 경로는 그대로 둔다.
+- 실제 CLI 수직 테스트에서 process 하위 작업 디렉터리가 사라지고 retired 멱등 영수증만 남는 것을 확인했다. 정상·nonzero 출력 의미 유지, 같은 operation 재시작 차단, 불명 collision 실행/자료 보존, 확실한 미시작 정리도 실제 OS/race로 검증했다. unknown 자료를 무조건 삭제하지 않는다.
+- 독립 리뷰 `36f22fc..80758fc`의 inquiry 추가 검사 미지원·필수 bundle budget 초과 대기 누락 2건을 수용했다. 다음 단위에서 실행 전 차단/공유 view 반환을 반례로 교정한다.

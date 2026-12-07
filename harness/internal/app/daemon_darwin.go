@@ -117,7 +117,7 @@ func openRuntime(ctx context.Context, config RuntimeConfig, logs io.Writer) (res
 	if err := probeProvider(ctx, manager, config); err != nil {
 		return nil, err
 	}
-	git, err := gitadapter.New("/usr/bin/git", manager)
+	git, err := gitadapter.New("/usr/bin/git", process.NewCommandRunner(manager))
 	if err != nil {
 		return nil, err
 	}

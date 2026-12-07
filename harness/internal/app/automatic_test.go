@@ -183,6 +183,15 @@ func TestDaemonAcceptsPlansExecutesAndCleansInquiryThroughHTTP(t *testing.T) {
 	if err != nil || stable.Reservation != "free" || !strings.Contains(stable.Path, "views") {
 		t.Fatal(stable, err)
 	}
+	entries, err := os.ReadDir(filepath.Join(config.StateDir, "processes"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, entry := range entries {
+		if entry.Name() != "retired" {
+			t.Fatalf("completed inquiry left management capture directory: %s", entry.Name())
+		}
+	}
 	if _, err := os.Stat(stable.Path); err != nil {
 		t.Fatal("shared view removed", err)
 	}
