@@ -14,16 +14,25 @@ import (
 func TestCheckCaptureCleanupRequiresDurableEvidenceAndRecoversWithoutRespawn(t *testing.T) {
 	f := newOwnedFixture(t)
 	ctx := context.Background()
-	runner, err := checkrunner.New(f.manager, f.source, f.store, map[string]checkrunner.Command{"fixture": {Executable: "/usr/bin/true"}})
+	binary, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	runner, err := checkrunner.New(f.manager, f.source, f.store, map[string]checkrunner.Command{"fixture": {Executable: binary, Env: []string{"HARNESS_CHECK_HELPER=large", "GORACE=atexit_sleep_ms=0"}}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	request := f.request()
 	request.BatchID = "batch"
+	request.Spec.Args = []string{"-test.run=^TestCheckHelper$"}
+	request.Spec.TimeoutMillis = 10000
 	request.OperationKey = "batch:test"
 	result, err := runner.Execute(ctx, request)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if result.Output.Size <= 1<<20 || result.Verdict != domain.Pass {
+		t.Fatal("large successful capture not reproduced", result)
 	}
 	spec, err := runner.DescribeCheckCapture(request)
 	if err != nil {

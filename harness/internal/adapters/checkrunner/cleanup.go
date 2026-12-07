@@ -6,6 +6,8 @@ import (
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/domain"
 )
 
+const checkEvidenceMaxBytes = 4 << 20
+
 // Bytes remain base64, preserving non-UTF8 check logs without silent truncation.
 type checkEvidence struct {
 	SchemaVersion string         `json:"schema_version"`
@@ -42,7 +44,7 @@ func (r *Runner) cleanupEvidence(ctx context.Context, req domain.RuntimeCleanup)
 	if err != nil {
 		return evidence, err
 	}
-	if err := domain.DecodeStrict(raw, &evidence); err != nil {
+	if err := domain.DecodeStrictBounded(raw, &evidence, checkEvidenceMaxBytes); err != nil {
 		return evidence, err
 	}
 	if evidence.SchemaVersion != "v2" || evidence.OperationKey != x.Check.OperationKey || evidence.CheckID != x.Check.CheckID {

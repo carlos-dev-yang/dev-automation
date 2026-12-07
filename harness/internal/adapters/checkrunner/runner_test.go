@@ -60,6 +60,11 @@ func TestCheckHelper(t *testing.T) {
 		return
 	}
 	switch kind {
+	case "large":
+		if _, err := os.Stdout.Write(make([]byte, 800<<10)); err != nil {
+			os.Exit(10)
+		}
+		os.Exit(0)
 	case "pass":
 		os.Exit(0)
 	case "fail":

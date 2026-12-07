@@ -28,4 +28,4 @@ result=$?
 set -e
 [ "${result}" -eq 2 ]
 rg -q '"code":"kernel_unavailable"' "${SMOKE_DIR}/unavailable.json"
-echo '[smoke] real binary guide/read preview boundary verified; managed runtime not yet enabled'
+echo '[smoke] real binary guide/read preview boundary verified; managed runtime scenarios are verified separately by app tests'

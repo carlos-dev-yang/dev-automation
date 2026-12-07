@@ -578,3 +578,9 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - SQLite migration 019로 기존 자원 종류에 check_capture를 추가했다. 새로운 큐나 정리 상태 머신을 만들지 않고 기존 FinalizationDriver의 유한 실행/복구/증거 검증을 재사용한다. terminal 이전 삭제 금지, 결과 저장 실패/불명 실행 보존, 삭제 후 DB 기록 실패는 기존 observation 경로를 따른다.
 - 실제 임시 Git/OS 검사에서 증거 hash 불일치 시 capture 유지, 정상 삭제 후 process directory 부재, 영수증 기반 Observe/repeated Remove, durable evidence 보존을 확인했다. no-spawn 결과는 record 파일 누락만으로 부재를 주장하지 않고 실제 capture directory 부재를 확인한다.
 - 영향 checkrunner/sqlite/finalization race 및 lint 통과. app은 다음 단위에서 local execution/check cleaner를 자원 종류별로 조립하고 실제 변경 HTTP 흐름을 연다.
+
+### 공통 검증·정리 phase 전체 검사와 큰 로그 반례
+
+- `91f8e86` full 통과: lint/vet/실제 경계 차단/race/build/JSON fuzz/실제 preview binary smoke. app의 실제 임시 HTTP/OS 시나리오는 race suite에 포함되며 이 결과가 유료 provider나 G1/G2 운영 인수 완료를 뜻하지 않는다. smoke 출력의 오래된 ‘managed runtime 미구현’ 문구를 실제 분리된 검증 범위로 교정했다.
+- 독립 리뷰 `597f665..91f8e86` 지적 수용: 800 KiB stdout은 capture 한도 이내지만 base64 evidence가 1 MiB를 넘어서 정리 parser만 거부했다. 실제 helper 출력으로 Red 재현 후 producer/consumer가 같은 4 MiB 상수를 사용하게 교정했다. 중복 키·필드·깊이 strict 검증은 유지한다.
+- 큰 로그에서도 hash 불일치 삭제 차단, 정상 삭제/관측 복구/멱등과 원본 evidence 보존을 집중 race로 확인하고 lint 통과. 같은 작은 교정 때문에 full을 다시 반복하지 않는다.

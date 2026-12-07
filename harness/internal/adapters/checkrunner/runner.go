@@ -195,7 +195,7 @@ func (r *Runner) saveResult(ctx context.Context, req domain.CheckExecution, out 
 	if err != nil {
 		return result, err
 	}
-	stage, err := r.store.Stage(ctx, bytes.NewReader(raw), 4<<20)
+	stage, err := r.store.Stage(ctx, bytes.NewReader(raw), checkEvidenceMaxBytes)
 	if err != nil {
 		return result, err
 	}
