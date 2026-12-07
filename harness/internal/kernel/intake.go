@@ -11,9 +11,11 @@ import (
 )
 
 type Service struct {
-	store    ports.StateStore
-	evidence ports.EvidenceStore
-	now      func() time.Time
+	operators      map[string]bool
+	trustValidator ports.TrustSnapshotValidator
+	store          ports.StateStore
+	evidence       ports.EvidenceStore
+	now            func() time.Time
 }
 
 type Option func(*Service)
@@ -61,6 +63,10 @@ func (s *Service) Submit(ctx context.Context, req domain.IntakeRequest) (domain.
 			return nil
 		}
 		if !errors.Is(err, domain.ErrNotFound) {
+			return err
+		}
+		run.TrustSources, err = tx.ActiveSources(ctx, req.ProjectID)
+		if err != nil {
 			return err
 		}
 		if err := tx.InsertRun(ctx, run); err != nil {

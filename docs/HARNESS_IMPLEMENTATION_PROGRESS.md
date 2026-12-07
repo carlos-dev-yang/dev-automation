@@ -234,3 +234,11 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - catalog는 frontmatter 포함 원문 bytes도 보존한다. 파일별 content-addressed object와 정렬한 manifest를 확정하고 snapshot ID를 bundle identity에 포함한다. snapshot당 최대 4,096파일/64 MiB이며 파일·manifest의 기존 한도도 적용한다.
 - ContextAssembler는 계약의 skills source와 bundle의 source snapshot이 다르면 거부한다. mutable checkout preview를 managed 입력으로 그대로 전환하지 않는다. 별도 원문 치환 반례로 확인했다.
 - focused skillset/contextassembly/app 및 lint Green. 다음: 승인·활성화 포인터/CAS 이력과 Run 접수 시 source 고정, 이후 실제 executor 준비 입력 확정.
+
+### I04 승인 source 활성화·Run 접수 고정
+
+- 운영자 ACL, 실제 snapshot 검사, expected generation CAS, 활성 포인터/감사 이벤트 동일 tx, 기존 Run·멱등 접수의 source 유지, 신규 Run의 새 source 고정 시나리오 선작성 Red→Green.
+- activation은 settings/skills의 immutable artifact만 받는다. scope·승인 근거·사유를 보존한다. settings schema는 모델/effort/workflow template만 담고 executable/credential 권한 확대 필드는 strict decode로 거부한다. 프로젝트 scope를 global로 바꾸는 입력도 거부한다.
+- 현재 활성화가 없는 기존 내부 fake Run은 빈 source 목록을 보존한다. 실제 실행 입력은 settings+skills source가 모두 있어야 조립되며, 접수 뒤 자동으로 최신 source를 끼워 넣지 않는다. 실제 공개 실행 경로 활성화 전 SetPlan/claim의 고정 입력 연결을 완성해야 한다.
+- focused trust/contextassembly/SQLite/integration 및 lint 통과. settings 역할 template에는 bundle ID를 넣지 않고 계획 확정 시 선택한 snapshot bundle에 바인딩한다. 실행 계약의 bound 역할과 구분한다.
+- 다음: 프로젝트 등록·runtime config, 준비 입력 EvidenceStore 확정과 claim 연동, 실제 local executor·checks·단일 daemon/dispatcher. 이후 stable_view/후처리·workflow·evolution·channel 범위를 이어간다.

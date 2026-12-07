@@ -6,16 +6,19 @@ import (
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/domain"
 )
 
-const runColumns = `r.id,r.status,r.version,r.plan_revision,r.wait_reason,r.cancel_requested,r.created_at,i.input_hash,i.request_json`
+const runColumns = `r.id,r.status,r.version,r.plan_revision,r.wait_reason,r.cancel_requested,r.created_at,i.input_hash,i.request_json,r.trust_sources_json`
 const runJoin = ` FROM runs r JOIN intakes i ON i.run_id=r.id`
 
 func scanRun(row *sql.Row) (domain.Run, error) {
 	var r domain.Run
-	var raw string
-	if err := row.Scan(&r.ID, &r.Status, &r.Version, &r.PlanRevision, &r.WaitReason, &r.CancelRequested, &r.CreatedAt, &r.InputHash, &raw); err != nil {
+	var raw, sources string
+	if err := row.Scan(&r.ID, &r.Status, &r.Version, &r.PlanRevision, &r.WaitReason, &r.CancelRequested, &r.CreatedAt, &r.InputHash, &raw, &sources); err != nil {
 		return r, mapError(err)
 	}
 	if err := domain.DecodeStrict([]byte(raw), &r.Request); err != nil {
+		return r, err
+	}
+	if err := domain.DecodeStrict([]byte(sources), &r.TrustSources); err != nil {
 		return r, err
 	}
 	return r, nil
@@ -34,7 +37,11 @@ func (t *transaction) InsertRun(ctx context.Context, r domain.Run) error {
 	if err != nil {
 		return err
 	}
-	_, err = t.tx.ExecContext(ctx, `INSERT INTO runs(id,status,version,plan_revision,wait_reason,cancel_requested,created_at) VALUES(?,?,?,?,?,?,?)`, r.ID, r.Status, r.Version, r.PlanRevision, r.WaitReason, r.CancelRequested, r.CreatedAt)
+	sources, err := domain.EncodeStrict(r.TrustSources)
+	if err != nil {
+		return err
+	}
+	_, err = t.tx.ExecContext(ctx, `INSERT INTO runs(id,status,version,plan_revision,wait_reason,cancel_requested,created_at,trust_sources_json) VALUES(?,?,?,?,?,?,?,?)`, r.ID, r.Status, r.Version, r.PlanRevision, r.WaitReason, r.CancelRequested, r.CreatedAt, string(sources))
 	if err != nil {
 		return mapError(err)
 	}

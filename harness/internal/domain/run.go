@@ -44,15 +44,16 @@ func (r IntakeRequest) Hash() string {
 }
 
 type Run struct {
-	ID              RunID         `json:"id"`
-	Request         IntakeRequest `json:"request"`
-	InputHash       string        `json:"input_hash"`
-	Status          RunStatus     `json:"status"`
-	Version         int64         `json:"version"`
-	PlanRevision    int64         `json:"plan_revision"`
-	WaitReason      string        `json:"wait_reason"`
-	CancelRequested bool          `json:"cancel_requested"`
-	CreatedAt       int64         `json:"created_at"`
+	TrustSources    []TrustSourceRef `json:"trust_sources"`
+	ID              RunID            `json:"id"`
+	Request         IntakeRequest    `json:"request"`
+	InputHash       string           `json:"input_hash"`
+	Status          RunStatus        `json:"status"`
+	Version         int64            `json:"version"`
+	PlanRevision    int64            `json:"plan_revision"`
+	WaitReason      string           `json:"wait_reason"`
+	CancelRequested bool             `json:"cancel_requested"`
+	CreatedAt       int64            `json:"created_at"`
 }
 type Event struct {
 	Sequence  int64  `json:"sequence"`

@@ -23,12 +23,14 @@ type RolePolicy struct {
 	RequireMCP         bool     `json:"require_mcp"`
 }
 
-func (p RolePolicy) Valid() bool {
+func (p RolePolicy) Valid() bool         { return p.BundleID != "" && p.validFields() }
+func (p RolePolicy) ValidTemplate() bool { return p.BundleID == "" && p.validFields() }
+func (p RolePolicy) validFields() bool {
 	schema := "worker-v2"
 	if p.Mode == "evaluate" {
 		schema = "evaluation-v2"
 	}
-	return p.Role != "" && slices.Contains([]string{"work", "plan", "inquiry", "evaluate"}, p.Mode) && p.Adapter != "" && p.Model != "" && p.Effort != "" && p.SessionPolicy == "fresh" && p.ReportSchema == schema && p.BundleID != "" && p.RequiredSkills != nil && p.ContextBudgetBytes > 0 && p.ContextBudgetBytes <= 4<<20 && p.TimeoutMillis > 0 && p.TimeoutMillis <= 86400000
+	return p.Role != "" && slices.Contains([]string{"work", "plan", "inquiry", "evaluate"}, p.Mode) && p.Adapter != "" && p.Model != "" && p.Effort != "" && p.SessionPolicy == "fresh" && p.ReportSchema == schema && p.RequiredSkills != nil && p.ContextBudgetBytes > 0 && p.ContextBudgetBytes <= 4<<20 && p.TimeoutMillis > 0 && p.TimeoutMillis <= 86400000
 }
 
 // ExecutionContract is the immutable policy referenced by an ExecutionPlan, not
