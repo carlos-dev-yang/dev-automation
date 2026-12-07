@@ -26,6 +26,9 @@ func (c *Compiler) loadPlan(ctx context.Context, run domain.Run, plan domain.Pla
 	if err := c.read(ctx, plan.Snapshot, &p); err != nil {
 		return p, settings, err
 	}
+	if p.Source != nil && (!p.Source.Valid() || p.Source.ProjectID != run.Request.ProjectID || p.Source.RepoID != run.Request.RepoID) {
+		return p, settings, domain.ErrConflict
+	}
 	if p.SchemaVersion != "v2" || p.RunID != run.ID || p.PlanRevision != run.PlanRevision || !reflect.DeepEqual(p.plan(plan.Snapshot), plan) || !reflect.DeepEqual(p.Sources, run.TrustSources) {
 		return p, settings, domain.ErrConflict
 	}
@@ -70,7 +73,7 @@ func (c *Compiler) loadContract(ctx context.Context, p planSnapshot, w domain.Wo
 	if checks == nil {
 		checks = []domain.CheckSpec{}
 	}
-	expected := domain.ExecutionContract{DeclaredPaths: p.Assessment.Paths, SchemaVersion: "v2", RunID: p.RunID, PlanRevision: p.PlanRevision, Workflow: p.Workflow, WorkflowVersion: p.Version, Grade: p.Grade, Input: p.Input, Sources: p.Sources, Requirements: step.Requirements, Checks: checks}
+	expected := domain.ExecutionContract{Source: p.Source.Clone(), DeclaredPaths: p.Assessment.Paths, SchemaVersion: "v2", RunID: p.RunID, PlanRevision: p.PlanRevision, Workflow: p.Workflow, WorkflowVersion: p.Version, Grade: p.Grade, Input: p.Input, Sources: p.Sources, Requirements: step.Requirements, Checks: checks}
 	for _, role := range w.Roles {
 		if role.Role != step.Role && !slices.Contains(step.RequiredRoles, role.Role) {
 			continue
@@ -96,7 +99,7 @@ func (c *Compiler) Prepare(ctx context.Context, scope domain.InputScope) (domain
 	if err != nil {
 		return domain.ReadyInput{}, err
 	}
-	if scope.Step.RunID != scope.Run.ID || scope.Step.PlanRevision != scope.Run.PlanRevision || scope.Step.Ordinal < 0 || scope.Step.Ordinal >= len(p.Steps) || !reflect.DeepEqual(p.Steps[scope.Step.Ordinal].Spec, scope.Step.Spec) {
+	if !scope.Source.Equal(p.Source) || scope.Step.RunID != scope.Run.ID || scope.Step.PlanRevision != scope.Run.PlanRevision || scope.Step.Ordinal < 0 || scope.Step.Ordinal >= len(p.Steps) || !reflect.DeepEqual(p.Steps[scope.Step.Ordinal].Spec, scope.Step.Spec) {
 		return domain.ReadyInput{}, domain.ErrConflict
 	}
 	contract, err := c.loadContract(ctx, p, w, scope.Step.Ordinal)

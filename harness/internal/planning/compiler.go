@@ -39,6 +39,7 @@ type boundStep struct {
 	Bundles  []roleBundle       `json:"bundles"`
 }
 type planSnapshot struct {
+	Source        *domain.SourceBinding   `json:"source,omitempty"`
 	SchemaVersion string                  `json:"schema_version"`
 	RunID         domain.RunID            `json:"run_id"`
 	PlanRevision  int64                   `json:"plan_revision"`
@@ -54,7 +55,7 @@ type planSnapshot struct {
 }
 
 func (p planSnapshot) plan(ref domain.ArtifactRef) domain.Plan {
-	result := domain.Plan{Snapshot: ref, Workflow: p.Workflow, Version: p.Version, ContractHash: ref.ID, InputRef: ref.ID, BudgetCalls: p.BudgetCalls, GateReserve: p.GateReserve}
+	result := domain.Plan{Source: p.Source.Clone(), Snapshot: ref, Workflow: p.Workflow, Version: p.Version, ContractHash: ref.ID, InputRef: ref.ID, BudgetCalls: p.BudgetCalls, GateReserve: p.GateReserve}
 	for _, s := range p.Steps {
 		result.Steps = append(result.Steps, s.Spec)
 	}
@@ -112,6 +113,15 @@ func (c *Compiler) settings(ctx context.Context, sources []domain.TrustSourceRef
 	return domain.WorkflowSettings{}, skills, domain.ErrUnsupported
 }
 func (c *Compiler) Compile(ctx context.Context, run domain.Run, a workflow.Assessment, grade string, workspace domain.WorkspaceID) (domain.Plan, error) {
+	return c.compile(ctx, run, a, grade, workspace, nil)
+}
+func (c *Compiler) CompileFromSource(ctx context.Context, run domain.Run, a workflow.Assessment, grade string, workspace domain.WorkspaceID, source domain.SourceBinding) (domain.Plan, error) {
+	if !source.Valid() || source.ProjectID != run.Request.ProjectID || source.RepoID != run.Request.RepoID || workspace == "" {
+		return domain.Plan{}, domain.ErrInvalidRequest
+	}
+	return c.compile(ctx, run, a, grade, workspace, &source)
+}
+func (c *Compiler) compile(ctx context.Context, run domain.Run, a workflow.Assessment, grade string, workspace domain.WorkspaceID, pinned *domain.SourceBinding) (domain.Plan, error) {
 	id, err := workflow.Select(a)
 	if err != nil {
 		return domain.Plan{}, err
@@ -130,13 +140,13 @@ func (c *Compiler) Compile(ctx context.Context, run domain.Run, a workflow.Asses
 	if err != nil {
 		return domain.Plan{}, err
 	}
-	p := planSnapshot{SchemaVersion: "v2", RunID: run.ID, PlanRevision: run.PlanRevision, Workflow: id, Version: settings.Version, Grade: grade, BudgetCalls: settings.BudgetCalls, GateReserve: settings.GateReserve, Assessment: a, Input: input, Sources: run.TrustSources}
+	p := planSnapshot{Source: pinned.Clone(), SchemaVersion: "v2", RunID: run.ID, PlanRevision: run.PlanRevision, Workflow: id, Version: settings.Version, Grade: grade, BudgetCalls: settings.BudgetCalls, GateReserve: settings.GateReserve, Assessment: a, Input: input, Sources: run.TrustSources}
 	catalog, err := skillset.LoadSnapshot(ctx, c.store, skills)
 	if err != nil {
 		return domain.Plan{}, err
 	}
 	for _, step := range settings.Steps {
-		bound, err := c.bindStep(ctx, run, settings, step, a.Paths, workspace, input, skills, catalog)
+		bound, err := c.bindStep(ctx, run, settings, step, a.Paths, workspace, input, skills, catalog, pinned)
 		if err != nil {
 			return domain.Plan{}, err
 		}
@@ -158,9 +168,9 @@ func stepSpec(step domain.WorkflowStep, roles []domain.RolePolicy, workspace dom
 	}
 	return domain.StepSpec{Name: step.Name, Kind: step.Kind, Role: step.Role, Mutable: step.Mutable, WorkspaceID: workspace, TimeoutMillis: timeout, RequiredRoles: step.RequiredRoles, Checks: step.Checks, Requirements: step.Requirements}
 }
-func (c *Compiler) bindStep(ctx context.Context, run domain.Run, w domain.WorkflowSettings, step domain.WorkflowStep, paths []string, workspace domain.WorkspaceID, input, source domain.ArtifactRef, catalog *skillset.Catalog) (boundStep, error) {
+func (c *Compiler) bindStep(ctx context.Context, run domain.Run, w domain.WorkflowSettings, step domain.WorkflowStep, paths []string, workspace domain.WorkspaceID, input, source domain.ArtifactRef, catalog *skillset.Catalog, pinned *domain.SourceBinding) (boundStep, error) {
 	bound := boundStep{Spec: stepSpec(step, w.Roles, workspace), Bundles: []roleBundle{}}
-	contract := domain.ExecutionContract{DeclaredPaths: slices.Clone(paths), SchemaVersion: "v2", RunID: run.ID, PlanRevision: run.PlanRevision, Workflow: w.Name, WorkflowVersion: w.Version, Grade: w.Grade, Input: input, Sources: run.TrustSources, Requirements: step.Requirements, Checks: step.Checks}
+	contract := domain.ExecutionContract{Source: pinned.Clone(), DeclaredPaths: slices.Clone(paths), SchemaVersion: "v2", RunID: run.ID, PlanRevision: run.PlanRevision, Workflow: w.Name, WorkflowVersion: w.Version, Grade: w.Grade, Input: input, Sources: run.TrustSources, Requirements: step.Requirements, Checks: step.Checks}
 	if contract.Checks == nil {
 		contract.Checks = []domain.CheckSpec{}
 	}

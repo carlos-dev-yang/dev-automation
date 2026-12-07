@@ -63,7 +63,7 @@ func (d *CandidateDriver) request(ctx context.Context, id domain.AttemptID) (dom
 			if err != nil {
 				return err
 			}
-			resource, err := ownedWorktree(ctx, tx, x.run, w)
+			resource, err := executionSource(ctx, tx, x.run, w, plan.Plan)
 			if err != nil {
 				return err
 			}

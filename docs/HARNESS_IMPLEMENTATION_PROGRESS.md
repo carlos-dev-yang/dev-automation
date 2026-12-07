@@ -6,7 +6,7 @@
 
 - 메인 에이전트가 구현. 서브에이전트 없음. 주요 phase별 읽기 전용 리뷰는 별도 채팅.
 - 테스트 선작성→실패 확인→구현→영향 검사→커밋. 주요 phase에서 전체 검증·설계 대조.
-- 현재: P0 계약, P1 접수/실행권/제출·검증·terminal, P2 스킬 조회 CLI·MCP preview, 실제 macOS 프로세스/로컬 CLI 입력·후보 회수, Run worktree 소유·결과 보존·후처리를 구현했다. 실제 유료 AI/단일 daemon 운영 조립·stable_view·원격 인수는 진행 전이며 전체 구현 완료 전이다.
+- 현재: P0 계약, P1 접수/실행권/제출·검증·terminal, P2 스킬 조회 CLI·MCP preview, 실제 macOS 프로세스/로컬 CLI 입력·후보 회수, Run worktree 소유·결과 보존·후처리와 프로젝트 stable_view 고정 출처 조회를 구현했다. 실제 유료 AI/단일 daemon 운영 조립·원격 인수는 진행 전이며 전체 구현 완료 전이다.
 - 기존 Go 1.26.3 최소 버전, 로컬 Go 1.27.4 / golangci-lint 2.15.0. Node 스킬 검증기는 유지.
 - 외부 runtime·임시 테스트 자원만 사용. 운영 DB/원격 설정/실제 작업 브랜치를 변경하지 않는다.
 
@@ -28,7 +28,7 @@
 
 ## 다음 작업
 
-다음: I13 연결 독립 리뷰, 프로젝트 재사용 stable_view, usage 비용 기록과 단일 dispatcher/daemon, CLI·HTTP·managed MCP, I07 통합 근거와 local branch 폐기. 이후 P3~P5를 진행한다. 입력/신뢰 snapshot·ContextAssembler와 로컬 실행/보존 어댑터는 구현돼 있으므로 다시 처음부터 작성하지 않는다. 아래 이력의 마지막 항목과 git 상태를 함께 확인한다.
+다음: stable source 연결 독립 리뷰, usage 비용 기록과 단일 dispatcher/daemon, CLI·HTTP·managed MCP, I07 통합 근거와 local branch 폐기. 이후 P3~P5를 진행한다. 입력/신뢰 snapshot·ContextAssembler와 로컬 실행/보존 어댑터는 구현돼 있으므로 다시 처음부터 작성하지 않는다. 아래 이력의 마지막 항목과 git 상태를 함께 확인한다.
 
 ### 준비 완료
 
@@ -448,3 +448,10 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - ff0e560..a49db2c 리뷰 P2를 수용했다. preparing marker 이전 검사 거부도 unknown으로 굳어 점유를 반환하지 못했다. provider는 확실한 preflight 미실행만 구조화된 오류로 구분하고 커널은 failed+blocked로 보존한다. marker 쓰기 시작 이후의 오류는 계속 unknown이다.
 - 읽기 전용 복구는 기존 세대의 소유·clean 상태 또는 최초 생성 전 실제 부재를 확인한 뒤 cancelled+planned로 전환한다. 그 전에는 terminal/점유 반환을 허용하지 않는다. 원인 해소 후 취소 완료가 가능하며 Prepare 호출을 다시 발급하지 않는다.
 - 실제 Git dirty→해소 관측과 SQLite driver 재시작/취소/점유 반환 반례를 먼저 작성해 Red→Green을 확인했다. 미구현 source 입력 테스트와 구분하여 집중 검증했다.
+
+### 고정 source→실제 조회→답변 증거 연결
+
+- SourceBinding을 승인된 Plan snapshot·ExecutionContract·context-v5 manifest/prompt·답변 manifest에 연결했다. generation과 source는 별개이며 값 교체는 컴파일/활성화/claim/Start/candidate에서 거부한다. 준비 완료 시각을 저장하고 PreparedSource는 현재 프로젝트 소유/성공 effect/Run 점유에서만 도출한다.
+- 실제 임시 Git+SQLite+OS CLI helper 테스트 선작성 Red→Green: stable main의 내용이 전진해도 최초 파일 내용을 읽고 해당 OID/ref로 답변 증거를 보존한다. 정상 완료는 점유만 반환하고 shared view를 삭제하지 않으며 runtime만 정리한다. 잘못된 OID 계획은 활성화할 수 없다.
+- 읽기 전용 helper가 파일을 남긴 반례는 회수에서 dirty로 기록되고 candidate 단계가 사용자 결정/blocked로 전환한다. 추가 AI 마무리를 발급하지 않고 취소 후에도 파일/차단을 보존한다. 준비의 strict 검사와 실행 후 소유 관측을 분리해 dirty가 영구 collect 실패로 숨지 않도록 했다.
+- focused planning/integration/workspace/candidate/context race와 lint로 영향을 확인한다. 실제 유료 모델/daemon은 아직 연결 전이며 helper가 provider sandbox를 보장한다는 의미가 아니다. context-v5 이전의 미지원 template은 조용히 최신 템플릿으로 재구성하지 않고 replan 대상이다.

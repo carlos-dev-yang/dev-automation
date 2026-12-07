@@ -36,6 +36,7 @@ type StableViewRequest struct {
 // preparation has ever completed. A pending refresh
 // keeps the previous confirmed record until its result is observed.
 type StableViewRecord struct {
+	ObservedAt int64          `json:"observed_at"`
 	Spec       StableViewSpec `json:"spec"`
 	Generation int64          `json:"generation"`
 }

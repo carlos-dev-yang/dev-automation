@@ -8,6 +8,7 @@ import (
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/adapters/localexec"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/adapters/process"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/adapters/sqlite"
+	"github.com/carlos-dev-yang/dev-automation/harness/internal/adapters/workspace"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/contextassembly"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/domain"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/kernel"
@@ -127,6 +128,17 @@ func TestMissingSourceAndUnsupportedRoleCapabilityBlockRealInput(t *testing.T) {
 }
 
 func TestKernelActivatesAndClaimsOnlyPersistedCompiledInput(t *testing.T) {
+	exerciseCompiledExecution(t, "")
+}
+func TestKernelPinsStableSourceThroughExecutionAndAnswer(t *testing.T) {
+	exerciseCompiledExecution(t, "source_answer")
+}
+func TestReadOnlySourceMutationPreservesViewAndRequiresDecision(t *testing.T) {
+	exerciseCompiledExecution(t, "source_dirty")
+}
+func exerciseCompiledExecution(t *testing.T, sourceMode string) {
+	withSource := sourceMode != ""
+	t.Helper()
 	compiler, evidence, run, cap, _ := fixture(t)
 	ctx := context.Background()
 	state, err := sqlite.Open(ctx, filepath.Join(t.TempDir(), "state.sqlite"))
@@ -138,11 +150,30 @@ func TestKernelActivatesAndClaimsOnlyPersistedCompiledInput(t *testing.T) {
 	if err := state.Transact(ctx, func(tx ports.StateTx) error { return tx.InsertRun(ctx, run) }); err != nil {
 		t.Fatal(err)
 	}
-	plan, err := compiler.Compile(ctx, run, workflow.Assessment{Intent: "inquiry", RequirementsClear: true}, "lean", "")
+	svc := kernel.New(state, kernel.WithExecutionInputs(compiler), kernel.WithEvidence(evidence))
+	var sourceProvider *workspace.Provider
+	var pinned *domain.SourceBinding
+	var plan domain.Plan
+	if withSource {
+		sourceProvider, pinned = preparePinnedFixture(t, ctx, state, svc, run)
+		plan, err = compiler.CompileFromSource(ctx, run, workflow.Assessment{Intent: "inquiry", RequirementsClear: true}, "lean", "stable:p", *pinned)
+	} else {
+		plan, err = compiler.Compile(ctx, run, workflow.Assessment{Intent: "inquiry", RequirementsClear: true}, "lean", "")
+	}
 	if err != nil {
 		t.Fatal(err)
 	}
-	svc := kernel.New(state, kernel.WithExecutionInputs(compiler), kernel.WithEvidence(evidence))
+	if withSource {
+		wrong := *pinned
+		wrong.OID = strings.Repeat("f", 40)
+		changedSource, err := compiler.CompileFromSource(ctx, run, workflow.Assessment{Intent: "inquiry", RequirementsClear: true}, "lean", "stable:p", wrong)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := svc.SetPlan(ctx, run.ID, "owner", run.Version, changedSource); err == nil {
+			t.Fatal("foreign OID activated")
+		}
+	}
 	changed := plan
 	changed.BudgetCalls++
 	if _, err := svc.SetPlan(ctx, run.ID, "owner", run.Version, changed); err == nil {
@@ -175,6 +206,9 @@ func TestKernelActivatesAndClaimsOnlyPersistedCompiledInput(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if !loaded.Manifest.Source.Equal(pinned) {
+		t.Fatal("kernel lost pinned source")
+	}
 	if !strings.Contains(string(loaded.Prompt), "message-1") {
 		t.Fatal("kernel claim lost intake body")
 	}
@@ -194,7 +228,13 @@ func TestKernelActivatesAndClaimsOnlyPersistedCompiledInput(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer manager.Close()
-	executor, err := localexec.Open(t.TempDir(), cliFixtureProcess{manager, "answer"}, nil, evidence, localexec.Config{Executable: "/registered/codex", Version: cap.Version, Models: cap.Models, Efforts: cap.Efforts})
+	var source localexec.Source
+	scenario := "answer"
+	if withSource {
+		source = sourceProvider
+		scenario = sourceMode
+	}
+	executor, err := localexec.Open(t.TempDir(), cliFixtureProcess{manager, scenario}, source, evidence, localexec.Config{Executable: "/registered/codex", Version: cap.Version, Models: cap.Models, Efforts: cap.Efforts})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -222,8 +262,45 @@ func TestKernelActivatesAndClaimsOnlyPersistedCompiledInput(t *testing.T) {
 		case <-time.After(10 * time.Millisecond):
 		}
 	}
-	if err := kernel.NewCandidateDriver(svc, candidate.New(evidence, nil, nil)).Capture(ctx, claim.Attempt.ID); err != nil {
+	if err := kernel.NewCandidateDriver(svc, candidate.New(evidence, source, nil)).Capture(ctx, claim.Attempt.ID); err != nil {
 		t.Fatal(err)
+	}
+	if sourceMode == "source_dirty" {
+		current, err := state.ReadRun(ctx, run.ID)
+		if err != nil || current.Status != domain.RunWaiting {
+			t.Fatalf("dirty inquiry not paused: %+v %v", current, err)
+		}
+		if err := svc.AcceptInquiry(ctx, claim.Step.ID); err == nil {
+			t.Fatal("mutated readonly source accepted")
+		}
+		budget, err := state.ReadBudget(ctx, run.ID)
+		if err != nil || budget.Spent != 1 {
+			t.Fatal("dirty source triggered extra AI work", err)
+		}
+		if err := svc.Cancel(ctx, run.ID, "owner"); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := svc.FinishRun(ctx, run.ID); err != nil {
+			t.Fatal(err)
+		}
+		w, err := state.ReadWorkspace(ctx, "stable:p")
+		if err != nil || w.Reservation != "blocked" {
+			t.Fatal("dirty shared view became reusable", err)
+		}
+		if data, err := os.ReadFile(filepath.Join(w.Path, "unexpected.txt")); err != nil || string(data) != "keep this progress" {
+			t.Fatal("readonly violation discarded", err)
+		}
+		return
+	}
+	if withSource {
+		result, err := state.ReadCandidate(ctx, claim.Step.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		raw, err := evidence.Read(ctx, result.Manifest)
+		if err != nil || !strings.Contains(string(raw), pinned.OID) || !strings.Contains(string(raw), pinned.Ref) {
+			t.Fatal("answer omitted source evidence", err)
+		}
 	}
 	if err := svc.AcceptInquiry(ctx, claim.Step.ID); err != nil {
 		t.Fatal(err)
@@ -231,6 +308,15 @@ func TestKernelActivatesAndClaimsOnlyPersistedCompiledInput(t *testing.T) {
 	done, err := svc.FinishRun(ctx, run.ID)
 	if err != nil || done.Status != domain.RunDone {
 		t.Fatalf("compiled answer completion: %+v %v", done, err)
+	}
+	if withSource {
+		w, err := state.ReadWorkspace(ctx, "stable:p")
+		if err != nil || w.Reservation != "free" {
+			t.Fatalf("stable lease retained: %+v %v", w, err)
+		}
+		if _, err := os.Stat(w.Path); err != nil {
+			t.Fatal("shared source removed", err)
+		}
 	}
 	finalizer := kernel.NewFinalizationDriver(svc, executor)
 	finalized, err := finalizer.Advance(ctx, run.ID)

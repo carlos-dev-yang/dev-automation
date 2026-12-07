@@ -38,8 +38,11 @@ func (c *Collector) Capture(ctx context.Context, r domain.CandidateCapture) (dom
 		return domain.CandidateObservation{}, domain.ErrUnsupported
 	}
 	if r.Attempt.WorkspaceID != "" {
-		return domain.CandidateObservation{}, domain.ErrUnsupported
-	} // stable_view observation is connected with its provider, never silently skipped.
+		return c.captureSourceAnswer(ctx, r, contract)
+	}
+	if contract.Source != nil || r.Plan.Source != nil {
+		return domain.CandidateObservation{}, domain.ErrConflict
+	}
 	return c.captureAnswer(ctx, r)
 }
 func (c *Collector) inputContract(ctx context.Context, r domain.CandidateCapture) (domain.ExecutionContract, error) {
@@ -159,22 +162,58 @@ func (c *Collector) storeBytes(ctx context.Context, raw []byte) (domain.Artifact
 }
 func (c *Collector) manifest(ctx context.Context, r domain.CandidateCapture, o domain.CandidateObservation, paths []string, format string) (domain.ArtifactRef, error) {
 	raw, err := domain.EncodeStrict(struct {
-		SchemaVersion string             `json:"schema_version"`
-		RunID         domain.RunID       `json:"run_id"`
-		StepID        domain.StepID      `json:"step_id"`
-		AttemptID     domain.AttemptID   `json:"attempt_id"`
-		PlanHash      string             `json:"plan_hash"`
-		Generation    int64              `json:"generation"`
-		Target        domain.Target      `json:"target"`
-		Input         domain.ArtifactRef `json:"input"`
-		Report        domain.ArtifactRef `json:"report"`
-		Body          domain.ArtifactRef `json:"body"`
-		TranscriptRef string             `json:"transcript_ref"`
-		ChangedPaths  []string           `json:"changed_paths"`
-		Format        string             `json:"format"`
-	}{"v2", r.Run.ID, r.Step.ID, r.Attempt.ID, r.Plan.ContractHash, r.Attempt.Generation, o.Target, r.Input, r.Report, o.Body, r.Attempt.TranscriptRef, paths, format})
+		Source        *domain.SourceBinding `json:"source,omitempty"`
+		SchemaVersion string                `json:"schema_version"`
+		RunID         domain.RunID          `json:"run_id"`
+		StepID        domain.StepID         `json:"step_id"`
+		AttemptID     domain.AttemptID      `json:"attempt_id"`
+		PlanHash      string                `json:"plan_hash"`
+		Generation    int64                 `json:"generation"`
+		Target        domain.Target         `json:"target"`
+		Input         domain.ArtifactRef    `json:"input"`
+		Report        domain.ArtifactRef    `json:"report"`
+		Body          domain.ArtifactRef    `json:"body"`
+		TranscriptRef string                `json:"transcript_ref"`
+		ChangedPaths  []string              `json:"changed_paths"`
+		Format        string                `json:"format"`
+	}{r.Plan.Source.Clone(), "v2", r.Run.ID, r.Step.ID, r.Attempt.ID, r.Plan.ContractHash, r.Attempt.Generation, o.Target, r.Input, r.Report, o.Body, r.Attempt.TranscriptRef, paths, format})
 	if err != nil {
 		return domain.ArtifactRef{}, err
 	}
 	return c.storeBytes(ctx, raw)
+}
+
+func (c *Collector) captureSourceAnswer(ctx context.Context, r domain.CandidateCapture, contract domain.ExecutionContract) (domain.CandidateObservation, error) {
+	var empty domain.CandidateObservation
+	resource := r.Resource
+	if c.source == nil {
+		return empty, domain.ErrUnsupported
+	}
+	if resource == nil || resource.Kind != "stable_view" || resource.StableView == nil || resource.OwnerProjectID != r.Run.Request.ProjectID || resource.OwnerRunID != "" || resource.Ownership != "shared" || resource.State != "present" || resource.WorkspaceID != r.Attempt.WorkspaceID {
+		return empty, domain.ErrConflict
+	}
+	v := resource.StableView
+	source := domain.SourceBinding{ProjectID: v.Spec.ProjectID, RepoID: v.Spec.RepoID, Ref: v.Spec.StableRef, OID: v.Spec.OID, ObservedAt: v.ObservedAt}
+	if !source.Valid() || !contract.Source.Equal(&source) || !r.Plan.Source.Equal(&source) || v.Generation != r.Attempt.Generation {
+		return empty, domain.ErrConflict
+	}
+	before, err := c.source.Inspect(ctx, *resource)
+	if err != nil {
+		return empty, err
+	}
+	if before.Dirty || len(before.Ignored) > 0 || before.OID != source.OID || r.Attempt.Dirty {
+		return domain.CandidateObservation{Dirty: true}, nil
+	}
+	answer, err := c.captureAnswer(ctx, r)
+	if err != nil {
+		return empty, err
+	}
+	after, err := c.source.Inspect(ctx, *resource)
+	if err != nil {
+		return empty, err
+	}
+	if !sameSource(before, after) || len(after.Ignored) > 0 {
+		return domain.CandidateObservation{Dirty: true}, nil
+	}
+	return answer, nil
 }

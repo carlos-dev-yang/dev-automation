@@ -102,7 +102,7 @@ func (p *Provider) PrepareView(ctx context.Context, r domain.StableViewRequest) 
 	if err != nil {
 		return domain.StableViewSpec{}, err
 	}
-	if _, err := p.viewSnapshot(ctx, r.Spec); err != nil {
+	if err := p.viewSnapshot(ctx, r.Spec); err != nil {
 		return domain.StableViewSpec{}, err
 	}
 	record.Stage = "ready"
@@ -138,12 +138,22 @@ func (p *Provider) ObserveViewPrepared(ctx context.Context, r domain.StableViewR
 	if marker.Stage != "ready" || marker.Request != r {
 		return domain.StableViewSpec{}, domain.ErrConflict
 	}
-	if _, err := p.viewSnapshot(ctx, r.Spec); err != nil {
+	if err := p.viewSnapshot(ctx, r.Spec); err != nil {
 		return domain.StableViewSpec{}, err
 	}
 	return r.Spec, nil
 }
 func (p *Provider) InspectView(ctx context.Context, s domain.StableViewSpec, generation int64) (gitadapter.Snapshot, error) {
+	snap, err := p.observeViewSource(ctx, s, generation)
+	if err == nil && (snap.OID != s.OID || snap.Dirty || len(snap.Ignored) > 0) {
+		return snap, domain.ErrConflict
+	}
+	return snap, err
+}
+
+// Execution observation reports dirty/changed OID so collection can preserve
+// the failure and block reuse. Preparation still requires the strict snapshot.
+func (p *Provider) observeViewSource(ctx context.Context, s domain.StableViewSpec, generation int64) (gitadapter.Snapshot, error) {
 	path, err := p.PathForStableView(s.ProjectID)
 	if err != nil {
 		return gitadapter.Snapshot{}, err
@@ -158,14 +168,21 @@ func (p *Provider) InspectView(ctx context.Context, s domain.StableViewSpec, gen
 	if marker.Stage != "ready" || marker.Request.Spec != s || marker.Request.Generation != generation {
 		return gitadapter.Snapshot{}, domain.ErrConflict
 	}
-	return p.viewSnapshot(ctx, s)
+	return p.observeViewSnapshot(ctx, s)
 }
-func (p *Provider) viewSnapshot(ctx context.Context, s domain.StableViewSpec) (gitadapter.Snapshot, error) {
+func (p *Provider) viewSnapshot(ctx context.Context, s domain.StableViewSpec) error {
+	snap, err := p.observeViewSnapshot(ctx, s)
+	if err == nil && (snap.OID != s.OID || snap.Dirty || len(snap.Ignored) > 0) {
+		return domain.ErrConflict
+	}
+	return err
+}
+func (p *Provider) observeViewSnapshot(ctx context.Context, s domain.StableViewSpec) (gitadapter.Snapshot, error) {
 	snap, err := p.git.Snapshot(ctx, s.Path)
 	if err != nil {
 		return snap, err
 	}
-	if snap.Path != s.Path || snap.CommonDir != s.CommonDir || snap.OID != s.OID || snap.Branch != "" || snap.Dirty || len(snap.Ignored) > 0 {
+	if snap.Path != s.Path || snap.CommonDir != s.CommonDir || snap.Branch != "" {
 		return snap, domain.ErrConflict
 	}
 	trees, err := p.git.Worktrees(ctx, s.RepoPath)
@@ -173,7 +190,7 @@ func (p *Provider) viewSnapshot(ctx context.Context, s domain.StableViewSpec) (g
 		return snap, err
 	}
 	for _, tree := range trees {
-		if tree.Path == s.Path && tree.OID == s.OID && tree.Detached && !tree.Locked && !tree.Prunable {
+		if tree.Path == s.Path && tree.OID == snap.OID && tree.Detached && !tree.Locked && !tree.Prunable {
 			return snap, nil
 		}
 	}

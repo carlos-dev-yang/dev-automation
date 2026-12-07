@@ -14,17 +14,21 @@ type StepSpec struct {
 	RequiredRoles []string    `json:"required_roles"`
 }
 type Plan struct {
-	Snapshot     ArtifactRef `json:"snapshot"`
-	Workflow     string      `json:"workflow"`
-	Version      string      `json:"version"`
-	ContractHash string      `json:"contract_hash"`
-	InputRef     string      `json:"input_ref"`
-	BudgetCalls  int64       `json:"budget_calls"`
-	GateReserve  int64       `json:"gate_reserve"`
-	Steps        []StepSpec  `json:"steps"`
+	Source       *SourceBinding `json:"source,omitempty"`
+	Snapshot     ArtifactRef    `json:"snapshot"`
+	Workflow     string         `json:"workflow"`
+	Version      string         `json:"version"`
+	ContractHash string         `json:"contract_hash"`
+	InputRef     string         `json:"input_ref"`
+	BudgetCalls  int64          `json:"budget_calls"`
+	GateReserve  int64          `json:"gate_reserve"`
+	Steps        []StepSpec     `json:"steps"`
 }
 
 func (p Plan) Validate() error {
+	if !p.Source.ValidForWorkflow(p.Workflow) {
+		return ErrInvalidRequest
+	}
 	if !p.validSnapshot() {
 		return ErrInvalidRequest
 	}

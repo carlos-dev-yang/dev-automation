@@ -44,6 +44,17 @@ func TestHarnessCLIProcess(t *testing.T) {
 	if _, err := os.Stat(value("--output-schema")); err != nil {
 		os.Exit(22)
 	}
+	if scenario == "source_answer" || scenario == "source_dirty" {
+		data, err := os.ReadFile(filepath.Join(value("-C"), "source.txt"))
+		if err != nil || string(data) != "pinned first revision" {
+			os.Exit(25)
+		}
+	}
+	if scenario == "source_dirty" {
+		if err := os.WriteFile(filepath.Join(value("-C"), "unexpected.txt"), []byte("keep this progress"), 0600); err != nil {
+			os.Exit(26)
+		}
+	}
 	if scenario == "wait" {
 		time.Sleep(time.Minute)
 		os.Exit(23)

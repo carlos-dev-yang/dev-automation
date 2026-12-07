@@ -30,7 +30,7 @@ func (d *ExecutionDriver) startRequest(ctx context.Context, claim domain.Claim) 
 			if err != nil {
 				return err
 			}
-			resource, err := ownedWorktree(ctx, tx, x.run, w)
+			resource, err := executionSource(ctx, tx, x.run, w, claim.Plan)
 			if err != nil {
 				return err
 			}

@@ -192,7 +192,7 @@ func (s *Service) RecordStableViewPrepared(ctx context.Context, id domain.Effect
 			return domain.ErrConflict
 		}
 		r.State = "present"
-		r.StableView = &domain.StableViewRecord{Spec: spec, Generation: request.Generation}
+		r.StableView = &domain.StableViewRecord{Spec: spec, Generation: request.Generation, ObservedAt: s.now().UTC().UnixMilli()}
 		if err := tx.CASStableView(ctx, r, r.Version); err != nil {
 			return err
 		}

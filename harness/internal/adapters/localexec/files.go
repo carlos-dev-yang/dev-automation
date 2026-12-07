@@ -30,14 +30,14 @@ func (e *Executor) prepare(ctx context.Context, r domain.StartRequest, input con
 	record := executionRecord{Runtime: *r.Runtime, SchemaVersion: "v2", OperationKey: r.OperationKey, AttemptID: r.AttemptID, Input: r.Input, Binding: r.Binding, Requested: input.Manifest.Requested, Mutable: r.Mutable, Resource: r.Resource}
 	if r.Resource != nil {
 		resource := *r.Resource
-		if e.source == nil || resource.OwnerRunID != r.RunID || resource.WorkspaceID != r.Binding.WorkspaceID || resource.State != "present" || r.CWD != resource.Worktree.Path {
+		if e.source == nil || !validSourceRequest(r, input.Manifest) {
 			return record, domain.ErrUnauthorized
 		}
 		before, err := e.source.Inspect(ctx, resource)
 		if err != nil {
 			return record, err
 		}
-		if !r.Mutable && (before.Dirty || (input.Manifest.Target != nil && input.Manifest.Target.Kind == domain.TargetCommit && before.OID != input.Manifest.Target.Commit.OID)) {
+		if !r.Mutable && (before.Dirty || len(before.Ignored) > 0 || (input.Manifest.Source != nil && before.OID != input.Manifest.Source.OID) || (input.Manifest.Target != nil && input.Manifest.Target.Kind == domain.TargetCommit && before.OID != input.Manifest.Target.Commit.OID)) {
 			return record, domain.ErrConflict
 		}
 		record.CWD, record.Before = r.CWD, &before
@@ -114,4 +114,19 @@ func (e *Executor) record(id domain.ExecutionIdentity) (executionRecord, error) 
 		return r, domain.ErrConflict
 	}
 	return r, nil
+}
+
+func validSourceRequest(r domain.StartRequest, m domain.ExecutionInputManifest) bool {
+	s := r.Resource
+	if s == nil || s.WorkspaceID != r.Binding.WorkspaceID || s.State != "present" {
+		return false
+	}
+	if s.Kind == "worktree" {
+		return m.Source == nil && s.OwnerRunID == r.RunID && s.Ownership == "exclusive" && r.CWD == s.Worktree.Path
+	}
+	if s.Kind != "stable_view" || s.StableView == nil || r.Mutable || s.OwnerRunID != "" || s.Ownership != "shared" || m.Source == nil {
+		return false
+	}
+	v := s.StableView
+	return m.Source.Valid() && s.OwnerProjectID == m.Source.ProjectID && v.Spec.ProjectID == m.Source.ProjectID && v.Spec.RepoID == m.Source.RepoID && v.Spec.StableRef == m.Source.Ref && v.Spec.OID == m.Source.OID && v.ObservedAt == m.Source.ObservedAt && v.Generation == r.Binding.Generation && r.CWD == v.Spec.Path
 }

@@ -130,6 +130,12 @@ func (p *Provider) Create(ctx context.Context, r domain.Resource) (domain.Worktr
 	return r.Worktree, nil
 }
 func (p *Provider) Inspect(ctx context.Context, r domain.Resource) (gitadapter.Snapshot, error) {
+	if r.Kind == "stable_view" {
+		if r.StableView == nil || r.OwnerRunID != "" || r.OwnerProjectID != r.StableView.Spec.ProjectID || r.State != "present" || r.Ownership != "shared" {
+			return gitadapter.Snapshot{}, domain.ErrUnauthorized
+		}
+		return p.observeViewSource(ctx, r.StableView.Spec, r.StableView.Generation)
+	}
 	if err := p.validate(r); err != nil {
 		return gitadapter.Snapshot{}, err
 	}

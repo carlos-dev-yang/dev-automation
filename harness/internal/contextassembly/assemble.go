@@ -17,7 +17,7 @@ import (
 //go:embed input.tmpl
 var inputTemplate string
 
-const assemblerVersion = "context-v4"
+const assemblerVersion = "context-v5"
 
 type Summary struct {
 	Kind string
@@ -112,6 +112,7 @@ func validateRequest(r Request) (domain.RolePolicy, error) {
 }
 
 type templateData struct {
+	SourceJSON                                                                                                                       string
 	Mode                                                                                                                             string
 	PathsJSON                                                                                                                        string
 	BindingJSON                                                                                                                      string
@@ -134,7 +135,7 @@ func Assemble(r Request) (PreparedInput, error) {
 	if err != nil {
 		return result, err
 	}
-	manifest := domain.ExecutionInputManifest{SchemaVersion: "v2", AssemblerVersion: assemblerVersion, Template: contentRef([]byte(inputTemplate)), Contract: contentRef(contract), UserInput: r.Contract.Input, BundleID: r.Bundle.ID, Target: r.Target, Requested: policy, AdapterVersion: r.Capability.Version}
+	manifest := domain.ExecutionInputManifest{Source: r.Contract.Source.Clone(), SchemaVersion: "v2", AssemblerVersion: assemblerVersion, Template: contentRef([]byte(inputTemplate)), Contract: contentRef(contract), UserInput: r.Contract.Input, BundleID: r.Bundle.ID, Target: r.Target, Requested: policy, AdapterVersion: r.Capability.Version}
 	if r.Binding != nil {
 		binding := *r.Binding
 		manifest.Binding = &binding
@@ -181,6 +182,10 @@ func Assemble(r Request) (PreparedInput, error) {
 func renderData(r Request, m domain.ExecutionInputManifest) (templateData, error) {
 	data := templateData{Mode: m.Requested.Mode, Assembler: assemblerVersion, ContractID: m.Contract.ID, BundleID: r.Bundle.ID, Must: r.Bundle.Must, SummaryKind: "none", SummaryJSON: "null"}
 	var err error
+	data.SourceJSON, err = jsonText(r.Contract.Source)
+	if err != nil {
+		return data, err
+	}
 	data.PathsJSON, err = jsonText(r.Contract.DeclaredPaths)
 	if err != nil {
 		return data, err

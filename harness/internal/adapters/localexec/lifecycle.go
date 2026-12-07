@@ -75,7 +75,7 @@ func (e *Executor) Collect(ctx context.Context, id domain.ExecutionIdentity) (do
 		if err != nil {
 			return result, err
 		}
-		result.Dirty = after.Dirty || (!record.Mutable && after.OID != record.Before.OID)
+		result.Dirty = after.Dirty || (!record.Mutable && len(after.Ignored) > 0) || (!record.Mutable && after.OID != record.Before.OID)
 	}
 	report, err := e.readFile(operationID(id.OperationKey) + "/report.json")
 	reason := ""

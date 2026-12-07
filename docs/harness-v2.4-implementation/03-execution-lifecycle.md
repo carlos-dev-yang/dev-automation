@@ -79,7 +79,9 @@ bootstrap은 등록된 명령·입력/버전·시간 한도로 실행한다. 준
 
 `stable_view`는 동일 resources 원장에 `owner_project_id`, `ownership=shared`, `cleanup_phase=project`로 등록한다. Run 소유 자원과 프로젝트 소유 자원은 DB 제약으로 구분하며 Run 후처리의 대상 조회에 프로젝트 view를 포함하지 않는다. 준비 effect가 기존 workspace reservation을 먼저 획득하고 generation을 증가시킨다. 실제 준비 완료를 확인하면 같은 generation을 조회 Run에 넘기며 Attempt claim이 다시 증가시키지 않는다. 준비 중에는 마지막으로 확인한 source spec을 유지하고 원하는 새 spec은 effect payload에 둔다. 미실행 취소가 generation을 소비할 수 있으므로 물리 provider는 이전보다 높은 generation을 수용하되 이전 세대 callback은 거부한다.
 
-준비 전 취소는 pending effect를 cancelled로 확정한 뒤 점유를 해제한다. 준비 중 취소는 unknown 실행 관측이 끝나기 전 terminal/재사용을 허용하지 않는다. terminal tx는 정상적으로 회수된 조회의 held reservation을 반환한다. dirty 관측이 있으면 blocked를 유지하며 자동 reset/clean으로 해소하지 않는다. 확인된 source OID/ref와 실행 generation은 후속 입력 manifest에 각각 연결한다.
+준비 전 취소는 pending effect를 cancelled로 확정한 뒤 점유를 해제한다. preparing marker 이전에 확실히 거부된 준비는 미실행 실패(failed effect + blocked resource)로 기록한다. 읽기 전용 복구로 이전 세대의 clean/소유 상태 또는 최초 생성 전 부재를 확인한 뒤 cancelled+planned로 바꿔 취소·점유 반환을 허용한다. marker 쓰기 시작 이후 오류는 결과 불명으로 유지하며 같은 준비를 재실행하지 않는다. 준비 중 취소는 unknown 실행 관측이 끝나기 전 terminal/재사용을 허용하지 않는다. terminal tx는 정상적으로 회수된 조회의 held reservation을 반환한다. dirty 관측이 있으면 blocked를 유지하며 자동 reset/clean으로 해소하지 않는다. 확인된 source OID/ref와 실행 generation은 후속 입력 manifest에 각각 연결한다. `SourceBinding(project_id, repo_id, ref, oid, observed_at)`은 Plan snapshot·ExecutionContract·입력 manifest·답변 candidate manifest에 고정한다. observed_at은 실제 준비가 확인되어 기록된 시각이며 현재 브랜치의 최신성을 뜻하지 않는다. generation은 별도 ExecutionBinding 값으로 재예약 권한을 나타낸다. 계획 활성화/claim/start/candidate에서 현재 프로젝트 자원·성공한 준비 effect·공통 reservation과 고정 출처를 대조한다.
+
+준비/재사용 검사는 clean·고정 OID를 요구하지만 실행 후 관측은 dirty/변경 OID도 회수할 수 있어야 한다. 소유가 유지된 변경은 수집 실패로 숨기지 않고 dirty로 보존한다. 조회 source가 변하면 자동 마무리 Attempt를 발급하지 않고 결정 대기/blocked로 둔다. 소유 자체가 불명확하면 해당 공간을 채택하지 않는다. 초기 구현은 inquiry에 이 경로를 연결하며 초기 planning 적용은 I08의 승인·계획 계약과 함께 확장한다.
 
 코드가 필요 없는 inquiry는 소유권이 기록된 runtime 임시 cwd를 사용한다. 기존 Run 재계획은 정지·회수된 자기 worktree의 명시적 진행 자료도 입력받을 수 있으며 stable 조회로 위장하지 않는다. needs_decision의 질문/답변은 해당 Run 상태 조회이므로 stable_view를 기다리지 않는다.
 

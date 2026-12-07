@@ -49,6 +49,9 @@ func (s *Service) SetPlan(ctx context.Context, id domain.RunID, actor string, ex
 		if err := domain.CheckRunTransition(r.Status, domain.RunActive, domain.TransitionFacts{PlanReady: true}); err != nil {
 			return err
 		}
+		if err := validatePlanSource(ctx, tx, r, plan); err != nil {
+			return err
+		}
 		if err := tx.InsertPlan(ctx, domain.PlanRecord{RunID: id, Revision: r.PlanRevision, Plan: plan}); err != nil {
 			return err
 		}

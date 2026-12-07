@@ -39,6 +39,16 @@ func inputScope(ctx context.Context, tx ports.StateTx, step domain.Step, role, p
 		if w.Lifecycle != "active" || (w.Reservation != "free" && (w.Reservation != "held" || w.OwnerRunID != scope.Run.ID)) {
 			return scope, domain.ErrConflict
 		}
+		if w.Mode == "stable_view" {
+			resource, err := executionSource(ctx, tx, scope.Run, w, scope.Plan)
+			if err != nil {
+				return scope, err
+			}
+			source := viewSource(resource)
+			scope.Source = &source
+		} else if scope.Plan.Source != nil {
+			return scope, domain.ErrConflict
+		}
 		scope.Generation = w.Generation
 		if w.Reservation == "free" {
 			scope.Generation++

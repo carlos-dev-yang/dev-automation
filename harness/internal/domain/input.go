@@ -36,6 +36,7 @@ func (p RolePolicy) validFields() bool {
 // ExecutionContract is the immutable policy referenced by an ExecutionPlan, not
 // a second mutable routing authority. Grade is a preset; each role is explicit.
 type ExecutionContract struct {
+	Source          *SourceBinding   `json:"source,omitempty"`
 	DeclaredPaths   []string         `json:"declared_paths"`
 	SchemaVersion   string           `json:"schema_version"`
 	RunID           RunID            `json:"run_id"`
@@ -51,6 +52,9 @@ type ExecutionContract struct {
 }
 
 func (c ExecutionContract) Validate() error {
+	if !c.Source.ValidForWorkflow(c.Workflow) {
+		return ErrInvalidRequest
+	}
 	if c.SchemaVersion != "v2" || c.RunID == "" || c.PlanRevision <= 0 || c.Workflow == "" || c.WorkflowVersion == "" || !slices.Contains([]string{"lean", "standard", "deep"}, c.Grade) || !c.Input.Valid() || len(c.Requirements) == 0 || c.Checks == nil || len(c.Roles) == 0 {
 		return ErrInvalidRequest
 	}
@@ -95,6 +99,7 @@ type KnownString struct {
 	Value string `json:"value"`
 }
 type ExecutionInputManifest struct {
+	Source           *SourceBinding    `json:"source,omitempty"`
 	Binding          *ExecutionBinding `json:"binding,omitempty"`
 	Bundle           ArtifactRef       `json:"bundle"`
 	ReportSchema     ArtifactRef       `json:"report_schema"`
