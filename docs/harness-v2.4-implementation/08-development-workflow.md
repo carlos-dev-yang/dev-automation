@@ -127,6 +127,10 @@ executed_through는 현재 실패 위치와 부모의 실행 이력 중 더 뒤�
 
 복구 입력은 고정 실패 후보를 accepted_progress로 표기하지 않는다. 교정/보존할 Slice의 기대 결과와 공개 실패 check 출력·종료된 평가 보고서를 전달하며 평가자의 비공개 입력/세션을 전달하지 않는다. ContextAssembler는 직접 부모와 실패 증거, 원래 Frame/Blueprint 참조를 복원 시 확인한다. compiler/입력 조립은 실제 DB상의 실패와 예산/소유권 승인이나 현재 Git 상태 확인을 대신하지 않는다.
 
+커널의 내부 coordinator 전용 ActivateRecovery는 현재 waiting/decision Run/version과 실제 gate 실패 batch·candidate·원래 producer·직접 부모 Plan을 대조한다. 원래 활성 execution Plan의 DevelopmentSource와 Gate 0 PASS/인용 증거, 이전 accepted 단계/검증 증거, 종료·회수된 Attempt/effect 및 같은 세대의 소유 worktree를 확인한다. tx 밖에서 compiler 제안과 현재 clean HEAD=실패 후보를 확인하고, tx 안에서 같은 상태·누적 복구 한도·남은 call capacity를 재확인한 뒤 새 Plan/Step·Run revision·event를 함께 저장한다. 기존 cost/time budget을 쓰거나 초기화하지 않으며 Git 변경/새 Attempt도 발급하지 않는다.
+
+복구 활성화의 멱등 receipt는 기존 (Run, parent_revision+1)의 immutable Plan과 그 Recovery 출처다. 같은 실패/source 재전송·동시 호출은 같은 PlanRecord를 반환하며 새 큐/전용 실행 원장을 만들지 않는다. 재전송이 이후 취소나 더 진행한 Run 상태를 되돌리지 않는다. 실패 판정과 accepted 기록은 원래 revision에 남긴다. 현재 entry는 commit을 대상으로 실패한 독립 gate만 지원하며 계획 artifact/worker 자체 실패 제어·발급 직전 관측·자동 coordinator 연결은 후속이다. 초기 승인용 ActivateDevelopment와 섞지 않는다.
+
 후보 수집은 Plan의 Recovery와 immutable input contract의 Recovery/원래 DevelopmentSource가 일치하고 같은 Run/저장소/revision/공간 generation인지 먼저 확인한다. 첫 `recovery:<origin>` work는 progress가 없어야 하며 고정 실패 OID→현재 committed HEAD의 delta만 승인 경로와 대조한다. 이후 Slice는 새 revision에서 인수한 progress OID를 사용하며 실패 OID로 되돌아가지 않는다. 현재 HEAD를 임의로 기준점으로 삼지 않고 기존 Git ancestry 검사로 이력 재작성도 거부한다. candidate manifest에는 별도 recovery 출처와 change_base_oid를 남기며 실패 후보를 accepted progress로 바꾸지 않는다. 실제 활성화/누적 발급 원장·발급 전 HEAD/dirty 관측과 자동 dispatcher는 후속 단위다.
 
 같은 파일을 두 Slice가 순차 수정하는 것은 정상일 수 있다. 경로 겹침만으로 실패시키지 않는다. 영향이 불명확하면 뒤쪽 단계와 최종 통합 검증을 재실행한다. 정교한 자동 dependency inference는 보류한다.

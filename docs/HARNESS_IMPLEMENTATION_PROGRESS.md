@@ -28,7 +28,7 @@
 
 ## 다음 작업
 
-다음: P3 실제 복구 활성화/누적 발급/결과 보존과 RunDriver/daemon 개발 실행을 연결한다. Frame/Blueprint·Gate0·승인/대기·진전·독립 gate 실패 중단·이력 보존형 복구 compiler/입력·후보 delta가 준비됐다. 로컬 통합/branch 폐기·managed advisory check는 연결됐다. P2 원격 sync/PR/최초 merged goal·추가 복구 제어 및 P4~P5는 후속이다. 구현된 입력/신뢰 snapshot·ContextAssembler·기본 실행·예산·제보·보존/정리를 다시 작성하지 않는다. 마지막 이력과 git 상태를 함께 확인한다.
+다음: P3 복구 발급 직전 관측/실제 재개/결과 보존과 RunDriver/daemon 개발 실행을 연결한다. 실제 gate 실패 활성화와 누적 발급 상한까지 준비됐다. Frame/Blueprint·Gate0·승인/대기·진전·독립 gate 실패 중단·이력 보존형 복구 compiler/입력·후보 delta가 준비됐다. 로컬 통합/branch 폐기·managed advisory check는 연결됐다. P2 원격 sync/PR/최초 merged goal·추가 복구 제어 및 P4~P5는 후속이다. 구현된 입력/신뢰 snapshot·ContextAssembler·기본 실행·예산·제보·보존/정리를 다시 작성하지 않는다. 마지막 이력과 git 상태를 함께 확인한다.
 
 ### 준비 완료
 
@@ -953,3 +953,11 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - Claim은 원래 승인 Blueprint의 실제 recovery_attempts를 증거에서 읽고 동일 authority를 다시 확인하는 tx 안에서 Run 전체 Attempt를 대조한다. 교정 Step의 재개/마무리까지 포함하며 평가자/일반 Slice와 구분한다. unknown/not_started도 이미 발급한 회수로 포함하고 call-budget 환급과 구분한다. revision·프로세스 재구성·추가 call grant가 이 한도를 초기화하지 않는다.
 - 실제 SQLite/증거·승인 경로 뒤 recovery 이력은 persistence port로 명시 주입한 Claim 시나리오다. 최초/한 회 남음/평가 이력만 있는 경우 발급, 소진/본문 유실 시 Step·Attempt·예산 불변을 확인했다. 복구 활성화/현재 Git 관측/실제 자동 Run 완료로 주장하지 않는다.
 - 관련 복구·claim 경합/취소·예산/마무리 integration race(12.6초)와 lint 통과. 기존 Claim 복잡도 한도에 따라 Step 상태 갱신 helper를 분리했으며 기준을 완화하지 않았다. 단계 hook 수행, 전체 검사는 연결 묶음 후 진행한다. 다음: 실제 복구 활성화와 발급 직전 Git 관측, 한도 대기/후처리/daemon 연결.
+
+
+### P3-T: 실제 실패 이력에 연결한 복구 활성화
+
+- 누적 상한 `b6ffbde` 독립 리뷰: 신규 핵심 계약 위반 없음. 복구 활성화 API/port 부재 Red→Green. 새 별도 큐/전환 table 없이 immutable child Plan/Recovery를 재전송 receipt로 사용한다. 기존 승인 출처·실제 실패/인수 batch와 증거·종료 상태·소유 공간을 확인하고 현재 clean HEAD=실패 후보 관측 후 same-state tx에서 다음 revision/Step/event만 활성화한다.
+- 실제 SQLite/evidencefs에서 planning/Gate0 승인→work 인수→final check FAIL→대기→복구 활성화와 동시 두 호출/서비스 재구성/같은 receipt를 확인했다. 실패/accepted 이력·Attempt·call budget 불변, 취소 후 replay의 상태 불변, dirty/HEAD 변경·stale·실패 요약 변조·증거 유실·컴파일 중 취소·비용 정책 변조·event 저장 실패 rollback을 확인했다.
+- compiler/HEAD 관측은 이 integration 시나리오에서 port fixture다. production compiler의 고정 입력 검증 및 실제 Git 관측 검증과 구분한다. 독립 gate commit 실패만 지원하며 worker/계획 artifact 실패, 실제 새 repair 발급 직전 관측·재개와 daemon 연결은 후속이다. 운영 DB/원격을 변경하지 않았고 자동 dev-feature admission을 열지 않았다.
+- 영향 recovery/development integration race(22.5초)·lint 통과. readRecoveryState 복잡도는 소유 공간 helper 분리로 낮췄으며 lint 기준을 완화하지 않았다. 단계 hook/독립 리뷰를 수행하고 연결 묶음 전체 검증은 다음 경계에서 한 번 실행한다.

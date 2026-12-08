@@ -11,14 +11,16 @@ import (
 )
 
 type Service struct {
-	development      ports.DevelopmentPlanner
-	inputs           ports.ExecutionInputProvider
-	projectInspector ports.ProjectInspector
-	operators        map[string]bool
-	trustValidator   ports.TrustSnapshotValidator
-	store            ports.StateStore
-	evidence         ports.EvidenceStore
-	now              func() time.Time
+	recovery          ports.DevelopmentRecoveryPlanner
+	recoveryInspector ports.TargetInspector
+	development       ports.DevelopmentPlanner
+	inputs            ports.ExecutionInputProvider
+	projectInspector  ports.ProjectInspector
+	operators         map[string]bool
+	trustValidator    ports.TrustSnapshotValidator
+	store             ports.StateStore
+	evidence          ports.EvidenceStore
+	now               func() time.Time
 }
 
 type Option func(*Service)
