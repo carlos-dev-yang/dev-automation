@@ -945,3 +945,11 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - 실제 evidencefs/ContextAssembler의 immutable input과 collector port 시나리오에서 첫 repair의 fixed failed OID→HEAD, 이후 Slice의 새 accepted progress→HEAD를 구분한다. source 변조/누락·다른 repo/generation·후속 progress 누락은 Git 비교 전에 거부한다. ancestry 거부는 인수를 막으며 candidate manifest에 recovery 출처와 change_base_oid를 남긴다. 실패 후보를 accepted_progress로 승격하지 않는다.
 - collector 테스트는 합성 고정 계약/실제 evidencefs/가짜 Git 관측 포트를 사용한다. production compiler 검증과 실제 Git ancestry/범위 검증은 각 기존 테스트와 구분하며 실제 개발 Run 복구 실행 완료로 보고하지 않는다. 영향 candidate race(11.5초)·lint 통과, 단계 hook 수행. frontier 교정 `8c67529` 독립 리뷰에서 이전 P2 해결·새 핵심 결함 없음 확인.
 - 다음: 실제 실패/공간/증거 관측과 누적 repair 발급 한도를 묶은 복구 활성화, 후처리의 역사적 복구 commit 보존, production dispatcher 연결. 전체 phase 검증은 연결 단위 후 한 번 수행한다.
+
+
+### P3-S: Run 누적 복구 발급 상한
+
+- 후보 delta `7c5012a` 독립 리뷰: 신규 핵심 계약 위반 없음. 누적 한도 error 부재 및 실제 SQLite에서 같은/이전 revision의 두 발급 후 세 번째 Claim 성공·Blueprint 증거 유실 후 발급 성공을 Red 재현했다.
+- Claim은 원래 승인 Blueprint의 실제 recovery_attempts를 증거에서 읽고 동일 authority를 다시 확인하는 tx 안에서 Run 전체 Attempt를 대조한다. 교정 Step의 재개/마무리까지 포함하며 평가자/일반 Slice와 구분한다. unknown/not_started도 이미 발급한 회수로 포함하고 call-budget 환급과 구분한다. revision·프로세스 재구성·추가 call grant가 이 한도를 초기화하지 않는다.
+- 실제 SQLite/증거·승인 경로 뒤 recovery 이력은 persistence port로 명시 주입한 Claim 시나리오다. 최초/한 회 남음/평가 이력만 있는 경우 발급, 소진/본문 유실 시 Step·Attempt·예산 불변을 확인했다. 복구 활성화/현재 Git 관측/실제 자동 Run 완료로 주장하지 않는다.
+- 관련 복구·claim 경합/취소·예산/마무리 integration race(12.6초)와 lint 통과. 기존 Claim 복잡도 한도에 따라 Step 상태 갱신 helper를 분리했으며 기준을 완화하지 않았다. 단계 hook 수행, 전체 검사는 연결 묶음 후 진행한다. 다음: 실제 복구 활성화와 발급 직전 Git 관측, 한도 대기/후처리/daemon 연결.

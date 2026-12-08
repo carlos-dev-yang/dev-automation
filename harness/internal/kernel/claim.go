@@ -14,6 +14,10 @@ func (s *Service) Claim(ctx context.Context, id domain.StepID) (domain.Claim, er
 	if err != nil {
 		return domain.Claim{}, err
 	}
+	recoveryLimit, err := s.recoveryWorkLimit(ctx, inputScope)
+	if err != nil {
+		return domain.Claim{}, err
+	}
 	aid, err := newID()
 	if err != nil {
 		return domain.Claim{}, err
@@ -53,6 +57,9 @@ func (s *Service) Claim(ctx context.Context, id domain.StepID) (domain.Claim, er
 		if err != nil {
 			return err
 		}
+		if err := checkRecoveryCapacity(ctx, tx, run, record.Plan, recoveryLimit); err != nil {
+			return err
+		}
 		generation, err := reserveExecution(ctx, tx, run, step)
 		if err != nil {
 			return err
@@ -78,17 +85,10 @@ func (s *Service) Claim(ctx context.Context, id domain.StepID) (domain.Claim, er
 		if err := tx.InsertEffect(ctx, domain.Effect{ID: domain.EffectID(eid), RunID: run.ID, AttemptID: a.ID, Kind: "start_attempt", Key: "start:" + aid, State: "pending", Payload: "{}", CreatedAt: s.now().UTC().UnixMilli()}); err != nil {
 			return err
 		}
-		if err := domain.CheckStepTransition(step.Spec.Kind, step.Status, domain.StepRunning, domain.TransitionFacts{ExecutionAuthorized: true}); err != nil {
+		step, err = claimedStep(step, a.ID)
+		if err != nil {
 			return err
 		}
-		if step.NextPurpose == "submission_finalize" {
-			if step.FinalizationsAllocated >= 1 {
-				return domain.ErrConflict
-			}
-			step.FinalizationsAllocated++
-		}
-		step.Status = domain.StepRunning
-		step.CurrentAttemptID = a.ID
 		if err := tx.CASStep(ctx, step, step.Version); err != nil {
 			return err
 		}
@@ -144,4 +144,19 @@ func reserveExecution(ctx context.Context, tx ports.StateTx, r domain.Run, step 
 		return 0, err
 	}
 	return w.Generation + 1, nil
+}
+
+func claimedStep(step domain.Step, id domain.AttemptID) (domain.Step, error) {
+	if err := domain.CheckStepTransition(step.Spec.Kind, step.Status, domain.StepRunning, domain.TransitionFacts{ExecutionAuthorized: true}); err != nil {
+		return step, err
+	}
+	if step.NextPurpose == "submission_finalize" {
+		if step.FinalizationsAllocated >= 1 {
+			return step, domain.ErrConflict
+		}
+		step.FinalizationsAllocated++
+	}
+	step.Status = domain.StepRunning
+	step.CurrentAttemptID = id
+	return step, nil
 }

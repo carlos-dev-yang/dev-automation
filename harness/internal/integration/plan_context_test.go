@@ -36,6 +36,9 @@ func acceptedDevelopmentPlanning(t *testing.T, options ...string) (*sqlite.Store
 		plan.InputRef = plan.Snapshot.ID
 		plan.ContractHash = plan.Snapshot.ID
 		plan.BlueprintBoundary = &domain.BlueprintBoundary{RunID: run.ID, PlanRevision: run.PlanRevision, Paths: []string{"a.go"}, Checks: []domain.CheckSpec{full}, MaxRecoveryAttempts: 1}
+		if slices.Contains(options, "recovery") {
+			plan.BlueprintBoundary.MaxRecoveryAttempts = 3
+		}
 	})
 	inputs := &progressInputs{}
 	svc := testService(state, kernel.WithEvidence(fs), kernel.WithExecutionInputs(inputs))
@@ -100,6 +103,9 @@ func acceptedDevelopmentPlanning(t *testing.T, options ...string) (*sqlite.Store
 		t.Fatal("Frame check allocated AI or failed evidence spent budget", attempts, err)
 	}
 	blueprint := domain.Blueprint{SchemaVersion: "blueprint-v1", RunID: run.ID, PlanRevision: run.PlanRevision, Goals: []string{"build a"}, NonGoals: []string{}, AcceptanceRequirements: []domain.BlueprintRequirement{{ID: "VR-1", Expectation: "a satisfies input/output case", EvidenceKind: "review"}}, Slices: []domain.BlueprintSlice{{ID: "a", Goal: "build a", Paths: []string{"a.go"}, DependsOn: []string{}, VRIDs: []string{"VR-1"}, DoneConditions: []domain.BlueprintCondition{{VRID: "VR-1", Expectation: "a satisfies input/output case", Checks: []string{}}}, FastChecks: []string{}}}, CheckpointGroups: []domain.BlueprintCheckpoint{}, FullChecks: []string{"full"}, FinalReviewScope: []string{"VR-1"}, UnresolvedDecisions: []string{}}
+	if slices.Contains(options, "recovery") {
+		blueprint.RecoveryAttempts = 2
+	}
 	proposalRaw, err := domain.EncodeStrict(blueprint)
 	if err != nil {
 		t.Fatal(err)

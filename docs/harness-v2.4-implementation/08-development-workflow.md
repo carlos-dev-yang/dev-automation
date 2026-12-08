@@ -117,6 +117,8 @@ Slice 사이에 전체 Golden 평가를 반복하지 않는다. 작은 수정마
 
 `Blueprint.recovery_attempts`는 Run 전체에 누적할 복구 work 발급 상한이다. revision을 바꿔도 초기화하지 않는다. 순수 확장은 승인/예산 예약/무효화/Git 실행을 하지 않으며 원장/현재 증거를 대조한 커널 전환만 새 계약을 활성화할 수 있다. 한도가 0인 계획은 자동 복구를 생성하지 않고 대기한다.
 
+발급 경로의 실제 상한은 고정된 원래 Blueprint 본문의 recovery_attempts다. 설정의 MaxRecoveryAttempts나 복구 revision sequence로 대체하지 않는다. Claim은 본문 증거를 읽은 뒤 동일 권한을 재확인하는 tx에서 기존 Run의 전체 Attempt를 세고 새 Attempt/예산 예약과 함께 집행한다. 각 recovery revision 첫 교정 Step의 work·decision_resume·submission_finalize 발급을 모두 포함하며, unknown/not_started도 발급 이력이므로 한도를 되돌리지 않는다. 실제 미시작에 대한 call budget 환급과 복구 발급 횟수는 별개다. 평가자와 이후 일반 Slice 발급은 복구 횟수에서 제외한다. 한도 소진은 recovery_limit_exhausted로 구분하며 일반 예산 추가 승인만으로 이 상한을 올리지 않는다. 자동 coordinator의 한도 대기 연결과 실제 복구 활성화는 별도 완료 근거가 필요하다.
+
 복구 compiler의 `DevelopmentRecoverySource`는 직접 부모 snapshot/revision, 복구 revision 순서(sequence), 원래 실패 영역(origin_step), 이미 실행한 원래 workflow의 최대 진행 지점(executed_through), 고정 실패 후보/batch·진단 참조를 보관한다. 원래 Gate 0의 DevelopmentSource와 Blueprint 작성 revision은 유지한다. 실제 부모 계약의 실패 단계와 origin을 대조하며 복구 work 자체의 실패만 같은 원래 영역으로 연결한다. sequence는 lineage 식별과 상한 검사에 쓰며 실제 발급/소비한 Attempt 수나 예산 원장을 대체하지 않는다. 커널은 같은 Run의 누적 발급을 별도로 집행해야 한다.
 
 executed_through는 현재 실패 위치와 부모의 실행 이력 중 더 뒤쪽 지점으로 검증하며 감소시킬 수 없다. 예를 들어 final 실패 후 전체를 교정하고 재검증 중 앞쪽 checkpoint가 실패해도 이미 실행한 후반 Slice를 미래 작업으로 되돌리지 않는다. 누적 실행 범위 안의 영향 Slice는 교정 목록, 나머지는 보존 목록에 넣고, 누적 지점 뒤에 있는 Slice만 일반 worker로 남긴다. 이 지점을 누락/임의 변경한 복구 제안은 거부한다. 이전 실험 복구 snapshot은 새 출처로 재컴파일하며 실제 실행 이력을 새 번호로 다시 해석하지 않는다.
