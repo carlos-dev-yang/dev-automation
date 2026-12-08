@@ -3,6 +3,7 @@ package planning_test
 import (
 	"bytes"
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -24,6 +25,21 @@ func checkRecoveryProposal(t *testing.T, c *planning.Compiler, store *evidencefs
 	publicReport := save(t, store, domain.Report{SchemaVersion: "v2", Role: "a", Target: target, ContractHash: parent.ContractHash, Result: domain.Fail, Coverage: domain.Coverage{Reviewed: []string{"VR-a"}, Unreviewed: []string{}}, Findings: []domain.Finding{{Severity: domain.Critical, Message: "stop timed-out calls before retry"}}, EvidenceRefs: []string{ref.ID}})
 	failed.Reports = []domain.ArtifactRef{publicReport}
 	source := domain.DevelopmentRecoverySource{ParentSnapshot: parent.Snapshot, ParentRevision: run.PlanRevision, Sequence: 1, OriginStep: "final", ExecutedThrough: "final", Failure: failed}
+	derived, err := c.RecoverySource(ctx, run, parent, failed)
+	if err != nil || !reflect.DeepEqual(derived, source) {
+		t.Fatal("initial failure source not derived from approved plan", derived, err)
+	}
+	for name, change := range map[string]func(*domain.GateFailure){
+		"source_changed":   func(f *domain.GateFailure) { f.SourceChanged = true },
+		"unknown_step":     func(f *domain.GateFailure) { f.StepName = "missing" },
+		"foreign_revision": func(f *domain.GateFailure) { f.PlanRevision-- },
+	} {
+		bad := failed
+		change(&bad)
+		if _, err := c.RecoverySource(ctx, run, parent, bad); err == nil {
+			t.Fatal("unsafe automatic source", name)
+		}
+	}
 	original := run
 	recovery, err := c.CompileRecovery(ctx, run, parent, source)
 	if err != nil {
@@ -87,6 +103,10 @@ func checkRecoveryProposal(t *testing.T, c *planning.Compiler, store *evidencefs
 	second.Failure.PlanRevision = next.PlanRevision
 	second.Failure.Candidate.PlanRevision = next.PlanRevision
 	next.Status, next.WaitReason = domain.RunWaiting, "decision"
+	derived, err = c.RecoverySource(ctx, next, recovery, second.Failure)
+	if err != nil || !reflect.DeepEqual(derived, second) {
+		t.Fatal("repair failure lost original origin", derived, err)
+	}
 	secondPlan, err := c.CompileRecovery(ctx, next, recovery, second)
 	if err != nil || !reflect.DeepEqual(secondPlan.Development, parent.Development) {
 		t.Fatal("repair retry lost original approval lineage", err)
@@ -96,6 +116,9 @@ func checkRecoveryProposal(t *testing.T, c *planning.Compiler, store *evidencefs
 	third.Failure.PlanRevision++
 	third.Failure.Candidate.PlanRevision++
 	next.PlanRevision++
+	if _, err := c.RecoverySource(ctx, next, secondPlan, third.Failure); !errors.Is(err, domain.ErrRecoveryExhausted) {
+		t.Fatal("exhausted automatic recovery not distinguished", err)
+	}
 	if _, err := c.CompileRecovery(ctx, next, secondPlan, third); err == nil {
 		t.Fatal("recovery revision reset cumulative bound")
 	}
@@ -152,6 +175,10 @@ func TestRepeatedRecoveryCompilerRetainsParentExecutionFrontier(t *testing.T) {
 	for i, failedName := range []string{"final", "checkpoint:area"} {
 		failure := domain.GateFailure{RunID: run.ID, StepID: domain.StepID(failedName), StepName: failedName, PlanRevision: run.PlanRevision, BatchID: failedName, BatchVersion: 1, Result: domain.EvaluationResult{Result: domain.Fail}, Checks: []domain.CheckResult{}, Candidate: domain.Candidate{StepID: domain.StepID(failedName), AttemptID: "producer", PlanRevision: run.PlanRevision, Generation: 1, Manifest: body, Report: body, Target: domain.Target{Kind: domain.TargetCommit, Commit: &domain.CommitTarget{RepoID: run.Request.RepoID, OID: "failed"}}}}
 		source := domain.DevelopmentRecoverySource{ParentSnapshot: parent.Snapshot, ParentRevision: run.PlanRevision, Sequence: i + 1, OriginStep: failedName, ExecutedThrough: "final", Failure: failure}
+		derived, err := c.RecoverySource(ctx, run, parent, failure)
+		if err != nil || !reflect.DeepEqual(derived, source) {
+			t.Fatal("automatic source forgot executed frontier", derived, err)
+		}
 		next, err := c.CompileRecovery(ctx, run, parent, source)
 		if err != nil {
 			t.Fatal(err)

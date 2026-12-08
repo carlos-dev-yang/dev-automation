@@ -991,3 +991,10 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - dev-feature execution의 mutable work 검증 실패를 독립 gate와 같은 bounded revision 대기에 연결했다. 원래 worker CurrentAttemptID/후보와 실패 batch를 보존하고 producer의 Run/revision/세대/종료·회수를 재확인한다. worker를 gate로 바꾸거나 새로운 worker Decision을 위조하지 않는다. quick/계획 작성의 기존 명시적 재개 경로는 유지한다.
 - 실제 SQLite/evidencefs에서 failed Slice→재구성된 상태 조회→recovery:slice:a 새 revision·기존 candidate/4개 Attempt 불변을 확인했다. compiler/HEAD는 기존 port fixture이며 자동 dispatcher 인수와 구분한다. 관련 recovery/gate integration race(10.3초)·일반 quick 명시 교정 회귀(1.7초)·lint 통과, 단계 hook 수행.
 - 다음: 자동 복구 준비와 사람 결정 대기를 구분해 한도/증거/source 오류에서 무한 재시도하지 않는 coordinator, Gate0 승인/실제 dev-feature daemon 연결. 전체 검증은 직전 phase의 결과를 재사용한다.
+
+
+### P3-X: 자동 coordinator용 복구 출처 계산
+
+- committed Slice 연결 `aad4d96` 독립 리뷰: 신규 핵심 계약 위반 없음. RecoverySource API 부재 Red→Green. 기존 승인 Blueprint/직접 부모 계약과 kernel 실패 요약으로 origin·sequence·누적 frontier를 읽기 전용 계산한다. compiler의 기존 검증과 동일한 순수 origin/frontier helper를 사용하고 커널에 workflow 순서를 복제하지 않는다.
+- 실제 compiler/evidencefs에서 최초 final 실패·repair 자체 실패의 원래 영역 유지·final 뒤 앞 checkpoint 재실패의 누적 frontier 유지, 미지 Step/다른 revision/source_changed 거부, 다음 sequence 상한의 recovery_limit_exhausted 구분을 확인했다. 이어지는 실제 계약 compile/Input 검증 시나리오를 유지한다.
+- 영향 planning race(3.5초)·lint 통과, 단계 hook 수행. 이 계산은 실제 DB 실패 승인/누적 발급/프로세스 실행이 아니며 자동 coordinator의 준비/중단 상태 연결이 다음 작업이다.

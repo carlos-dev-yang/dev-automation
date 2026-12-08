@@ -123,6 +123,8 @@ Slice 사이에 전체 Golden 평가를 반복하지 않는다. 작은 수정마
 
 executed_through는 현재 실패 위치와 부모의 실행 이력 중 더 뒤쪽 지점으로 검증하며 감소시킬 수 없다. 예를 들어 final 실패 후 전체를 교정하고 재검증 중 앞쪽 checkpoint가 실패해도 이미 실행한 후반 Slice를 미래 작업으로 되돌리지 않는다. 누적 실행 범위 안의 영향 Slice는 교정 목록, 나머지는 보존 목록에 넣고, 누적 지점 뒤에 있는 Slice만 일반 worker로 남긴다. 이 지점을 누락/임의 변경한 복구 제안은 거부한다. 이전 실험 복구 snapshot은 새 출처로 재컴파일하며 실제 실행 이력을 새 번호로 다시 해석하지 않는다.
 
+`RecoverySource`는 kernel이 읽은 실패 경계와 고정 부모/원래 Blueprint에서 origin·sequence·executed_through를 결정론적으로 조립한다. 모델 호출·증거 쓰기·Run 변경은 없으며 발급 권한이 아니다. 원래 workflow의 순서 계산을 커널/coordinator에 복제하지 않는다. 설정/청사진 상한을 넘는 다음 sequence는 recovery_limit_exhausted로 구분하고 실제 누적 Attempt 상한은 활성화/claim에서 다시 확인한다.
+
 `CompileRecovery`는 execution phase의 waiting/decision에서 다음 revision의 제안만 작성한다. 원문/신뢰 snapshot·등급·모델/effort·검사·정책 비용은 직접 부모와 원래 승인 계획에 대조한다. 다른 저장소 후보, source_changed, 다른 부모/영역, 초기화한 순서, 상한 초과는 거부한다. 복구 중에도 초기 청사진 승인 `ActivateDevelopment` 경로로 새 계약을 밀어 넣을 수 없다. 해당 경로는 Recovery가 있는 Plan을 명시 거부한다.
 
 복구 입력은 고정 실패 후보를 accepted_progress로 표기하지 않는다. 교정/보존할 Slice의 기대 결과와 공개 실패 check 출력·종료된 평가 보고서를 전달하며 평가자의 비공개 입력/세션을 전달하지 않는다. ContextAssembler는 직접 부모와 실패 증거, 원래 Frame/Blueprint 참조를 복원 시 확인한다. compiler/입력 조립은 실제 DB상의 실패와 예산/소유권 승인이나 현재 Git 상태 확인을 대신하지 않는다.

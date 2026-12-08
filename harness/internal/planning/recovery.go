@@ -81,20 +81,11 @@ func (c *Compiler) validateRecoveryParent(ctx context.Context, run domain.Run, p
 	if r.Sequence != sequence {
 		return domain.ErrConflict
 	}
+	origin, err := recoveryOrigin(parent, r.Failure.StepName)
+	if err != nil || r.OriginStep != origin {
+		return domain.ErrConflict
+	}
 	failed := slices.IndexFunc(parent.Steps, func(s boundStep) bool { return s.Spec.Name == r.Failure.StepName })
-	if failed < 0 {
-		return domain.ErrConflict
-	}
-	origin := r.Failure.StepName
-	if strings.HasPrefix(origin, "recovery:") {
-		if parent.Recovery == nil || origin != "recovery:"+parent.Recovery.OriginStep {
-			return domain.ErrConflict
-		}
-		origin = parent.Recovery.OriginStep
-	}
-	if r.OriginStep != origin {
-		return domain.ErrConflict
-	}
 	if err := validateRecoveryFrontier(parent, p, b, w); err != nil {
 		return err
 	}
@@ -107,28 +98,52 @@ func (c *Compiler) validateRecoveryParent(ctx context.Context, run domain.Run, p
 }
 
 func validateRecoveryFrontier(parent, next planSnapshot, b domain.Blueprint, w domain.WorkflowSettings) error {
-	units, err := workflow.ExpandDevelopment(b, *next.BlueprintBoundary, w)
+	frontier, err := recoveryFrontier(parent, b, w, next.Recovery.OriginStep)
 	if err != nil {
 		return err
+	}
+	if next.Recovery.ExecutedThrough != frontier {
+		return domain.ErrConflict
+	}
+	return nil
+}
+
+func recoveryFrontier(parent planSnapshot, b domain.Blueprint, w domain.WorkflowSettings, origin string) (string, error) {
+	if parent.BlueprintBoundary == nil {
+		return "", domain.ErrConflict
+	}
+	units, err := workflow.ExpandDevelopment(b, *parent.BlueprintBoundary, w)
+	if err != nil {
+		return "", err
 	}
 	index := func(name string) int {
 		return slices.IndexFunc(units, func(u workflow.DevelopmentUnit) bool { return u.Step.Name == name })
 	}
-	frontier := index(next.Recovery.OriginStep)
+	frontier := index(origin)
 	if frontier < 0 {
-		return domain.ErrConflict
+		return "", domain.ErrConflict
 	}
 	if parent.Recovery != nil {
 		previous := index(parent.Recovery.ExecutedThrough)
 		if previous < 0 {
-			return domain.ErrConflict
+			return "", domain.ErrConflict
 		}
 		frontier = max(frontier, previous)
 	}
-	if next.Recovery.ExecutedThrough != units[frontier].Step.Name {
-		return domain.ErrConflict
+	return units[frontier].Step.Name, nil
+}
+
+func recoveryOrigin(parent planSnapshot, failed string) (string, error) {
+	if !slices.ContainsFunc(parent.Steps, func(s boundStep) bool { return s.Spec.Name == failed }) {
+		return "", domain.ErrConflict
 	}
-	return nil
+	if strings.HasPrefix(failed, "recovery:") {
+		if parent.Recovery == nil || failed != "recovery:"+parent.Recovery.OriginStep {
+			return "", domain.ErrConflict
+		}
+		return parent.Recovery.OriginStep, nil
+	}
+	return failed, nil
 }
 
 func sameRecoveryPolicy(parent, next planSnapshot) bool {
@@ -142,4 +157,45 @@ func (c *Compiler) verifyRecoveryEvidence(ctx context.Context, r *domain.Develop
 		}
 	}
 	return nil
+}
+
+// RecoverySource derives lineage and the executed frontier without model calls or
+// evidence writes. Failure is supplied by the kernel, which must still recheck
+// durable history, ownership and budgets during activation.
+func (c *Compiler) RecoverySource(ctx context.Context, run domain.Run, parent domain.Plan, failure domain.GateFailure) (domain.DevelopmentRecoverySource, error) {
+	var source domain.DevelopmentRecoverySource
+	if run.Status != domain.RunWaiting || run.WaitReason != "decision" || run.CancelRequested || parent.Phase != "execution" {
+		return source, domain.ErrConflict
+	}
+	p, w, err := c.loadPlan(ctx, run, parent)
+	if err != nil {
+		return source, err
+	}
+	b, err := c.executionBlueprint(ctx, run, p, w)
+	if err != nil {
+		return source, err
+	}
+	origin, err := recoveryOrigin(p, failure.StepName)
+	if err != nil {
+		return source, err
+	}
+	frontier, err := recoveryFrontier(p, b, w, origin)
+	if err != nil {
+		return source, err
+	}
+	sequence := 1
+	if p.Recovery != nil {
+		sequence = p.Recovery.Sequence + 1
+	}
+	if sequence > b.RecoveryAttempts {
+		return source, domain.ErrRecoveryExhausted
+	}
+	source = domain.DevelopmentRecoverySource{ParentSnapshot: parent.Snapshot, ParentRevision: run.PlanRevision, Sequence: sequence, OriginStep: origin, ExecutedThrough: frontier, Failure: failure}
+	if !source.Valid(run.ID, run.PlanRevision+1, b.PlanRevision) || source.Failure.Candidate.Target.Commit.RepoID != run.Request.RepoID {
+		return domain.DevelopmentRecoverySource{}, domain.ErrConflict
+	}
+	if err := c.verifyRecoveryEvidence(ctx, &source); err != nil {
+		return domain.DevelopmentRecoverySource{}, err
+	}
+	return source, nil
 }
