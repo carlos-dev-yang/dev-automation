@@ -19,7 +19,7 @@
 | P1 / I01~I05·I13 fake | 진행 | 실제 SQLite 접수/claim/CAS·예산·재시작·결정·증거·후처리 |
 | P2 / I03~I07·I13 | 부분 구현 | 프로세스/워크트리/스킬/CLI·HTTP·MCP·실제 provider/머지 capability별 검증 |
 | P3 / I08 | 로컬 daemon 연결·G3 핵심 시나리오 인수 | 실제 Git/SQLite/OS helper의 두 Slice→실패 교정→최종 A/B→로컬 통합/정리; 실제 외부 모델 운영·계획 gate 실패 재계획은 후속 |
-| P4 / I09 | 조사/제안·정제 사례 원장 연결 | 실제 SQLite·HTTP의 제보/검토·다대다 제안·정제 Case, 정리 완료 뒤 실행 출처 복원; Replay·개선 실행/승인 발행은 후속 |
+| P4 / I09 | 조사/제안·정제 사례·고정 비교 계획 연결 | 실제 SQLite·HTTP의 제보/검토·다대다 제안·정제 Case·선택/반복 계획, 정리 완료 뒤 실행 출처 복원·순수 기대값 비교; Replay 실행·개선 실행/승인 발행은 후속 |
 | P5 / I10 | 미착수 | 동일 접수·질문·결과의 채널 연결 |
 
 ## 검증·설계 교정·리뷰 이력
@@ -28,7 +28,7 @@
 
 ## 다음 작업
 
-다음: P4의 실행 가능한 Replay 조건·비교 계약과 개선 실행/승인을 구현하고, P2 원격 sync의 유한 쓰기 재승인·최초 synced/PR/merged goal과 P5 채널 연결을 이어간다. Sync/local integration의 명시적 1회 재관측은 연결했다. 등록 remote·별도 승인/effect·HTTP/daemon 전송 연결은 구현했다. P3 실제 daemon 연결은 단계 커밋/독립 리뷰까지 마쳤다. planning artifact gate 실패 뒤 자동 새 계획 구성은 아직 지원하지 않아 보존 대기/취소로 남긴다. 운영 DB 이전·유료 provider·실제 원격 변경은 별도 운영 인수다. 기존 입력/신뢰 snapshot·ContextAssembler·실행/예산·managed MCP·후처리와 이미 연결한 개발 Run을 다시 작성하지 않는다. 마지막 이력과 git 상태를 함께 확인한다.
+다음: P4의 고정 비교 계획을 실제 실행/수집·상위 예산 귀속과 연결하고 개선 실행/승인을 구현한다. 이후 P2 원격 sync의 유한 쓰기 재승인·최초 synced/PR/merged goal과 P5 채널 연결을 이어간다. Sync/local integration의 명시적 1회 재관측은 연결했다. 등록 remote·별도 승인/effect·HTTP/daemon 전송 연결은 구현했다. P3 실제 daemon 연결은 단계 커밋/독립 리뷰까지 마쳤다. planning artifact gate 실패 뒤 자동 새 계획 구성은 아직 지원하지 않아 보존 대기/취소로 남긴다. 운영 DB 이전·유료 provider·실제 원격 변경은 별도 운영 인수다. 기존 입력/신뢰 snapshot·ContextAssembler·실행/예산·managed MCP·후처리와 이미 연결한 개발 Run을 다시 작성하지 않는다. 마지막 이력과 git 상태를 함께 확인한다.
 
 ### 준비 완료
 
@@ -1131,3 +1131,13 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - 실제 daemon 테스트에서 plan snapshot과 Step 실행 contract를 같다고 본 잘못된 조립 가정이 conflict로 드러났다. 원래 Binding.PlanHash와 별도 contract hash를 각각 보존/대조하도록 교정했다. worktree 자원 종류도 기존 worktree 계약에 맞췄다. Run done/branch 통합 대기와 자원 완전 제거를 혼동한 테스트 전제는 기존 실제 로컬 FF/정리 완료 경로로 교정했다.
 - 실제 quick Run→로컬 FF→worktree/branch 제거→HTTP 제보/Case 생성에서 원래 plan/contract·모델/effort·템플릿/bundle·source base 복원을 race 14.1초로 인수했다. 관련 Evolution/Feedback/Admin race 3.8초·lint 통과. Source 최초 base를 모든 Attempt 진입 상태로 오인하지 않도록 I09에 명시했다. source의 모델은 실제 OS helper 설정이며 유료 provider 운영 검증은 아니다.
 - 다음은 관련 사례의 고정된 비교/반복 계약·실제 재생 capability와 개선 실행/상위 비용 귀속·발행 승인이다. 현재 Source missing이 없어도 replay 지원을 뜻하지 않는다. 단계 hook/독립 리뷰를 이어간다.
+
+
+### P4-C: 고정 비교 계획과 독립 기대값 비교
+
+- `5815c46` 단계 hook 최종 exit 0(app 202.1초/integration 132.0초). 별도 리뷰는 정제 입력·과거 출처/Case version·unsupported 경계 확인, 새 핵심 결함 없음.
+- 순수 비교 API 부재 Red→고정 Case 기대값/arm 조건에 대한 Green. 부정 사례의 기대 FAIL, 실패 개선과 다른 사례 회귀 분리, 중복 execution/slot·미선택 사례 거부, coverage/반복/증거/실효 조건 누락을 통과로 바꾸지 않는 시나리오를 검증했다. 사례별 반복/최소 일치/허용 감소는 사전 명시하고 전체 골든셋을 자동 확장하지 않는다.
+- 품질과 비용 결과를 분리한다. 승인된 비용 증가가 품질 PASS를 바꾸지 않으며 미관측 금액·다른 통화·정수 overflow를 0/정상 비용으로 만들지 않는다. 순수 함수는 진위 확인 수집자/실제 executor를 대체하지 않으며 공개 worker observation 수락 API는 없다.
+- SQLite 서비스/공개 DTO 부재 Red→032 migration 및 같은 owner/operator HTTP·CLI admin에 연결. 명시 선택 Case에서 기대값/hash를 고정하고 최소 하나의 관련 Case와 선택 영향 회귀 사례를 허용한다. version 변경·타 owner·동일 ID 변경·제안 호출 상한 초과·입력 유실을 거부한다. 최종 저장 실패는 계획/Case FK까지 rollback하며 source Run/Attempt/budget/wake 불변을 확인했다. 과거 receipt는 재생 권한으로 간주하지 않는다.
+- 초기 Evolution/Feedback/Admin 영향 race 4.2초; 추가 회귀 선택/입력 유실/overflow와 공개 API race 2.1초/domain 1.3초, lint 0 issues. I09/CLI 안내에 구체 계약과 남은 진위 수집·실행/비용 귀속 경계를 반영했다. `prepare-replay`는 실제 capability 조립 전 계속 unsupported다.
+- 다음: 상위 목표의 비용 한도를 유지하는 개선/Replay 실행 귀속, 지원 환경에서 기존 Run 실행·관측 수집, skill/control 변경·발행 승인. 비교 계획을 실행 완료로 표시하지 않는다. 단계 hook/독립 리뷰를 이어간다.

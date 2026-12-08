@@ -26,6 +26,9 @@ type StateStore interface {
 	PendingDecision(context.Context, domain.RunID) (domain.Decision, error)
 }
 type StateTx interface {
+	FindReplayPlan(context.Context, string, string) (domain.ReplayPlan, error)
+	ReadReplayPlan(context.Context, string) (domain.ReplayPlan, error)
+	InsertReplayPlan(context.Context, domain.ReplayPlan) error
 	FindEvolutionCase(context.Context, string, string) (domain.EvolutionCase, error)
 	ReadEvolutionCase(context.Context, string) (domain.EvolutionCase, error)
 	InsertEvolutionCase(context.Context, domain.EvolutionCase) error

@@ -110,6 +110,29 @@ func TestEvolutionHTTPRequiresOwnerReviewInsteadOfWorkerClaims(t *testing.T) {
 	if len(cases.Cases) != 1 || cases.Cases[0].ID != savedCase.ID {
 		t.Fatal(cases, savedCase)
 	}
+	conditions := domain.ReplayConditions{Model: "fixture", Effort: "low", SessionPolicy: "fresh", Adapter: "local", AdapterVersion: "1", Workflow: "inquiry", WorkflowVersion: "1", PolicyVersion: "policy", SkillVersion: "before", TemplateVersion: "template", Environment: "temporary fixture"}
+	comparison := domain.ReplayPlanCommand{CommandID: "compare", ProposalID: proposed.ID, Reason: "verify the affected case", Baseline: conditions, Candidate: conditions, MaxCalls: 2, MaxElapsedMillis: 10000, Cases: []domain.ReplayCaseSelection{{CaseID: created.ID, Reason: "source failure", Iterations: 1, MinimumMatches: 1}}}
+	comparison.Candidate.SkillVersion = "after"
+	req.Evolution = &api.EvolutionRequest{ProjectID: "p", ReplayPlan: &comparison}
+	for _, p := range []api.Principal{{Actor: "owner", AttemptToken: "worker"}, {Actor: "foreign"}} {
+		if _, err := common.Admin(ctx, "create-replay-plan", req, p); !errors.Is(err, domain.ErrUnauthorized) {
+			t.Fatal(err)
+		}
+	}
+	var plan domain.ReplayPlan
+	call("create-replay-plan", req, &plan)
+	req.Evolution = &api.EvolutionRequest{ID: plan.ID, ReplayPlan: &comparison}
+	for _, action := range []string{"read-replay-plan", "read-case", "read-finding"} {
+		if _, err := common.Admin(ctx, action, req, api.Principal{Actor: "owner"}); !errors.Is(err, domain.ErrInvalidRequest) {
+			t.Fatal("read accepted comparison command", action, err)
+		}
+	}
+	req.Evolution = &api.EvolutionRequest{ID: plan.ID}
+	var savedPlan domain.ReplayPlan
+	call("read-replay-plan", req, &savedPlan)
+	if savedPlan.ID != plan.ID || savedPlan.Spec.Cases[0].Expected[0].Verdict != domain.Pass || wakes != 0 {
+		t.Fatal(savedPlan, wakes)
+	}
 	current, _ := state.ReadRun(ctx, run.ID)
 	if current.Version != run.Version {
 		t.Fatal("review changed source Run", current)

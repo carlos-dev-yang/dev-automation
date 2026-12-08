@@ -118,3 +118,5 @@ Sync는 기존 완료 goal을 바꾸지 않습니다. 첫 전송은 credential-f
 
 
 `admin create-case|read-case|related-cases`는 명시적으로 정제한 입력·기대값과 원래 실행의 출처를 보관합니다. `create-case`에는 `evolution.project_id`와 `evolution.case`를, 관련 사례 조회에는 Proposal `id`를 사용합니다. `prepare-replay`는 실행 환경을 아직 조립하지 않아 `unsupported`를 반환하며 새 AI 작업을 시작하지 않습니다.
+
+`admin create-replay-plan|read-replay-plan`은 선택 Case·사례별 반복/허용 오차·전후 모델/스킬/정책/환경 조건·호출/시간/선택 금액 한도를 고정합니다. 생성은 `evolution.project_id`와 `evolution.replay_plan`, 조회는 계획 `evolution.id`를 사용합니다. 기대값은 저장된 Case에서만 가져옵니다. 계획 저장은 실행/예산/발행 승인이 아니며 실제 Replay 실행은 아직 지원하지 않습니다. 상세 계약은 [I09](../docs/harness-v2.4-implementation/09-evolution.md)를 따릅니다.

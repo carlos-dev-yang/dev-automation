@@ -130,7 +130,25 @@ source에는 Run/repository/revision/workflow, **plan snapshot과 개별 실행 
 
 source Run/plan/input/base가 없거나 증거를 복원할 수 없는 사례도 정제 입력과 기대값을 잃지 않도록 등록할 수 있으며 `source.missing`에 부족한 항목을 남긴다. 기록한 source가 완전하다는 사실과 현재 환경이 재생 가능한지는 별개다. `prepare-replay`는 현재 모두 unsupported로 멈춘다. 실행 가능한 격리/대체 환경, 상위 비용 귀속, 독립 기대값 비교와 반복 상한을 연결하기 전에는 자동 재생을 열지 않는다.
 
-관련 사례 조회는 가벼운 catalog 탐색으로, 전체 골든셋 실행이나 고정된 발행 인수 집합이 아니다. 현재는 같은 Finding/version만 자동 관련으로 선택한다. 추가 영향 회귀 사례의 명시 선택, 선택 집합 고정·사례별 반복/허용 오차·비교와 Publication 연결은 후속 구현이다. Proposal이 과거 Finding version을 참조하는 경우 그 과거 사례를 표시할 수 있지만, 원인 교정 후에도 그 제안이 여전히 유효하다고 승인하지 않는다.
+관련 사례 조회는 가벼운 catalog 탐색으로, 전체 골든셋 실행이나 고정된 발행 인수 집합이 아니다. 같은 Finding/version만 자동 관련으로 선택한다. 소유자가 아래 비교 계획에서 추가 영향 회귀 사례를 명시 선택할 수 있다. Proposal이 과거 Finding version을 참조하는 경우 catalog는 그 과거 사례를 표시할 수 있지만, 원인 교정 후에도 그 제안이 여전히 유효하다고 승인하지 않는다.
+
+## 고정 비교 계획과 순수 비교 코드
+
+`admin create-replay-plan`은 `evolution.project_id`와 `evolution.replay_plan`을 받는다. command ID·proposal ID·선택 Case ID/선택 사유·사례별 iterations/minimum_matches/max_regressions·baseline/candidate 조건·max_calls/max_elapsed_millis·선택 금액 한도와 통화·사유를 명시한다. `admin read-replay-plan`은 `evolution.id`로 조회한다. project owner/operator만 생성·조회하며 worker는 사용할 수 없다. 기존 Case 명령과 payload를 섞지 않는다.
+
+032 migration의 `replay_plans`와 `replay_plan_cases`는 immutable 계획 receipt와 Case FK를 저장한다. 기대값을 새 명령으로 받지 않고 저장된 Case의 ID/command hash/expected를 읽어 Spec에 고정한다. 같은 프로젝트에서 최소 하나는 Proposal의 Finding/version과 관련된 Case여야 하며, 그 밖의 회귀 사례는 이유를 붙여 명시 선택할 수 있다. 전체 Case catalog를 자동 실행하지 않는다. 생성 시 Proposal의 Finding version이 현재와 일치해야 한다. 입력/외부 대체물 파일을 실제 검증하고 tx에서 권한·version을 재확인한다. 새 계획의 호출 상한은 제안 상한을 넘을 수 없지만 **계획 저장이나 제안 상한은 실행 예산 승인이 아니다.**
+
+동일 command 재전송은 원래 receipt이며 조건/반복 수 변경은 conflict다. 이후 원인 변경이나 artifact 유실이 과거 receipt를 지우지는 않는다. 실제 실행/발행은 당시 권한·근거·입력을 다시 검사해야 한다. 계획 생성 실패는 Case 연결까지 rollback되고 새 Run/Attempt·예산·dispatcher wake를 만들지 않는다.
+
+Go의 `domain.CompareReplay`는 I/O 없는 비교 함수다. `ReplaySpec`은 최대 16개 사례, 사례/arm당 1~20회, 총 호출 최대 1000회와 양수 시간 한도를 요구한다. 이는 API 폭주/무한 반복 방지를 위한 구현 상한이며 최소 검증량이 아니다. 한 사례·각 arm 1회도 가능하다. 모델 변경 실험의 실제 반복 수는 해당 계획에서 정한다. `minimum_matches`는 candidate의 전체 기대값 일치 최소 횟수, `max_regressions`는 사례별 baseline 일치 횟수보다 감소할 수 있는 최대 횟수다. 개선 사례의 성적으로 다른 회귀 사례의 손상을 상쇄하지 않는다. 이 수치는 통계적 유의성을 자동 보장하지 않는다.
+
+각 arm은 모델/effort/fresh session, adapter/version, workflow/version, policy/skill/template version, 환경 식별을 고정한다. arm 간 의도한 변경은 계획에 그대로 드러난다. 각 실행에서 실제 확인한 조건이 해당 arm과 같아야 하며, 다른 모델/환경이나 실효 설정 미관측을 같은 조건의 반복으로 합치지 않는다. 부정 사례의 기대 FAIL도 그대로 비교한다. 새 평가기의 자기 PASS를 전체 기대 PASS로 해석하지 않는다.
+
+관측은 Case/arm/iteration과 고유 execution ID로 한 번만 계산한다. 누락 반복·누락 coverage·실효 조건 미관측·증거 유실은 INCONCLUSIVE, 중복/미선택 실행·예상 밖 criterion은 ERROR다. 증거 검증 결과는 실제 hash/size 확인을 수행한 수집자가 전달해야 한다. **현재 순수 함수 자체는 execution ID·모델 진술·결과 내용의 진위를 증명하지 않는다.** 공개 worker 제출에서 임의 observation/verified boolean을 받아 통과시키는 API는 없다. 기존 실행 입력·결과·예산 기록에 결합하는 trusted collector가 후속 연결 조건이다.
+
+품질 `quality`와 비용 `budget_status`(within/exceeded/unknown)를 분리한다. 모든 반복의 호출·모델 실행시간 합을 계산하며 정수 overflow로 한도를 우회하지 않는다. 미관측 금액은 0이 아니고 서로 다른 통화를 합산하지 않는다. 금액 한도를 명시했는데 비용을 모르면 unknown이다. 금액 한도가 없으면 유한 호출/시간 기준을 적용하고 금액 미관측은 그대로 표시한다. 허용된 비용 증가로 품질이 좋아지는 결과를 자동 기각하지 않으며, 비교 PASS만으로 발행하지 않는다.
+
+이 단위는 비교 계획/계산이며 실제 Replay 실행을 제공하지 않는다. `prepare-replay`는 계속 unsupported다. 기존 CLI의 sandbox 요청만으로 모든 provider의 도구·MCP·외부 효과가 차단됐다고 간주하지 않는다. 후속 연결은 검증된 외부 효과 대체 capability, 기존 커널을 통한 실행·상위 예산 귀속·취소/정리와 수집자를 제공해야 한다. 일반 개발 workflow에 새 격리 의무를 추가하지 않는다.
 
 ## 8. 구현 Slice·인수
 
