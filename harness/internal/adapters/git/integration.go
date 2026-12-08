@@ -52,12 +52,18 @@ func (c *Client) checkFastForward(ctx context.Context, repo, ref, expected, targ
 	return nil
 }
 
-func (c *Client) integrationProject(ctx context.Context, r domain.LocalIntegration) error {
+func localIntegrationBinding(r domain.LocalIntegration) error {
 	if err := r.Command.Validate(); err != nil {
 		return err
 	}
-	if r.PolicyVersion != "local-ff-v1" || r.Project.StableRef != r.Command.StableRef {
+	if r.RunID == "" || r.EffectID != domain.EffectID("local_integrate:"+string(r.RunID)) || r.Actor == "" || r.Project.Owner != r.Actor || r.PolicyVersion != "local-ff-v1" || r.Project.StableRef != r.Command.StableRef {
 		return domain.ErrConflict
+	}
+	return nil
+}
+func (c *Client) integrationProject(ctx context.Context, r domain.LocalIntegration) error {
+	if err := localIntegrationBinding(r); err != nil {
+		return err
 	}
 	root, common, err := c.identity(ctx, r.Project.RepoPath)
 	if err != nil {
@@ -84,7 +90,7 @@ func (c *Client) IntegrateLocal(ctx context.Context, r domain.LocalIntegration) 
 	return c.ObserveLocalIntegration(ctx, r)
 }
 func (c *Client) ObserveLocalIntegration(ctx context.Context, r domain.LocalIntegration) (string, error) {
-	if err := c.integrationProject(ctx, r); err != nil {
+	if err := localIntegrationBinding(r); err != nil {
 		return "", err
 	}
 	reconciler, ok := c.runner.(commandReconciler)
@@ -92,6 +98,9 @@ func (c *Client) ObserveLocalIntegration(ctx context.Context, r domain.LocalInte
 		return "", domain.ErrUnsupported
 	}
 	if err := reconciler.ReconcileCommand(ctx, string(r.EffectID)); err != nil {
+		return "", err
+	}
+	if err := c.integrationProject(ctx, r); err != nil {
 		return "", err
 	}
 	return c.ResolveCommit(ctx, r.Project.RepoPath, r.Command.StableRef)

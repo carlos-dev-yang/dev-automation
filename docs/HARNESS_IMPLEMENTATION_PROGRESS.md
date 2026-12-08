@@ -6,7 +6,7 @@
 
 - 메인 에이전트가 구현. 서브에이전트 없음. 주요 phase별 읽기 전용 리뷰는 별도 채팅.
 - 테스트 선작성→실패 확인→구현→영향 검사→커밋. 주요 phase에서 전체 검증·설계 대조.
-- 현재: P0 계약, P1 접수/실행권/제출·검증·terminal, P2 스킬 조회 CLI·MCP preview, 실제 macOS 프로세스/로컬 CLI 입력·후보 회수, Run worktree 소유·결과 보존·후처리와 프로젝트 stable_view 고정 출처 조회를 구현했다. 단일 daemon에 조회와 명시 분류된 변경 작업의 자동 경로를 연결했다. managed worker MCP의 실제 SDK/OS helper 경로도 연결했다. 개발 workflow도 실제 daemon에서 Frame/Blueprint·Gate 0·다중 Slice·국소 복구·full/A-B·로컬 통합/정리를 연결했다. 실제 유료 AI·원격 인수는 진행 전이다. 전체 구현 완료 전이다.
+- 현재: P0 계약, P1 접수/실행권/제출·검증·terminal, P2 스킬 조회 CLI·MCP preview, 실제 macOS 프로세스/로컬 CLI 입력·후보 회수, Run worktree 소유·결과 보존·후처리와 프로젝트 stable_view 고정 출처 조회를 구현했다. 단일 daemon에 조회와 명시 분류된 변경 작업의 자동 경로를 연결했다. managed worker MCP의 실제 SDK/OS helper 경로도 연결했다. 개발 workflow도 실제 daemon에서 Frame/Blueprint·Gate 0·다중 Slice·국소 복구·full/A-B·로컬 통합/정리를 연결했다. 등록된 remote로 검증 후보를 별도 승인 전송하는 HTTP/daemon 경로와 불명 결과 재관측도 임시 bare Git에서 인수했다. 실제 유료 AI·외부 서버 보호/PR 인수는 진행 전이다. 전체 구현 완료 전이다.
 - 기존 Go 1.26.3 최소 버전, 로컬 Go 1.27.4 / golangci-lint 2.15.0. Node 스킬 검증기는 유지.
 - 외부 runtime·임시 테스트 자원만 사용. 운영 DB/원격 설정/실제 작업 브랜치를 변경하지 않는다.
 
@@ -28,7 +28,7 @@
 
 ## 다음 작업
 
-다음: P2 원격 sync의 승인/effect 연결, PR/최초 merged goal과 P4 원인·사례·개선 승인, P5 채널 연결을 구현한다. P3 실제 daemon 연결은 단계 커밋/독립 리뷰까지 마쳤다. planning artifact gate 실패 뒤 자동 새 계획 구성은 아직 지원하지 않아 보존 대기/취소로 남긴다. 운영 DB 이전·유료 provider·실제 원격 변경은 별도 운영 인수다. 기존 입력/신뢰 snapshot·ContextAssembler·실행/예산·managed MCP·후처리와 이미 연결한 개발 Run을 다시 작성하지 않는다. 마지막 이력과 git 상태를 함께 확인한다.
+다음: P2 원격 sync의 명시 재관측/유한 재승인, 최초 synced/PR/merged goal과 P4 원인·사례·개선 승인, P5 채널 연결을 구현한다. 등록 remote·별도 승인/effect·HTTP/daemon 전송 연결은 구현했다. P3 실제 daemon 연결은 단계 커밋/독립 리뷰까지 마쳤다. planning artifact gate 실패 뒤 자동 새 계획 구성은 아직 지원하지 않아 보존 대기/취소로 남긴다. 운영 DB 이전·유료 provider·실제 원격 변경은 별도 운영 인수다. 기존 입력/신뢰 snapshot·ContextAssembler·실행/예산·managed MCP·후처리와 이미 연결한 개발 Run을 다시 작성하지 않는다. 마지막 이력과 git 상태를 함께 확인한다.
 
 ### 준비 완료
 
@@ -1083,3 +1083,15 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - 별도 리뷰 `697cfd8..7d8176e` P2 수용: 후처리 manifest 유실로 RunDriver가 오류를 반환하면 dispatcher의 recovering 상태가 유지되어 원격 재조회가 반복됐다. 실제 SQLite에서 3회 반복 관측 Red 확인. Sync/local integration 각각 관측 전 effect에 driver 수명별 observation_session을 원자 기록하여, 후처리 오류·관측 결과 tx 실패와 읽기 기회 소진을 분리했다. 새로운 daemon 수명은 재관측할 수 있으며 쓰기 권한·원래 Run/goal은 바꾸지 않는다.
 - 관리 process/Git 영향 race(3.1초/1.8초), 확장 local/Git race 7.3초, Sync 상태 integration race 6.1초 및 local/독립 관측 race 4.5초·관측 결과 tx 유실 추가 반례 통과. lint 통과. 원격/로컬 쓰기를 반복하거나 다른 process를 임의 제거하는 복구를 만들지 않았다. I07에 회수와 관측 예산을 명확화했다.
 - 이 교정 커밋 이후 phase 전체 검사와 읽기 전용 리뷰를 수행한다. 원래 planned 범위의 최초 synced/PR/merged goal 및 P4/P5는 여전히 다음 구현이다.
+
+
+### P2 원격 전송 연결 묶음 전체 phase 검증
+
+- `71a4fbc`에서 `bash scripts/verify-go.sh full` 최종 exit 0. 23개 스킬·lint/vet·SQL/exec 경계 반례·staged/rename hook·전체 race·build·JSON/스킬 fuzz·실제 바이너리 preview smoke 통과. app 184.3초/integration 188.1초/workspace 117.3초/planning 96.9초/Git 70.4초.
+- 설계 대조: 소유자 등록과 전송 승인은 별개, 기존 effect/dispatcher 재사용, exact final 후보만 전송, worker/임의 remote/stable 직접 push 거부, 원격 Sync와 protected baseline 인수 구분, 실패·취소·unknown이 새 worker/쓰기 loop를 만들지 않는다. 실제 서버 보호/PR/credential·처음부터 remote goal을 제공했다고 주장하지 않는다.
+
+### P2 remote-E: 증거/저장소 재검증이 소유 process 회수를 막지 않도록 교정
+
+- `7d8176e..71a4fbc` 별도 리뷰는 이전 P2 관측 반복 교정을 확인했고 local integration의 회수 순서 P2를 추가 지적했다. 증거 유실이 adapter 호출을 막고, repository identity 오류가 process 회수보다 먼저 반환되는 두 Red를 실제 SQLite/실제 프로세스에서 확인했다.
+- 발송 전 증거/권한 검증은 유지한다. 복구는 영속 Run/effect/owner binding→소유 process 회수→현재 repository/ref 관측→완료 증거/후보 대조 순서다. 증거가 없으면 unknown·관측 OID를 남기며 succeeded로 만들지 않는다. 복원 뒤 새 복구 수명에서는 같은 결과를 수락하고 쓰기는 반복하지 않는다.
+- 영향 Git/기존 Sync 회수 race 7.5초, local integration 상태 race 5.5초, 실제 daemon 로컬 반영 race 14.2초·lint 통과. 위 전체 phase 결과는 고정 commit 근거로 보존하고 이 좁은 교정은 영향 경로만 추가 검증했다. 단계 hook/독립 교정 리뷰 후 다음 단위를 진행한다.

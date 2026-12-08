@@ -338,3 +338,35 @@ func TestLocalIntegrationRecoveryDoesNotRepeatWhenFinalizationFails(t *testing.T
 		t.Fatal("finalization failure repeated local observation", adapter)
 	}
 }
+
+func TestLocalIntegrationEvidenceLossCannotSkipOwnedOperationRecovery(t *testing.T) {
+	state, fs, svc, run, oid := validatedIntegrationRun(t)
+	ctx := context.Background()
+	command := domain.LocalIntegrationCommand{CommandID: "recover-before-proof", ExpectedRunVersion: run.Version, StableRef: "refs/heads/main", ExpectedStableOID: strings.Repeat("b", 40), CandidateOID: oid, Reason: "explicit approval"}
+	intent, err := svc.RequestLocalIntegration(ctx, run.ID, "owner", command)
+	if err != nil {
+		t.Fatal(err)
+	}
+	adapter := &localIntegrator{fail: true}
+	if err := kernel.NewLocalIntegrationDriver(svc, adapter).Advance(ctx, run.ID, false); err == nil {
+		t.Fatal("lost response hidden")
+	}
+	broken := testService(state, kernel.WithEvidence(rejectCleanupEvidence{EvidenceStore: fs, id: intent.Candidate.Manifest.ID}))
+	driver := kernel.NewLocalIntegrationDriver(broken, adapter)
+	for range 2 {
+		if err := driver.Advance(ctx, run.ID, true); err != nil {
+			t.Fatal("recorded recovery blocker became retry error", err)
+		}
+	}
+	got, err := svc.ReadLocalIntegration(ctx, run.ID, "owner")
+	if err != nil || got.Status != "unknown" || got.ResultingOID != "" || got.ObservedOID != oid || adapter.observations != 1 || adapter.calls != 1 {
+		t.Fatal("evidence loss skipped retirement or accepted integration", got, err, adapter)
+	}
+	if err := kernel.NewLocalIntegrationDriver(svc, adapter).Advance(ctx, run.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	got, err = svc.ReadLocalIntegration(ctx, run.ID, "owner")
+	if err != nil || got.Status != "succeeded" || adapter.observations != 2 || adapter.calls != 1 {
+		t.Fatal("restored proof did not recover existing result", got, err, adapter)
+	}
+}

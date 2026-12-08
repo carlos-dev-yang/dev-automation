@@ -57,14 +57,10 @@ func (d *LocalIntegrationDriver) Advance(ctx context.Context, id domain.RunID, r
 			return err
 		}
 	}
-	accepted, err := d.service.ReadValidatedResult(ctx, id, record.Actor)
-	if err != nil {
-		return err
-	}
-	if !reflect.DeepEqual(record.Candidate, accepted.Candidate) || record.BatchID != accepted.Verification.ID || record.ContractHash != accepted.Verification.ContractHash {
-		return domain.ErrConflict
-	}
 	if pending {
+		if err := d.validate(ctx, record); err != nil {
+			return err
+		}
 		effect, record, err = d.claim(ctx, effect, record)
 		if err != nil {
 			return err
@@ -76,6 +72,11 @@ func (d *LocalIntegrationDriver) Advance(ctx context.Context, id domain.RunID, r
 		oid, err = d.local.IntegrateLocal(work, record)
 	} else {
 		oid, err = d.local.ObserveLocalIntegration(work, record)
+		// Missing evidence blocks a new success verdict, never retirement of an
+		// already dispatched owned operation. Read observation is not a new write.
+		if err == nil {
+			err = d.validate(work, record)
+		}
 	}
 	cancel()
 	status := "unknown"
@@ -96,6 +97,17 @@ func (d *LocalIntegrationDriver) Advance(ctx context.Context, id domain.RunID, r
 		return recordErr
 	} // A recorded unknown observation is a wait, not a retry loop.
 	return errors.Join(err, recordErr)
+}
+
+func (d *LocalIntegrationDriver) validate(ctx context.Context, record domain.LocalIntegration) error {
+	accepted, err := d.service.ReadValidatedResult(ctx, record.RunID, record.Actor)
+	if err != nil {
+		return err
+	}
+	if !reflect.DeepEqual(record.Candidate, accepted.Candidate) || record.BatchID != accepted.Verification.ID || record.ContractHash != accepted.Verification.ContractHash {
+		return domain.ErrConflict
+	}
+	return nil
 }
 
 func (d *LocalIntegrationDriver) claimObservation(ctx context.Context, e domain.Effect, r domain.LocalIntegration) (domain.Effect, domain.LocalIntegration, error) {

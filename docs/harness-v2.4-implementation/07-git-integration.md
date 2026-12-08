@@ -71,6 +71,8 @@ pending의 발송 전 final 후보/증거를 재확인하고 소유자 승인과
 
 재관측의 원격 동작은 읽기만 하지만, 그 전에 같은 effect operation key의 로컬 Git 프로세스를 회수해야 한다. `CommandRunner.ReconcileCommand`는 소유 PID/birth/group을 확인한 유한 종료와 기존 capture 제거를 재사용한다. 이미 부재한 capture와 state 파일만 손상된 capture를 구분하고, 종료/flush/소유 증거가 없으면 보존하며 unknown을 유지한다. 원격 tip 일치가 로컬 프로세스 종료를 대신하지 않는다. Git Sync 및 local integration 포트는 이 회수 capability가 조립된 runner를 사용한다. 프로세스를 재시작하거나 원격 쓰기를 다시 보내는 복구가 아니다.
 
+local integration 복구도 영속 승인 record의 Run/effect/owner binding을 순수 검증한 뒤 회수부터 수행한다. 그 다음 현재 repository identity/ref와 완료 증거를 확인해 succeeded 여부를 판정한다. 증거 유실·저장소 이동 때문에 이미 발송한 소유 process를 남겨 두지 않으며, 회수됐다는 이유로 후보/증거 검증을 생략하지 않는다. 성공 확인 불가는 기존 unknown과 읽은 OID/시각으로 남기고 새 쓰기를 만들지 않는다.
+
 같은 daemon의 후처리 오류가 관리 effect 관측까지 반복시키지 않도록 Sync/local integration 각 driver는 수명별 observation session을 가진다. executing/unknown을 관측하기 **전** 같은 effect payload와 event에 해당 session의 관측 기회를 기록한다. 후속 cleanup 오류나 관측 결과 tx 유실이 있어도 그 driver 수명 안에서는 다시 발급하지 않는다. 이는 조회 예산이며 실행권·별도 큐가 아니다. 재시작으로 새 driver가 조립되면 한 번 더 관측할 수 있다. 별도 명시 재관측 명령 도입 전에는 관측 불명/한도 소진을 성공으로 바꾸지 않는다.
 
 첫 단위의 발송 기회는 Run당 1회이며 failed/unknown에 대한 새 command 덮어쓰기·자동 재전송은 제공하지 않는다. 원격 이력만 포함한 경우의 관계 분석, 유한 재승인/명시 재관측, 최초 접수부터 synced/pr_ready/merged goal, 제공자 credential·PR 정책은 후속 인수다.
