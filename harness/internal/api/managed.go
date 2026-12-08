@@ -45,6 +45,7 @@ type RunStatus struct {
 	Cleanup         *CleanupView             `json:"cleanup,omitempty"`
 }
 type ControlRequest struct {
+	Events           *domain.RunEventQuery            `json:"events,omitempty"`
 	CheckCoverage    *domain.CheckCoverageCommand     `json:"check_coverage,omitempty"`
 	CheckObservation *domain.CheckObservationQuery    `json:"check_observation,omitempty"`
 	Acceptance       *domain.AcceptancePublishCommand `json:"acceptance,omitempty"`
@@ -155,6 +156,8 @@ func (s *Service) Control(ctx context.Context, action string, req ControlRequest
 		return nil, err
 	}
 	switch action {
+	case "events":
+		return s.runEventsControl(ctx, req, p)
 	case "observe_checks", "check_observation":
 		return s.checkCoverageControl(ctx, action, req, p)
 	case "publish_acceptance", "acceptance_status", "cancel_acceptance":
@@ -257,23 +260,11 @@ func (s *Service) retryCleanup(ctx context.Context, req ControlRequest, p Princi
 }
 
 func validateControlPayload(action string, req ControlRequest) error {
-	if action != "observe_checks" && req.CheckCoverage != nil || action != "check_observation" && req.CheckObservation != nil {
+	if action != "events" && req.Events != nil {
 		return domain.ErrInvalidRequest
 	}
-	if action != "publish_acceptance" && req.Acceptance != nil {
-		return domain.ErrInvalidRequest
-	}
-	if action != "create_pr" && req.PRCreate != nil {
-		return domain.ErrInvalidRequest
-	}
-	if action != "observe_pr" && req.PRObserve != nil || action != "pr_history" && req.PRHistory != nil {
-		return domain.ErrInvalidRequest
-	}
-	if action != "observe_sync" && action != "observe_integration" && action != "observe_pr_creation" && action != "observe_acceptance" && req.Reobserve != nil {
-		return domain.ErrInvalidRequest
-	}
-	if action != "sync" && req.Sync != nil {
-		return domain.ErrInvalidRequest
+	if err := validateRemoteControlPayload(action, req); err != nil {
+		return err
 	}
 	if action != "approve_blueprint" && req.Development != nil {
 		return domain.ErrInvalidRequest
@@ -360,6 +351,28 @@ func (s *Service) validateControl(action string, req ControlRequest, p Principal
 	}
 	if err := validateControlPayload(action, req); err != nil {
 		return err
+	}
+	return nil
+}
+
+func validateRemoteControlPayload(action string, req ControlRequest) error {
+	if action != "observe_checks" && req.CheckCoverage != nil || action != "check_observation" && req.CheckObservation != nil {
+		return domain.ErrInvalidRequest
+	}
+	if action != "publish_acceptance" && req.Acceptance != nil {
+		return domain.ErrInvalidRequest
+	}
+	if action != "create_pr" && req.PRCreate != nil {
+		return domain.ErrInvalidRequest
+	}
+	if action != "observe_pr" && req.PRObserve != nil || action != "pr_history" && req.PRHistory != nil {
+		return domain.ErrInvalidRequest
+	}
+	if action != "observe_sync" && action != "observe_integration" && action != "observe_pr_creation" && action != "observe_acceptance" && req.Reobserve != nil {
+		return domain.ErrInvalidRequest
+	}
+	if action != "sync" && req.Sync != nil {
+		return domain.ErrInvalidRequest
 	}
 	return nil
 }

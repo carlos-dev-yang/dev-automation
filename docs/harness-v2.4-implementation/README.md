@@ -191,5 +191,5 @@ P1의 접수→claim/취소→증거/Fan-in은 작은 순서로 구현하고 테
 | Git argv·provider HTTP·Sync/PR unknown 재조회 | [I07](07-git-integration.md#go-구현-명세) |
 | Blueprint·stable 순서·복구 effect | [I08](08-development-workflow.md#go-구현-명세) |
 | Finding/Case·Replay·발행 경계 | [I09](09-evolution.md#go-구현-명세) |
-| 채널 inbox/delivery·cursor·SSE | [I10](10-channels-and-operations.md#go-구현-명세) |
+| 채널 inbox/delivery·cursor·SSE | [I10](10-channels-and-operations.md#go-구현-명세); 공통 접수/제어 §8~9, 제한된 이벤트 조회/구독 §10 |
 | 패키지별 fixture·첫 main smoke·실제 guardrail 교정 | [I11](11-validation-and-rollout.md#go-구현-명세) |

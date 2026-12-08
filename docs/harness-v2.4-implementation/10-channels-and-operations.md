@@ -88,7 +88,7 @@ G5 완료에는 실제 채팅 운영 기록이 필요하다. HTTP mock만으로 
 
 연결을 disabled로 바꾸면 새 접수와 receive replay 모두 거부한다. 과거 기록은 삭제하지 않는다. 다시 활성화하거나 프로젝트를 재지정한 뒤에도 이미 접수한 외부 메시지 replay는 과거 Run을 반환하며 새 프로젝트로 재해석하지 않는다. 새 메시지는 최신 binding revision을 요구한다. 원문은 128 KiB, payload는 128 KiB, 첨부는 32개로 제한하고 HTTP/저장 strict JSON 한도도 적용한다. 첨부 ref의 실제 원문 획득·검증은 기존 입력 공급 경계이며 이 접수만으로 다운로드/해시 검증을 주장하지 않는다.
 
-현재 authenticated HTTP/CLI 관리 경로와 실제 SQLite의 중복·재시작·해제/재지정·저장 rollback을 검증했다. Telegram long-polling/credential·update cursor·거절 메시지의 처리 원장·delivery/SSE·자연어 proposal과 운영 E2E는 후속이다. Decision/Cancel은 아래 공통 제어 접수로 연결한다. 여기의 접수 receipt는 작업 완료나 후처리 완료가 아니다.
+현재 authenticated HTTP/CLI 관리 경로와 실제 SQLite의 중복·재시작·해제/재지정·저장 rollback을 검증했다. Telegram long-polling/credential·update cursor·거절 메시지의 처리 원장·delivery·자연어 proposal과 운영 E2E는 후속이다. 제한된 이벤트 조회/SSE는 §10에 따른다. Decision/Cancel은 아래 공통 제어 접수로 연결한다. 여기의 접수 receipt는 작업 완료나 후처리 완료가 아니다.
 
 
 ## 9. 같은 Run의 질문 답변과 취소
@@ -102,3 +102,18 @@ G5 완료에는 실제 채팅 운영 기록이 필요하다. HTTP mock만으로 
 현재 Run/Decision 전이·stop effect와 control receipt·event는 같은 tx다. receipt 저장 오류면 답변/상태/취소 의도도 rollback한다. 같은 명령 hash의 replay는 원래 receipt를 반환하며 현재 Run이 더 진행돼도 답변을 반복하거나 취소 효과를 다시 만들지 않는다. 다른 본문/답변/대상/권한 revision은 conflict이며 같은 답변을 새 메시지로 늦게 보냈다면 current Run version 검증을 다시 통과해야 한다.
 
 receipt의 `result_status/result_version`은 **명령을 접수한 당시 상태**다. 새 status 조회 없이 과거 receipt를 현재 상태로 표시하지 않는다. 재지정/해제의 replay 경계는 신규 목표와 같다. 자동 대상 추론·새 Run으로 답변 접수·목표 변경·예산 재승인으로 확장하지 않는다. 실제 SQLite의 상태/rollback, 같은 버전의 다른 Run에 속한 Decision 거부·다른 프로젝트 제어 거부, 공개 HTTP/worker 거부, 041 기록의 실제 재오픈 migration을 검증했다.
+
+
+## 10. 제한된 Run 이벤트 조회와 SSE 재연결
+
+`run events`/`POST /v1/run/events`는 `{schema_version: "v2", run_id, events: {after_sequence: 0}}`를 받는다. owner만 조회하며 worker credential은 거부한다. kernel은 한 tx에서 Run 소유권과 기존 events의 최대 101개 metadata 행을 조회해 100개 page와 has_more를 반환한다. 기존 `(run_id, sequence)` 인덱스를 사용하고 새 queue/broker/schema나 실행 wake를 추가하지 않는다. 반환 필드는 sequence/run_id/kind/entity_id/created_at이며 내부 payload·증거 본문·로그는 이 API로 내보내지 않는다. 알림은 상태 조회의 포인터이며 사용자 메시지는 필요한 status/result/Decision을 별도 권한 경계에서 조회해 조합한다.
+
+`next_sequence`는 반환한 마지막 실제 sequence, 빈 page에서는 입력 cursor다. sequence는 다른 Run과 공유되므로 개수로 계산하거나 연속성을 요구하지 않는다. 소비자는 처리 완료한 sequence만 저장하고 `has_more`를 따라 조회한다. 재조회는 같은 이력을 반환하며 Run/Attempt/예산/상태를 변경하지 않는다. cursor는 소비자 소유이며 서버가 수신·표시 완료를 추측하지 않는다.
+
+`GET /v1/events?run_id=<id>&after=<sequence>`도 동일 Bearer 인증/owner 검사를 먼저 통과해야 한다. 재연결의 `Last-Event-ID`가 있으면 초기 URL의 after보다 우선한다. 음수·overflow·중복 query/header·알 수 없는 query·요청 body는 거부한다. stream은 `event: run_event`, 실제 sequence의 `id`, JSON metadata의 `data`를 보낸다. JSON escape로 문자열 개행이 새 SSE frame이 되지 않게 한다. 오류를 stream 성공 header 뒤에 숨기지 않도록 첫 page는 header 전에 조회한다. 이후 읽기 실패는 연결을 종료하며 클라이언트가 마지막 처리 cursor로 재연결한다.
+
+최초 구현은 page를 직접 전송하고 잔여 page가 없으면 1초 간격 재조회한다. 연결별 무한 queue나 publisher goroutine은 없으며 heartbeat는 15초, 연결 수명은 최대 5분이다. 각 write/flush에는 5초 deadline을 적용하고 성공 후 idle 동안 해제한다. 만료된 deadline을 연장할 수 없으므로 해제 없이 heartbeat를 기다리지 않는다. write deadline/flush를 지원하지 않는 HTTP wrapper는 성공 stream으로 처리하지 않는다. 읽는 쪽은 중복 처리 방지와 유한 backoff를 담당한다. 기본 브라우저 EventSource의 URL에 credential을 넣지 않으며 Authorization header를 지원하는 클라이언트를 사용한다.
+
+연결 종료/최대 수명/구독 중단은 해당 read handler만 종료한다. Run done에서도 후처리 event가 뒤따를 수 있으므로 작업 완료만으로 이력을 잘라내지 않는다. 데몬 drain은 신규 HTTP 입구를 닫은 후 `CloseEventStreams`로 구독만 취소하고 기존 HTTP join·저장소 소유권 반환 절차를 사용한다. 실행 명령/worker의 취소 의미를 변경하지 않는다. 느린 소켓은 write deadline으로 제한하며 더 짧은 데몬 shutdown deadline이 끝나면 기존 강제 연결 종료/미회수 소유권 보호가 적용된다.
+
+실제 SQL의 page 경계·Run 간 sequence 공백·payload 비노출·권한·무변경과 실제 HTTP의 reconnect/new event/구독 종료, 실제 daemon의 열린 구독 drain을 검증했다. SSE는 알림 전달 receipt나 Telegram 발송 성공을 대신하지 않는다. provider delivery·rejected inbox·offset·실서비스 E2E는 후속이다. 형식과 deadline 의미는 [SSE 형식](https://developer.mozilla.org/en-US/docs/Web/API/Server-sent_events/Using_server-sent_events#event_stream_format), [Go ResponseController](https://pkg.go.dev/net/http#ResponseController.SetWriteDeadline)에 따른다.

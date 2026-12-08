@@ -155,3 +155,6 @@ managed API는 원문을 보존하는 사용자 submit·Run 조회/제어, 현�
 `admin set-channel-binding`/`read-channel-binding`으로 정확한 채널 계정·대화방·외부 사용자와 소유 프로젝트의 연결을 버전 관리합니다. 인증된 운영자나 신뢰 gateway는 `admin receive-channel-goal`로 원문·payload·첨부·reply 참조와 고정 binding revision을 공통 접수에 전달할 수 있습니다. 중복 수신은 같은 Run/receipt를 반환하고 binding 해제나 저장 실패를 접수 성공으로 바꾸지 않습니다. 이 관리 API는 공개 Telegram webhook이나 실서비스 채널 인증이 아닙니다. 현재 명령/한도와 후속 channel 기능은 [I10](../docs/harness-v2.4-implementation/10-channels-and-operations.md)에 있습니다.
 
 기존 Run의 답변·취소는 `admin receive-channel-control`의 `channel_control`로 전달합니다. 현재 binding revision, Run ID/version과 action을 지정하고 answer에는 해당 Decision ID·자유 답변을 넣습니다. reply_to만으로 대상을 추론하지 않습니다. goal/control은 메시지 중복 원장을 공유하고, receipt 저장 실패면 상태 변경도 rollback합니다. 취소 접수의 stopping과 실제 종료를 구분하며, receipt의 결과 상태는 당시 snapshot입니다.
+
+
+`run events`는 `events: {after_sequence: 0}`와 Run ID를 받아 owner 권한의 100개 metadata page를 반환합니다. `GET /v1/events?run_id=...&after=...`는 같은 Bearer 인증으로 SSE를 제공하며 재연결 시 `Last-Event-ID`를 우선합니다. payload/로그는 전송하지 않고, 연결 종료·데몬 구독 drain은 Run 취소가 아닙니다. 한 연결은 최대 5분이며 마지막 처리 sequence로 다시 연결합니다. [I10 이벤트 계약](../docs/harness-v2.4-implementation/10-channels-and-operations.md#10-제한된-run-이벤트-조회와-sse-재연결)을 참고하세요.

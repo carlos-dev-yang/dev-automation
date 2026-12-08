@@ -20,7 +20,7 @@
 | P2 / I03~I07·I13 | 부분 구현 | 프로세스/워크트리/스킬/CLI·HTTP·MCP·실제 provider/머지 capability별 검증 |
 | P3 / I08 | 로컬 daemon 연결·G3 핵심 시나리오 인수 | 실제 Git/SQLite/OS helper의 두 Slice→실패 교정→최종 A/B→로컬 통합/정리; 실제 외부 모델 운영·계획 gate 실패 재계획은 후속 |
 | P4 / I09 | 조사/제안·정제 사례·고정 비교 계획·승인 후보 계획 연결 | 실제 SQLite·HTTP의 제보/검토·다대다 제안·정제 Case·선택/반복 계획, 정리 완료 뒤 실행 출처 복원·순수 기대값 비교·개선 접수/계획/상위 예산; 후보 실제 daemon·validator·A/B·상위 정산 인수; Replay 실행·승인 발행은 후속 |
-| P5 / I10 | binding·공통 신규 접수 기반 | 버전 연결/해제·원문/첨부/외부 메시지 보존·단일 Run/receipt tx·HTTP 관리 경로. 같은 Run 답변/취소·메시지 kind 공유. delivery/운영 transport는 후속 |
+| P5 / I10 | binding·공통 접수/제어·제한된 이벤트 구독 | 버전 연결/해제·원문/첨부/외부 메시지 보존·단일 Run/receipt tx·HTTP 관리 경로. 같은 Run 답변/취소·메시지 kind 공유·owner 이벤트 page/SSE/daemon drain. delivery/운영 transport는 후속 |
 
 ## 검증·설계 교정·리뷰 이력
 
@@ -28,7 +28,7 @@
 
 ## 다음 작업
 
-다음: 로컬 공통 접수를 사용하는 I10의 채널 binding·inbox/중복 수신 경로를 구현한다. I10의 선행 I04/I06은 연결돼 있어 원격 인수의 미지원 기능과 독립적으로 진행할 수 있다. 이후 실효 required target·현재 PR/actor/사람 인수 판정도 남아 있다. 선언된 head check coverage와 프로젝트 보호 사실 원장은 구현했고 서버 보호·우회 정책 qualification은 후속이다. 실제 병합 사실에 기반한 로컬 잔여물 정리와 protected baseline 보장은 구분한다. 정책 선언·PR 관측/이력·승인 draft 생성·승인 후보 acceptance 게시·불명 결과의 유한 읽기 복구는 구현했다. 최초 synced 목표도 동일 Run의 로컬 검증→별도 승인→실제 임시 bare Git 전송→완료로 인수했다. 실제 merged PR의 지원 가능한 commit/tree/부모 관계 확인과 원격 확인 후 기존 I13 정리는 연결했다. 최초 pr_ready/merged goal, 실제 원격 merge 요청과 유한 쓰기 재승인은 남아 있다.
+다음: I10의 공통 binding/inbox/제어와 이벤트 구독을 기반으로 delivery 원장·채널 운영 transport를 연결한다. I10의 선행 I04/I06은 연결돼 있어 원격 인수의 미지원 기능과 독립적으로 진행할 수 있다. 이후 실효 required target·현재 PR/actor/사람 인수 판정도 남아 있다. 선언된 head check coverage와 프로젝트 보호 사실 원장은 구현했고 서버 보호·우회 정책 qualification은 후속이다. 실제 병합 사실에 기반한 로컬 잔여물 정리와 protected baseline 보장은 구분한다. 정책 선언·PR 관측/이력·승인 draft 생성·승인 후보 acceptance 게시·불명 결과의 유한 읽기 복구는 구현했다. 최초 synced 목표도 동일 Run의 로컬 검증→별도 승인→실제 임시 bare Git 전송→완료로 인수했다. 실제 merged PR의 지원 가능한 commit/tree/부모 관계 확인과 원격 확인 후 기존 I13 정리는 연결했다. 최초 pr_ready/merged goal, 실제 원격 merge 요청과 유한 쓰기 재승인은 남아 있다.
 
 이후 실제 Replay 수집·발행 승인·발행 수락 후 원래 Run의 새 revision 재개, P5 채널 연결을 이어간다. P4는 조사/원인·사례·비교 계획·승인 개선 후보/실제 validator·상위 비용과 skill_review 대기/원인 교정 후 재개까지 연결했다. planning artifact gate 실패 뒤 자동 새 계획 구성은 아직 지원하지 않아 보존 대기/취소로 남긴다. 운영 DB 이전·유료 provider·실제 원격 변경은 별도 운영 인수다. 기존 공통 접수·실행/예산·managed MCP·후처리·개발 Run을 다시 작성하지 않는다. 마지막 이력과 git 상태를 함께 확인한다.
 
@@ -1453,3 +1453,12 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - 하나의 message가 goal과 control로 각각 실행되는 구조를 막기 위해 042에서 기존 inbox JSON을 보존하며 공통 channel_messages와 kind로 확장했다. Run unique는 여러 명령을 위해 제거하고 external message PK·binding/Run FK는 유지한다. 실제 041 테이블/데이터 상태로 되돌린 임시 DB를 재오픈해 원본 goal receipt의 migration 보존을 확인했다.
 - 실제 SQLite에서 늦은 답변 version·같은 version의 다른 Run Decision·다른 프로젝트 제어·goal/control 상호 중복·답변 replay·취소 replay·불필요 Attempt 미발급을 검증했다. control receipt 저장 실패는 질문 답변과 Run/stop 변경을 함께 rollback한다. 테스트에서 질문의 초기 상태를 pending으로 잘못 가정한 부분은 기존 open 원본과 전체 동등성 비교로 교정했다.
 - 공개 DTO 부재 Red 후 authenticated HTTP/CLI receive-channel-control과 worker 거부를 연결했다. 영향 channel/기존 Decision/Cancel race 6.4초, 실제 migration race 1.8초, 추가 대상 식별/프로젝트 경계 race 2.2초·lint 0 issues 통과. I01/I10/안내에 현재성과 과거 receipt 구분, schema 확장 이유와 미지원 운영 경계를 반영했다. 다음은 정상 hook/읽기 전용 리뷰와 이벤트 조회·delivery/transport 연결이다.
+
+
+### P5-C: 실행과 분리한 이벤트 page·SSE·구독 종료
+
+- `de4ece9` 제어 접수 hook exit 0(integration 31.1초). f327757..de4ece9 독립 리뷰는 Run/Decision/project/version·공통 메시지 PK·receipt/state tx·041 이전의 원문 보존에 새 핵심 결함 없음으로 종료했다.
+- ReadRunEvents/DTO 부재 Red 후 소유권을 같은 tx에서 확인하는 100개 metadata page를 구현했다. 실제 SQLite 121개 이벤트와 다른 Run의 sequence 공백을 통해 순서·두 page·빈 page cursor·replay·내부 payload 미노출·Run 무변경을 확인했다. worker/혼합 control 거부·조회 시 wake 없음도 검증했다. 기존 raw Events/내부 호출의 의미는 바꾸지 않았다.
+- stream 수명 API 부재 Red 후 인증된 GET SSE를 연결했다. 실제 HTTP에서 최초 연결·연결 종료·Last-Event-ID 우선 재연결·이후 DB event 수신·JSON 개행 escape·owner/worker/cursor 오류와 JSON 공통 page를 검증했다. page/1초 polling/15초 heartbeat/5분 수명/5초 write cap이며 별도 큐·무한 버퍼·실행/모델 호출은 없다.
+- 실제 daemon의 열린 구독이 shutdown deadline을 소진하는 Red를 재현했다. 먼저 역사 fixture의 누락 plan_revision을 바로잡았고, 이후 발생한 실제 종료 문제는 stopEventStreams를 신규 HTTP 차단 뒤 호출해 교정했다. 기존 command/worker lifetime을 바꾸지 않으며 HTTP join과 singleton/DB 소유권 반환을 유지한다. 해당 시나리오와 기존 종료/미회수 HTTP 보호 race 4.2초 통과.
+- API 분기 증가를 lint가 차단해 events 제어 helper와 기존 remote payload 검증을 분리했다. 기준을 완화하지 않았다. 이벤트/공개 control 영향 race integration 4.2초/protocol 1.4초, lint 0 issues, diff check 통과. I10에 실제 cursor·metadata·transport/daemon 수명·delivery와의 경계를 반영했다. 다음은 정상 hook·고정 범위 독립 리뷰와 채널 delivery 원장이다. 전체 검증은 c042ffd phase 근거를 유지하며 이 작은 단위에서 반복하지 않았다.

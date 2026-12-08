@@ -26,13 +26,16 @@ type Authenticate func(context.Context, string) (api.Principal, error)
 type Handler struct {
 	service      Application
 	authenticate Authenticate
+	streams      context.Context
+	stopStreams  context.CancelFunc
 }
 
 func NewHandler(service Application, authenticate Authenticate) (*Handler, error) {
 	if service == nil || authenticate == nil {
 		return nil, domain.ErrInvalidRequest
 	}
-	return &Handler{service, authenticate}, nil
+	streams, stop := context.WithCancel(context.Background())
+	return &Handler{service: service, authenticate: authenticate, streams: streams, stopStreams: stop}, nil
 }
 func OperatorAuth(actor, token string) (Authenticate, error) {
 	if actor == "" || len(token) < 32 || strings.ContainsAny(token, " \t\r\n\x00") {
@@ -54,6 +57,10 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	principal, err := h.principal(r)
 	if err != nil {
 		write(w, api.ErrorResponse("", domain.ErrUnauthorized), http.StatusUnauthorized)
+		return
+	}
+	if r.Method == http.MethodGet && r.URL.Path == "/v1/events" {
+		h.streamEvents(w, r, principal)
 		return
 	}
 	if r.Method != http.MethodPost {

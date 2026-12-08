@@ -36,20 +36,21 @@ import (
 )
 
 type daemonRuntime struct {
-	integration  *kernel.LocalIntegrationDriver
-	executor     *localexec.Executor
-	httpJoined   <-chan struct{}
-	lifetime     context.Context
-	endLifetime  context.CancelFunc
-	config       RuntimeConfig
-	log          *slog.Logger
-	closers      []io.Closer
-	store        *sqlite.Store
-	checks       *kernel.CheckDriver
-	execution    *kernel.ExecutionDriver
-	finalization *kernel.FinalizationDriver
-	dispatcher   *kernel.Dispatcher
-	handler      http.Handler
+	integration      *kernel.LocalIntegrationDriver
+	executor         *localexec.Executor
+	httpJoined       <-chan struct{}
+	lifetime         context.Context
+	endLifetime      context.CancelFunc
+	config           RuntimeConfig
+	log              *slog.Logger
+	closers          []io.Closer
+	store            *sqlite.Store
+	checks           *kernel.CheckDriver
+	execution        *kernel.ExecutionDriver
+	finalization     *kernel.FinalizationDriver
+	dispatcher       *kernel.Dispatcher
+	handler          http.Handler
+	stopEventStreams func()
 }
 
 // A fatal close cannot drop the last reference to a still-held OS lock. The CLI
@@ -58,6 +59,9 @@ type daemonRuntime struct {
 var quarantinedRuntimes sync.Map
 
 func (r *daemonRuntime) close() error {
+	if r.stopEventStreams != nil {
+		r.stopEventStreams()
+	}
 	if r.endLifetime != nil {
 		r.endLifetime()
 	}
@@ -199,6 +203,7 @@ func openRuntime(ctx context.Context, config RuntimeConfig, logs io.Writer) (res
 	if err != nil {
 		return nil, err
 	}
+	r.stopEventStreams = jsonHandler.CloseEventStreams
 	mcpHandler, err := harnessmcp.NewHTTP(common, auth, logs)
 	if err != nil {
 		return nil, err
@@ -372,6 +377,9 @@ func (r *daemonRuntime) serve(ctx context.Context, ready func(string)) (outErr e
 	drain, cancelDrain := context.WithTimeout(lifecycle.Bind(context.WithoutCancel(ctx), r.lifetime), time.Duration(r.config.ShutdownMillis)*time.Millisecond)
 	defer cancelDrain()
 	r.httpJoined = activity.drain()
+	if r.stopEventStreams != nil {
+		r.stopEventStreams()
+	}
 	stopDeadline := context.AfterFunc(drain, r.endLifetime)
 	defer stopDeadline()
 	cancel()
