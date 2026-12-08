@@ -59,7 +59,7 @@ func preparePRRead(ctx context.Context, tx ports.StateTx, id domain.RunID, actor
 	if !errors.Is(err, domain.ErrNotFound) {
 		return b, err
 	}
-	if run.Status != domain.RunDone || run.CancelRequested {
+	if !remoteActionState(run) || run.CancelRequested {
 		return b, domain.ErrConflict
 	}
 	return b, requireUnclaimedPRLink(ctx, tx, id)

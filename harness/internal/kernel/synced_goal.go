@@ -10,7 +10,7 @@ import (
 )
 
 func canApproveSync(run domain.Run) bool {
-	return (run.Request.Goal == domain.GoalValidated && run.Status == domain.RunDone) ||
+	return (remoteGoal(run.Request.Goal) && run.Status == domain.RunWaiting && run.WaitReason == "remote_integration") || (run.Request.Goal == domain.GoalValidated && run.Status == domain.RunDone) ||
 		(run.Request.Goal == domain.GoalSynced && run.Status == domain.RunWaiting && run.WaitReason == "sync_approval")
 }
 

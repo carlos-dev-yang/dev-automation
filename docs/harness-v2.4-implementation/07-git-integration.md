@@ -146,13 +146,21 @@ Integration 기록: run_id, repository identity, PR identity/URL, head_oid, base
 
 P2 원격 연계를 사용하는 시점부터 이 연결을 저장해 P4가 해당 Run 이후 변경을 조회할 출발점으로 사용한다. PR 접수/조회 시 identity와 관측값을 기록하고 실제 병합 확인 때 resulting_oid/merged_at을 채운다. 후보 OID를 결과 OID로 추정하지 않으며 PR 없음·미병합·상태 미확인을 구분한다. 갱신 시 과거 head/base·관측 출처는 이력으로 보존한다. `pr_ready`에서 종료된 Run의 나중 병합은 권한 있는 명시적 조회 또는 P4 조회에서 관측 자료로 추가할 수 있지만 종료된 Run을 재실행하거나 원래 완료 goal을 소급 변경하지 않는다. 상시 감시기는 P2 필수가 아니다.
 
+### 최초 pr_ready / merged 목표
+
+PR provider를 조립한 host만 두 목표를 planning에 연다. 로컬 최종 검증 후 같은 Run을 `Waiting(remote_integration)`으로 보존하며 모델을 더 호출하거나 후처리를 시작하지 않는다. 이 대기에서 기존 명시 Sync/PR 생성·조회/acceptance/merge 승인을 처리한다. 각 행동은 당시 Run version과 후보·정책에 묶이며 대기 자체는 원격 쓰기 승인이 아니다.
+
+`run accept_pr_ready`는 `pr_merge` 형식의 별도 소유자 결정이다. 현재 non-draft PR·필수 검사·보호 구조와 성공 Sync를 확인하고 `pr_ready` 증거를 저장하여 Active로 돌아간다. merged 목표는 실제 ObservePR의 후보/결과 증명으로만 Active로 돌아간다. 이후 공통 FinishRun이 증거·정지 상태·goal 근거를 다시 대조하고 terminal manifest에 Sync/PR-ready/merge 사실을 기록한 뒤 Done과 후처리를 원자 등록한다. 원래 goal/Run ID/입력/비용은 유지된다.
+
+취소는 아직 발송하지 않은 원격 행동도 같은 tx에서 취소한다. 발송 불명은 기존 일회 관측으로 해소할 때까지 보존하며 성공으로 위장하지 않는다. Draft 자동 해제는 아직 지원하지 않으므로 현재 사용자는 서버에서 ready로 전환한 뒤 새 준비 관측/승인을 요청한다. PR-ready는 실제 병합이나 모든 서버 review 통과를 뜻하지 않는다.
+
 ### 승인된 직접 병합 요청
 
-`run merge_pr`는 `pr_merge`에 acceptance 게시와 같은 후보/base/test-merge/정책/version 및 별도 command_id·reason을 받아 **별도의 병합 행동**을 승인한다. 현재는 완료된 Run의 성공 acceptance에 대응하는 enforced 정책, merge/squash, non-draft 동일 저장소 PR을 지원한다. rebase·merge queue·자동 draft 해제는 미지원이며 성공으로 우회하지 않는다.
+`run merge_pr`는 `pr_merge`에 acceptance 게시와 같은 후보/base/test-merge/정책/version 및 별도 command_id·reason을 받아 **별도의 병합 행동**을 승인한다. 현재는 완료된 Run 또는 remote_integration 대기의 성공 acceptance에 대응하는 enforced 정책, merge/squash, non-draft 동일 저장소 PR을 지원한다. rebase·merge queue·자동 draft 해제는 미지원이며 성공으로 우회하지 않는다.
 
 기존 effects의 `merge_pr` 원장과 공통 dispatcher를 사용한다. 발송 전에 현재 후보 증거와 새로운 서버 검사 관측을 확인하고 최소 보호 구조 confirmed·필수 검사 성공·현재 비draft를 요구한다. claim tx는 최신 소유/정책/Run/PRLink를 대조한다. GitHub async merge에 exact head SHA·direct_merge·bypass_rules=false를 고정하여 한 번만 요청한다. 나머지 서버 규칙/사람 review의 실행 시점 판정은 GitHub가 수행하며 클라이언트가 임의 PASS를 만들지 않는다.
 
-HTTP 202는 요청 접수이므로 unknown으로 남길 수 있다. 실제 PR/commit/tree/부모 관계는 기존 ObservePR 경로로 확인하고 승인 base와 결과 첫 부모까지 일치할 때만 행동 succeeded다. 불명은 `observe_merge`의 기존 일회 읽기 permit으로 확인하며 자동 재발송하지 않는다. `merge_status`는 원장 조회, `cancel_merge`는 pending만 취소한다. 실제 병합 증명은 기존 I13 후처리 예약에 연결한다. 최초 pr_ready/merged 목표를 이 사후 행동만으로 지원한다고 주장하지 않는다.
+HTTP 202는 요청 접수이므로 unknown으로 남길 수 있다. 실제 PR/commit/tree/부모 관계는 기존 ObservePR 경로로 확인하고 승인 base와 결과 첫 부모까지 일치할 때만 행동 succeeded다. 불명은 `observe_merge`의 기존 일회 읽기 permit으로 확인하며 자동 재발송하지 않는다. `merge_status`는 원장 조회, `cancel_merge`는 pending만 취소한다. 실제 병합 증명은 기존 I13 후처리 예약에 연결한다. 최초 pr_ready/merged 목표는 위의 별도 완료 증거 경로로 연결한다.
 
 서버 API에는 expected-base CAS가 없다. 관측과 발송이 원자적이라고 표현하지 않으며, strict 필수 검사/우회 없는 서버 적용과 실제 결과 증명을 함께 사용한다. 운영 보호 설정의 변경까지 격리하는 보장은 아니다. [GitHub async merge 계약](https://docs.github.com/en/rest/pulls/pulls?apiVersion=2026-03-10#merge-a-pull-request-asynchronously)을 기준으로 한다. 실제 운영 자격/서버 인수는 별도다.
 

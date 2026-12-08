@@ -50,15 +50,15 @@ func (c *Client) Control(ctx context.Context, action string, request api.Control
 	if !validControlAction(action) {
 		return api.Response{}, domain.ErrUnsupported
 	}
-	if action == "observe_server_checks" {
-		return c.serverChecksCall(ctx, request)
+	if action == "observe_server_checks" || action == "accept_pr_ready" {
+		return c.serverChecksCall(ctx, action, request)
 	}
 	return c.call(ctx, "/v1/run/"+action, request)
 }
 
 // A per-call transport preserves ordinary request deadlines and avoids
 // mutating a shared client while other controls are in flight.
-func (c *Client) serverChecksCall(ctx context.Context, request api.ControlRequest) (api.Response, error) {
+func (c *Client) serverChecksCall(ctx context.Context, action string, request api.ControlRequest) (api.Response, error) {
 	transport, ok := c.http.Transport.(*http.Transport)
 	if !ok {
 		return api.Response{}, domain.ErrUnsupported
@@ -68,7 +68,7 @@ func (c *Client) serverChecksCall(ctx context.Context, request api.ControlReques
 	defer bounded.CloseIdleConnections()
 	client := *c.http
 	client.Transport, client.Timeout = bounded, serverChecksResponseTimeout
-	return c.callUsing(ctx, "/v1/run/observe_server_checks", request, &client)
+	return c.callUsing(ctx, "/v1/run/"+action, request, &client)
 }
 func (c *Client) call(ctx context.Context, path string, body any) (result api.Response, outErr error) {
 	return c.callUsing(ctx, path, body, c.http)

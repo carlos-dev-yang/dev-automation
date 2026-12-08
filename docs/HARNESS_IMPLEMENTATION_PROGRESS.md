@@ -1727,3 +1727,11 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - 현재 지원은 완료 Run의 명시적 merge/squash 행동이다. 최초 pr_ready/merged 목표, 자동 draft 해제, 원격 재승인 및 실제 운영 인수는 별도 연결이 남는다. 다음은 최초 목표의 같은 Run 완료 경로다.
 
 - C3 리뷰 2회 종료(cursor :162). 새 merge 승인에 과거 게시의 Run version까지 같게 요구하는 실제 접수 차단을 수용했다. 동일 후보/정책에서 Run version만 전진한 반례 Red→현재 merge command의 version CAS를 접수/claim에 적용하고 게시 증거는 원래 값 보존. 해당 시나리오만 재검증했고 추가 전체 리뷰는 요청하지 않는다.
+
+
+### C4 — 최초 PR-ready/merged 목표와 같은 Run의 완료
+
+- 적용: impl-design-driven v2.0. 기존 실행→최종 증거→remote_integration 대기→명시 원격 행동→PR-ready 인수 또는 실제 merge 증명→공통 terminal/후처리를 연결했다. PR capability를 조립한 host만 목표를 열고 goal/입력/ID/모델 호출 수는 유지한다. 새 worker·큐 없음.
+- 선작성 시나리오의 첫 구현에서 wait reason 등록 누락 1회 교정. SQLite 두 목표·pending 취소·공통 API/RunDriver 0.544초, planning의 capability/goal 0.601초 통과. 직접 영향 Sync/merge/target acceptance만 추가 확인했다. 새로운 accept_pr_ready의 HTTP 응답 예산은 동일 서버 수집 한도에 맞췄고 짧은 write deadline 반례 Red→Green 0.241초. 전체 검사는 하지 않았다.
+- 셀프 리뷰 1회. 훅의 복잡도 지적은 동일 PR-ready 조건 함수를 추출해 교정했다. 원격 성공 action과 Run 완료를 구분하며 pending 취소는 발송 0이다. 발송 불명은 보존 대기/명시 관측이며 취소했다고 이미 보낸 서버 작업을 취소됐다고 주장하지 않는다. 자동 draft 해제는 후속 편의 기능으로 남긴다.
+- 다음은 개선 사례의 실제 replay/발행·적용 연결이며, 채널 자연어 접수와 Go validator 전환도 아직 남아 있다. C3 리뷰 교정은 :162 지적의 좁은 반례로 끝냈고 추가 전체 리뷰를 하지 않았다.

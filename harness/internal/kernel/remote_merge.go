@@ -120,11 +120,22 @@ func (s *Service) recordRemoteMerge(ctx context.Context, tx ports.StateTx, recei
 	if err := tx.InsertEffect(ctx, domain.Effect{ID: domain.EffectID(key), RunID: r.RunID, Kind: "remote_merge_confirmed", Key: key, State: "succeeded", Payload: string(raw), CreatedAt: r.ObservedAt}); err != nil {
 		return err
 	}
-	return scheduleIntegrationFinalization(ctx, tx, r.RunID, r.ObservedAt)
+	run, err := tx.ReadRun(ctx, r.RunID)
+	if err != nil {
+		return err
+	}
+	if run.Status == domain.RunWaiting && run.WaitReason == "remote_integration" && run.Request.Goal == domain.GoalMerged && !run.CancelRequested {
+		_, err := activateRemoteCompletion(ctx, tx, run, r.ObservedAt)
+		return err
+	}
+	if run.Status == domain.RunDone {
+		return scheduleIntegrationFinalization(ctx, tx, r.RunID, r.ObservedAt)
+	}
+	return nil
 }
 
 func (s *Service) prepareRemoteMergeCandidate(ctx context.Context, b prReadBasis, o domain.PRObservation, r *domain.RemoteMergeObservation, accepted ValidatedResult) bool {
-	if b.run.Status != domain.RunDone || b.run.CancelRequested {
+	if !remoteActionState(b.run) || b.run.CancelRequested {
 		r.FailureCode = "run_not_complete"
 		return false
 	}

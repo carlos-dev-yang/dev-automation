@@ -161,7 +161,7 @@ func (s *Service) Control(ctx context.Context, action string, req ControlRequest
 		return s.runEventsControl(ctx, req, p)
 	case "observe_checks", "observe_server_checks", "check_observation":
 		return s.checkCoverageControl(ctx, action, req, p)
-	case "merge_pr", "merge_status", "cancel_merge":
+	case "accept_pr_ready", "merge_pr", "merge_status", "cancel_merge":
 		return s.mergeControl(ctx, action, req, p)
 	case "publish_acceptance", "acceptance_status", "cancel_acceptance":
 		return s.acceptanceControl(ctx, action, req, p)
@@ -359,7 +359,7 @@ func (s *Service) validateControl(action string, req ControlRequest, p Principal
 }
 
 func validateRemoteControlPayload(action string, req ControlRequest) error {
-	if action != "merge_pr" && req.PRMerge != nil {
+	if action != "merge_pr" && action != "accept_pr_ready" && req.PRMerge != nil {
 		return domain.ErrInvalidRequest
 	}
 	if action != "observe_checks" && action != "observe_server_checks" && req.CheckCoverage != nil || action != "check_observation" && req.CheckObservation != nil {

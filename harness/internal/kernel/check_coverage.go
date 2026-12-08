@@ -194,7 +194,7 @@ func checkCoverageBasisCurrent(ctx context.Context, tx ports.StateTx, r domain.C
 	if err != nil {
 		return false, err
 	}
-	return run.Status == domain.RunDone && !run.CancelRequested && run.Request.Actor == r.Actor && run.Version == r.Command.ExpectedRunVersion && run.PlanRevision == r.Link.PlanRevision && run.Request.ProjectID == r.Policy.Project.ID && run.Request.RepoID == r.Policy.Project.RepoID && project == r.Policy.Project && r.Policy.Owner == r.Actor && r.Link.Actor == r.Actor && r.Link.RunID == r.RunID && r.Policy.Repository == r.Link.Repository && reflect.DeepEqual(policy, r.Policy) && reflect.DeepEqual(link, r.Link), nil
+	return remoteActionState(run) && !run.CancelRequested && run.Request.Actor == r.Actor && run.Version == r.Command.ExpectedRunVersion && run.PlanRevision == r.Link.PlanRevision && run.Request.ProjectID == r.Policy.Project.ID && run.Request.RepoID == r.Policy.Project.RepoID && project == r.Policy.Project && r.Policy.Owner == r.Actor && r.Link.Actor == r.Actor && r.Link.RunID == r.RunID && r.Policy.Repository == r.Link.Repository && reflect.DeepEqual(policy, r.Policy) && reflect.DeepEqual(link, r.Link), nil
 }
 func (s *Service) collectCheckCoverage(ctx context.Context, r *domain.CheckCoverageReceipt) {
 	before, err := s.prReader.ReadPR(ctx, domain.PRReadRequest{Repository: r.Link.Repository.Registration.Repository, Number: r.Link.PRNumber})

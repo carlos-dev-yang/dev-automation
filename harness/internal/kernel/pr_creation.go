@@ -117,7 +117,7 @@ func (s *Service) preparePRCreation(ctx context.Context, tx ports.StateTx, id do
 	if actor == "" || run.Request.Actor != actor || project.Owner != actor || repository.Owner != actor {
 		return result, domain.ErrUnauthorized
 	}
-	if run.Status != domain.RunDone || run.CancelRequested || run.Version != c.ExpectedRunVersion {
+	if !remoteActionState(run) || run.CancelRequested || run.Version != c.ExpectedRunVersion {
 		return result, domain.ErrConflict
 	}
 	if _, err := tx.ReadPRLink(ctx, id); err == nil {

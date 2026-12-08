@@ -121,7 +121,7 @@ func (s *Service) RequestAcceptancePublication(ctx context.Context, id domain.Ru
 	return result, nil
 }
 func acceptanceAuthorityMatches(run domain.Run, link domain.PRLink, policy domain.IntegrationPolicyRecord, r domain.AcceptancePublication) bool {
-	return run.Status == domain.RunDone && !run.CancelRequested && run.Request.Actor == r.Actor && run.Version == r.Command.ExpectedRunVersion && run.PlanRevision == r.PlanRevision && run.Request.ProjectID == policy.Project.ID && run.Request.RepoID == policy.Project.RepoID &&
+	return remoteActionState(run) && !run.CancelRequested && run.Request.Actor == r.Actor && run.Version == r.Command.ExpectedRunVersion && run.PlanRevision == r.PlanRevision && run.Request.ProjectID == policy.Project.ID && run.Request.RepoID == policy.Project.RepoID &&
 		policy.Owner == r.Actor && policy.Revision == r.Command.PolicyRevision && policy.Hash == r.Command.PolicyHash && reflect.DeepEqual(policy, r.Policy) && policy.Repository == link.Repository &&
 		link.Actor == r.Actor && link.PlanRevision == r.PlanRevision && link.BatchID == r.BatchID && link.ContractHash == r.ContractHash && reflect.DeepEqual(link, r.Link) && reflect.DeepEqual(link.Candidate, r.Candidate)
 }

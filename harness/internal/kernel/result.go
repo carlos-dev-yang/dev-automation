@@ -123,7 +123,7 @@ func canReadValidatedResult(run domain.Run) bool {
 	switch run.Request.Goal {
 	case domain.GoalValidated:
 		return run.Status == domain.RunDone
-	case domain.GoalSynced:
+	case domain.GoalSynced, domain.GoalPRReady, domain.GoalMerged:
 		return run.Status == domain.RunActive || run.Status == domain.RunWaiting || run.Status == domain.RunDone
 	default:
 		return false

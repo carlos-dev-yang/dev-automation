@@ -29,6 +29,13 @@ func (s *Service) mergeControl(ctx context.Context, action string, req ControlRe
 	if req.PRMerge == nil {
 		return nil, domain.ErrInvalidRequest
 	}
+	if action == "accept_pr_ready" {
+		result, err := s.kernel.AcceptPRReady(ctx, req.RunID, p.Actor, *req.PRMerge)
+		if err == nil {
+			s.signal()
+		}
+		return result, err
+	}
 	result, err := s.kernel.RequestPRMerge(ctx, req.RunID, p.Actor, *req.PRMerge)
 	if err == nil {
 		s.signal()

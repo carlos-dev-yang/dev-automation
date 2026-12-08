@@ -200,7 +200,11 @@ func openRuntimeWithChannelFactory(ctx context.Context, config RuntimeConfig, lo
 		serviceOptions = append(serviceOptions, kernel.WithPRMerger(pr), kernel.WithPRManagement(pr), kernel.WithAcceptancePublisher(pr, git), kernel.WithCheckCoverageReader(pr), kernel.WithProtectionReader(pr), kernel.WithServerCheckTargetReader(pr), kernel.WithRemoteMergeConfirmation(pr, git))
 	}
 	service := kernel.New(state, serviceOptions...)
-	router, err := planning.NewRouter(compiler, config.defaultGrade(), planning.WithQuickWorkflows(), planning.WithDevelopmentWorkflows(), planning.WithSyncedGoal(), planning.WithProtectedPaths(config.ProtectedPaths))
+	routerOptions := []planning.RouterOption{planning.WithQuickWorkflows(), planning.WithDevelopmentWorkflows(), planning.WithSyncedGoal(), planning.WithProtectedPaths(config.ProtectedPaths)}
+	if pr != nil {
+		routerOptions = append(routerOptions, planning.WithRemoteGoals())
+	}
+	router, err := planning.NewRouter(compiler, config.defaultGrade(), routerOptions...)
 	if err != nil {
 		return nil, err
 	}

@@ -68,6 +68,19 @@ func TestExplicitQuickRoutingPreservesGradeAndRejectsUnreviewedOrProtectedScope(
 			t.Fatal("sync capability enabled another goal", goal)
 		}
 	}
+	remoteRouter, err := planning.NewRouter(compiler, "standard", planning.WithQuickWorkflows(), planning.WithRemoteGoals())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, goal := range []domain.CompletionGoal{domain.GoalPRReady, domain.GoalMerged} {
+		remote := run
+		remote.Request.Goal = goal
+		remote.InputHash = remote.Request.Hash()
+		p, err := remoteRouter.ProposePlan(t.Context(), remote, "run:run", domain.SourceBinding{})
+		if err != nil || p.Workflow != plan.Workflow {
+			t.Fatal("assembled remote goal changed local workflow", p, err)
+		}
+	}
 	for _, scenario := range []string{"unknown_risk", "unclear", "protected", "governance", "remote_goal", "missing_grade"} {
 		t.Run(scenario, func(t *testing.T) {
 			r := run

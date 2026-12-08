@@ -128,7 +128,7 @@ func (d *PRCreationDriver) claim(ctx context.Context, e domain.Effect, r domain.
 		if err != nil {
 			return err
 		}
-		if run.Status != domain.RunDone || run.CancelRequested || run.Version != r.Command.ExpectedRunVersion || run.PlanRevision != r.PlanRevision || project != r.Project || repository != r.Repository {
+		if !remoteActionState(run) || run.CancelRequested || run.Version != r.Command.ExpectedRunVersion || run.PlanRevision != r.PlanRevision || project != r.Project || repository != r.Repository {
 			r = current
 			r.Status, r.FailureCode = "failed", "approval_stale"
 			return savePRCreation(ctx, tx, e, r, d.service.now().UnixMilli())

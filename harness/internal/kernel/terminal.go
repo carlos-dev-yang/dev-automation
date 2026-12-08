@@ -16,16 +16,18 @@ func (s *Service) RegisterEvidence(ctx context.Context, ref domain.ArtifactRef) 
 }
 
 type terminalSnapshot struct {
-	sync       *domain.SyncRecord
-	inputs     []domain.ArtifactRef
-	run        domain.Run
-	status     domain.RunStatus
-	steps      []domain.Step
-	attempts   []domain.Attempt
-	refs       []domain.ArtifactRef
-	candidates []domain.Candidate
-	batches    []domain.EvaluationBatch
-	policy     string
+	ready       *domain.CheckCoverageReceipt
+	remoteMerge *domain.RemoteMergeObservation
+	sync        *domain.SyncRecord
+	inputs      []domain.ArtifactRef
+	run         domain.Run
+	status      domain.RunStatus
+	steps       []domain.Step
+	attempts    []domain.Attempt
+	refs        []domain.ArtifactRef
+	candidates  []domain.Candidate
+	batches     []domain.EvaluationBatch
+	policy      string
 }
 
 func terminalState(ctx context.Context, tx ports.StateTx, id domain.RunID) (terminalSnapshot, error) {
@@ -98,6 +100,8 @@ func (x *terminalSnapshot) resolveGoal(ctx context.Context, tx ports.StateTx) er
 			return domain.ErrConflict
 		}
 		x.status = domain.RunDone
+	case domain.GoalPRReady, domain.GoalMerged:
+		return x.resolveRemoteGoal(ctx, tx)
 	case domain.GoalSynced:
 		proof, err := syncedGoalProof(ctx, tx, x.run)
 		if err != nil {
@@ -133,12 +137,14 @@ func (s *Service) FinishRun(ctx context.Context, id domain.RunID) (domain.Run, e
 		return domain.Run{}, err
 	}
 	raw, err := domain.EncodeStrict(struct {
-		Run       domain.Run           `json:"run"`
-		Outcome   domain.RunStatus     `json:"outcome"`
-		Artifacts []domain.ArtifactRef `json:"artifacts"`
-		Inputs    []domain.ArtifactRef `json:"inputs"`
-		Sync      *domain.SyncRecord   `json:"sync,omitempty"`
-	}{snapshot.run, snapshot.status, snapshot.refs, snapshot.inputs, snapshot.sync})
+		Run       domain.Run                     `json:"run"`
+		Outcome   domain.RunStatus               `json:"outcome"`
+		Artifacts []domain.ArtifactRef           `json:"artifacts"`
+		Inputs    []domain.ArtifactRef           `json:"inputs"`
+		Sync      *domain.SyncRecord             `json:"sync,omitempty"`
+		PRReady   *domain.CheckCoverageReceipt   `json:"pr_ready,omitempty"`
+		Merge     *domain.RemoteMergeObservation `json:"merge,omitempty"`
+	}{snapshot.run, snapshot.status, snapshot.refs, snapshot.inputs, snapshot.sync, snapshot.ready, snapshot.remoteMerge})
 	if err != nil {
 		return domain.Run{}, err
 	}
@@ -212,7 +218,7 @@ func (s *Service) FinishRun(ctx context.Context, id domain.RunID) (domain.Run, e
 }
 
 func sameTerminalSnapshot(a, b terminalSnapshot) bool {
-	if !reflect.DeepEqual(a.sync, b.sync) || a.run.Version != b.run.Version || a.status != b.status || len(a.steps) != len(b.steps) || len(a.attempts) != len(b.attempts) {
+	if !reflect.DeepEqual(a.ready, b.ready) || !reflect.DeepEqual(a.remoteMerge, b.remoteMerge) || !reflect.DeepEqual(a.sync, b.sync) || a.run.Version != b.run.Version || a.status != b.status || len(a.steps) != len(b.steps) || len(a.attempts) != len(b.attempts) {
 		return false
 	}
 	for i, step := range a.steps {

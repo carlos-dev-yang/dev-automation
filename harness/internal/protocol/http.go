@@ -87,7 +87,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
-	if r.URL.Path == "/v1/run/observe_server_checks" && principal.AttemptToken == "" {
+	if (r.URL.Path == "/v1/run/observe_server_checks" || r.URL.Path == "/v1/run/accept_pr_ready") && principal.AttemptToken == "" {
 		var cancel context.CancelFunc
 		ctx, cancel = context.WithTimeout(ctx, serverChecksResponseTimeout)
 		defer cancel()

@@ -19,6 +19,7 @@ type Router struct {
 	quickChanges       bool
 	developmentChanges bool
 	syncedGoal         bool
+	remoteGoals        bool
 }
 
 type RouterOption func(*Router) error
@@ -64,7 +65,7 @@ func (r *Router) selection(run domain.Run) (workflow.Assessment, string, error) 
 		}
 	} else {
 		hint := run.Request.Routing
-		if (!r.quickChanges && !r.developmentChanges) || (run.Request.Goal != domain.GoalValidated && (!r.syncedGoal || run.Request.Goal != domain.GoalSynced)) || hint == nil || !hint.RiskReviewed || a.Intent == "inquiry" {
+		if (!r.quickChanges && !r.developmentChanges) || !r.supportsGoal(run.Request.Goal) || hint == nil || !hint.RiskReviewed || a.Intent == "inquiry" {
 			return a, grade, domain.ErrUnsupported
 		}
 		for _, p := range a.Paths {
@@ -138,4 +139,13 @@ func WithDevelopmentWorkflows() RouterOption {
 // It changes the delivery goal, not the workflow's validation requirements.
 func WithSyncedGoal() RouterOption {
 	return func(r *Router) error { r.syncedGoal = true; return nil }
+}
+
+func (r *Router) supportsGoal(g domain.CompletionGoal) bool {
+	return g == domain.GoalValidated || r.syncedGoal && g == domain.GoalSynced || r.remoteGoals && (g == domain.GoalPRReady || g == domain.GoalMerged)
+}
+
+// WithRemoteGoals is supplied only with the PR observation/approval drivers.
+func WithRemoteGoals() RouterOption {
+	return func(r *Router) error { r.remoteGoals = true; return nil }
 }

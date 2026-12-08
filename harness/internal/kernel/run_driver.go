@@ -73,6 +73,9 @@ func (d *RunDriver) Advance(ctx context.Context, id domain.RunID, recovering boo
 	case domain.RunStopping:
 		return false, d.advanceStopping(ctx, run, recovering)
 	case domain.RunWaiting:
+		if remoteGoal(run.Request.Goal) && run.WaitReason == "remote_integration" {
+			return false, d.advanceRemoteWait(ctx, run, recovering)
+		}
 		if run.Request.Goal == domain.GoalSynced && (run.WaitReason == "sync_approval" || run.WaitReason == "sync_failed") {
 			return false, d.advanceSyncWait(ctx, run, recovering)
 		}
@@ -185,6 +188,15 @@ func (d *RunDriver) advancePlan(ctx context.Context, run domain.Run) error {
 	}
 	if plan.Plan.Workflow == "dev-feature" && plan.Plan.Phase == "planning" {
 		return d.advanceDevelopmentPlan(ctx, run)
+	}
+	if remoteGoal(run.Request.Goal) {
+		if _, err := d.service.FinishRun(ctx, run.ID); err == nil {
+			return nil
+		} else if !errors.Is(err, domain.ErrNotFound) && !errors.Is(err, domain.ErrConflict) {
+			return err
+		}
+		_, err := d.service.AwaitRemoteGoal(ctx, run.ID)
+		return err
 	}
 	if run.Request.Goal == domain.GoalSynced {
 		return d.finishSyncedPlan(ctx, run)
@@ -347,6 +359,9 @@ func (d *RunDriver) terminalManagementSettled(ctx context.Context, id domain.Run
 }
 
 func (d *RunDriver) advanceStopping(ctx context.Context, run domain.Run, recovering bool) error {
+	if remoteGoal(run.Request.Goal) {
+		return d.advanceRemoteWait(ctx, run, recovering)
+	}
 	if run.Request.Goal == domain.GoalSynced && d.drivers.Sync != nil {
 		if err := d.drivers.Sync.Advance(ctx, run.ID, recovering); err != nil {
 			return err

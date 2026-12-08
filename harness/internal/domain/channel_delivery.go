@@ -23,7 +23,7 @@ type ChannelNotice struct {
 }
 
 func ChannelNoticeEvent(kind string) bool {
-	return slices.Contains([]string{"run.accepted", "decision.opened", "decision.answered", "run.waiting", "run.cancel_requested", "run.terminal", "finalization.complete", "finalization.blocked", "budget.waiting", "planning.suspended", "development.approval_waiting", "development.activation_blocked", "run.sync_approval"}, kind)
+	return slices.Contains([]string{"run.accepted", "decision.opened", "decision.answered", "run.waiting", "run.cancel_requested", "run.terminal", "finalization.complete", "finalization.blocked", "budget.waiting", "planning.suspended", "development.approval_waiting", "development.activation_blocked", "run.sync_approval", "run.remote_integration"}, kind)
 }
 
 func (n ChannelNotice) Valid() bool {
