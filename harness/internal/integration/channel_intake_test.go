@@ -292,4 +292,23 @@ func TestChannelOperatorAPIRejectsWorkersAndPreservesReceipt(t *testing.T) {
 	if err := domain.DecodeStrict(raw, &receipt); err != nil || !receipt.Valid() || receipt.RunID == "" || wake.Load() == 0 {
 		t.Fatal(receipt, err, wake.Load())
 	}
+	control := domain.ChannelControlRequest{Envelope: goal.Envelope, ExpectedBindingRevision: 1, Action: "cancel", RunID: receipt.RunID, ExpectedRunVersion: 1}
+	control.Envelope.MessageID = "public-cancel"
+	request = api.AdminRequest{SchemaVersion: "v2", ChannelControl: &control}
+	if _, err := common.Admin(t.Context(), "receive-channel-control", request, api.Principal{Actor: "owner", AttemptToken: "worker"}); !errors.Is(err, domain.ErrUnauthorized) {
+		t.Fatal(err)
+	}
+	response, err = client.Admin(t.Context(), "receive-channel-control", request)
+	if err != nil || response.Error != nil {
+		t.Fatal(response, err)
+	}
+	raw, err = domain.EncodeStrict(response.Result)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var applied domain.ChannelControlReceipt
+	if err := domain.DecodeStrict(raw, &applied); err != nil || !applied.Valid() || applied.RunID != receipt.RunID || applied.ResultStatus != domain.RunStopping {
+		t.Fatal(applied, err)
+	}
+
 }

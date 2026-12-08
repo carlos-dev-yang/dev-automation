@@ -6,6 +6,8 @@ import (
 )
 
 type ChannelState interface {
+	ReadChannelControl(context.Context, string) (domain.ChannelControlReceipt, error)
+	InsertChannelControl(context.Context, domain.ChannelControlReceipt) error
 	ReadChannelBinding(context.Context, domain.ChannelIdentity) (domain.ChannelBindingRecord, error)
 	FindChannelBindingCommand(context.Context, domain.ChannelIdentity, string) (domain.ChannelBindingRecord, error)
 	InsertChannelBinding(context.Context, domain.ChannelBindingRecord) error

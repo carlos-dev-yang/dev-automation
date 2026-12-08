@@ -91,46 +91,47 @@ func (s *Service) SetPlan(ctx context.Context, id domain.RunID, actor string, ex
 	return result, err
 }
 func (s *Service) Cancel(ctx context.Context, id domain.RunID, actor string) error {
-	return s.store.Transact(ctx, func(tx ports.StateTx) error {
-		r, err := tx.ReadRun(ctx, id)
+	return s.store.Transact(ctx, func(tx ports.StateTx) error { return s.cancelRun(ctx, tx, id, actor) })
+}
+func (s *Service) cancelRun(ctx context.Context, tx ports.StateTx, id domain.RunID, actor string) error {
+	r, err := tx.ReadRun(ctx, id)
+	if err != nil {
+		return err
+	}
+	if r.Request.Actor != actor {
+		return domain.ErrUnauthorized
+	}
+	children, err := tx.BudgetChildren(ctx, id)
+	if err != nil {
+		return err
+	}
+	if len(children) > 1000 {
+		return domain.ErrConflict
+	}
+	if err := s.cancelInTransaction(ctx, tx, r); err != nil {
+		return err
+	}
+	cancelledChild := false
+	for _, childID := range children {
+		child, err := tx.ReadRun(ctx, childID)
 		if err != nil {
 			return err
 		}
-		if r.Request.Actor != actor {
-			return domain.ErrUnauthorized
-		}
-		children, err := tx.BudgetChildren(ctx, id)
-		if err != nil {
-			return err
-		}
-		if len(children) > 1000 {
+		if child.Request.Actor != actor || child.ParentRunID != id {
 			return domain.ErrConflict
 		}
-		if err := s.cancelInTransaction(ctx, tx, r); err != nil {
+		cancelledChild = cancelledChild || (!child.Status.Terminal() && !child.CancelRequested)
+		if err := s.cancelInTransaction(ctx, tx, child); err != nil {
 			return err
 		}
-		cancelledChild := false
-		for _, childID := range children {
-			child, err := tx.ReadRun(ctx, childID)
-			if err != nil {
-				return err
-			}
-			if child.Request.Actor != actor || child.ParentRunID != id {
-				return domain.ErrConflict
-			}
-			cancelledChild = cancelledChild || (!child.Status.Terminal() && !child.CancelRequested)
-			if err := s.cancelInTransaction(ctx, tx, child); err != nil {
-				return err
-			}
+	}
+	if r.Status.Terminal() && cancelledChild {
+		if err := tx.CASRun(ctx, r, r.Version); err != nil {
+			return err
 		}
-		if r.Status.Terminal() && cancelledChild {
-			if err := tx.CASRun(ctx, r, r.Version); err != nil {
-				return err
-			}
-			return tx.AppendEvent(ctx, domain.Event{RunID: r.ID, Kind: "budget.children_cancelled", EntityID: string(r.ID), Payload: actor, CreatedAt: s.now().UTC().UnixMilli()})
-		}
-		return nil
-	})
+		return tx.AppendEvent(ctx, domain.Event{RunID: r.ID, Kind: "budget.children_cancelled", EntityID: string(r.ID), Payload: actor, CreatedAt: s.now().UTC().UnixMilli()})
+	}
+	return nil
 }
 
 func (s *Service) cancelInTransaction(ctx context.Context, tx ports.StateTx, r domain.Run) error {

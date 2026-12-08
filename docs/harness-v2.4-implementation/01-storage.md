@@ -220,3 +220,6 @@ Intake 중복은 UNIQUE(scope,key) 충돌 뒤 기존 hash·actor를 읽어 비�
 ### 채널 연결과 공통 접수 receipt
 
 041의 `channel_bindings`는 exact external identity의 hash key/revision을 PK로 하며 command ID를 같은 scope에서 유일하게 보존한다. project FK와 SQL MAX(revision) expected 비교로 신규/교체를 원자 처리한다. enabled=false도 과거 원장을 덮지 않는 새 revision이다. `channel_intakes`는 account/conversation/message key PK, Run unique FK, binding key/revision FK와 원문 request·binding snapshot·입력 hash·Run receipt를 저장한다. 동일 tx의 공통 intakes에서 run_id/input_hash가 일치해야 inbox receipt를 삽입할 수 있다. 수신 시각은 최초 기록에 보존하되 replay identity hash에서만 제외한다. 운영자의 외부 identity 증명이 이 원장 자체에서 생기는 것은 아니며 gateway 인증은 별도 경계다.
+
+
+042는 channel_intakes를 공통 `channel_messages`로 이전한다. 기존 JSON/수신 시각/Run/binding 참조는 유지하고 kind=goal을 부여한다. PK(message_key)는 goal/control 전체에서 공유하며 UNIQUE(run_id)는 제거해 같은 Run의 여러 명령을 허용한다. 제어 receipt에는 명령/원문·binding snapshot·결과 Run version/status를 저장하며 현재 runs의 ID/version/status와 일치할 때만 삽입한다. 종류가 다른 record를 재해석하지 않고 conflict로 반환한다. 답변/취소의 기존 커널 tx와 receipt/event를 함께 commit하며 재시작 migration에서도 과거 goal receipt를 유지한다.

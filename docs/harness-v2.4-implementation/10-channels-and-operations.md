@@ -84,8 +84,21 @@ G5 완료에는 실제 채팅 운영 기록이 필요하다. HTTP mock만으로 
 
 계정/대화방/외부 메시지 ID로 inbox identity를 만들고 발신자는 identity에서 제외한다. 같은 메시지의 발신자가 바뀌면 새 Run 대신 payload conflict다. 다른 계정/대화방의 같은 메시지 ID는 독립이다. 메시지 내용·첨부·reply·goal/routing·binding revision이 달라진 replay는 거부하고 수신 시각만 달라진 재전송은 최초 receipt/시각을 유지한다. 메시지 수정은 이미 승인된 요청을 덮는 권한이 아니며 후속 새 명령으로 다뤄야 한다.
 
-기존 `Submit`의 tx 본문을 공통 `submitRun`으로 추출해 채널도 동일 project/owner·원문 hash/중복·상위 예산·활성 입력 출처·Run/event 경로를 사용한다. channel_intakes의 원문/연결 snapshot/Run receipt와 `channel.received` event까지 **하나의 tx**에서 저장한다. 별도 채널 worker/큐/실행 상태는 없다. inbox/receipt 저장 실패면 Run과 event도 rollback하고 성공 접수/offset 진행을 반환하지 않는다. 접수와 cursor의 운영 순서는 gateway가 receipt 저장 성공을 확인한 뒤 진행하도록 유지한다. 실행이 시작된 후 receipt만 없는 틈을 만들지 않도록 첫 단위에서는 접수 전체를 같은 tx로 묶었다.
+기존 `Submit`의 tx 본문을 공통 `submitRun`으로 추출해 채널도 동일 project/owner·원문 hash/중복·상위 예산·활성 입력 출처·Run/event 경로를 사용한다. 공통 channel_messages의 원문/연결 snapshot/Run receipt와 `channel.received` event까지 **하나의 tx**에서 저장한다. 별도 채널 worker/큐/실행 상태는 없다. inbox/receipt 저장 실패면 Run과 event도 rollback하고 성공 접수/offset 진행을 반환하지 않는다. 접수와 cursor의 운영 순서는 gateway가 receipt 저장 성공을 확인한 뒤 진행하도록 유지한다. 실행이 시작된 후 receipt만 없는 틈을 만들지 않도록 첫 단위에서는 접수 전체를 같은 tx로 묶었다.
 
 연결을 disabled로 바꾸면 새 접수와 receive replay 모두 거부한다. 과거 기록은 삭제하지 않는다. 다시 활성화하거나 프로젝트를 재지정한 뒤에도 이미 접수한 외부 메시지 replay는 과거 Run을 반환하며 새 프로젝트로 재해석하지 않는다. 새 메시지는 최신 binding revision을 요구한다. 원문은 128 KiB, payload는 128 KiB, 첨부는 32개로 제한하고 HTTP/저장 strict JSON 한도도 적용한다. 첨부 ref의 실제 원문 획득·검증은 기존 입력 공급 경계이며 이 접수만으로 다운로드/해시 검증을 주장하지 않는다.
 
-현재 authenticated HTTP/CLI 관리 경로와 실제 SQLite의 중복·재시작·해제/재지정·저장 rollback을 검증했다. Telegram long-polling/credential·update cursor·거절 메시지의 처리 원장·Decision/Cancel 명령·delivery/SSE·자연어 proposal과 운영 E2E는 후속이다. 여기의 접수 receipt는 작업 완료나 후처리 완료가 아니다.
+현재 authenticated HTTP/CLI 관리 경로와 실제 SQLite의 중복·재시작·해제/재지정·저장 rollback을 검증했다. Telegram long-polling/credential·update cursor·거절 메시지의 처리 원장·delivery/SSE·자연어 proposal과 운영 E2E는 후속이다. Decision/Cancel은 아래 공통 제어 접수로 연결한다. 여기의 접수 receipt는 작업 완료나 후처리 완료가 아니다.
+
+
+## 9. 같은 Run의 질문 답변과 취소
+
+`admin receive-channel-control`은 `channel_control: {envelope, expected_binding_revision, action: answer|cancel, run_id, expected_run_version, decision_id?, answer?}`를 받는다. 신규 목표와 같은 인증된 operator/gateway·활성 binding을 요구하고 대상 Run의 actor/project와 현재 version을 대조한다. reply_to는 원문 참조일 뿐 대상/권한을 결정하지 않는다. answer는 정확한 Decision ID가 지정 Run에 속하는지 추가로 확인하며 자유 답변을 보존한다. cancel에는 decision_id/answer를 섞지 않는다. 두 명령 모두 worker 토큰에는 닫혀 있다.
+
+기존 `AnswerDecision`과 `Cancel`의 tx 본문을 공통 내부 함수로 공유한다. 답변은 현재 질문/실행 revision·중단/회수 조건을 그대로 적용하며 ready로 돌아가는 시점까지 커널이 소유한다. 채널은 직접 새 Attempt를 발급하지 않는다. 취소는 기존 token 폐기·stop intent·자식 예산 작업 취소를 사용하고 `stopping`을 종료 완료로 바꾸지 않는다. 이미 terminal인 Run의 이력도 덮어쓰지 않는다.
+
+042는 최초 goal 전용 inbox를 `channel_messages`로 확장한다. 기존 041 데이터를 그대로 goal kind로 이전하고 하나의 external message key에 goal/control 중 하나만 저장한다. Run당 여러 제어 메시지가 가능하므로 Run unique 제약은 제거하되 binding revision/Run FK와 message PK는 유지한다. kind가 다른 읽기는 conflict이며 한 메시지를 신규 목표와 제어 동작으로 각각 실행할 수 없다.
+
+현재 Run/Decision 전이·stop effect와 control receipt·event는 같은 tx다. receipt 저장 오류면 답변/상태/취소 의도도 rollback한다. 같은 명령 hash의 replay는 원래 receipt를 반환하며 현재 Run이 더 진행돼도 답변을 반복하거나 취소 효과를 다시 만들지 않는다. 다른 본문/답변/대상/권한 revision은 conflict이며 같은 답변을 새 메시지로 늦게 보냈다면 current Run version 검증을 다시 통과해야 한다.
+
+receipt의 `result_status/result_version`은 **명령을 접수한 당시 상태**다. 새 status 조회 없이 과거 receipt를 현재 상태로 표시하지 않는다. 재지정/해제의 replay 경계는 신규 목표와 같다. 자동 대상 추론·새 Run으로 답변 접수·목표 변경·예산 재승인으로 확장하지 않는다. 실제 SQLite의 상태/rollback, 같은 버전의 다른 Run에 속한 Decision 거부·다른 프로젝트 제어 거부, 공개 HTTP/worker 거부, 041 기록의 실제 재오픈 migration을 검증했다.

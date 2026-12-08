@@ -20,7 +20,7 @@
 | P2 / I03~I07·I13 | 부분 구현 | 프로세스/워크트리/스킬/CLI·HTTP·MCP·실제 provider/머지 capability별 검증 |
 | P3 / I08 | 로컬 daemon 연결·G3 핵심 시나리오 인수 | 실제 Git/SQLite/OS helper의 두 Slice→실패 교정→최종 A/B→로컬 통합/정리; 실제 외부 모델 운영·계획 gate 실패 재계획은 후속 |
 | P4 / I09 | 조사/제안·정제 사례·고정 비교 계획·승인 후보 계획 연결 | 실제 SQLite·HTTP의 제보/검토·다대다 제안·정제 Case·선택/반복 계획, 정리 완료 뒤 실행 출처 복원·순수 기대값 비교·개선 접수/계획/상위 예산; 후보 실제 daemon·validator·A/B·상위 정산 인수; Replay 실행·승인 발행은 후속 |
-| P5 / I10 | binding·공통 신규 접수 기반 | 버전 연결/해제·원문/첨부/외부 메시지 보존·단일 Run/receipt tx·HTTP 관리 경로. 결정/취소·delivery/운영 transport는 후속 |
+| P5 / I10 | binding·공통 신규 접수 기반 | 버전 연결/해제·원문/첨부/외부 메시지 보존·단일 Run/receipt tx·HTTP 관리 경로. 같은 Run 답변/취소·메시지 kind 공유. delivery/운영 transport는 후속 |
 
 ## 검증·설계 교정·리뷰 이력
 
@@ -1444,3 +1444,12 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - 실제 SQLite에서 6개 동시 재전송→하나의 Run·접수/채널 event, DB 재오픈 뒤 원문/payload/첨부/reply와 최초 수신 시각 보존을 확인했다. 내용/발신자 변경 conflict·다른 conversation의 같은 ID 분리·외부 사용자 미등록/다른 owner/해제/옛 revision 거부·과거 등록 명령의 비재활성·프로젝트 재지정 뒤 과거 메시지 비재해석을 검증했다. receipt 저장 실패는 common intake/Run까지 rollback한다.
 - 공개 DTO 부재 Red 후 operator 전용 set/read binding과 receive-channel-goal을 HTTP/CLI 공통 API로 연결했다. worker·혼합 payload 거부·strict receipt·dispatcher 알림을 확인했다. 초기 접수 영향 race 3.2초, 공개 경로/발신자 충돌 포함 race 3.4초·lint 0 issues 통과. 린트가 지적한 exported comment 형식도 교정했다.
 - I01/I10/README에 operator/gateway identity 신뢰 경계, 같은 tx inbox/receipt와 offset 순서, 수신 시각 replay 예외·한도·운영 미지원 범위를 명시했다. 다음은 정상 hook/고정 범위 리뷰와 동일 inbox 경계의 Decision/Cancel·채널 운영 처리다. 실제 Telegram 호출/알림·유료 모델·운영 DB·원격 변경은 수행하지 않았다.
+
+
+### P5-B: 같은 inbox의 Decision/Cancel 접수와 원자 전이
+
+- `f327757` 채널 신규 접수 hook exit 0(integration 30.9초/sqlite 0.2초/protocol 0.1초). 35668a8..f327757 독립 리뷰는 binding owner/revision·해제/재지정 replay·외부 identity 충돌·공통 Run/receipt tx에 새 핵심 결함 없음으로 종료했다.
+- 제어 DTO/서비스 부재 컴파일 Red 후 같은 활성 binding의 Run/Decision ID·현재 version을 검증하는 answer/cancel을 연결했다. 기존 핵심 전이를 공통 tx 함수로 추출했으며 채널 전용 실행/취소 상태를 만들지 않았다. 자유 답변은 같은 Run의 대기 해소, 취소는 기존 stopping/token 폐기/stop intent와 자식 취소를 유지한다.
+- 하나의 message가 goal과 control로 각각 실행되는 구조를 막기 위해 042에서 기존 inbox JSON을 보존하며 공통 channel_messages와 kind로 확장했다. Run unique는 여러 명령을 위해 제거하고 external message PK·binding/Run FK는 유지한다. 실제 041 테이블/데이터 상태로 되돌린 임시 DB를 재오픈해 원본 goal receipt의 migration 보존을 확인했다.
+- 실제 SQLite에서 늦은 답변 version·같은 version의 다른 Run Decision·다른 프로젝트 제어·goal/control 상호 중복·답변 replay·취소 replay·불필요 Attempt 미발급을 검증했다. control receipt 저장 실패는 질문 답변과 Run/stop 변경을 함께 rollback한다. 테스트에서 질문의 초기 상태를 pending으로 잘못 가정한 부분은 기존 open 원본과 전체 동등성 비교로 교정했다.
+- 공개 DTO 부재 Red 후 authenticated HTTP/CLI receive-channel-control과 worker 거부를 연결했다. 영향 channel/기존 Decision/Cancel race 6.4초, 실제 migration race 1.8초, 추가 대상 식별/프로젝트 경계 race 2.2초·lint 0 issues 통과. I01/I10/안내에 현재성과 과거 receipt 구분, schema 확장 이유와 미지원 운영 경계를 반영했다. 다음은 정상 hook/읽기 전용 리뷰와 이벤트 조회·delivery/transport 연결이다.

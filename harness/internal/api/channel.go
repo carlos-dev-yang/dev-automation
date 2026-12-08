@@ -9,6 +9,15 @@ import (
 // ingestion. They do not expose an unauthenticated provider webhook.
 func (s *Service) channelAdmin(ctx context.Context, action string, req AdminRequest, actor string) (any, error) {
 	switch action {
+	case "receive-channel-control":
+		if req.ChannelControl == nil {
+			return nil, domain.ErrInvalidRequest
+		}
+		r, err := s.kernel.ApplyChannelControl(ctx, actor, *req.ChannelControl)
+		if err == nil {
+			s.signal()
+		}
+		return r, err
 	case "set-channel-binding":
 		if req.ChannelBinding == nil {
 			return nil, domain.ErrInvalidRequest

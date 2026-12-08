@@ -46,10 +46,13 @@ func (t *transaction) InsertChannelBinding(ctx context.Context, r domain.Channel
 }
 func (t *transaction) ReadChannelIntake(ctx context.Context, key string) (domain.ChannelIntakeReceipt, error) {
 	var r domain.ChannelIntakeReceipt
-	var raw, binding, run string
+	var kind, raw, binding, run string
 	var revision int64
-	if err := t.tx.QueryRowContext(ctx, `SELECT binding_key,binding_revision,run_id,record_json FROM channel_intakes WHERE message_key=?`, key).Scan(&binding, &revision, &run, &raw); err != nil {
+	if err := t.tx.QueryRowContext(ctx, `SELECT kind,binding_key,binding_revision,run_id,record_json FROM channel_messages WHERE message_key=?`, key).Scan(&kind, &binding, &revision, &run, &raw); err != nil {
 		return r, mapError(err)
+	}
+	if kind != "goal" {
+		return r, domain.ErrConflict
 	}
 	if err := domain.DecodeStrict([]byte(raw), &r); err != nil {
 		return r, err
@@ -67,6 +70,6 @@ func (t *transaction) InsertChannelIntake(ctx context.Context, r domain.ChannelI
 	if err != nil {
 		return err
 	}
-	result, err := t.tx.ExecContext(ctx, `INSERT INTO channel_intakes(message_key,binding_key,binding_revision,run_id,record_json) SELECT ?,?,?,?,? FROM intakes WHERE run_id=? AND input_hash=?`, r.Request.Envelope.MessageKey(), r.Binding.Command.Identity.Key(), r.Binding.Revision, r.RunID, string(raw), r.RunID, r.IntakeHash)
+	result, err := t.tx.ExecContext(ctx, `INSERT INTO channel_messages(message_key,kind,binding_key,binding_revision,run_id,record_json) SELECT ?,'goal',?,?,?,? FROM intakes WHERE run_id=? AND input_hash=?`, r.Request.Envelope.MessageKey(), r.Binding.Command.Identity.Key(), r.Binding.Revision, r.RunID, string(raw), r.RunID, r.IntakeHash)
 	return changed(result, mapError(err))
 }

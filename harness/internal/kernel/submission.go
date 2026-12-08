@@ -114,53 +114,54 @@ func (s *Service) AnswerDecision(ctx context.Context, id, actor string, version 
 	if answer == "" {
 		return domain.ErrInvalidRequest
 	}
-	return s.store.Transact(ctx, func(tx ports.StateTx) error {
-		d, err := tx.ReadDecision(ctx, id)
-		if err != nil {
-			return err
-		}
-		x, err := readExecution(ctx, tx, d.AttemptID)
-		if err != nil {
-			return err
-		}
-		if x.run.Request.Actor != actor {
-			return domain.ErrUnauthorized
-		}
-		if x.run.Version != version || x.run.CancelRequested || !x.current() || d.PlanRevision != x.run.PlanRevision {
-			return domain.ErrConflict
-		}
-		if d.Status == "answered" {
-			if d.Answer == answer {
-				return nil
-			}
-			return domain.ErrConflict
-		}
-		if err := tx.AnswerDecision(ctx, id, answer); err != nil {
-			return err
-		}
-		if x.run.Status != domain.RunWaiting || x.run.WaitReason != "decision" {
+	return s.store.Transact(ctx, func(tx ports.StateTx) error { return s.answerDecision(ctx, tx, id, actor, version, answer) })
+}
+func (s *Service) answerDecision(ctx context.Context, tx ports.StateTx, id, actor string, version int64, answer string) error {
+	d, err := tx.ReadDecision(ctx, id)
+	if err != nil {
+		return err
+	}
+	x, err := readExecution(ctx, tx, d.AttemptID)
+	if err != nil {
+		return err
+	}
+	if x.run.Request.Actor != actor {
+		return domain.ErrUnauthorized
+	}
+	if x.run.Version != version || x.run.CancelRequested || !x.current() || d.PlanRevision != x.run.PlanRevision {
+		return domain.ErrConflict
+	}
+	if d.Status == "answered" {
+		if d.Answer == answer {
 			return nil
-		} // Store answer; never bypass an unfinished Stop/Collect.
-		if x.attempt.Status != domain.AttemptExited || !x.attempt.CleanupComplete {
-			return domain.ErrConflict
 		}
-		facts := domain.TransitionFacts{WaitResolved: true, ExecutionStopped: true, ExecutionCleanupComplete: true, PlanReady: true}
-		if err := domain.CheckRunTransition(x.run.Status, domain.RunActive, facts); err != nil {
-			return err
-		}
-		if err := domain.CheckStepTransition(x.step.Spec.Kind, x.step.Status, domain.StepReady, facts); err != nil {
-			return err
-		}
-		x.run.Status = domain.RunActive
-		x.run.WaitReason = ""
-		x.step.Status = domain.StepReady
-		x.step.NextPurpose = "decision_resume"
-		if err := tx.CASRun(ctx, x.run, x.run.Version); err != nil {
-			return err
-		}
-		if err := tx.CASStep(ctx, x.step, x.step.Version); err != nil {
-			return err
-		}
-		return restoreWorkspace(ctx, tx, x.attempt)
-	})
+		return domain.ErrConflict
+	}
+	if err := tx.AnswerDecision(ctx, id, answer); err != nil {
+		return err
+	}
+	if x.run.Status != domain.RunWaiting || x.run.WaitReason != "decision" {
+		return nil
+	} // Store answer; never bypass an unfinished Stop/Collect.
+	if x.attempt.Status != domain.AttemptExited || !x.attempt.CleanupComplete {
+		return domain.ErrConflict
+	}
+	facts := domain.TransitionFacts{WaitResolved: true, ExecutionStopped: true, ExecutionCleanupComplete: true, PlanReady: true}
+	if err := domain.CheckRunTransition(x.run.Status, domain.RunActive, facts); err != nil {
+		return err
+	}
+	if err := domain.CheckStepTransition(x.step.Spec.Kind, x.step.Status, domain.StepReady, facts); err != nil {
+		return err
+	}
+	x.run.Status = domain.RunActive
+	x.run.WaitReason = ""
+	x.step.Status = domain.StepReady
+	x.step.NextPurpose = "decision_resume"
+	if err := tx.CASRun(ctx, x.run, x.run.Version); err != nil {
+		return err
+	}
+	if err := tx.CASStep(ctx, x.step, x.step.Version); err != nil {
+		return err
+	}
+	return restoreWorkspace(ctx, tx, x.attempt)
 }
