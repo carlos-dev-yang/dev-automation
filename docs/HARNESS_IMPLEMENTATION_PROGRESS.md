@@ -961,3 +961,11 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - 실제 SQLite/evidencefs에서 planning/Gate0 승인→work 인수→final check FAIL→대기→복구 활성화와 동시 두 호출/서비스 재구성/같은 receipt를 확인했다. 실패/accepted 이력·Attempt·call budget 불변, 취소 후 replay의 상태 불변, dirty/HEAD 변경·stale·실패 요약 변조·증거 유실·컴파일 중 취소·비용 정책 변조·event 저장 실패 rollback을 확인했다.
 - compiler/HEAD 관측은 이 integration 시나리오에서 port fixture다. production compiler의 고정 입력 검증 및 실제 Git 관측 검증과 구분한다. 독립 gate commit 실패만 지원하며 worker/계획 artifact 실패, 실제 새 repair 발급 직전 관측·재개와 daemon 연결은 후속이다. 운영 DB/원격을 변경하지 않았고 자동 dev-feature admission을 열지 않았다.
 - 영향 recovery/development integration race(22.5초)·lint 통과. readRecoveryState 복잡도는 소유 공간 helper 분리로 낮췄으며 lint 기준을 완화하지 않았다. 단계 hook/독립 리뷰를 수행하고 연결 묶음 전체 검증은 다음 경계에서 한 번 실행한다.
+
+
+### P3-U: 복구 프로세스 시작 직전 기준 대조
+
+- 복구 활성화 `7dfe425` 독립 리뷰: 신규 핵심 계약 위반 없음. 실제 production compiler/ContextAssembler가 만든 repair input을 local executor에 전달한 반례에서 dirty/다른 HEAD에도 OS helper가 시작하는 Red를 확인했다.
+- local executor의 기존 Start source 관측에 고정 contract의 실패 후보/accepted progress 대조를 추가했다. fresh repair work의 dirty/HEAD 불일치는 프로세스 호출 전 not_started/conflict이며 별도 Git 조회나 AI 검사는 추가하지 않는다. 명시 decision_resume/submission_finalize의 기존 dirty 보존 규칙은 유지한다.
+- clean 입력은 실제 OS helper 1개 시작, dirty/drift 입력은 process.Start 0회를 확인했다. source 관측은 fake port, compiler/immutable evidence와 프로세스는 실제 임시 자원이다. 실제 Git/전체 daemon 복구 인수와 구분하며 외부 변경을 OS 격리로 막는다고 주장하지 않는다.
+- 영향 planning/local executor 시나리오 race(4.9초)·lint 통과. 단계 hook 후 공통 복구 연결 묶음 전체 검증을 수행한다. 후속: 역사적 복구 commit 후처리 보존, coordinator의 실패/한도 대기·개발 workflow admission.

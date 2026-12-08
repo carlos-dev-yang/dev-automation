@@ -57,6 +57,7 @@ func checkRecoveryProposal(t *testing.T, c *planning.Compiler, store *evidencefs
 	if contract.Recovery == nil || !reflect.DeepEqual(contract.Recovery, &source) || loaded.Manifest.Progress != nil || loaded.Manifest.Requested.Effort != "low" || !reflect.DeepEqual(contract.DeclaredPaths, []string{"a.go", "b.go"}) {
 		t.Fatal("failed baseline claimed accepted progress or policy changed", contract, loaded.Manifest)
 	}
+	checkRecoveryStart(t, store, scope, input, loaded)
 	for _, text := range []string{"failed-final-commit", "full check failed", "stop timed-out calls before retry", "stop within two retries for a", "stop within two retries for b"} {
 		if !bytes.Contains(loaded.Prompt, []byte(text)) {
 			t.Fatal("repair lost failure or observable condition", text)

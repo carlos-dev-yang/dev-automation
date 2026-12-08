@@ -40,6 +40,9 @@ func (e *Executor) prepare(ctx context.Context, r domain.StartRequest, input con
 		if !r.Mutable && (before.Dirty || len(before.Ignored) > 0 || (input.Manifest.Source != nil && before.OID != input.Manifest.Source.OID) || (input.Manifest.Target != nil && input.Manifest.Target.Kind == domain.TargetCommit && before.OID != input.Manifest.Target.Commit.OID)) {
 			return record, domain.ErrConflict
 		}
+		if err := verifyRecoveryStart(r, input, before); err != nil {
+			return record, err
+		}
 		record.CWD, record.Before = r.CWD, &before
 	} else if r.CWD != "" || r.Binding.WorkspaceID != "" || r.Mutable {
 		return record, domain.ErrUnauthorized
