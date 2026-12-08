@@ -44,6 +44,11 @@ func (s *Service) finishObservedVerification(ctx context.Context, b domain.Evalu
 }
 
 func (s *Service) finishVerification(ctx context.Context, b domain.EvaluationBatch, observation domain.TargetObservation, observationRef domain.ArtifactRef) (domain.EvaluationResult, error) {
+	if b.PlanningContext != nil {
+		if err := s.verifyCandidateEvidence(ctx, b.PlanningContext.Candidate); err != nil {
+			return domain.EvaluationResult{}, err
+		}
+	}
 	changed := observation.Dirty || !observation.Target.Equal(b.Target)
 	outcome, err := s.verificationOutcome(ctx, b, changed)
 	if err != nil {
@@ -59,6 +64,13 @@ func (s *Service) finishVerification(ctx context.Context, b domain.EvaluationBat
 	err = s.store.Transact(ctx, func(tx ports.StateTx) error {
 		current, step, err := activeBatch(ctx, tx, b.ID)
 		if err != nil {
+			return err
+		}
+		plan, err := tx.ReadPlan(ctx, b.RunID, b.PlanRevision)
+		if err != nil {
+			return err
+		}
+		if err := batchPlanningContext(ctx, tx, step, plan.Plan, b); err != nil {
 			return err
 		}
 		if current.Version != b.Version {

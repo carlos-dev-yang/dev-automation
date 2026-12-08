@@ -39,7 +39,9 @@ Frame/Blueprint는 고정 native 검사만, Gate 0는 설정된 독립 검토, S
 
 Frame의 최초 typed 계약은 `frame-v1`이다. `run_id`, `plan_revision`, `goals`, `acceptance_criteria`, `constraints`, `unresolved_decisions`를 보관한다. `harness.frame` native 검사는 identity·비어 있지 않은 목표/인수 조건·미결 결정 없음과 크기 제한만 확인한다. 내용의 적절성이나 사용자 승인을 추론하지 않는다. 미결 사항은 plan worker의 needs_decision 경로로 보내고, Frame 인수는 Blueprint 작성의 입력 준비일 뿐이다.
 
-Blueprint 작성 입력에는 앞선 accepted plan Step의 `PlanningContext`(후보와 고정 본문 ref)를 연결한다. 같은 Run/revision·완료된 PASS batch·원래 producer 종료/회수·workspace를 확인하고 본문 증거를 검증한 뒤 claim한다. 공개 본문을 구조화된 진행 요약에 넣으며 이전 에이전트 대화나 평가자 비공개 입력을 넘기지 않는다. immutable input 복원과 후보 수집/저장에서도 같은 planning context를 확인한다. 이 입력 연결은 Gate 0의 최종 검토에 필요한 Frame/Blueprint 범위 연결을 자동 충족했다고 보지 않는다.
+Blueprint 작성 입력에는 앞선 accepted plan Step의 `PlanningContext`(후보와 고정 본문 ref)를 연결한다. 같은 Run/revision·완료된 PASS batch·원래 producer 종료/회수·workspace를 확인하고 본문 증거를 검증한 뒤 claim한다. 공개 본문을 구조화된 진행 요약에 넣으며 이전 에이전트 대화나 평가자 비공개 입력을 넘기지 않는다. immutable input 복원과 후보 수집/저장에서도 같은 planning context를 확인한다. Gate 0는 Blueprint의 인수 batch에 기록된 동일 Frame을 함께 평가한다. 검증 batch의 `planning_context`를 고정하고 평가자 발급 및 최종 인수 tx에서 출처를 다시 대조한다. Frame의 본문 유실·출처 변경은 추가 평가자 발급 또는 최종 인수를 막는다. 이 연결은 의미 품질이나 Blueprint 승인을 대신하지 않는다.
+
+artifact 평가 입력에는 현재 대상 본문 `target_body`도 고정한다. Frame·Blueprint의 공개 본문을 acceptance summary에 함께 제공하고 입력 복원 시 두 본문 증거를 검증한다. 보고서에 본문이 들어 있을 것이라고 추정하거나 참조 ID만으로 내용 검토를 완료했다고 보지 않는다. 기존 평가자 세션·다른 역할의 draft 평가는 전달하지 않는다.
 
 ```text
 Blueprint:

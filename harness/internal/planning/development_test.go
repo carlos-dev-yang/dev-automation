@@ -86,6 +86,28 @@ func TestDevelopmentCompilerFreezesPlanningPhaseAndPreservesStagePolicies(t *tes
 	if !bytes.Contains(loaded.Prompt, []byte("frame-v1")) || !bytes.Contains(loaded.Prompt, []byte("acceptance_criteria")) || !bytes.Contains(loaded.Prompt, []byte("trusted-full")) {
 		t.Fatal("planner lacks output schema or approved check catalog")
 	}
+
+	frameBody := save(t, store, map[string]string{"acceptance_criteria": "Frame requires bounded retry"})
+	blueprintBody := save(t, store, map[string]string{"slices": "Blueprint proposes retry loop"})
+	frameContext := &domain.PlanningContext{Body: frameBody, Candidate: domain.Candidate{StepID: "frame", AttemptID: "frame-attempt", PlanRevision: run.PlanRevision, Generation: 1, Manifest: frameBody, Report: frameBody, Target: domain.Target{Kind: domain.TargetArtifact, Artifact: &domain.ArtifactTarget{ID: frameBody.ID, ContentHash: frameBody.Hash}}}}
+	target := domain.Target{Kind: domain.TargetArtifact, Artifact: &domain.ArtifactTarget{ID: blueprintBody.ID, ContentHash: blueprintBody.Hash}}
+	scope = domain.InputScope{Run: run, Plan: plan, Step: domain.Step{ID: "gate0", RunID: run.ID, PlanRevision: run.PlanRevision, Ordinal: 2, Spec: plan.Steps[2]}, Role: "plan-reviewer", Purpose: "evaluate", Generation: 1, PlanningContext: frameContext, TargetBody: &blueprintBody, Candidate: &domain.Candidate{StepID: "gate0", PlanRevision: run.PlanRevision, Generation: 1, Target: target, Manifest: blueprintBody, Report: blueprintBody}, Batch: &domain.EvaluationBatch{ID: "gate0-batch", RunID: run.ID, StepID: "gate0", PlanRevision: run.PlanRevision, Generation: 1, ContractHash: plan.ContractHash, Roles: plan.Steps[2].RequiredRoles, Requirements: plan.Steps[2].Requirements, Checks: plan.Steps[2].Checks, Status: "checks", Target: target, PlanningContext: frameContext}}
+	prepared, err = compiler.Prepare(ctx, scope)
+	if err != nil {
+		t.Fatal(err)
+	}
+	loaded, err = contextassembly.LoadStored(ctx, store, prepared.Manifest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if loaded.Manifest.Requested.Mode != "evaluate" || !loaded.Manifest.PlanningContext.Equal(frameContext) || loaded.Manifest.TargetBody == nil || *loaded.Manifest.TargetBody != blueprintBody {
+		t.Fatal(loaded.Manifest)
+	}
+	for _, body := range []string{"Frame requires bounded retry", "Blueprint proposes retry loop"} {
+		if !bytes.Contains(loaded.Prompt, []byte(body)) {
+			t.Fatal("Gate 0 input lost public body", body)
+		}
+	}
 	altered := plan
 	copyBoundary := *plan.BlueprintBoundary
 	copyBoundary.Paths = []string{"outside.go"}

@@ -123,7 +123,7 @@ func (c *Compiler) Prepare(ctx context.Context, scope domain.InputScope) (domain
 	if scope.Batch != nil {
 		binding.BatchID = scope.Batch.ID
 	}
-	request := contextassembly.Request{PlanningContext: scope.PlanningContext, Progress: scope.Progress, Binding: &binding, Contract: contract, Role: scope.Role, Capability: c.capabilities[role.Adapter]}
+	request := contextassembly.Request{TargetBody: scope.TargetBody, PlanningContext: scope.PlanningContext, Progress: scope.Progress, Binding: &binding, Contract: contract, Role: scope.Role, Capability: c.capabilities[role.Adapter]}
 	request.Input, err = c.store.Read(ctx, p.Input)
 	if err != nil {
 		return domain.ReadyInput{}, err
@@ -190,7 +190,7 @@ func (c *Compiler) ValidatePlan(ctx context.Context, run domain.Run, plan domain
 
 func validBatchScope(s domain.InputScope) bool {
 	b := s.Batch
-	return b != nil && b.ID != "" && b.RunID == s.Run.ID && b.StepID == s.Step.ID && b.PlanRevision == s.Run.PlanRevision && b.Generation == s.Generation && b.ContractHash == s.Plan.ContractHash && slices.Contains(b.Roles, s.Role) && reflect.DeepEqual(b.Roles, s.Step.Spec.RequiredRoles) && reflect.DeepEqual(b.Requirements, s.Step.Spec.Requirements) && reflect.DeepEqual(b.Checks, s.Step.Spec.Checks)
+	return b != nil && b.PlanningContext.Equal(s.PlanningContext) && b.ID != "" && b.RunID == s.Run.ID && b.StepID == s.Step.ID && b.PlanRevision == s.Run.PlanRevision && b.Generation == s.Generation && b.ContractHash == s.Plan.ContractHash && slices.Contains(b.Roles, s.Role) && reflect.DeepEqual(b.Roles, s.Step.Spec.RequiredRoles) && reflect.DeepEqual(b.Requirements, s.Step.Spec.Requirements) && reflect.DeepEqual(b.Checks, s.Step.Spec.Checks)
 }
 
 func (p planSnapshot) matchesModelTimeBudget(settings domain.WorkflowSettings) bool {

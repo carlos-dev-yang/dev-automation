@@ -94,6 +94,9 @@ func evaluatorInputScope(ctx context.Context, tx ports.StateTx, id, role string)
 	if err != nil {
 		return scope, err
 	}
+	if !scope.PlanningContext.Equal(batch.PlanningContext) {
+		return scope, domain.ErrConflict
+	}
 	scope.Batch = &batch
 	candidate, err := tx.ReadCandidate(ctx, step.ID)
 	if err != nil {
@@ -104,6 +107,16 @@ func evaluatorInputScope(ctx context.Context, tx ports.StateTx, id, role string)
 	}
 	if err := evaluatorCandidateSource(ctx, tx, step, candidate); err != nil {
 		return scope, err
+	}
+	if candidate.Target.Kind == domain.TargetArtifact {
+		body, err := tx.ReadArtifact(ctx, candidate.Target.Artifact.ID)
+		if err != nil {
+			return scope, err
+		}
+		if body.Hash != candidate.Target.Artifact.ContentHash {
+			return scope, domain.ErrEvidenceUnavailable
+		}
+		scope.TargetBody = &body
 	}
 	scope.Candidate = &candidate
 	return scope, nil
@@ -145,6 +158,11 @@ func (s *Service) prepareEvaluatorInputs(ctx context.Context, batch domain.Evalu
 func (s *Service) prepareScopedInput(ctx context.Context, scope domain.InputScope) (domain.ReadyInput, error) {
 	bounded, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
+	if scope.TargetBody != nil {
+		if err := s.verifyEvidence(bounded, *scope.TargetBody); err != nil {
+			return domain.ReadyInput{}, err
+		}
+	}
 	if scope.PlanningContext != nil {
 		if err := s.verifyCandidateEvidence(bounded, scope.PlanningContext.Candidate); err != nil {
 			return domain.ReadyInput{}, err

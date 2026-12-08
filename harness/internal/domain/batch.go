@@ -33,22 +33,23 @@ type EvaluationMember struct {
 	Report    ArtifactRef `json:"report"`
 }
 type EvaluationBatch struct {
-	SourceChanged bool               `json:"source_changed"`
-	ID            string             `json:"id"`
-	RunID         RunID              `json:"run_id"`
-	StepID        StepID             `json:"step_id"`
-	PlanRevision  int64              `json:"plan_revision"`
-	Generation    int64              `json:"generation"`
-	Version       int64              `json:"version"`
-	Status        string             `json:"status"`
-	Target        Target             `json:"target"`
-	ContractHash  string             `json:"contract_hash"`
-	Roles         []string           `json:"roles"`
-	Requirements  []string           `json:"requirements"`
-	Checks        []CheckSpec        `json:"checks"`
-	CheckResults  []CheckResult      `json:"check_results"`
-	Members       []EvaluationMember `json:"members"`
-	Result        EvaluationResult   `json:"result"`
+	PlanningContext *PlanningContext   `json:"planning_context,omitempty"`
+	SourceChanged   bool               `json:"source_changed"`
+	ID              string             `json:"id"`
+	RunID           RunID              `json:"run_id"`
+	StepID          StepID             `json:"step_id"`
+	PlanRevision    int64              `json:"plan_revision"`
+	Generation      int64              `json:"generation"`
+	Version         int64              `json:"version"`
+	Status          string             `json:"status"`
+	Target          Target             `json:"target"`
+	ContractHash    string             `json:"contract_hash"`
+	Roles           []string           `json:"roles"`
+	Requirements    []string           `json:"requirements"`
+	Checks          []CheckSpec        `json:"checks"`
+	CheckResults    []CheckResult      `json:"check_results"`
+	Members         []EvaluationMember `json:"members"`
+	Result          EvaluationResult   `json:"result"`
 }
 
 func (b EvaluationBatch) CheckOutcome() (EvaluationResult, bool) {

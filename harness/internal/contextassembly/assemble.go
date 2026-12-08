@@ -25,6 +25,7 @@ type Summary struct {
 	Text []byte
 }
 type Request struct {
+	TargetBody      *domain.ArtifactRef
 	PlanningContext *domain.PlanningContext
 	Progress        *domain.Candidate
 	Binding         *domain.ExecutionBinding
@@ -102,11 +103,8 @@ func validateRequest(r Request) (domain.RolePolicy, error) {
 	if (p.Mode == "evaluate" && r.Target == nil) || (r.Target != nil && !r.Target.Valid()) {
 		return p, domain.ErrInvalidRequest
 	}
-	if r.PlanningContext != nil && (p.Mode != "plan" || !r.PlanningContext.ValidFor(r.Binding)) {
-		return p, domain.ErrConflict
-	}
-	if !validProgress(r.Progress, r.Binding) {
-		return p, domain.ErrConflict
+	if err := validateInputReferences(r, p); err != nil {
+		return p, err
 	}
 	if r.Summary != nil {
 		if !slices.Contains([]string{"progress", "decision", "failure", "acceptance"}, r.Summary.Kind) || (p.Mode == "evaluate" && r.Summary.Kind != "acceptance") {
@@ -143,7 +141,7 @@ func Assemble(r Request) (PreparedInput, error) {
 	if err != nil {
 		return result, err
 	}
-	manifest := domain.ExecutionInputManifest{PlanningContext: r.PlanningContext, Progress: r.Progress, Source: r.Contract.Source.Clone(), SchemaVersion: "v2", AssemblerVersion: assemblerVersion, Template: contentRef([]byte(inputTemplate)), Contract: contentRef(contract), UserInput: r.Contract.Input, BundleID: r.Bundle.ID, Target: r.Target, Requested: policy, AdapterVersion: r.Capability.Version}
+	manifest := domain.ExecutionInputManifest{TargetBody: r.TargetBody, PlanningContext: r.PlanningContext, Progress: r.Progress, Source: r.Contract.Source.Clone(), SchemaVersion: "v2", AssemblerVersion: assemblerVersion, Template: contentRef([]byte(inputTemplate)), Contract: contentRef(contract), UserInput: r.Contract.Input, BundleID: r.Bundle.ID, Target: r.Target, Requested: policy, AdapterVersion: r.Capability.Version}
 	if r.Binding != nil {
 		binding := *r.Binding
 		manifest.Binding = &binding
@@ -234,4 +232,18 @@ func validProgress(p *domain.Candidate, binding *domain.ExecutionBinding) bool {
 		return true
 	}
 	return binding != nil && p.StepID != "" && p.StepID != binding.StepID && p.AttemptID != "" && p.PlanRevision == binding.PlanRevision && p.Generation > 0 && p.Target.Valid() && p.Target.Kind == domain.TargetCommit && p.Manifest.Valid() && p.Report.Valid()
+}
+
+func validateInputReferences(r Request, p domain.RolePolicy) error {
+	if r.TargetBody != nil && (!r.TargetBody.Valid() || r.Target == nil || r.Target.Kind != domain.TargetArtifact || r.Target.Artifact.ID != r.TargetBody.ID || r.Target.Artifact.ContentHash != r.TargetBody.Hash) {
+		return domain.ErrConflict
+	}
+	if r.PlanningContext != nil && ((p.Mode != "plan" && p.Mode != "evaluate") || !r.PlanningContext.ValidFor(r.Binding)) {
+		return domain.ErrConflict
+	}
+	if !validProgress(r.Progress, r.Binding) {
+		return domain.ErrConflict
+	}
+
+	return nil
 }

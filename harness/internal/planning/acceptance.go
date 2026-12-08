@@ -19,11 +19,27 @@ func (c *Compiler) acceptanceSummary(ctx context.Context, scope domain.InputScop
 		return nil, domain.ErrConflict
 	}
 	summary := struct {
-		Candidate domain.Candidate       `json:"candidate"`
-		Checks    []domain.CheckResult   `json:"checks"`
-		Evidence  []verificationEvidence `json:"evidence"`
-	}{Candidate: *candidate, Checks: b.CheckResults, Evidence: []verificationEvidence{}}
-	for _, ref := range []domain.ArtifactRef{candidate.Manifest, candidate.Report} {
+		PlanningContext *domain.PlanningContext `json:"planning_context,omitempty"`
+		Candidate       domain.Candidate        `json:"candidate"`
+		Checks          []domain.CheckResult    `json:"checks"`
+		Evidence        []verificationEvidence  `json:"evidence"`
+	}{PlanningContext: scope.PlanningContext, Candidate: *candidate, Checks: b.CheckResults, Evidence: []verificationEvidence{}}
+	refs := []domain.ArtifactRef{candidate.Manifest, candidate.Report}
+	if scope.PlanningContext != nil {
+		refs = append(refs, scope.PlanningContext.Body)
+	}
+	if candidate.Target.Kind == domain.TargetArtifact {
+		if scope.TargetBody == nil || scope.TargetBody.ID != candidate.Target.Artifact.ID || scope.TargetBody.Hash != candidate.Target.Artifact.ContentHash {
+			return nil, domain.ErrConflict
+		}
+		refs = append(refs, *scope.TargetBody)
+	}
+	seen := map[string]bool{}
+	for _, ref := range refs {
+		if seen[ref.ID] {
+			continue
+		}
+		seen[ref.ID] = true
 		raw, err := c.store.Read(ctx, ref)
 		if err != nil {
 			return nil, err

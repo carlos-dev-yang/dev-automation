@@ -6,6 +6,7 @@ import (
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/adapters/evidencefs"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/domain"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/kernel"
+	"github.com/carlos-dev-yang/dev-automation/harness/internal/ports"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -15,11 +16,12 @@ import (
 func TestAcceptedFrameSuppliesFixedBodyToBlueprintInput(t *testing.T) {
 	ctx := context.Background()
 	spec := artifactcheck.FrameSpec()
-	specs := []domain.StepSpec{{Name: "frame", Kind: domain.StepPlan, Role: "planner", WorkspaceID: "w", TimeoutMillis: 1000, Checks: []domain.CheckSpec{spec}}, {Name: "blueprint", Kind: domain.StepPlan, Role: "planner", WorkspaceID: "w", TimeoutMillis: 1000, Checks: []domain.CheckSpec{artifactcheck.BlueprintSpec()}}}
+	full := domain.CheckSpec{ID: "full", Version: "1", Command: "go", DefinitionHash: "approved", Required: true, TimeoutMillis: 1000}
+	specs := []domain.StepSpec{{Name: "frame", Kind: domain.StepPlan, Role: "planner", WorkspaceID: "w", TimeoutMillis: 1000, Checks: []domain.CheckSpec{spec}}, {Name: "blueprint", Kind: domain.StepPlan, Role: "planner", WorkspaceID: "w", TimeoutMillis: 1000, Checks: []domain.CheckSpec{artifactcheck.BlueprintSpec()}}, {Name: "gate0", Kind: domain.StepGate, Role: "planner", WorkspaceID: "w", TimeoutMillis: 1000, RequiredRoles: []string{"a"}}}
 	state, _, run := plannedRunWithSteps(t, specs, func(run domain.Run, plan *domain.Plan) {
 		plan.Workflow = "dev-feature"
 		plan.Phase = "planning"
-		plan.BlueprintBoundary = &domain.BlueprintBoundary{RunID: run.ID, PlanRevision: run.PlanRevision, Paths: []string{"a.go"}, Checks: []domain.CheckSpec{}, MaxRecoveryAttempts: 1}
+		plan.BlueprintBoundary = &domain.BlueprintBoundary{RunID: run.ID, PlanRevision: run.PlanRevision, Paths: []string{"a.go"}, Checks: []domain.CheckSpec{full}, MaxRecoveryAttempts: 1}
 	})
 	root := t.TempDir()
 	fs, err := evidencefs.Open(root)
@@ -85,7 +87,12 @@ func TestAcceptedFrameSuppliesFixedBodyToBlueprintInput(t *testing.T) {
 	if err != nil || len(attempts) != 2 {
 		t.Fatal("Frame check allocated AI or failed evidence spent budget", attempts, err)
 	}
-	proposal := evidence(t, fs, "blueprint proposal")
+	blueprint := domain.Blueprint{SchemaVersion: "blueprint-v1", RunID: run.ID, PlanRevision: run.PlanRevision, Goals: []string{"build a"}, NonGoals: []string{}, AcceptanceRequirements: []domain.BlueprintRequirement{{ID: "VR-1", Expectation: "a satisfies input/output case", EvidenceKind: "review"}}, Slices: []domain.BlueprintSlice{{ID: "a", Goal: "build a", Paths: []string{"a.go"}, DependsOn: []string{}, VRIDs: []string{"VR-1"}, DoneConditions: []domain.BlueprintCondition{{VRID: "VR-1", Expectation: "a satisfies input/output case", Checks: []string{}}}, FastChecks: []string{}}}, CheckpointGroups: []domain.BlueprintCheckpoint{}, FullChecks: []string{"full"}, FinalReviewScope: []string{"VR-1"}, UnresolvedDecisions: []string{}}
+	proposalRaw, err := domain.EncodeStrict(blueprint)
+	if err != nil {
+		t.Fatal(err)
+	}
+	proposal := evidence(t, fs, string(proposalRaw))
 	observed := domain.CandidateObservation{Body: proposal, Target: domain.Target{Kind: domain.TargetArtifact, Artifact: &domain.ArtifactTarget{ID: proposal.ID, ContentHash: proposal.Hash}}, Manifest: envelope, Report: envelope, OwnershipKnown: true}
 	if err := svc.CaptureCandidate(ctx, second.ID, observed); err == nil {
 		t.Fatal("planning input context omitted at capture")
@@ -94,5 +101,86 @@ func TestAcceptedFrameSuppliesFixedBodyToBlueprintInput(t *testing.T) {
 	if err := svc.CaptureCandidate(ctx, second.ID, observed); err != nil {
 		t.Fatal(err)
 	}
-
+	blueprintBatch, err := svc.BeginVerification(ctx, ids[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := checks.Execute(ctx, blueprintBatch.ID, artifactcheck.BlueprintSpec().ID); err != nil {
+		t.Fatal(err)
+	}
+	verifier := kernel.NewVerificationDriver(svc, checks, nil)
+	if err := verifier.Advance(ctx, blueprintBatch.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.AdvancePlan(ctx, run.ID); err != nil {
+		t.Fatal(err)
+	}
+	ids, _ = state.FindActionCandidates(ctx, 10)
+	changedBeforeGate := accepted
+	changedBeforeGate.Report = proposal
+	if err := state.Transact(ctx, func(tx ports.StateTx) error { return tx.PutCandidate(ctx, changedBeforeGate) }); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.BeginVerification(ctx, ids[0]); err == nil {
+		t.Fatal("Gate 0 adopted a Frame different from the Blueprint input")
+	}
+	if err := state.Transact(ctx, func(tx ports.StateTx) error { return tx.PutCandidate(ctx, accepted) }); err != nil {
+		t.Fatal(err)
+	}
+	gate, err := svc.BeginVerification(ctx, ids[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !gate.PlanningContext.Equal(got) {
+		t.Fatal("Gate 0 did not freeze the accepted Frame", gate)
+	}
+	if err := os.Remove(filepath.Join(root, "objects", body.Hash)); err != nil {
+		t.Fatal(err)
+	}
+	if err := verifier.Advance(ctx, gate.ID); err == nil {
+		t.Fatal("missing Frame issued Gate 0 evaluator")
+	}
+	blocked, _ := state.ReadBatch(ctx, gate.ID)
+	if len(blocked.Members) != 0 {
+		t.Fatal("missing evidence spent model calls", blocked)
+	}
+	evidence(t, fs, string(raw))
+	if err := verifier.Advance(ctx, gate.ID); err != nil {
+		t.Fatal(err)
+	}
+	review := inputs.scopes[len(inputs.scopes)-1]
+	if review.Purpose != "evaluate" || !review.PlanningContext.Equal(got) || !review.Candidate.Target.Equal(observed.Target) {
+		t.Fatal("review lost Frame or Blueprint", review)
+	}
+	gate, _ = state.ReadBatch(ctx, gate.ID)
+	collectArtifactReviewer(t, state, svc, fs, gate, envelope)
+	changedFrame := accepted
+	changedFrame.Report = proposal
+	if err := state.Transact(ctx, func(tx ports.StateTx) error { return tx.PutCandidate(ctx, changedFrame) }); err != nil {
+		t.Fatal(err)
+	}
+	if err := verifier.Advance(ctx, gate.ID); err == nil {
+		t.Fatal("Frame provenance changed after review but gate passed")
+	}
+	if err := state.Transact(ctx, func(tx ports.StateTx) error { return tx.PutCandidate(ctx, accepted) }); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(filepath.Join(root, "objects", body.Hash)); err != nil {
+		t.Fatal(err)
+	}
+	if err := verifier.Advance(ctx, gate.ID); err == nil {
+		t.Fatal("Gate 0 accepted missing Frame after review")
+	}
+	evidence(t, fs, string(raw))
+	if err := verifier.Advance(ctx, gate.ID); err != nil {
+		t.Fatal(err)
+	}
+	gate, _ = state.ReadBatch(ctx, gate.ID)
+	if gate.Status != "finished" || gate.Result.Result != domain.Pass {
+		t.Fatal(gate)
+	}
+	attempts, err = state.Attempts(ctx, run.ID)
+	if err != nil || len(attempts) != 3 {
+		t.Fatal("gate created a worker or missing evidence spent attempts", attempts, err)
+	}
 }

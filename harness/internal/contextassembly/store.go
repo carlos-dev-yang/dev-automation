@@ -27,6 +27,11 @@ func verifySources(ctx context.Context, store ports.EvidenceStore, contract doma
 	return nil
 }
 func Persist(ctx context.Context, store ports.EvidenceStore, request Request) (domain.ArtifactRef, error) {
+	if request.TargetBody != nil {
+		if err := store.Verify(ctx, *request.TargetBody); err != nil {
+			return domain.ArtifactRef{}, err
+		}
+	}
 	if err := verifyProgress(ctx, store, request.Progress); err != nil {
 		return domain.ArtifactRef{}, err
 	}
@@ -111,7 +116,12 @@ func Load(ctx context.Context, store ports.EvidenceStore, ref domain.ArtifactRef
 	return prepared, nil
 }
 func loadRequest(ctx context.Context, store ports.EvidenceStore, m domain.ExecutionInputManifest, cap domain.ExecutorCapability) (Request, error) {
-	request := Request{PlanningContext: m.PlanningContext, Progress: m.Progress, Binding: m.Binding, Role: m.Requested.Role, Capability: cap, Target: m.Target}
+	request := Request{TargetBody: m.TargetBody, PlanningContext: m.PlanningContext, Progress: m.Progress, Binding: m.Binding, Role: m.Requested.Role, Capability: cap, Target: m.Target}
+	if m.TargetBody != nil {
+		if err := store.Verify(ctx, *m.TargetBody); err != nil {
+			return request, err
+		}
+	}
 	if err := verifyProgress(ctx, store, m.Progress); err != nil {
 		return request, err
 	}

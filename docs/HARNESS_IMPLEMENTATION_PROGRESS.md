@@ -833,3 +833,11 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - 실제 조립 입력 테스트에서 작성자가 출력 schema와 승인 검사 목록을 받지 못하는 Red도 발견했다. planning_task에 본문 schema·boundary·제안/결정 지침을 추가해 Green. JSON Schema는 문자열로 인코딩하여 표준 camelCase 키 때문에 기존 wire 엄격성을 완화하지 않았다. schema와 native 핵심 예제의 일치·임의 approved 필드 거부도 검사했다.
 - I08에 승인 출처를 구체화했다. within_scope는 설정으로 위임된 경계 내 독립 Gate0 PASS에 근거한 정책 승인, owner는 고정 후보의 사용자 승인이다. 모든 요청에 무조건 사람 승인을 추가하지 않으며 설정 누락도 승인으로 간주하지 않는다. owner의 AI 생략 경로는 native gate를 유지하고, 실제 승인/실행 revision 활성화는 후속이다.
 - planning/workflow/domain 및 관련 integration race·lint 통과. 남은 연결: Gate0의 Frame+Blueprint 평가 입력, 승인 원장·예산 보존형 실행 revision, Slice/영역/final 생성, gate 실패/국소 복구, 실제 daemon/provider 시나리오. 이 compiler 단위만으로 dev-feature 인수를 주장하지 않는다.
+
+
+### P3-H: Gate 0의 Frame/Blueprint 동시 검토 입력
+
+- 계획 compiler `e5c7cf5` 독립 리뷰에서 추가 핵심 계약 위반 없음. Gate 0 context API 부재 및 공개 본문 누락 Red→Green. 기존 고정 artifact 검증/평가 경로를 확장했고 별도 worker나 AI 검사를 추가하지 않았다.
+- 실제 SQLite/evidencefs에서 Frame→Blueprint native PASS→Gate 0 평가 1회→인수를 연결한다. Blueprint가 사용한 Frame을 batch에 고정하고 Gate 0에서도 같은 출처를 요구한다. Gate 시작 전 Frame 출처 변경이 기존 코드에서 수용되는 반례도 Red→Green으로 교정했다. 평가 발급 전/후 본문 유실과 평가 후 출처 변경은 인수를 막으며 복원 후 동일 batch로 회복한다. 총 planner 2회+평가 1회다.
+- artifact 현재 본문 target_body와 공개 planning_context를 입력 manifest에 보존하고 복원 시 증거를 확인한다. production compiler/ContextAssembler 시나리오에서 실제 Frame·Blueprint 본문이 평가 prompt에 함께 들어가는 것을 확인했다. 다른 평가자의 대화는 전달하지 않는다. 검증 batch의 optional JSON 확장이며 별도 DB 원장은 만들지 않는다.
+- 영향 integration/planning/contextassembly/domain race와 lint·단계 hook으로 검증한다. 합성 계획과 실제 저장/기계 검사·입력 조립에 대한 검증이며 실제 AI 의미 평가나 청사진 승인/실행 활성화 인수는 아직 아니다. 다음은 승인된 Blueprint의 실행 계약 확장 및 예산 보존형 revision 전환이다.

@@ -55,6 +55,10 @@ func (s *Service) BeginVerification(ctx context.Context, id domain.StepID) (doma
 			return err
 		}
 		batch = domain.EvaluationBatch{ID: bid, RunID: x.run.ID, StepID: id, PlanRevision: x.run.PlanRevision, Generation: x.attempt.Generation, Version: 1, Status: "checks", Target: candidate.Target, ContractHash: plan.Plan.ContractHash, Roles: x.step.Spec.RequiredRoles, Requirements: x.step.Spec.Requirements, Checks: x.step.Spec.Checks, CheckResults: []domain.CheckResult{}, Members: []domain.EvaluationMember{}}
+		batch.PlanningContext, err = planningContext(ctx, tx, domain.InputScope{Step: x.step, Plan: plan.Plan, Purpose: "evaluate"})
+		if err != nil {
+			return err
+		}
 		if err := tx.InsertBatch(ctx, batch); err != nil {
 			return err
 		}

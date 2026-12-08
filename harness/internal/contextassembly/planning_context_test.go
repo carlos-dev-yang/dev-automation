@@ -38,6 +38,21 @@ func TestPlanningInputFreezesAcceptedBodyAndRejectsMissingOrForeignContext(t *te
 	if err != nil || !reflect.DeepEqual(loaded.Manifest.PlanningContext, &public) {
 		t.Fatal(loaded.Manifest, err)
 	}
+	request.Contract.Roles[0].Mode = "evaluate"
+	request.Contract.Roles[0].ReportSchema = "evaluation-v2"
+	request.Capability.ReportSchemas = []string{"evaluation-v2"}
+	request.Binding.Purpose = "evaluate"
+	request.Binding.BatchID = "gate0-batch"
+	request.Target = &public.Candidate.Target
+	request.TargetBody = &body
+	evalRef, err := contextassembly.Persist(ctx, store, request)
+	if err != nil {
+		t.Fatal("public Frame unavailable to independent evaluator", err)
+	}
+	evaluated, err := contextassembly.LoadStored(ctx, store, evalRef)
+	if err != nil || evaluated.Manifest.TargetBody == nil || *evaluated.Manifest.TargetBody != body || !evaluated.Manifest.PlanningContext.Equal(&public) {
+		t.Fatal(evaluated.Manifest, err)
+	}
 	foreign := public
 	foreign.Candidate.PlanRevision = 2
 	request.PlanningContext = &foreign

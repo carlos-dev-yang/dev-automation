@@ -3,6 +3,7 @@ package domain
 // InputScope is a read snapshot for preparing input outside the execution-claim
 // transaction. Versions and reservation identity are rechecked before allocation.
 type InputScope struct {
+	TargetBody      *ArtifactRef
 	PlanningContext *PlanningContext
 	Source          *SourceBinding
 	Run             Run
@@ -21,7 +22,7 @@ type InputScope struct {
 }
 
 func (a InputScope) SameAuthority(b InputScope) bool {
-	if !a.PlanningContext.Equal(b.PlanningContext) || !a.Source.Equal(b.Source) || a.Run.ID != b.Run.ID || a.Run.Version != b.Run.Version || a.Step.ID != b.Step.ID || a.Step.Version != b.Step.Version || a.Run.PlanRevision != b.Run.PlanRevision || a.Workspace != b.Workspace || a.Generation != b.Generation || a.Role != b.Role || a.Purpose != b.Purpose {
+	if !sameArtifactRef(a.TargetBody, b.TargetBody) || !a.PlanningContext.Equal(b.PlanningContext) || !a.Source.Equal(b.Source) || a.Run.ID != b.Run.ID || a.Run.Version != b.Run.Version || a.Step.ID != b.Step.ID || a.Step.Version != b.Step.Version || a.Run.PlanRevision != b.Run.PlanRevision || a.Workspace != b.Workspace || a.Generation != b.Generation || a.Role != b.Role || a.Purpose != b.Purpose {
 		return false
 	}
 	return sameBatchAuthority(a.Batch, b.Batch) && sameBatchAuthority(a.PreviousBatch, b.PreviousBatch) && sameCandidateAuthority(a.Candidate, b.Candidate) && sameCandidateAuthority(a.Progress, b.Progress)
@@ -39,4 +40,11 @@ func sameBatchAuthority(a, b *EvaluationBatch) bool {
 		return a == nil && b == nil
 	}
 	return a.ID == b.ID && a.Version == b.Version && a.Target.Equal(b.Target)
+}
+
+func sameArtifactRef(a, b *ArtifactRef) bool {
+	if a == nil || b == nil {
+		return a == nil && b == nil
+	}
+	return *a == *b
 }
