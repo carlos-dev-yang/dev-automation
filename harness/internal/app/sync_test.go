@@ -1,0 +1,108 @@
+//go:build darwin
+
+package app
+
+import (
+	"context"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/carlos-dev-yang/dev-automation/harness/internal/api"
+	"github.com/carlos-dev-yang/dev-automation/harness/internal/domain"
+	"github.com/carlos-dev-yang/dev-automation/harness/internal/kernel"
+	"github.com/carlos-dev-yang/dev-automation/harness/internal/protocol"
+)
+
+func TestDaemonSyncsOnlyExplicitValidatedCandidate(t *testing.T) {
+	runAutomaticScenario(t, "quick-document", false, false, false, true)
+}
+func assertRemoteSyncHTTP(t *testing.T, ctx context.Context, runtime *daemonRuntime, client *protocol.Client, repo string, result kernel.ValidatedResult) {
+	t.Helper()
+	git := func(args ...string) string {
+		t.Helper()
+		cmd := exec.CommandContext(ctx, "/usr/bin/git", args...)
+		cmd.Dir = repo
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatal(string(out), err)
+		}
+		return strings.TrimSpace(string(out))
+	}
+	base := git("rev-parse", "refs/heads/stable")
+	remote := filepath.Join(t.TempDir(), "remote.git")
+	git("init", "--bare", remote)
+	registration := domain.SyncRemoteRegistration{ID: "origin", ProjectID: "project", Endpoint: remote, StableRef: "refs/heads/main"}
+	registered, err := client.Admin(ctx, "register-sync-remote", api.AdminRequest{SchemaVersion: "v2", SyncRemote: &registration})
+	if err != nil || registered.Error != nil {
+		t.Fatal(registered, err)
+	}
+	run, err := runtime.store.ReadRun(ctx, result.RunID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ref := "refs/heads/codex/" + string(run.ID)
+	oid := result.Candidate.Target.Commit.OID
+	// Simulate unrelated later work after the verified Run has retired its worktree.
+	later := git("-c", "commit.gpgsign=false", "commit-tree", oid+"^{tree}", "-p", oid, "-m", "unreviewed later commit")
+	git("update-ref", ref, later, oid)
+	command := domain.SyncCommand{CommandID: "push-approved", ExpectedRunVersion: run.Version, RemoteID: "origin", CandidateOID: oid, Reason: "approve work branch push"}
+	req := api.ControlRequest{SchemaVersion: "v2", RunID: run.ID, Sync: &command}
+	response, err := client.Control(ctx, "sync", req)
+	if err != nil || response.Error != nil {
+		t.Fatal(response, err)
+	}
+	for {
+		response, err = client.Control(ctx, "sync_status", api.ControlRequest{SchemaVersion: "v2", RunID: run.ID})
+		if err != nil || response.Error != nil {
+			t.Fatal(response, err)
+		}
+		var record domain.SyncRecord
+		decodeResult(t, response, &record)
+		if record.Status == "succeeded" {
+			if !record.Observation.Exists || record.Observation.OID != oid || record.TargetRef != ref || record.BatchID != result.Verification.ID || record.ObservedAt == 0 {
+				t.Fatal("wrong sync binding", record)
+			}
+			break
+		}
+		if record.Status != "pending" && record.Status != "executing" {
+			t.Fatal("sync did not complete", record)
+		}
+		select {
+		case <-ctx.Done():
+			t.Fatal(ctx.Err())
+		case <-time.After(10 * time.Millisecond):
+		}
+	}
+	if got := git("--git-dir="+remote, "for-each-ref", "--format=%(refname) %(objectname)"); got != ref+" "+oid {
+		t.Fatal("wrong remote refs", got)
+	}
+	if git("rev-parse", "HEAD") != base || git("rev-parse", "refs/heads/stable") != base || git("rev-parse", ref) != later {
+		t.Fatal("sync rewrote local branch or stable checkout")
+	}
+	response, err = client.Control(ctx, "sync", req)
+	if err != nil || response.Error != nil {
+		t.Fatal(response, err)
+	}
+	events, err := runtime.store.Events(ctx, run.ID, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	requested, sent, completed := 0, 0, 0
+	for _, event := range events {
+		switch event.Kind {
+		case "sync.requested":
+			requested++
+		case "sync.executing":
+			sent++
+		case "sync.succeeded":
+			completed++
+		}
+	}
+	current, _ := runtime.store.ReadRun(ctx, run.ID)
+	if requested != 1 || sent != 1 || completed != 1 || current.Version != run.Version || current.Status != domain.RunDone || current.Request.Goal != domain.GoalValidated {
+		t.Fatal("replay duplicated action or rewrote goal", current, requested, sent, completed)
+	}
+}

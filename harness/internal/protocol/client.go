@@ -47,7 +47,7 @@ func (c *Client) Invoke(ctx context.Context, command string, request api.Request
 	return response, err
 }
 func (c *Client) Control(ctx context.Context, action string, request api.ControlRequest) (api.Response, error) {
-	if !slices.Contains([]string{"status", "cancel", "answer", "grant_budget", "resume_budget", "retry_cleanup", "retry_recovery", "integrate_local", "integration_status", "cancel_integration", "blueprint_review", "approve_blueprint"}, action) {
+	if !slices.Contains([]string{"status", "cancel", "answer", "sync", "sync_status", "cancel_sync", "grant_budget", "resume_budget", "retry_cleanup", "retry_recovery", "integrate_local", "integration_status", "cancel_integration", "blueprint_review", "approve_blueprint"}, action) {
 		return api.Response{}, domain.ErrUnsupported
 	}
 	return c.call(ctx, "/v1/run/"+action, request)
@@ -88,7 +88,7 @@ func (c *Client) call(ctx context.Context, path string, body any) (result api.Re
 }
 
 func (c *Client) Admin(ctx context.Context, action string, request api.AdminRequest) (api.Response, error) {
-	if !slices.Contains([]string{"register-project", "activate", "import-skills", "import-settings"}, action) {
+	if !slices.Contains([]string{"register-project", "register-sync-remote", "activate", "import-skills", "import-settings"}, action) {
 		return api.Response{}, domain.ErrUnsupported
 	}
 	return c.call(ctx, "/v1/admin/"+action, request)

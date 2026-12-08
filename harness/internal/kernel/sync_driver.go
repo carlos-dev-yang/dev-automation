@@ -144,3 +144,20 @@ func (d *SyncDriver) record(ctx context.Context, e domain.Effect, r domain.SyncR
 		return saveSync(ctx, tx, stored, current, d.service.now().UTC().UnixMilli())
 	})
 }
+
+func (d *SyncDriver) settled(ctx context.Context, id domain.RunID) (bool, error) {
+	settled := false
+	err := d.service.store.Transact(ctx, func(tx ports.StateTx) error {
+		r, _, err := readSync(ctx, tx, id)
+		if errors.Is(err, domain.ErrNotFound) {
+			settled = true
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		settled = r.Status == "succeeded" || r.Status == "cancelled" || r.Status == "failed"
+		return nil
+	})
+	return settled, err
+}

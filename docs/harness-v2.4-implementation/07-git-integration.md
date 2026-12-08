@@ -69,7 +69,9 @@ pending -> cancelled (발송 전 취소)
 
 pending의 발송 전 final 후보/증거를 재확인하고 소유자 승인과 불변 등록값·version을 같은 claim tx에서 대조한다. 증거/검증 유실은 failed로 고정해 polling 반복을 막는다. 취소는 pending에만 가능하다. executing/unknown은 재시작 복구에서 읽기만 수행하고 exact tip 확인 시 succeeded, 부재/다른 tip/관측 실패는 unknown으로 남긴다. 정리가 먼저 완료되어도 dispatcher가 미해결 Sync를 찾는다. 전송 결과의 DB 기록 유실도 같은 effect로 재관측한다.
 
-첫 단위의 발송 기회는 Run당 1회이며 failed/unknown에 대한 새 command 덮어쓰기·자동 재전송은 제공하지 않는다. 원격 이력만 포함한 경우의 관계 분석, 유한 재승인/명시 재관측, 최초 접수부터 synced/pr_ready/merged goal, 제공자 credential·PR 정책은 후속 인수다. 상위 공개 명령과 daemon 조립도 별도 인수하며, kernel/port 테스트만으로 실제 원격 운영 지원을 표시하지 않는다.
+첫 단위의 발송 기회는 Run당 1회이며 failed/unknown에 대한 새 command 덮어쓰기·자동 재전송은 제공하지 않는다. 원격 이력만 포함한 경우의 관계 분석, 유한 재승인/명시 재관측, 최초 접수부터 synced/pr_ready/merged goal, 제공자 credential·PR 정책은 후속 인수다.
+
+공개 경로는 `admin register-sync-remote`의 `sync_remote`와 `run sync`의 `sync` payload, `run sync_status`, current Run `version`을 받는 `run cancel_sync`다. 공통 API/HTTP 인증을 사용하고 worker token에는 모두 닫는다. CLI는 같은 HTTP control을 사용한다. daemon은 같은 RunDriver/dispatcher에 SyncDriver를 조립한다. 후처리 complete와 Sync unsettled를 따로 계산해 unknown이 매 polling마다 새로운 복구로 취급되지 않게 한다. 실제 daemon/HTTP/SQLite/OS helper→임시 bare Git의 전송 인수는 네트워크 인증이나 서버 보호 인수를 대신하지 않는다.
 
 한도 내 실패 뒤 `Waiting(sync_failed)`로 통일한다. Verdict는 유지하되 새 작업은 멈춘다. 동기화 확인·재시도는 관리 effect로 수행할 수 있다. 오프라인 계속 진행은 첫 구현에서 제공하지 않는다.
 

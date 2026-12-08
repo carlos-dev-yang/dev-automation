@@ -11,11 +11,12 @@ import (
 )
 
 type AdminRequest struct {
-	SchemaVersion string                      `json:"schema_version"`
-	Project       *domain.ProjectRegistration `json:"project,omitempty"`
-	Activation    *domain.ActivationRequest   `json:"activation,omitempty"`
-	Settings      *domain.SettingsSnapshot    `json:"settings,omitempty"`
-	Skills        []skillset.PackageFile      `json:"skills,omitempty"`
+	SyncRemote    *domain.SyncRemoteRegistration `json:"sync_remote,omitempty"`
+	SchemaVersion string                         `json:"schema_version"`
+	Project       *domain.ProjectRegistration    `json:"project,omitempty"`
+	Activation    *domain.ActivationRequest      `json:"activation,omitempty"`
+	Settings      *domain.SettingsSnapshot       `json:"settings,omitempty"`
+	Skills        []skillset.PackageFile         `json:"skills,omitempty"`
 }
 type ManagedOption func(*Service)
 
@@ -35,19 +36,15 @@ func (s *Service) Admin(ctx context.Context, action string, req AdminRequest, p 
 	if s.adminEvidence == nil {
 		return nil, domain.ErrUnsupported
 	}
-	if req.SchemaVersion != "v2" {
-		return nil, domain.ErrInvalidRequest
-	}
-	count := 0
-	for _, present := range []bool{req.Project != nil, req.Activation != nil, req.Settings != nil, len(req.Skills) > 0} {
-		if present {
-			count++
-		}
-	}
-	if count != 1 {
+	if !validAdminPayload(req) {
 		return nil, domain.ErrInvalidRequest
 	}
 	switch action {
+	case "register-sync-remote":
+		if req.SyncRemote == nil {
+			return nil, domain.ErrInvalidRequest
+		}
+		return s.kernel.RegisterSyncRemote(ctx, p.Actor, *req.SyncRemote)
 	case "register-project":
 		if req.Project == nil || s.workspaceRoot == "" {
 			return nil, domain.ErrInvalidRequest
@@ -97,4 +94,14 @@ func (s *Service) Admin(ctx context.Context, action string, req AdminRequest, p 
 	default:
 		return nil, domain.ErrUnsupported
 	}
+}
+
+func validAdminPayload(req AdminRequest) bool {
+	count := 0
+	for _, present := range []bool{req.SyncRemote != nil, req.Project != nil, req.Activation != nil, req.Settings != nil, len(req.Skills) > 0} {
+		if present {
+			count++
+		}
+	}
+	return req.SchemaVersion == "v2" && count == 1
 }

@@ -81,12 +81,12 @@ func runAutomaticHTTP(t *testing.T, workflow string) {
 }
 func runAutomaticHTTPMode(t *testing.T, workflow string, managedMCP bool, integrate ...bool) {
 	t.Helper()
-	runAutomaticScenario(t, workflow, managedMCP, len(integrate) > 0 && integrate[0], false)
+	runAutomaticScenario(t, workflow, managedMCP, len(integrate) > 0 && integrate[0], false, false)
 }
 func TestDaemonManagedAdvisoryCheckKeepsFormalValidationAndCleansCapture(t *testing.T) {
-	runAutomaticScenario(t, "quick-document", false, false, true)
+	runAutomaticScenario(t, "quick-document", false, false, true, false)
 }
-func runAutomaticScenario(t *testing.T, workflow string, managedMCP, integrate, advisory bool) {
+func runAutomaticScenario(t *testing.T, workflow string, managedMCP, integrate, advisory, remoteSync bool) {
 	t.Helper()
 	config := daemonFixture(t)
 	config.DefaultGrade = "lean"
@@ -309,6 +309,9 @@ func runAutomaticScenario(t *testing.T, workflow string, managedMCP, integrate, 
 		}
 		if integrate {
 			assertLocalIntegrationHTTP(t, ctx, runtime, client, repo, result)
+		}
+		if remoteSync {
+			assertRemoteSyncHTTP(t, ctx, runtime, client, repo, result)
 		}
 		return
 	}

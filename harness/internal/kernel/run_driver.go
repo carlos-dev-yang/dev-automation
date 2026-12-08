@@ -11,6 +11,7 @@ import (
 type RunDrivers struct {
 	// Development is enabled only by a host assembling native plan checks and recovery.
 	Development  bool
+	Sync         *SyncDriver
 	Integration  *LocalIntegrationDriver
 	Planning     *PlanningDriver
 	Verification *VerificationDriver
@@ -244,6 +245,16 @@ func (d *RunDriver) recoverChecks(ctx context.Context, id domain.RunID) (bool, e
 }
 
 func (d *RunDriver) advanceTerminal(ctx context.Context, id domain.RunID, recovering bool) (bool, error) {
+	if d.drivers.Sync != nil {
+		if recovering {
+			if err := d.drivers.Sync.Advance(ctx, id, true); err != nil {
+				return false, err
+			}
+		}
+		if err := d.drivers.Sync.Advance(ctx, id, false); err != nil {
+			return false, err
+		}
+	}
 	if d.drivers.Integration != nil {
 		if recovering {
 			if err := d.drivers.Integration.Advance(ctx, id, true); err != nil {
@@ -265,7 +276,10 @@ func (d *RunDriver) advanceTerminal(ctx context.Context, id domain.RunID, recove
 	result, err := d.drivers.Finalization.Advance(ctx, id)
 	complete := result.Status == "complete"
 	if complete && err == nil && d.drivers.Integration != nil {
-		return d.drivers.Integration.settled(ctx, id)
+		complete, err = d.drivers.Integration.settled(ctx, id)
+	}
+	if complete && err == nil && d.drivers.Sync != nil {
+		return d.drivers.Sync.settled(ctx, id)
 	}
 	return complete, err
 }

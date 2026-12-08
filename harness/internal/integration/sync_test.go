@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/carlos-dev-yang/dev-automation/harness/internal/api"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/domain"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/kernel"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/ports"
@@ -232,4 +233,79 @@ func (t rejectSyncTx) WriteManagedEffect(ctx context.Context, e domain.Effect, f
 		return errors.New("sync result commit lost")
 	}
 	return t.StateTx.WriteManagedEffect(ctx, e, from)
+}
+
+func TestSyncControlKeepsWorkerAuthorityAndOtherCommandsSeparate(t *testing.T) {
+	state, fs, _, run, oid := validatedIntegrationRun(t)
+	ctx := context.Background()
+	adapter := &syncAdapter{}
+	svc := testService(state, kernel.WithEvidence(fs), kernel.WithOperators([]string{"owner"}), kernel.WithSyncRemoteInspector(adapter))
+	wakes := 0
+	common := api.NewManaged(svc, func() { wakes++ }, api.WithAdministration(fs, t.TempDir()))
+	remote := domain.SyncRemoteRegistration{ID: "origin", ProjectID: "p", Endpoint: "https://example.invalid/repo.git", StableRef: "refs/heads/main"}
+	admin := api.AdminRequest{SchemaVersion: "v2", SyncRemote: &remote}
+	if _, err := common.Admin(ctx, "register-sync-remote", admin, api.Principal{Actor: "owner", AttemptToken: "worker"}); !errors.Is(err, domain.ErrUnauthorized) {
+		t.Fatal("worker registered remote", err)
+	}
+	owner := api.Principal{Actor: "owner"}
+	if _, err := common.Admin(ctx, "register-sync-remote", admin, owner); err != nil {
+		t.Fatal(err)
+	}
+	cmd := domain.SyncCommand{CommandID: "approve-sync", ExpectedRunVersion: run.Version, RemoteID: "origin", CandidateOID: oid, Reason: "approve push"}
+	req := api.ControlRequest{SchemaVersion: "v2", RunID: run.ID, Sync: &cmd}
+	for _, principal := range []api.Principal{{AttemptToken: "worker"}, {Actor: "owner", AttemptToken: "worker"}, {Actor: "foreign"}} {
+		if _, err := common.Control(ctx, "sync", req, principal); !errors.Is(err, domain.ErrUnauthorized) {
+			t.Fatal("wrong principal gained push", principal, err)
+		}
+	}
+	for _, action := range []string{"status", "sync_status", "cancel_sync", "integrate_local"} {
+		if _, err := common.Control(ctx, action, req, owner); !errors.Is(err, domain.ErrInvalidRequest) {
+			t.Fatal("sync approval accepted as another command", action, err)
+		}
+	}
+	req.Answer = "implicit approval"
+	if _, err := common.Control(ctx, "sync", req, owner); !errors.Is(err, domain.ErrInvalidRequest) {
+		t.Fatal("mixed decision accepted", err)
+	}
+	req.Answer = ""
+	if _, err := common.Control(ctx, "sync", req, owner); err != nil || wakes != 1 {
+		t.Fatal(err, wakes)
+	}
+	cancel := api.ControlRequest{SchemaVersion: "v2", RunID: run.ID, Version: run.Version}
+	if _, err := common.Control(ctx, "cancel_sync", cancel, owner); err != nil {
+		t.Fatal(err)
+	}
+	if err := kernel.NewSyncDriver(svc, adapter).Advance(ctx, run.ID, false); err != nil || adapter.calls != 0 {
+		t.Fatal("cancelled approval dispatched", err, adapter)
+	}
+}
+
+func TestSyncUnknownDoesNotResetCompletedCleanupCoordinator(t *testing.T) {
+	state, fs, _, run, oid := validatedIntegrationRun(t)
+	ctx := context.Background()
+	adapter := &syncAdapter{fail: true}
+	svc := testService(state, kernel.WithEvidence(fs), kernel.WithOperators([]string{"owner"}), kernel.WithSyncRemoteInspector(adapter))
+	if _, err := svc.RegisterSyncRemote(ctx, "owner", domain.SyncRemoteRegistration{ID: "origin", ProjectID: "p", Endpoint: "https://example.invalid/repo", StableRef: "refs/heads/main"}); err != nil {
+		t.Fatal(err)
+	}
+	cmd := domain.SyncCommand{CommandID: "uncertain", ExpectedRunVersion: run.Version, RemoteID: "origin", CandidateOID: oid, Reason: "approve push"}
+	if _, err := svc.RequestSync(ctx, run.ID, "owner", cmd); err != nil {
+		t.Fatal(err)
+	}
+	sync := kernel.NewSyncDriver(svc, adapter)
+	if err := sync.Advance(ctx, run.ID, false); err == nil {
+		t.Fatal("lost response hidden")
+	}
+	adapter.observed = domain.RemoteRefObservation{}
+	driver := kernel.NewRunDriver(svc, kernel.RunDrivers{Sync: sync, Finalization: kernel.NewFinalizationDriver(svc, nil)})
+	complete, err := driver.Advance(ctx, run.ID, true)
+	if err != nil || complete || adapter.observations != 1 {
+		t.Fatal("unresolved sync discarded", complete, err, adapter)
+	}
+	for range 3 {
+		complete, err = driver.Advance(ctx, run.ID, false)
+		if err != nil || complete || adapter.observations != 1 || adapter.calls != 1 {
+			t.Fatal("unknown polling repeated network work", complete, err, adapter)
+		}
+	}
 }

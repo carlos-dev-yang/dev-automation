@@ -1067,3 +1067,11 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - 기존 effects에 intent→executing→succeeded/failed/unknown과 관측 event를 저장한다. 발송 전 증거 유실은 failed로 멈추고, pending 취소/전송 전 거절·실제 call 뒤 응답 유실·결과 tx 유실·재시작 읽기 복구·원격 다른 tip/부재 대기를 검증했다. polling은 재발송하지 않으며 Run/goal/Attempt 이력은 불변이다. 완료된 후처리가 미해결 Sync를 숨기는 Red를 dispatcher의 기존 effect 검색 확장으로 교정했다.
 - `b733865` 독립 리뷰 P1 수용: endpoint와 같은 이름의 configured remote가 url/pushurl을 바꿀 수 있었다. 실제 임시 bare에서 잘못된 저장소로 전송 성공하는 Red를 확인하고 push/관측 공통 preflight에서 같은 이름 충돌을 거부했다. domain endpoint 검증을 등록/transport 공통으로 사용한다.
 - Sync+기존 local integration 영향 race 7.4초, 실제 Git Sync race 5.6초, lint 통과. 029 migration은 project별 불변 remote 등록만 추가하며 큐/실행 상태 머신을 만들지 않는다. integration의 원격 전송은 port fixture이고 Git transport는 별도 실제 bare 테스트다. I07에 첫 Run당 1회/후속 권한·credential·goal·PR 경계를 명시했다. 공개 API/daemon 연결은 다음 단위다.
+
+### P2 remote-C: 公開 control와 실제 daemon→bare remote 전송
+
+- `b733865..697cfd8` 별도 리뷰는 endpoint alias P1 해결·새 핵심 결함 없음. 단계 hook 최종 exit 0(Git 20.1초/integration 33.8초)을 확인했다.
+- AdminRequest/ControlRequest 필드 부재 Red→같은 API/HTTP·CLI control·daemon RunDriver에 연결했다. `register-sync-remote`, `sync`, `sync_status`, `cancel_sync`는 기존 owner/operator/worker 경계와 서로 다른 command payload 검증을 사용한다. 새 실행 루프/큐는 없다.
+- 실제 HTTP/SQLite/OS helper 최종 검증→worktree 회수→등록/전송 승인→임시 bare Git의 exact 후보 전송 11.3초 Green. 승인 뒤 local Run branch에 unreviewed commit을 추가해도 원래 OID만 전송되고 stable/사용자 checkout/그 이후 branch tip은 불변이다. 중복 승인에 requested/executing/succeeded event 각 1회와 원래 goal/version 보존을 확인했다.
+- API worker/외부 actor·다른 command 혼합·질문 payload 거부, pending 취소, cleanup complete 뒤 unknown polling의 무재발송/무반복 관측을 실제 SQLite로 확인했다. 이 영향 integration race 2.7초 통과. Admin payload 단일성 검사를 helper로 분리해 lint 복잡도 기준을 유지했고 관련 Admin 회귀도 검사한다.
+- I07/CLI 안내를 연결 범위로 갱신했다. 단계 hook 후 이 원격 전송 연결 묶음의 전체 phase 검사와 독립 리뷰를 한 번 수행한다. 실제 외부 서버 push·credential·PR/보호 규칙/처음부터 synced goal은 아직 미인수다.
