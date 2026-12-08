@@ -19,6 +19,7 @@ type branch struct {
 	Repo *repository `json:"repo"`
 }
 type pullRequest struct {
+	Body           *string    `json:"body"`
 	ID             int64      `json:"id"`
 	Number         int64      `json:"number"`
 	State          string     `json:"state"`

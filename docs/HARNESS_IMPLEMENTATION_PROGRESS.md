@@ -1214,3 +1214,11 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - daemon 선택적 pr_provider 설정은 GitHub reader를 조립하고 모든 종료/실패 경로에서 idle 연결을 닫는다. credential 설정 부재 Red 뒤 operator token과 provider/check 환경 참조 공유·없는 명시 token을 차단했다. 실제 OS provider probe에서 관리 비밀이 보이면 실패하는 fixture로 전달되지 않음을 인수했다. provider endpoint를 임의 설정하는 우회는 추가하지 않았다.
 - 영향 PR/HTTP/기존 control race integration 2.5초/provider 1.6초, 실제 startup credential 경계 race 2.2초. lint가 API 복잡도 증가와 불가능한 nil 조건을 발견해 관련 원격 등록/공통 요청 envelope를 분리했다. 기준 완화나 성공 stub 없이 교정했다. 마지막 영향 race integration 3.0초/app 3.2초/provider 1.6초, lint 0 issues 및 diff whitespace 검사 통과.
 - 이 관측은 보호/acceptance 통과, PR 생성, merge 실행, Publication 활성화, 원격 병합 후 worktree 폐기의 근거를 모두 대신하지 않는다. 해당 쓰기/검사/보존 수직 단위와 운영 GitHub 인수는 남아 있다. 현재 구현·CLI·I01/I07 문서를 함께 맞췄다.
+
+
+### P2-PR-C: 생성 복구에 필요한 범위 제한 PR 탐색
+
+- `651f801` 단계 hook 최종 exit 0(app 225.6초/integration 139.1초/planning 97.8초). 별도 리뷰는 2e0c65f..651f801에서 새 핵심 결함 없음, 관측과 발행/정리 권한 분리를 확인했다.
+- FindPR/lookup 계약 부재 Red 후 GET 전용 primitive를 추가했다. 현재 provider repository ID/이름 확인→exact head/base/all-state 목록→Run 표식 유일성→상세 응답 재대조로 연결한다. 총 10초/최대 10×100개 제한을 넘어가거나 목록이 불완전하면 없음으로 반환하지 않는다.
+- 실제 TLS 서버에서 부재·유일 표식·closed unmerged·다음 페이지의 표식·두 표식·표식 없는 기존 PR·상세 ID/표식 변화·503·한도 소진·동명 저장소 교체를 검증했다. 모든 경로의 원격 write 호출 0, scoped query와 페이지 상한을 확인했다. 관련 read/find race 1.7초, 린트 0 issues.
+- 이 탐색은 상관관계 확인이며 실제 creation 미발송 증명이나 새 쓰기 승인이 아니다. 다음은 승인된 draft 생성의 POST 전 범위/후보 확인과 응답 유실 처리 primitive, 이후 기존 effect/dispatcher로 연결하는 단위다. 공개 생성/병합/보호 정책은 아직 미지원이다.

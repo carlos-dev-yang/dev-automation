@@ -181,6 +181,14 @@ HTTP는 context·총 10초 제한·헤더/본문 크기 제한·응답 close·re
 
 계약 근거: [GitHub PR 조회와 병합 SHA 의미](https://docs.github.com/en/rest/pulls/pulls), [REST API 버전 지정](https://docs.github.com/en/rest/about-the-rest-api/api-versions).
 
+### 생성 응답 유실에 대비한 읽기 탐색
+
+`ports.PRFinder.FindPR`은 repository identity·Run ID·짧은 base ref로 `codex/<run_id>` head와 `<!-- rd-harness-run:<run_id> -->` 표식을 고정한다. GitHub repository GET으로 현재 ID/이름을 먼저 대조하고, exact head/base·state=all의 PR 목록을 최대 10페이지 × 100개/총 10초 안에서 탐색한다. 한 표식 후보를 찾더라도 마지막 페이지까지 확인하고 상세 PR을 다시 읽어 ID·표식·대상 관계를 대조한다. 닫힌 PR을 병합으로 바꾸지 않는다.
+
+완전히 읽은 빈 목록만 nil/없음이다. 같은 범위에 표식 없는 PR만 있거나 표식이 둘 이상이면 conflict, 중복/잘못된 목록·한도 초과·조회 실패·상세 조회 중 identity/표식 변경은 미확인 오류다. 완전한 목록이라도 그 시점의 관측이며 이후 생성과 원자적이지 않다. 특히 불명인 과거 create가 실제로 발송되지 않았음을 이 결과로 증명하지 않는다. 표식은 상관관계 힌트이며 사용자 승인/게이트/보호 정책의 근거가 아니다.
+
+이 primitive는 GET만 수행하고 공개 create 명령이나 자동 재생성 경로를 열지 않는다. 후속 생성 effect의 승인·중복 방지·unknown 복구에서만 사용한다. 실제 TLS httptest로 다음 페이지의 유일 표식·중복·표식 변경·저장소 교체·조회 한도를 인수하며 운영 GitHub 생성 검증을 대신하지 않는다.
+
 ### 알려진 PR과 Run의 관측 이력 연결
 
 `admin register-pr-repository`는 `pr_repository: {project_id, remote_id, repository: {provider: "github", host: "github.com", id, owner, name}}`를 operator이자 project owner 권한으로 불변 등록한다. `id`는 GitHub 숫자 repository ID의 문자열이다. 기존 등록 SyncRemote의 HTTPS GitHub endpoint와 owner/name이 일치해야 한다. 이는 운영자가 지정한 관측 identity이며 실제 조회 응답의 ID 대조 전 서버가 확인한 identity나 보호 정책으로 주장하지 않는다. 같은 등록의 재전송은 과거 레코드를 반환하고 다른 ID로 덮어쓰지 않는다.

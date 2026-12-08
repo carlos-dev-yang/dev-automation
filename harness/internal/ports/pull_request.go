@@ -10,3 +10,9 @@ import (
 type PRReader interface {
 	ReadPR(context.Context, domain.PRReadRequest) (domain.PRObservation, error)
 }
+
+// PRFinder performs a bounded read-only reconciliation. Only a complete empty
+// search returns nil,nil; ambiguity/inaccessibility is an error, never absence.
+type PRFinder interface {
+	FindPR(context.Context, domain.PRLookupRequest) (*domain.PRObservation, error)
+}
