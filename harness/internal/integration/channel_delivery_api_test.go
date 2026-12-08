@@ -1,6 +1,7 @@
 package integration_test
 
 import (
+	"context"
 	"errors"
 	"net/http/httptest"
 	"path/filepath"
@@ -10,6 +11,7 @@ import (
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/adapters/evidencefs"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/adapters/sqlite"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/api"
+	"github.com/carlos-dev-yang/dev-automation/harness/internal/channels"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/domain"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/protocol"
 )
@@ -26,7 +28,14 @@ func TestChannelDeliveryAPIKeepsProviderReceiptsSeparateFromRunControls(t *testi
 		t.Fatal(err)
 	}
 	defer evidence.Close()
-	common := api.NewManaged(svc, func() { t.Error("delivery woke Run execution") }, api.WithAdministration(evidence, t.TempDir()))
+	sender := &fixtureChannelSender{send: func(_ context.Context, d domain.ChannelDelivery) (domain.ChannelDeliveryObservation, error) {
+		return domain.ChannelDeliveryObservation{ClaimID: d.ClaimID, Outcome: "unknown", FailureCode: "transport_error"}, nil
+	}}
+	driver, err := channels.NewDeliveryDriver(svc, sender)
+	if err != nil {
+		t.Fatal(err)
+	}
+	common := api.NewManaged(svc, func() { t.Error("delivery woke Run execution") }, api.WithAdministration(evidence, t.TempDir()), api.WithChannelDeliveryDispatcher(driver))
 	auth, err := protocol.OperatorAuth("owner", strings.Repeat("d", 32))
 	if err != nil {
 		t.Fatal(err)
@@ -86,4 +95,28 @@ func TestChannelDeliveryAPIKeepsProviderReceiptsSeparateFromRunControls(t *testi
 			t.Fatal(err)
 		}
 	}
+	if err := svc.Cancel(t.Context(), run.ID, "owner"); err != nil {
+		t.Fatal(err)
+	}
+	events, err := state.Events(t.Context(), run.ID, sequence)
+	if err != nil {
+		t.Fatal(err)
+	}
+	next := call("prepare-channel-delivery", api.ChannelDeliveryRequest{RunID: run.ID, EventSequence: events[len(events)-1].Sequence})
+	dispatchRequest := api.AdminRequest{SchemaVersion: "v2", ChannelDelivery: &api.ChannelDeliveryRequest{DeliveryID: next.ID, Version: next.Version}}
+	unconfigured := api.NewManaged(svc, nil, api.WithAdministration(evidence, t.TempDir()))
+	if _, err := unconfigured.Admin(t.Context(), "dispatch-channel-delivery", dispatchRequest, api.Principal{Actor: "owner"}); !errors.Is(err, domain.ErrUnsupported) {
+		t.Fatal("unconfigured dispatch was not explicit", err)
+	}
+	if _, err := common.Admin(t.Context(), "dispatch-channel-delivery", dispatchRequest, api.Principal{AttemptToken: "worker"}); !errors.Is(err, domain.ErrUnauthorized) {
+		t.Fatal(err)
+	}
+	dispatched := call("dispatch-channel-delivery", *dispatchRequest.ChannelDelivery)
+	if dispatched.Status != "unknown" || sender.sends.Load() != 1 {
+		t.Fatal(dispatched, sender.sends.Load())
+	}
+	if response, err := client.Admin(t.Context(), "dispatch-channel-delivery", dispatchRequest); err != nil || response.Error == nil || response.Error.Code != "conflict" || sender.sends.Load() != 1 {
+		t.Fatal("transport replay resent", response, err)
+	}
+
 }

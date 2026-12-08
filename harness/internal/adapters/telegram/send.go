@@ -16,7 +16,7 @@ import (
 // deduplication: after an interrupted call the journal must be recovered, not sent again.
 func (c *Client) Send(ctx context.Context, delivery domain.ChannelDelivery) (domain.ChannelDeliveryObservation, error) {
 	identity := delivery.Binding.Command.Identity
-	if !delivery.Valid() || delivery.Status != "sending" || identity.Channel != "telegram" || identity.AccountID != c.accountID || !telegramID(identity.ConversationID, true) || !telegramID(identity.ExternalActorID, false) {
+	if !c.validDestination(delivery) || delivery.Status != "sending" {
 		return domain.ChannelDeliveryObservation{}, domain.ErrInvalidRequest
 	}
 	result := domain.ChannelDeliveryObservation{ClaimID: delivery.ClaimID}
@@ -109,4 +109,21 @@ func renderNotice(n domain.ChannelNotice) (string, error) {
 		return "", domain.ErrInvalidRequest
 	}
 	return text, nil
+}
+
+// CheckDelivery verifies local capability before a durable send right is issued.
+func (c *Client) CheckDelivery(d domain.ChannelDelivery) error {
+	if !c.validDestination(d) || (d.Status != "pending" && d.Status != "sending") {
+		return domain.ErrInvalidRequest
+	}
+	if !c.verified.Load() {
+		return domain.ErrUnsupported
+	}
+	_, err := renderNotice(d.Notice)
+	return err
+}
+
+func (c *Client) validDestination(d domain.ChannelDelivery) bool {
+	identity := d.Binding.Command.Identity
+	return d.Valid() && identity.Channel == "telegram" && identity.AccountID == c.accountID && telegramID(identity.ConversationID, true) && telegramID(identity.ExternalActorID, false)
 }

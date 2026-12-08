@@ -3,6 +3,7 @@ package telegram
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -12,7 +13,10 @@ import (
 	"time"
 
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/domain"
+	"github.com/carlos-dev-yang/dev-automation/harness/internal/ports"
 )
+
+var _ ports.ChannelSender = (*Client)(nil)
 
 const fixtureToken = "123456:abcdefghijklmnopqrstuvwxyz0123456789"
 
@@ -72,11 +76,17 @@ func TestTelegramSendRequiresVerifiedBotAndUsesOnePlainMessageForFrozenNotice(t 
 		json.NewEncoder(w).Encode(map[string]any{"ok": true, "result": map[string]any{"message_id": 77, "from": map[string]any{"id": 123456, "is_bot": true}, "chat": map[string]any{"id": -987654, "type": "supergroup"}, "text": text}})
 	})
 	delivery := sendFixture()
+	if err := c.CheckDelivery(delivery); !errors.Is(err, domain.ErrUnsupported) {
+		t.Fatal(err)
+	}
 	before, err := c.Send(t.Context(), delivery)
 	if err != nil || before.Outcome != "not_sent" || before.FailureCode != "not_configured" || calls.Load() != 0 {
 		t.Fatal(before, err, calls.Load())
 	}
 	if err := c.Verify(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.CheckDelivery(delivery); err != nil {
 		t.Fatal(err)
 	}
 	sent, err := c.Send(t.Context(), delivery)

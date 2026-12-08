@@ -138,7 +138,7 @@ receipt의 `result_status/result_version`은 **명령을 접수한 당시 상태
 
 ## 12. 발신 원장과 한 번의 전송권
 
-알림은 Run 작업과 별도인 `channel_deliveries`에 기록한다. 첫 단계는 신뢰 gateway가 호출할 관리 경계이며 **자동 event 수집/cursor·메시지 renderer·실제 provider Send는 아직 연결하지 않는다**. 이 원장만으로 Telegram 전송 완료를 주장하지 않는다. 알림 접수/재시도는 Run·Attempt·예산·실행 wake를 만들지 않는다.
+알림은 Run 작업과 별도인 `channel_deliveries`에 기록한다. 첫 단계는 신뢰 gateway가 호출할 관리 경계이며 **자동 event 수집/cursor·운영 provider 설정/daemon 조립은 아직 연결하지 않는다**. Telegram 어댑터와 명시 dispatch는 §13~14를 따른다. 이 원장만으로 Telegram 전송 완료를 주장하지 않는다. 알림 접수/재시도는 Run·Attempt·예산·실행 wake를 만들지 않는다.
 
 `admin`의 공통 `channel_delivery` payload는 동작별로 다음 필드만 허용한다. operator이자 원래 Run owner만 접근하며 worker token과 다른 동작의 필드를 섞은 요청은 거부한다.
 
@@ -147,13 +147,14 @@ receipt의 `result_status/result_version`은 **명령을 접수한 당시 상태
 | `prepare-channel-delivery` | run_id, event_sequence | 기존 채널 goal 원문/연결과 실제 해당 Run 이벤트로 pending 생성 또는 기존 기록 |
 | `read-channel-delivery` | delivery_id | 현재 발신 기록; 과거 성공도 현재 Run 상태를 뜻하지 않음 |
 | `begin-channel-delivery` | delivery_id, version | pending의 CAS 성공 한 건만 sending/claim_id 발급 |
+| `dispatch-channel-delivery` | delivery_id, version | 설정된 driver가 preflight→begin→한 번의 Send→관측 저장; 미설정은 unsupported |
 | `record-channel-delivery` | delivery_id, observation | 같은 claim의 신뢰 provider 관측 저장 |
 | `recover-channel-delivery` | delivery_id, version | 중단된 sending을 unknown으로 보존; 발송하지 않음 |
 | `cancel-channel-delivery` | delivery_id, version | 아직 pending인 알림만 cancelled; Run 취소 아님 |
 
 prepare는 수신한 channel goal의 원래 identity에서 목적지를 구한다. 채널로 시작하지 않은 Run, 다른 Run의 sequence, 단순 내부 진행 event에는 임의 목적지/알림을 만들지 않는다. 최초 정책은 접수·질문·실행 대기·취소 접수·terminal·후처리 complete/blocked·예산/계획/개발 승인/Sync 승인 대기처럼 의미 있는 경계만 허용한다. 모든 Slice/도구 event를 자동 발송하는 정책은 아니다. 반복 blocked event의 coalescing과 자동 수집 cursor는 실제 delivery driver에서 연결해야 한다.
 
-notice는 event 포인터와 **준비 당시** Run status/version/goal/wait reason, 취소 요청 여부, 후처리 상태, 해당 질문 ID/status만 보존한다. 원문 질문/답변·본문·첨부·payload·로그·credential은 복제하지 않는다. source message·목적지 binding snapshot·notice hash는 생성 후 고정이며 재전송으로 새 상태 문구로 바꾸지 않는다. 메시지 renderer는 이를 과거 알림 근거로 표시하고, 현재 행동/답변 version은 별도 status 조회로 확인한다. 아직 renderer가 없으므로 이 기록을 바로 사용자 답변으로 출력하지 않는다.
+notice는 event 포인터와 **준비 당시** Run status/version/goal/wait reason, 취소 요청 여부, 후처리 상태, 해당 질문 ID/status만 보존한다. 원문 질문/답변·본문·첨부·payload·로그·credential은 복제하지 않는다. source message·목적지 binding snapshot·notice hash는 생성 후 고정이며 재전송으로 새 상태 문구로 바꾸지 않는다. 메시지 renderer는 이를 과거 알림 근거로 표시하고, 현재 행동/답변 version은 별도 status 조회로 확인한다. 이 기록을 작업 답변 본문으로 출력하지 않으며 §13의 renderer도 기록 시점의 상태 포인터만 만든다.
 
 전송권은 DB에 먼저 기록한다. begin 응답을 잃었거나 DB를 재오픈했더라도 sending/unknown에는 새 claim을 주지 않는다. gateway는 같은 claim을 두 번 Send하지 않으며, Send 후 기록 실패가 나면 **관측 기록만** 재전송한다. record의 outcome은 `sent`(external_message_id 필수), `not_sent`(not_configured/provider_rejected/rate_limited/cancelled_before_dispatch 중 확인된 사유), `unknown`(transport_error/invalid_response/interrupted)이다. 임의 provider 오류 문자열은 받지 않는다. not_sent도 첫 구현에서는 failed로 종료하고 자동 재발송하지 않는다. unknown을 not_sent로 추정하거나 실패 횟수를 초기화하지 않는다. 명시적인 추가 발송 승인·backoff는 별도 후속 capability다.
 
@@ -172,4 +173,15 @@ Send는 이미 발급된 sending claim을 받아 준비된 notice를 plain text�
 
 HTTP 요청/응답은 10초 context와 64 KiB body 상한으로 제한한다. redirect와 쓰기 요청의 자동 body replay를 허용하지 않고 provider 추가 필드는 수용하되 필수 사실·추가 JSON 문서·서로 모순되는 success/error/result를 검증한다. 성공에는 양수 message ID, 같은 bot/대화방과 정확한 전송 text가 필요하다. API의 명시적인 400/401/403/404 거절이나 일치하는 429는 not_sent로 분류한다. 429의 retry_after는 retry_after_seconds에 보존하며 이 값 자체가 재발송 승인이나 sleep 명령은 아니다. 결과 불명·시간 초과·5xx·잘못되거나 모순된 응답은 unknown이며 쓰기를 반복하지 않는다. 이미 취소된 context는 HTTP 전에 cancelled_before_dispatch로 기록한다. URL을 포함한 네트워크 오류나 provider description은 밖으로 전달하지 않는다.
 
-이 어댑터 자체에는 영속 중복 방지나 Run 실행권이 없다. 호출자는 BeginChannelDelivery를 성공한 한 번만 Send하고 기록 실패 때는 관측만 재전송해야 한다. daemon 설정/driver에 아직 자동으로 조립하지 않았으며, 이 단계에서 live Telegram·실제 token·getUpdates/offset은 사용하지 않았다. 임시 실제 HTTP로 계정 불일치·성공·429·명시 거절·모순된 응답·크기 초과·다른 목적지 응답·timeout·redirect 차단·사전 취소를 확인했다. [Telegram getMe](https://core.telegram.org/bots/api#getme), [sendMessage](https://core.telegram.org/bots/api#sendmessage), [ResponseParameters](https://core.telegram.org/bots/api#responseparameters)를 경계 정의의 근거로 사용한다.
+이 어댑터 자체에는 영속 중복 방지나 Run 실행권이 없다. 호출자는 BeginChannelDelivery를 성공한 한 번만 Send하고 기록 실패 때는 관측만 재전송해야 한다. daemon 설정에는 아직 자동으로 조립하지 않았으며, 이 단계에서 live Telegram·실제 token·getUpdates/offset은 사용하지 않았다. 임시 실제 HTTP로 계정 불일치·성공·429·명시 거절·모순된 응답·크기 초과·다른 목적지 응답·timeout·redirect 차단·사전 취소를 확인했다. [Telegram getMe](https://core.telegram.org/bots/api#getme), [sendMessage](https://core.telegram.org/bots/api#sendmessage), [ResponseParameters](https://core.telegram.org/bots/api#responseparameters)를 경계 정의의 근거로 사용한다.
+
+
+## 14. 발신 driver와 수명 경계
+
+`internal/channels.DeliveryDriver`는 `ChannelDeliveryAuthority`(커널의 read/begin/record)와 `ChannelSender`(로컬 CheckDelivery/단일 Send)를 연결한다. 새 SQLite 접근·Run/작업 큐·상태 머신·worker 발급·자동 재시도는 만들지 않는다. adapter CheckDelivery는 현재 pending/sending notice와 account/대화방/actor 형식·인증 완료/문구 길이를 로컬에서 검사한다. capability가 없거나 잘못된 목적지라면 claim 전 단계에서 끝낸다.
+
+명시 `dispatch-channel-delivery`는 먼저 owner 권한과 pending/version을 읽고 로컬 preflight를 통과한 뒤 커널 Begin의 CAS에 성공한 호출만 Send한다. 읽기 이후 binding이 바뀌거나 다른 dispatch가 이기면 Begin에서 다시 차단한다. Send는 최대 10초 context를 받고 반복하지 않는다. 이미 sending/unknown/sent/failed/cancelled인 원장을 dispatch해도 새 외부 호출을 하지 않는다. 같은 요청을 다시 보내서 unknown을 초기화할 수 없다.
+
+Sender가 오류·부적합한 관측·다른 claim의 관측을 반환하면 성공으로 인정하지 않고 원래 claim의 unknown/invalid_response로 기록한다. 요청/사용자 연결 취소 이후에도 이미 시작한 외부 효과는 남으므로 기록 context는 개별 요청 취소에서 분리하고 최대 5초로 제한한다. 기존 daemon lifetime은 분리하지 않는다. lifetime 종료나 저장 오류로 관측을 기록하지 못하면 성공 응답을 하지 않고 기존 sending claim을 유지하며 다음 복구는 unknown을 보존한다. 관측 재저장은 가능하지만 다시 Send하는 근거가 아니다.
+
+공통 API의 `WithChannelDeliveryDispatcher`는 composition root가 선택적으로 주입한다. 미설정은 unsupported로 명시하며 현재 daemon 설정에는 아직 자동 조립하지 않았다. worker/mixed payload는 기존 관리 API에서 거부한다. SQLite의 동시 dispatch 한 번, claim 선저장, 요청 취소 후 기록, 실제 원장 쓰기 실패, daemon lifetime 종료, 잘못된 Sender 관측, 공개 HTTP replay 비재전송을 검증했다. 이 driver 테스트는 실행 포트 fixture이고 Telegram 실제 HTTP 경계는 §13의 별도 근거다. 자동 이벤트 coalescing/발신 목록 스캔·수신 offset·실서비스 인수는 후속이다.

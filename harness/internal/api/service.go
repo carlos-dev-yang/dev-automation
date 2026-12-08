@@ -73,13 +73,14 @@ type CatalogEntry struct {
 	Scopes      []string `json:"scopes"`
 }
 type Service struct {
-	advisoryWait   time.Duration
-	workerEvidence ports.EvidenceStore
-	adminEvidence  ports.EvidenceStore
-	workspaceRoot  string
-	catalog        *skillset.Catalog
-	kernel         *kernel.Service
-	wake           func()
+	channelDelivery ports.ChannelDeliveryDispatcher
+	advisoryWait    time.Duration
+	workerEvidence  ports.EvidenceStore
+	adminEvidence   ports.EvidenceStore
+	workspaceRoot   string
+	catalog         *skillset.Catalog
+	kernel          *kernel.Service
+	wake            func()
 }
 
 func NewPreview(catalog *skillset.Catalog) *Service { return &Service{catalog: catalog} }

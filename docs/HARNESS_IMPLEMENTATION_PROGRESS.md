@@ -1488,3 +1488,12 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - 실제 httptest에서 getMe 일치 후 정확한 bot/chat/text/message ID 확인, 사전 미인증/잘못된 계정/사전 취소 거부, 명시 403/429 거절과 timeout/5xx/깨진 응답/크기 초과/외부 목적지 응답/redirect의 unknown 경계를 검증했다. 429 retry_after는 사실로 보존하되 자동 재발송은 없다. 발송 이후 취소를 not_sent로 바꾸지 않는다.
 - 오류 envelope에 성공 result가 섞인 반례가 not_sent로 처리되는 추가 Red를 확인하고 성공/오류/result의 일관성을 검사하도록 교정했다. 잘못된 bot 테스트의 Content-Type을 명시해 실제 ID 불일치 분기를 검증했다. lint의 토큰 문자 검증 표현 지적을 교정했으며 adapter race 2.3초·원장 영향 race 2.8초·lint 0 issues 통과.
 - I10 §13에 driver/daemon/수신·offset 미연결과 실제 운영 미검증을 명시했다. 다음은 정상 hook·독립 리뷰, kernel claim/관측과 실제 adapter를 잇는 유한 driver다. 같은 raw Send를 재호출해도 안전하다는 보장을 하지 않는다.
+
+
+### P5-G: 명시 발신 driver·공통 API·관측 수명
+
+- `bfc7639` Telegram 어댑터 hook exit 0(adapter 1.2초/domain 캐시). e31fe74..bfc7639 읽기 전용 리뷰는 실제 sent 사실 대조·unknown/redirect/replay·secret·기록 시점 문구에 새 핵심 결함 없음으로 종료했다.
+- channels package/driver 부재 Red 후 커널 read/begin/record와 ChannelSender CheckDelivery/Send를 연결했다. owner/pending/version 및 로컬 preflight→kernel CAS→한 번의 외부 call 순서이며 자동 queue/retry·Run/Attempt 생성은 없다. 실패한 preflight는 전송권을 소비하지 않는다.
+- 실제 SQL에서 6개 동시 dispatch 중 한 번 Send, Send 시점에 DB sending/claim 존재, 완료 뒤 재요청 비재발송을 검증했다. 사용자 request 취소 후 unknown 기록은 유한 detach로 유지하지만 daemon lifetime 종료는 따르며, 관측 저장 실패면 성공을 반환하지 않고 sending을 남긴다. 다른 claim의 부적합 Sender 응답은 원래 claim의 unknown으로 격리했다.
+- 공개 option 부재 Red 후 선택적 WithChannelDeliveryDispatcher와 admin dispatch-channel-delivery를 연결했다. 미설정은 unsupported, worker 거부, HTTP replay는 conflict이며 외부 call을 반복하지 않는다. API/driver 영향 race integration 3.8초, Telegram preflight/Send race 2.4초·lint 0 issues·diff check 통과.
+- I10 §12~14와 안내를 현재 구현에 맞췄다. driver는 port fixture, Telegram HTTP는 실제 httptest 검증이며 live operation 완료가 아니다. 다음은 정상 hook/독립 리뷰 후 선택적 daemon channel 설정·credential 분리·실제 조립, 수신 offset과 자동 알림 coalescing이다.

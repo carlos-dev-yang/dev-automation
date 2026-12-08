@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/domain"
+	"github.com/carlos-dev-yang/dev-automation/harness/internal/ports"
 )
 
 type ChannelDeliveryRequest struct {
@@ -11,6 +12,10 @@ type ChannelDeliveryRequest struct {
 	DeliveryID    string                             `json:"delivery_id,omitempty"`
 	Version       int64                              `json:"version,omitempty"`
 	Observation   *domain.ChannelDeliveryObservation `json:"observation,omitempty"`
+}
+
+func WithChannelDeliveryDispatcher(dispatcher ports.ChannelDeliveryDispatcher) ManagedOption {
+	return func(s *Service) { s.channelDelivery = dispatcher }
 }
 
 func (r ChannelDeliveryRequest) valid(action string) bool {
@@ -25,7 +30,7 @@ func (r ChannelDeliveryRequest) valid(action string) bool {
 		return r.Version == 0 && r.Observation == nil
 	case "record-channel-delivery":
 		return r.Version == 0 && r.Observation != nil
-	case "begin-channel-delivery", "recover-channel-delivery", "cancel-channel-delivery":
+	case "dispatch-channel-delivery", "begin-channel-delivery", "recover-channel-delivery", "cancel-channel-delivery":
 		return r.Version > 0 && r.Observation == nil
 	default:
 		return false
@@ -40,6 +45,11 @@ func (s *Service) channelDeliveryAdmin(ctx context.Context, action string, reque
 	switch action {
 	case "prepare-channel-delivery":
 		return s.kernel.PrepareChannelDelivery(ctx, actor, r.RunID, r.EventSequence)
+	case "dispatch-channel-delivery":
+		if s.channelDelivery == nil {
+			return nil, domain.ErrUnsupported
+		}
+		return s.channelDelivery.Dispatch(ctx, actor, r.DeliveryID, r.Version)
 	case "read-channel-delivery":
 		return s.kernel.ReadChannelDelivery(ctx, actor, r.DeliveryID)
 	case "begin-channel-delivery":

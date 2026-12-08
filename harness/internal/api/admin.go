@@ -51,7 +51,7 @@ func (s *Service) Admin(ctx context.Context, action string, req AdminRequest, p 
 		return nil, domain.ErrInvalidRequest
 	}
 	switch action {
-	case "prepare-channel-delivery", "read-channel-delivery", "begin-channel-delivery", "record-channel-delivery", "recover-channel-delivery", "cancel-channel-delivery":
+	case "prepare-channel-delivery", "read-channel-delivery", "dispatch-channel-delivery", "begin-channel-delivery", "record-channel-delivery", "recover-channel-delivery", "cancel-channel-delivery":
 		return s.channelDeliveryAdmin(ctx, action, req.ChannelDelivery, p.Actor)
 	case "set-channel-binding", "read-channel-binding", "receive-channel-goal", "receive-channel-control":
 		return s.channelAdmin(ctx, action, req, p.Actor)
