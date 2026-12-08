@@ -969,3 +969,17 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - local executor의 기존 Start source 관측에 고정 contract의 실패 후보/accepted progress 대조를 추가했다. fresh repair work의 dirty/HEAD 불일치는 프로세스 호출 전 not_started/conflict이며 별도 Git 조회나 AI 검사는 추가하지 않는다. 명시 decision_resume/submission_finalize의 기존 dirty 보존 규칙은 유지한다.
 - clean 입력은 실제 OS helper 1개 시작, dirty/drift 입력은 process.Start 0회를 확인했다. source 관측은 fake port, compiler/immutable evidence와 프로세스는 실제 임시 자원이다. 실제 Git/전체 daemon 복구 인수와 구분하며 외부 변경을 OS 격리로 막는다고 주장하지 않는다.
 - 영향 planning/local executor 시나리오 race(4.9초)·lint 통과. 단계 hook 후 공통 복구 연결 묶음 전체 검증을 수행한다. 후속: 역사적 복구 commit 후처리 보존, coordinator의 실패/한도 대기·개발 workflow admission.
+
+
+### P3 복구 연결 묶음 전체 검증
+
+- `f0b3ef3`에서 `bash scripts/verify-go.sh full` 최종 exit 0. 23개 스킬, lint/vet, SQL/exec 경계 및 검사 선택기/rename hook 반례, 전체 race, build, JSON/스킬 fuzz, 실제 바이너리 preview smoke 통과. app 128.4초/integration 144.0초/workspace 97.3초/planning 92.9초.
+- `7dfe425..f0b3ef3` 독립 리뷰에서 신규 핵심 계약 공백 없음. 원격·유료 provider·전체 개발 workflow 자동 인수는 검증하지 않았으며 admission은 아직 닫혀 있다. 다음은 후처리의 복구 전 Git object 보존과 coordinator 연결이다.
+
+
+### P3-V: 복구 부모의 Git object 후처리 보존
+
+- 실제 임시 Git에서 base→accepted a→failed b→repair를 만든 뒤 terminal/recovery 원장을 명시 주입한 시나리오로, RequiredObjects에 현재 base/tip만 남는 Red를 재현했다. Git bundle에 우연히 도달 가능한 것과 필수 복원 검증 목록을 구분한다.
+- 기존 후처리 scope가 immutable Recovery 부모 체인과 실제 실패 candidate·원래 경계/출처·sequence·소유 세대를 대조하고 부모 accepted mutable 후보/실패 OID를 합친다. 새 큐/락/GC/AI 호출 없이 기존 independent-bare bundle 복원과 제거 순서를 유지한다. ExpectedTip은 마지막 결과이며 과거 실패로 되돌리지 않는다.
+- 실제 Git/SQLite/evidencefs에서 네 object 필수 복원·worktree 제거·bundle 유지, 부모 기록 유실 시 archive 호출 0·자원 present/원본 보존을 확인했다. 기존 삭제/기록 장애 시나리오까지 영향 race(17.9초)·lint 통과. terminal/복구 원장은 테스트 전제이며 실제 전체 개발 workflow 완료를 주장하지 않는다. 테스트의 최초 제거 확인은 최신 resource version을 읽도록 교정했다.
+- 단계 hook 후 다음은 worker 실패/한도 중단과 자동 development coordinator 연결이다. 방금 통과한 전체 검증은 이 작은 후처리 변경에서 반복하지 않는다.

@@ -68,6 +68,8 @@ Run terminal / 늦은 merge 관측
 
 Git OID 문자열만 DB에 남겨서는 재현 자료가 보존되지 않는다. 브랜치 제거 뒤 GC로 사라질 수 있는 candidate/progress/checkpoint 및 필요한 base object는 worktree 밖 runtime의 검증된 Git bundle 등 복원 가능한 자료로 확정한다. P2 기본은 Git bundle이며 파일 hash·포함 대상·복원 검증을 저장한다. 이미 동등한 보존 자료가 있으면 중복 생성하지 않는다. squash/rebase merge에서는 원래 후보 OID가 stable 이력에 없을 수 있으므로 이 보존이 특히 필요하다. 필수 evidence가 worktree 내부 경로만 가리키면 먼저 이전/확정하며, 실패하면 해당 파괴적 정리를 진행하지 않는다.
 
+복구 execution revision이 있으면 현재 revision의 최종/인수 후보만 열거하지 않는다. immutable Recovery의 직접 부모 체인을 따라 부모 snapshot·원래 DevelopmentSource/경계·sequence·실제 실패 candidate와 같은 Run/workspace generation을 대조하고, 각 부모의 accepted mutable Step 후보와 고정 실패 OID도 RequiredObjects에 포함한다. 최초 base와 합쳐 정렬/중복 제거한 목록 전체를 독립 bare 복원에서 확인한 뒤 worktree를 제거한다. 부모 기록/실패 후보가 없거나 일치하지 않으면 보존 범위를 추정하지 않고 삭제 전 중단한다. ExpectedTip은 최종 revision의 실제 결과이며 과거 실패 OID로 바꾸지 않는다. 이 Git bundle은 Git object 재현 자료다. 기존 외부 evidence/SQLite의 입력·판정·이력 보존을 대신하는 전체 runtime export로 표시하지 않는다.
+
 보존 어댑터의 private scratch도 생성 전 effect payload에 operation/path/owner token을 기록한다. worker에게 이 경로를 주지 않는다. bundle을 독립 bare 저장소에 복원하고 지정 OID를 확인한 뒤 bundle과 검증 manifest를 content-addressed evidence로 확정한다. scratch 삭제는 보존 영수증·원래 디렉터리 identity를 확인하며 정확한 bundle 파일과 어댑터가 생성한 restore.git 하위만 대상으로 한다. 임의 runtime cwd/worktree에 이 재귀 제거 권한을 적용하지 않는다. export/restore 중 crash로 자식 프로세스 종료가 불명확하면 scratch를 채택하거나 명령을 재발급하지 않고 보존 작업을 blocked로 남긴다. 이미 보존된 결과는 재사용하되 같은 경로의 새 자원은 제거하지 않는다.
 
 worktree 제거 전 tracked/index/untracked 및 알려진 ignored 산출물을 확인한다. 최종 후보 이후 예상 밖 소스 변경·외부 사용자 데이터가 있으면 임의로 삭제하지 않는다. Run 소유로 등록한 빌드/캐시 산출물은 정리할 수 있지만 ignored라는 이유만으로 사용자 데이터를 같은 종류로 취급하지 않는다. 범위를 확인한 관리 worktree만 제거하며 저장소 전체 clean/prune, 임의 재귀 삭제로 실패를 우회하지 않는다.

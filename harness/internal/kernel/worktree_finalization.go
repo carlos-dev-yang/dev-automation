@@ -234,6 +234,11 @@ func preservationScope(ctx context.Context, tx ports.StateTx, run domain.Run, r 
 	if request.ExpectedTip == "" {
 		return request, 0, domain.ErrConflict
 	}
+	history, err := recoveryPreservationObjects(ctx, tx, run, w)
+	if err != nil {
+		return request, 0, err
+	}
+	objects = append(objects, history...)
 	slices.Sort(objects)
 	request.RequiredObjects = slices.Compact(objects)
 	return request, w.Generation, nil
