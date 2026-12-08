@@ -56,8 +56,8 @@ func (s *Service) AdvanceDevelopmentRecovery(ctx context.Context, id domain.RunI
 	if err == nil {
 		return nil
 	}
-	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
-		return err
+	if ctx.Err() != nil {
+		return ctx.Err()
 	}
 	return s.blockAutomaticRecovery(ctx, run, *failure, recoveryBlockCode(err))
 }

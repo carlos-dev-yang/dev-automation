@@ -1006,3 +1006,9 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - QueueDevelopmentRecovery는 실제 execution commit 검증 실패만 준비하고 반복 호출은 상태/비용 불변이다. AdvanceDevelopmentRecovery는 recovery 사유만 소비하여 compiler의 결정론적 출처→기존 ActivateRecovery로 연결한다. preparation 오류는 batch/code event와 decision 사유를 같은 tx로 저장해 반복 polling/재시작의 재준비를 차단한다. context 종료는 실패로 고정하지 않고 취소/version 경합은 덮어쓰지 않는다.
 - 실제 SQLite/evidencefs에서 queue→서비스 재구성→활성화, 한도/증거/dirty 실패→decision→다시 재구성/poll 2회에도 compiler 호출1, decision 자동재큐 거부, 취소 전/컴파일 중 취소 우선, Attempt/예산 불변을 확인했다. 실제 compiler도 recovery/decision 사유에서 동일 고정 source/Plan을 생성한다.
 - 영향 integration race(15.3초)/planning race(3.1초)·lint 통과, 단계 hook 수행. 이 integration compiler/HEAD 관측은 port fixture다. RunDriver/daemon admission·blocked 안내/사용자 명시 재시도는 아직 후속이며 전체 개발 Run 완료로 보고하지 않는다.
+
+### P3-Y 리뷰 교정: 호출 취소와 하위 작업 timeout 구분
+
+- `aad4d96..2a4f528` 독립 리뷰 P2 수용. 살아 있는 호출 context에서 planner가 context.DeadlineExceeded/Canceled를 반환하면 영속 차단 없이 polling마다 재준비하는 반례를 Red 재현했다.
+- 재시작 예외는 전달받은 ctx.Err()로 판정한다. 하위 작업의 자체 timeout/취소는 기존 준비 실패로 저장하며, 실제 호출 취소는 queued 상태를 유지한다. 실제 SQLite/evidencefs와 planner port 시나리오로 하위 오류 뒤 재시작/반복 polling 시 호출1, 호출 취소 뒤 새 context로 정상 활성화를 확인했다.
+- 영향 integration race(7.9초/2.3초), lint 통과. 단계 hook 수행. 명시 재시도/API/자동 RunDriver 연결은 후속이다.

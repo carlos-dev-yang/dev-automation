@@ -26,7 +26,7 @@ func (p *automaticRecoveryPlannerFixture) RecoverySource(_ context.Context, _ do
 }
 
 func TestAutomaticRecoveryResumesAfterRestartAndLatchesPreparationFailures(t *testing.T) {
-	for _, scenario := range []string{"ready", "exhausted", "missing_evidence", "dirty", "cancelled", "cancel_during_compile"} {
+	for _, scenario := range []string{"ready", "exhausted", "missing_evidence", "child_timeout", "child_cancelled", "dirty", "cancelled", "cancel_during_compile"} {
 		t.Run(scenario, func(t *testing.T) {
 			ctx := context.Background()
 			state, initial, run, fs, source := failedDevelopmentGate(t, "queued")
@@ -49,6 +49,10 @@ func TestAutomaticRecoveryResumesAfterRestartAndLatchesPreparationFailures(t *te
 				planner.failure = domain.ErrRecoveryExhausted
 			case "missing_evidence":
 				planner.failure = domain.ErrEvidenceUnavailable
+			case "child_timeout":
+				planner.failure = context.DeadlineExceeded
+			case "child_cancelled":
+				planner.failure = context.Canceled
 			}
 			if scenario == "cancel_during_compile" {
 				planner.after = func() {
@@ -140,5 +144,28 @@ func TestAutomaticRecoveryResumesAfterRestartAndLatchesPreparationFailures(t *te
 				t.Fatal("preparation issued work", after, err)
 			}
 		})
+	}
+}
+
+func TestAutomaticRecoveryCallerCancellationRetainsQueuedPreparation(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	state, _, run, fs, source := failedDevelopmentGate(t, "queued")
+	planner := &automaticRecoveryPlannerFixture{recoveryPlannerFixture: recoveryPlannerFixture{t: t, fs: fs, after: cancel}, source: source}
+	service := testService(state, kernel.WithEvidence(fs), kernel.WithDevelopmentRecovery(planner, &targetInspection{target: source.Failure.Candidate.Target}))
+	if err := service.AdvanceDevelopmentRecovery(ctx, run.ID); !errors.Is(err, context.Canceled) {
+		t.Fatal("caller cancellation lost", err)
+	}
+	current, err := state.ReadRun(context.Background(), run.ID)
+	if err != nil || !reflect.DeepEqual(current, run) {
+		t.Fatal("caller cancellation latched failure", current, err)
+	}
+	planner.after = nil
+	if err := service.AdvanceDevelopmentRecovery(context.Background(), run.ID); err != nil {
+		t.Fatal(err)
+	}
+	current, err = state.ReadRun(context.Background(), run.ID)
+	if err != nil || current.Status != domain.RunActive || current.PlanRevision != run.PlanRevision+1 || planner.calls != 2 {
+		t.Fatal("restart did not resume preparation", current, planner.calls, err)
 	}
 }
