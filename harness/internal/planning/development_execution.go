@@ -12,7 +12,7 @@ import (
 // CompileDevelopment prepares a next-revision proposal, without approval,
 // activation, budget changes, workspace changes, or allocation.
 func (c *Compiler) CompileDevelopment(ctx context.Context, run domain.Run, parent domain.Plan, source domain.DevelopmentSource) (domain.Plan, error) {
-	if run.Status != domain.RunActive || run.CancelRequested || parent.Phase != "planning" || !source.Valid(run.PlanRevision) || source.PlanningSnapshot != parent.Snapshot {
+	if (run.Status != domain.RunActive && (run.Status != domain.RunWaiting || run.WaitReason != "approval")) || run.CancelRequested || parent.Phase != "planning" || !source.Valid(run.PlanRevision) || source.PlanningSnapshot != parent.Snapshot {
 		return domain.Plan{}, domain.ErrConflict
 	}
 	p, w, err := c.loadPlan(ctx, run, parent)

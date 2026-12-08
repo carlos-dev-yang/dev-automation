@@ -32,6 +32,23 @@ func TestDevelopmentOwnerReviewsFixedPlanThenApprovesExactVersionThroughHTTP(t *
 		t.Fatal(err)
 	}
 	service := testService(state, kernel.WithEvidence(fs), kernel.WithDevelopmentPlanner(developmentPlanner{fs: fs, t: t, mode: "owner"}))
+	waiting, err := service.AwaitDevelopmentApproval(ctx, run.ID)
+	if err != nil || waiting.Status != domain.RunWaiting || waiting.WaitReason != "approval" || waiting.Version != run.Version+1 || waiting.PlanRevision != run.PlanRevision {
+		t.Fatal("owner plan did not enter durable approval wait", waiting, err)
+	}
+	service = testService(state, kernel.WithEvidence(fs), kernel.WithDevelopmentPlanner(developmentPlanner{fs: fs, t: t, mode: "owner"}))
+	repeated, err := service.AwaitDevelopmentApproval(ctx, run.ID)
+	if err != nil || !reflect.DeepEqual(repeated, waiting) {
+		t.Fatal("restart changed pending approval", repeated, err)
+	}
+	run = waiting
+	if _, err := service.FinishRun(ctx, run.ID); err == nil {
+		t.Fatal("approval wait completed Run")
+	}
+	ids, err := state.FindActionCandidates(ctx, 10)
+	if err != nil || len(ids) != 0 {
+		t.Fatal("approval wait offered work", ids, err)
+	}
 	var wakes atomic.Int32
 	application := api.NewManaged(service, func() { wakes.Add(1) })
 	token := strings.Repeat("o", 32)
@@ -109,7 +126,7 @@ func TestDevelopmentOwnerReviewsFixedPlanThenApprovesExactVersionThroughHTTP(t *
 		t.Fatal("retry changed approval receipt", replay, err)
 	}
 	after, err := state.ReadRun(ctx, run.ID)
-	if err != nil || after.PlanRevision != run.PlanRevision+1 || after.ID != run.ID {
+	if err != nil || after.PlanRevision != run.PlanRevision+1 || after.ID != run.ID || after.Status != domain.RunActive || after.WaitReason != "" {
 		t.Fatal(after, err)
 	}
 	calls, err := state.ReadBudget(ctx, run.ID)
@@ -124,6 +141,33 @@ func TestDevelopmentOwnerReviewsFixedPlanThenApprovesExactVersionThroughHTTP(t *
 	response, err = client.Control(ctx, "blueprint_review", request)
 	if err != nil || response.Error == nil || response.Error.Code != "conflict" {
 		t.Fatal("old planning target still offered", response, err)
+	}
+}
+
+func TestDevelopmentApprovalWaitHonorsPolicyAndCancellation(t *testing.T) {
+	ctx := context.Background()
+	state, initial, run, fs, gate := acceptedDevelopmentPlanning(t)
+	service := testService(state, kernel.WithEvidence(fs), kernel.WithDevelopmentPlanner(developmentPlanner{fs: fs, t: t, mode: "within_scope"}))
+	if _, err := service.AwaitDevelopmentApproval(ctx, run.ID); !errors.Is(err, domain.ErrUnsupported) {
+		t.Fatal("delegated policy unexpectedly requires owner", err)
+	}
+	service = testService(state, kernel.WithEvidence(fs), kernel.WithDevelopmentPlanner(developmentPlanner{fs: fs, t: t, mode: "owner"}))
+	waiting, err := service.AwaitDevelopmentApproval(ctx, run.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := initial.Cancel(ctx, run.ID, "owner"); err != nil {
+		t.Fatal(err)
+	}
+	command := domain.DevelopmentCommand{CommandID: "cancelled-approval", ExpectedVersion: waiting.Version, GateBatchID: gate.ID, GateBatchVersion: gate.Version, Target: gate.Target}
+	if _, err := service.ActivateDevelopment(ctx, run.ID, "owner", command); !errors.Is(err, domain.ErrConflict) {
+		t.Fatal("cancelled plan resumed", err)
+	}
+	if _, err := service.AwaitDevelopmentApproval(ctx, run.ID); !errors.Is(err, domain.ErrConflict) {
+		t.Fatal("cancel lost to wait", err)
+	}
+	if _, err := service.ReadDevelopmentReview(ctx, run.ID, "owner"); !errors.Is(err, domain.ErrConflict) {
+		t.Fatal("cancelled plan offered", err)
 	}
 }
 

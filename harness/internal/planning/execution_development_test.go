@@ -56,6 +56,16 @@ func TestDevelopmentExecutionProposalPinsParentAndSliceInputsWithoutActivatingRu
 	if !reflect.DeepEqual(run, original) || plan.Phase != "execution" || len(plan.Steps) != 3 || !plan.Steps[1].ReviewDeferred || plan.Steps[0].Name != "slice:a" || plan.BudgetCalls != parent.BudgetCalls || plan.GateReserve != parent.GateReserve {
 		t.Fatal("compile activated or reset policy", plan)
 	}
+	waiting := run
+	waiting.Status, waiting.WaitReason = domain.RunWaiting, "approval"
+	waitingPlan, err := compiler.CompileDevelopment(ctx, waiting, parent, source)
+	if err != nil || !reflect.DeepEqual(waitingPlan, plan) || waiting.Status != domain.RunWaiting {
+		t.Fatal("pending approval changed compiled contract", err)
+	}
+	waiting.WaitReason = "budget"
+	if _, err := compiler.CompileDevelopment(ctx, waiting, parent, source); err == nil {
+		t.Fatal("unrelated wait compiled execution")
+	}
 	if err := compiler.ValidatePlan(ctx, run, plan); err == nil {
 		t.Fatal("future revision validated as current")
 	}

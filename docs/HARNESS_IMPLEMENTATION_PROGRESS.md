@@ -901,3 +901,10 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - 원문 본문/source/승인 모드·Run/plan/batch 버전 보존, 조회의 Run/비용 불변, stale 승인·worker/빈/혼합/다른 owner 신원 거부, 다른 action의 승인 payload 거부, 승인 재전송의 동일 receipt·기존 세 Attempt/비용 유지, 활성화 후 이전 계획 조회 거부를 확인했다. 증거 유실 및 조회 I/O 도중 취소 시 계획을 승인 대상으로 제공하지 않는다.
 - HTTP/SQLite/증거는 실제 임시 자원이며 compiler는 기존 고정 port fixture다. 실제 production compiler→daemon/provider 연결과 owner 승인 대기 UI는 후속이다. 현재 daemon에 development planner가 없으면 명시 unsupported이며 dev-feature admission은 계속 닫혀 있다. MCP 도구를 추가하거나 worker에게 제어 권한을 주지 않는다.
 - 관련 integration race 통과. 영향 protocol 회귀·lint와 단계 hook으로 검증하며 전체 검사를 반복하지 않는다. 다음은 독립 gate 실패의 유한 대기/복구와 승인 대기·dispatcher 연결이다.
+
+### P3-N: Gate 0 이후 영속 승인 대기
+
+- 공개 계획/owner 전송 `a51e509` 독립 리뷰: 신규 핵심 계약 위반 없음. 이번 단위는 Await API 부재 및 production compiler의 waiting 거부 Red→Green으로 연결했다.
+- owner 모드에서 고정 Gate 0/증거/종료 상태를 확인한 뒤 기존 Run `waiting/approval`와 event를 한 tx에 저장한다. 승인 대상은 기존 immutable plan/batch이며 가짜 gate worker/Decision·별도 승인 큐/원장을 추가하지 않는다. 소유 worktree 점유와 인수 이력은 그대로 보존한다.
+- 실제 HTTP/SQLite 시나리오를 approval 대기→서비스 재구성→같은 대기 조회→stale 거부→정확한 승인→active 새 revision으로 확장했다. 대기의 반복 호출/완료 차단/발급 없음/비용 보존/취소 우선과 within_scope의 불필요한 owner 대기 거부를 확인한다. 실제 compiler는 waiting/approval에서 동일 계약을 만들지만 budget 대기를 우회하지 않는다.
+- 관련 planning/integration 검사 통과, 영향 race/lint 및 단계 hook 수행. kernel/HTTP 대기 기능까지이며 자동 coordinator 접수·대기 UI와 독립 gate 실패/국소 회복은 후속이다. 기존 전체 검증을 반복하지 않는다.

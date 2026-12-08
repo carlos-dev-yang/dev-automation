@@ -178,6 +178,13 @@ func (s *Service) activateDevelopmentTx(ctx context.Context, tx ports.StateTx, x
 		return result, err
 	}
 	next := x.Run
+	if next.Status == domain.RunWaiting {
+		facts := domain.TransitionFacts{WaitResolved: true, PlanReady: true, ExecutionStopped: true, ExecutionCleanupComplete: true}
+		if err := domain.CheckRunTransition(next.Status, domain.RunActive, facts); err != nil {
+			return result, err
+		}
+		next.Status, next.WaitReason = domain.RunActive, ""
+	}
 	next.PlanRevision++
 	next.Version++
 	result = domain.DevelopmentActivation{RunID: next.ID, Actor: actor, ApprovalMode: mode, Command: c, Source: x.Source, PreviousRevision: x.Run.PlanRevision, Revision: next.PlanRevision, Version: next.Version, PlanSnapshot: plan.Snapshot, CallsBefore: calls, ModelTimeBefore: timed, CreatedAt: s.now().UTC().UnixMilli()}

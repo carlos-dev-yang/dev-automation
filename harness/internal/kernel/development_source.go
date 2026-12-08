@@ -24,7 +24,7 @@ func readDevelopmentState(ctx context.Context, tx ports.StateTx, id domain.RunID
 	if err != nil {
 		return x, err
 	}
-	if x.Run.Status != domain.RunActive || x.Run.CancelRequested {
+	if (x.Run.Status != domain.RunActive && (x.Run.Status != domain.RunWaiting || x.Run.WaitReason != "approval")) || x.Run.CancelRequested {
 		return x, domain.ErrConflict
 	}
 	parent, err := tx.ReadPlan(ctx, id, x.Run.PlanRevision)

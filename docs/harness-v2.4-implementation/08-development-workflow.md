@@ -125,7 +125,11 @@ Slice 사이에 전체 Golden 평가를 반복하지 않는다. 작은 수정마
 
 `rd-harness run approve_blueprint`의 control payload는 `development: {command_id, expected_version, gate_batch_id, gate_batch_version, target}`를 포함한다. target은 조회의 `source.blueprint.candidate.target`, batch 정보는 같은 source, expected_version은 조회의 run_version이다. command_id는 사용자 클라이언트가 한 승인에 부여하고 재전송 시 그대로 유지한다. 인증된 owner만 제어하며 작업자 토큰·빈 신원·다른 Run 소유자는 거부한다. 다른 action에 approval payload를 넣어도 무시하지 않고 거부한다. stale target/version은 conflict이며 다시 조회한 계획을 검토해야 한다. 성공과 동일 명령 재전송은 같은 승인 receipt를 반환하고 dispatcher를 깨울 수 있지만 직접 모델을 호출하지 않는다.
 
-이 제어 경로는 준비된 커널 API이며 daemon의 개발 planner/자동 dispatch·approval 대기 UI·MCP 사용자 제어 확장은 아직 연결 전이다. 미조립 capability는 unsupported로 응답한다. 실패/취소·review-only 진전 처리와 함께 연결하여 개발 workflow를 활성화한다.
+owner 모드의 Gate 0 인수 후 coordinator는 `AwaitDevelopmentApproval`로 Run을 `waiting/approval`에 둔다. 실제 고정 Gate 0/source를 대조하고 기존 Run CAS와 event를 한 tx에 저장한다. gate의 가짜 worker/질문 Decision이나 별도 승인 큐를 만들지 않는다. 인수된 Step·후보·batch는 유지하고 Run worktree의 점유도 보존한다. 같은 상태에서 반복 호출/서비스 재시작은 버전·비용을 추가하지 않는다. within_scope 정책에 불필요한 owner 대기를 적용하지 않는다.
+
+승인 대기에서는 일반 claim·완료가 불가능하다. 조회와 정확한 owner 승인 및 취소는 가능하며, 승인 tx만 새 execution revision과 `active` 전환을 함께 수행한다. 대기 이유가 budget/decision 등 다른 것인 Run을 이 경로로 풀 수 없다. compiler는 active 또는 approval 대기에서 계약 제안만 준비하며 Run 상태를 바꾸지 않는다. 대기 중 예산 추가 승인이 Run version을 바꾸면 최신 공개 계획을 다시 조회하고 승인한다.
+
+이 제어/대기 경로는 준비된 커널 API이며 daemon의 개발 planner/자동 dispatch·approval 안내 UI·MCP 사용자 제어 확장은 아직 연결 전이다. 미조립 capability는 unsupported로 응답한다. 실패/취소·review-only 진전 처리와 함께 연결하여 개발 workflow를 활성화한다.
 
 정상적인 구현 commit마다 Blueprint 승인을 다시 받지 않는다. 목표·범위·위험·필수 검사·예산이 승인된 경계를 벗어나면 영향 부분에 대해 다시 확인한다. 인수 승인은 현재 후보/통합 대상에 연결한다.
 
