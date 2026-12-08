@@ -31,6 +31,11 @@ while IFS= read -r -d '' name; do
     esac
   done <<< "$PACKAGES"
   if [ -z "$best" ]; then
+    # Root Markdown with no owning Go package is documentation. Package-owned
+    # Markdown (including fixtures and embedded files) still selects its owner.
+    if [ "${name%/*}" = "$MODULE" ] && [[ "$name" == *.md ]]; then
+      continue
+    fi
     # A deleted package or unowned module file cannot safely narrow the suite.
     printf './...\n'; exit 0
   fi

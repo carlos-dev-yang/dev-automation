@@ -1361,3 +1361,9 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - 039 receipt와 event를 같은 tx에 저장한다. event 저장 실패 반례에서 insert rollback/성공 receipt 없음과 사용자의 명시 읽기 재요청을 검증했다. 읽기에 별도 큐/자동 재시도를 추가하지 않았고 수집 30초/각 provider 한도·Run/모델 비용·goal 유지 경계를 기록했다. 저장 전 동시 요청/저장 실패 후 명시 요청의 읽기 중복 가능성도 숨기지 않았다.
 - 공개 DTO 부재 Red 후 공통 HTTP/CLI observe_checks/check_observation 및 daemon reader 조립을 연결했다. 실제 authenticated HTTP의 worker/혼합 payload 거부와 저장 receipt 조회·외부 쓰기 0을 확인했다. reports는 policy_head_checks scope이며 서버의 effective required set·test-merge/동명 status·보호 qualification/PR-ready/merge 권한이 아니다.
 - 선택적 job의 실패를 필수 check 실패로 확대하지 않는다. 현재 attempt job 소속이 확인돼도 suite의 선택적 job 실행 때문에 막히는 Red를 재현하고, 소속 증명된 Actions job 자체 상태를 사용하도록 교정했다. 출처 없는 Actions 성공은 여전히 unavailable이다. 영향 coverage/acceptance race 8.9초·lint 0 issues 통과. I01/I07/사용 안내에 범위·이력·불명·경량 조회 경계를 맞췄다.
+
+### 기계 검증 비용 교정: 모듈 루트 문서의 검사 범위
+
+- `5e81914` 선언 검사 집합 hook exit 0(app 265.1초/integration 147.6초/planning 98.7초). 모듈 루트 README 변경이 Go 패키지 미소속 파일 fallback에 걸려 매번 전체 회귀를 선택하는 원인을 확인했다.
+- 루트 Markdown/패키지 내부 Markdown fixture/루트 Go 패키지가 있는 Markdown/미소속 설정 파일을 함께 추가했다. 루트 문서만 변경한 기대 빈 범위가 `./...`로 나오는 Red 후, 소유 Go 패키지가 없는 모듈 직하 Markdown만 테스트 실행 범위에서 제외했다. package-owned 파일과 알 수 없는 설정·삭제 fallback은 유지한다.
+- 범위 fixture·실제 hook rename-out 반례 및 shell 문법 검사 Green. 전체 컴파일·린트·명시 영향 시나리오·주요 phase 전체 검증을 줄이지 않는다. 별도 리뷰의 acceptance suite 집계 실패 지적은 다음 교정 단위에서 처리한다.

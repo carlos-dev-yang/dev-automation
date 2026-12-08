@@ -42,6 +42,27 @@ if (cd harness && go test ./... >/dev/null 2>&1); then
   echo 'fixture failed to distinguish full execution' >&2; exit 1
 fi
 git reset -q
+# Documentation with no owning Go package must not trigger the full suite.
+printf '# Public usage\n' > harness/README.md
+git add harness/README.md
+assert_scope ''
+git reset -q
+# Markdown inside a package is still data that its tests may consume.
+printf '# Input fixture\n' > harness/a/testdata/input.md
+git add harness/a/testdata/input.md
+assert_scope './a'
+git reset -q
+# A module-root Go package can embed/read root Markdown: preserve its tests.
+printf 'package root\nfunc Root() {}\n' > harness/root.go
+git add harness/README.md
+assert_scope '.'
+git reset -q
+rm harness/root.go
+# Unknown unowned configuration is not classified as documentation.
+printf 'setting: changed\n' > harness/runtime.yaml
+git add harness/runtime.yaml
+assert_scope './...'
+git reset -q
 printf 'nested fixture\n' > harness/a/testdata/input.txt
 git add harness/a/testdata/input.txt
 assert_scope './a'
