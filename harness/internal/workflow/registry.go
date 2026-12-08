@@ -22,6 +22,7 @@ type Definition struct {
 }
 
 var definitions = map[string]Definition{
+	"dev-feature":    {ID: "dev-feature", Version: "v2.4", Mutable: true, Evaluators: 2, RequiredChecks: true},
 	"inquiry":        {ID: "inquiry", Version: "v2.4", Evaluators: 0},
 	"quick-document": {ID: "quick-document", Version: "v2.4", Mutable: true, Evaluators: 1},
 	"quick-code":     {ID: "quick-code", Version: "v2.4", Mutable: true, Evaluators: 2, RequiredChecks: true},
@@ -41,13 +42,19 @@ func Select(a Assessment) (string, error) {
 	if a.Intent == "inquiry" {
 		return "inquiry", nil
 	}
-	if !a.SingleSlice || len(a.Paths) == 0 {
+	if len(a.Paths) == 0 {
 		return "", domain.ErrUnsupported
 	}
 	for _, p := range a.Paths {
 		if !domain.ValidSourcePath(p) {
 			return "", domain.ErrUnsupported
 		}
+	}
+	if !a.SingleSlice {
+		if a.Intent == "code" {
+			return "dev-feature", nil
+		}
+		return "", domain.ErrUnsupported
 	}
 	switch a.Intent {
 	case "document":
@@ -82,6 +89,12 @@ func ValidateSettings(w domain.WorkflowSettings) error {
 	d, err := Lookup(w.Name)
 	if err != nil {
 		return err
+	}
+	if w.Name == "dev-feature" {
+		return validateDevelopmentSettings(w)
+	}
+	if w.Development != nil {
+		return domain.ErrInvalidRequest
 	}
 	// P2 supports one work Step. Planning/slices are separate registered definitions,
 	// never arbitrary extra steps smuggled through a quick-workflow settings file.

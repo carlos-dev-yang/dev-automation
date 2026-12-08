@@ -7,6 +7,7 @@ import (
 )
 
 type continuation struct {
+	PlanningTask     *planningTask           `json:"planning_task,omitempty"`
 	PlanningContext  *domain.PlanningContext `json:"planning_context,omitempty"`
 	PlanningBody     string                  `json:"planning_body,omitempty"`
 	AcceptedProgress *domain.Candidate       `json:"accepted_progress,omitempty"`
@@ -37,7 +38,7 @@ func (c *Compiler) continuation(ctx context.Context, scope domain.InputScope) (*
 		return nil, err
 	}
 	if scope.Purpose == "work" {
-		if scope.Progress == nil && scope.PlanningContext == nil {
+		if scope.Progress == nil && scope.PlanningContext == nil && summary.PlanningTask == nil {
 			return nil, nil
 		}
 		return c.saveContinuation(ctx, summary, "progress")
@@ -118,6 +119,11 @@ func (c *Compiler) failedContinuation(ctx context.Context, scope domain.InputSco
 
 func (c *Compiler) progressSummary(ctx context.Context, scope domain.InputScope) (continuation, error) {
 	summary := continuation{AcceptedProgress: scope.Progress, PlanningContext: scope.PlanningContext}
+	var err error
+	summary.PlanningTask, err = c.planningTask(scope)
+	if err != nil {
+		return summary, err
+	}
 	if scope.PlanningContext != nil {
 		raw, err := c.store.Read(ctx, scope.PlanningContext.Body)
 		if err != nil {

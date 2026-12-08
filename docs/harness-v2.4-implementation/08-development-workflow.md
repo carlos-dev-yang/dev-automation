@@ -27,6 +27,14 @@ Frame/Blueprint는 plan Step, 각 Slice는 work Step으로 저장한다. Gate 0�
 
 청사진의 난도가 높으면 planning effort를 높이고 확정된 Slice는 낮출 수 있다. 같은 모델의 effort 지원도 어댑터가 확인한 범위에서만 사용한다.
 
+### 2.1 설정 템플릿과 계획 phase
+
+승인된 dev-feature 설정은 `frame`, `blueprint`, `gate0`, `slice`, `checkpoint`, `final` 순서의 여섯 템플릿과 역할별 모델/effort를 가진다. 이 여섯 개를 곧바로 실행하지 않는다. 최초 `Plan.phase=planning`에는 앞의 세 단계만 컴파일하며 변경성 Step은 없다. 인수/승인된 Blueprint의 Slice·checkpoint를 확장하는 실행 Plan은 이후 별도 revision으로 활성화한다. 같은 Run의 원문·신뢰 출처·기존 소비/예약 예산을 유지해야 한다.
+
+Frame/Blueprint는 고정 native 검사만, Gate 0는 설정된 독립 검토, Slice는 Blueprint가 선택한 fast 검사, checkpoint는 지정 영역 검사, final은 필수 full 및 A/B를 사용한다. 설정의 final 필수 검사는 Blueprint가 빼거나 약화할 수 없다. 단계별 역할 설정은 서로 복사하지 않는다. 계획의 높은 effort를 Slice에 일괄 적용하지 않는다.
+
+`DevelopmentSettings.checks`는 구현 commit에서 사용할 승인 검사 카탈로그다. native Frame/Blueprint 정의를 이 목록에 혼입하지 않는다. 계획 작성 입력에 이 카탈로그·허용 경로·복구 상한과 `frame-v1`/`blueprint-v1` 본문 schema를 고정해 전달한다. 본문 schema는 외부 JSON Schema의 표준 키를 보존한 문자열로 summary에 포함한다. 하네스 wire의 snake_case/중복 키 제한을 풀지 않는다.
+
 ## 3. Blueprint 최소 schema
 
 Frame의 최초 typed 계약은 `frame-v1`이다. `run_id`, `plan_revision`, `goals`, `acceptance_criteria`, `constraints`, `unresolved_decisions`를 보관한다. `harness.frame` native 검사는 identity·비어 있지 않은 목표/인수 조건·미결 결정 없음과 크기 제한만 확인한다. 내용의 적절성이나 사용자 승인을 추론하지 않는다. 미결 사항은 plan worker의 needs_decision 경로로 보내고, Frame 인수는 Blueprint 작성의 입력 준비일 뿐이다.
@@ -94,6 +102,8 @@ Slice 사이에 전체 Golden 평가를 반복하지 않는다. 작은 수정마
 최종 A/B는 현재 candidate와 full evidence를 사용한다. checkpoint Verdict는 부분 증거이지 최종 인수 대체가 아니다. final PASS 뒤 Integration은 I07에 위임한다.
 
 ## 7. 계획·승인 무효화
+
+승인 출처는 승인된 설정의 `blueprint_approval_mode`로 명시한다. `within_scope`는 최소 한 독립 Gate 0 검토의 PASS와 기존 승인 경계 확인을 전제로 커널 정책 승인을 기록하는 방식이다. `owner`는 고정 Blueprint 후보에 대한 요청자의 명시 승인을 필요로 한다. 이 경우 Gate 0의 AI 검토를 생략하려면 같은 고정 본문의 native 검사를 Gate 0에도 두며, 기계 PASS를 사용자 승인으로 간주하지 않는다. 누락된 설정을 암묵적 승인으로 해석하지 않는다. 이 옵션은 승인 출처를 구분하며, 필수 full/A/B·예산·범위나 기준 변경 승인을 낮추는 옵션이 아니다. 승인 기록/실행 Plan 활성화는 다음 구현 단위이며 현재 계획 compiler만으로 실행 권한이 발급되지 않는다.
 
 정상적인 구현 commit마다 Blueprint 승인을 다시 받지 않는다. 목표·범위·위험·필수 검사·예산이 승인된 경계를 벗어나면 영향 부분에 대해 다시 확인한다. 인수 승인은 현재 후보/통합 대상에 연결한다.
 

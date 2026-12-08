@@ -5,8 +5,6 @@ package artifactcheck
 import (
 	"bytes"
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/domain"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/ports"
@@ -14,15 +12,8 @@ import (
 	"reflect"
 )
 
-func BlueprintSpec() domain.CheckSpec {
-	sum := sha256.Sum256([]byte("harness.blueprint:blueprint-v1:bounded-schema-graph-scope-v1"))
-	return domain.CheckSpec{ID: "blueprint-schema", Version: "1", Command: "harness.blueprint", Args: []string{}, TimeoutMillis: 1000, Required: true, DefinitionHash: hex.EncodeToString(sum[:])}
-}
-
-func FrameSpec() domain.CheckSpec {
-	sum := sha256.Sum256([]byte("harness.frame:frame-v1:bounded-planning-input-v1"))
-	return domain.CheckSpec{ID: "frame-schema", Version: "1", Command: "harness.frame", Args: []string{}, TimeoutMillis: 1000, Required: true, DefinitionHash: hex.EncodeToString(sum[:])}
-}
+func BlueprintSpec() domain.CheckSpec { return domain.BlueprintCheckSpec() }
+func FrameSpec() domain.CheckSpec     { return domain.FrameCheckSpec() }
 
 type Runner struct{ store ports.EvidenceStore }
 

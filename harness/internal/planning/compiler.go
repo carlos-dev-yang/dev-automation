@@ -55,25 +55,27 @@ type boundStep struct {
 	Bundles  []roleBundle       `json:"bundles"`
 }
 type planSnapshot struct {
-	ModelTimeBudgetMillis      int64                   `json:"model_time_budget_millis,omitempty"`
-	ModelTimeGateReserveMillis int64                   `json:"model_time_gate_reserve_millis,omitempty"`
-	Source                     *domain.SourceBinding   `json:"source,omitempty"`
-	SchemaVersion              string                  `json:"schema_version"`
-	RunID                      domain.RunID            `json:"run_id"`
-	PlanRevision               int64                   `json:"plan_revision"`
-	Workflow                   string                  `json:"workflow"`
-	Version                    string                  `json:"version"`
-	Grade                      string                  `json:"grade"`
-	BudgetCalls                int64                   `json:"budget_calls"`
-	GateReserve                int64                   `json:"gate_reserve"`
-	Assessment                 workflow.Assessment     `json:"assessment"`
-	Input                      domain.ArtifactRef      `json:"input"`
-	Sources                    []domain.TrustSourceRef `json:"sources"`
-	Steps                      []boundStep             `json:"steps"`
+	Phase                      string                    `json:"phase,omitempty"`
+	BlueprintBoundary          *domain.BlueprintBoundary `json:"blueprint_boundary,omitempty"`
+	ModelTimeBudgetMillis      int64                     `json:"model_time_budget_millis,omitempty"`
+	ModelTimeGateReserveMillis int64                     `json:"model_time_gate_reserve_millis,omitempty"`
+	Source                     *domain.SourceBinding     `json:"source,omitempty"`
+	SchemaVersion              string                    `json:"schema_version"`
+	RunID                      domain.RunID              `json:"run_id"`
+	PlanRevision               int64                     `json:"plan_revision"`
+	Workflow                   string                    `json:"workflow"`
+	Version                    string                    `json:"version"`
+	Grade                      string                    `json:"grade"`
+	BudgetCalls                int64                     `json:"budget_calls"`
+	GateReserve                int64                     `json:"gate_reserve"`
+	Assessment                 workflow.Assessment       `json:"assessment"`
+	Input                      domain.ArtifactRef        `json:"input"`
+	Sources                    []domain.TrustSourceRef   `json:"sources"`
+	Steps                      []boundStep               `json:"steps"`
 }
 
 func (p planSnapshot) plan(ref domain.ArtifactRef) domain.Plan {
-	result := domain.Plan{ModelTimeBudgetMillis: p.ModelTimeBudgetMillis, ModelTimeGateReserveMillis: p.ModelTimeGateReserveMillis, Source: p.Source.Clone(), Snapshot: ref, Workflow: p.Workflow, Version: p.Version, ContractHash: ref.ID, InputRef: ref.ID, BudgetCalls: p.BudgetCalls, GateReserve: p.GateReserve}
+	result := domain.Plan{Phase: p.Phase, BlueprintBoundary: p.BlueprintBoundary, ModelTimeBudgetMillis: p.ModelTimeBudgetMillis, ModelTimeGateReserveMillis: p.ModelTimeGateReserveMillis, Source: p.Source.Clone(), Snapshot: ref, Workflow: p.Workflow, Version: p.Version, ContractHash: ref.ID, InputRef: ref.ID, BudgetCalls: p.BudgetCalls, GateReserve: p.GateReserve}
 	for _, s := range p.Steps {
 		result.Steps = append(result.Steps, s.Spec)
 	}
@@ -167,7 +169,16 @@ func (c *Compiler) compile(ctx context.Context, run domain.Run, a workflow.Asses
 	if err != nil {
 		return domain.Plan{}, err
 	}
-	for _, step := range settings.Steps {
+	steps := settings.Steps
+	if id == "dev-feature" {
+		p.Phase = "planning"
+		p.BlueprintBoundary = developmentBoundary(run.ID, run.PlanRevision, a.Paths, settings)
+		steps = steps[:3]
+		if err := c.supportedChecks(settings.Development.Checks); err != nil {
+			return domain.Plan{}, err
+		}
+	}
+	for _, step := range steps {
 		for _, check := range step.Checks {
 			if c.checkCommands != nil && !c.checkCommands[check.Command] {
 				return domain.Plan{}, domain.ErrUnsupported

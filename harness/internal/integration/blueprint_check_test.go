@@ -48,6 +48,7 @@ func TestBlueprintArtifactCheckUsesCommonEffectAndRecoversWithoutExecution(t *te
 			specs := []domain.StepSpec{{Name: "blueprint", Kind: domain.StepPlan, Role: "planner", WorkspaceID: "w", TimeoutMillis: 1000, Checks: []domain.CheckSpec{spec}}}
 			state, _, run := plannedRunWithSteps(t, specs, func(run domain.Run, plan *domain.Plan) {
 				plan.Workflow = "dev-feature"
+				plan.Phase = "planning"
 				plan.BlueprintBoundary = &domain.BlueprintBoundary{RunID: run.ID, PlanRevision: run.PlanRevision, Paths: []string{"a.go"}, Checks: []domain.CheckSpec{fast}, MaxRecoveryAttempts: 1}
 			})
 			root := t.TempDir()

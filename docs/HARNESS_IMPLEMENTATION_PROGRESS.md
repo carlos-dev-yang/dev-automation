@@ -825,3 +825,11 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - 실제 SQLite/evidencefs에서 Frame 인수→본문 유실 시 다음 claim 차단→복원 후 Blueprint input 준비→고정 본문/후보 동일성→수집 시 context 누락 거부를 확인했다. Frame 검사로 추가 AI Attempt를 만들지 않으며 실제 작업자 두 번만 발급한다.
 - PlanningContext는 immutable manifest에 고정되고 복원 시 본문/manifest/report 증거를 확인한다. 공개 본문은 compiler의 구조화된 진행 요약에 담고 이전 세션/평가자 입력을 전달하지 않는다. 다른 revision·유실 본문·누락 수집 context 반례와 실제 요약 본문 보존을 테스트했다.
 - 영향 integration/workflow/contextassembly/planning/candidate race와 lint를 수행한다. Frame/Blueprint production compiler, Gate 0의 전체 계획 검토 범위·승인, dynamic Slice Plan/회복 및 daemon 활성화는 아직 다음 단위다. 자동 실행을 먼저 열지 않는다.
+
+### P3-G: 개발 계획 compiler와 역할별 실행 계약
+
+- Frame 인계 `f74902e` 독립 리뷰에서 추가 핵심 계약 위반 없음. compiler/설정 API 부재 Red→Green으로 dev-feature 계획 phase를 연결했다. 생산 router/daemon의 자동 실행은 계속 미지원이며 quick 활성화가 개발 실행까지 열지 않는 반례를 확인한다.
+- 설정은 여섯 phase 템플릿과 구현 검사 카탈로그/복구 한도/승인 모드를 명시한다. 처음에는 Frame·Blueprint·Gate0만 고정 snapshot으로 컴파일한다. 변경성 작업 없음, 경계 변조 거부, 계획 high effort와 별도 구현 low 정책, 필수 final full/A-B·native 정의를 약화할 수 없음을 확인했다.
+- 실제 조립 입력 테스트에서 작성자가 출력 schema와 승인 검사 목록을 받지 못하는 Red도 발견했다. planning_task에 본문 schema·boundary·제안/결정 지침을 추가해 Green. JSON Schema는 문자열로 인코딩하여 표준 camelCase 키 때문에 기존 wire 엄격성을 완화하지 않았다. schema와 native 핵심 예제의 일치·임의 approved 필드 거부도 검사했다.
+- I08에 승인 출처를 구체화했다. within_scope는 설정으로 위임된 경계 내 독립 Gate0 PASS에 근거한 정책 승인, owner는 고정 후보의 사용자 승인이다. 모든 요청에 무조건 사람 승인을 추가하지 않으며 설정 누락도 승인으로 간주하지 않는다. owner의 AI 생략 경로는 native gate를 유지하고, 실제 승인/실행 revision 활성화는 후속이다.
+- planning/workflow/domain 및 관련 integration race·lint 통과. 남은 연결: Gate0의 Frame+Blueprint 평가 입력, 승인 원장·예산 보존형 실행 revision, Slice/영역/final 생성, gate 실패/국소 복구, 실제 daemon/provider 시나리오. 이 compiler 단위만으로 dev-feature 인수를 주장하지 않는다.

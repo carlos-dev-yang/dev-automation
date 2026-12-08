@@ -13,3 +13,12 @@ func ReportSchema(name string) ([]byte, error) {
 	}
 	return reportSchemas.ReadFile("schemas/" + name + ".json")
 }
+
+// PlanningArtifactSchema describes the JSON inside plan-v1 artifact.content.
+// The native check also enforces trusted identity, scope and graph constraints.
+func PlanningArtifactSchema(name string) ([]byte, error) {
+	if name != "frame-v1" && name != "blueprint-v1" {
+		return nil, ErrUnsupported
+	}
+	return reportSchemas.ReadFile("schemas/" + name + ".json")
+}

@@ -44,7 +44,11 @@ func (c *Compiler) loadPlan(ctx context.Context, run domain.Run, plan domain.Pla
 		return p, settings, domain.ErrConflict
 	}
 
-	if p.Version != settings.Version || p.BudgetCalls != settings.BudgetCalls || p.GateReserve != settings.GateReserve || len(p.Steps) != len(settings.Steps) {
+	expectedSteps, err := p.phaseSteps(run, settings)
+	if err != nil {
+		return p, settings, err
+	}
+	if p.Version != settings.Version || p.BudgetCalls != settings.BudgetCalls || p.GateReserve != settings.GateReserve || len(p.Steps) != len(expectedSteps) {
 		return p, settings, domain.ErrConflict
 	}
 	var request domain.IntakeRequest
@@ -55,7 +59,7 @@ func (c *Compiler) loadPlan(ctx context.Context, run domain.Run, plan domain.Pla
 		return p, settings, domain.ErrEvidenceUnavailable
 	}
 	for i, step := range p.Steps {
-		if !reflect.DeepEqual(stepSpec(settings.Steps[i], settings.Roles, step.Spec.WorkspaceID), step.Spec) {
+		if !reflect.DeepEqual(stepSpec(expectedSteps[i], settings.Roles, step.Spec.WorkspaceID), step.Spec) {
 			return p, settings, domain.ErrConflict
 		}
 	}

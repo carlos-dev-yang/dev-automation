@@ -71,7 +71,10 @@ func (r *Router) selection(run domain.Run) (workflow.Assessment, string, error) 
 			}
 		}
 	}
-	_, err := workflow.Select(a)
+	id, err := workflow.Select(a)
+	if id == "dev-feature" {
+		return a, grade, domain.ErrUnsupported
+	}
 	return a, grade, err
 }
 

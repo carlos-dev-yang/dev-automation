@@ -18,6 +18,7 @@ func TestAcceptedFrameSuppliesFixedBodyToBlueprintInput(t *testing.T) {
 	specs := []domain.StepSpec{{Name: "frame", Kind: domain.StepPlan, Role: "planner", WorkspaceID: "w", TimeoutMillis: 1000, Checks: []domain.CheckSpec{spec}}, {Name: "blueprint", Kind: domain.StepPlan, Role: "planner", WorkspaceID: "w", TimeoutMillis: 1000, Checks: []domain.CheckSpec{artifactcheck.BlueprintSpec()}}}
 	state, _, run := plannedRunWithSteps(t, specs, func(run domain.Run, plan *domain.Plan) {
 		plan.Workflow = "dev-feature"
+		plan.Phase = "planning"
 		plan.BlueprintBoundary = &domain.BlueprintBoundary{RunID: run.ID, PlanRevision: run.PlanRevision, Paths: []string{"a.go"}, Checks: []domain.CheckSpec{}, MaxRecoveryAttempts: 1}
 	})
 	root := t.TempDir()

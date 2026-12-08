@@ -39,15 +39,21 @@ type WorkflowStep struct {
 	Checks        []CheckSpec `json:"checks"`
 	Requirements  []string    `json:"requirements"`
 }
+type DevelopmentSettings struct {
+	Checks                []CheckSpec `json:"checks"`
+	MaxRecoveryAttempts   int         `json:"max_recovery_attempts"`
+	BlueprintApprovalMode string      `json:"blueprint_approval_mode"`
+}
 type WorkflowSettings struct {
-	ModelTimeBudgetMillis int64          `json:"model_time_budget_millis,omitempty"`
-	Name                  string         `json:"name"`
-	Version               string         `json:"version"`
-	Grade                 string         `json:"grade"`
-	BudgetCalls           int64          `json:"budget_calls"`
-	GateReserve           int64          `json:"gate_reserve"`
-	Roles                 []RolePolicy   `json:"roles"`
-	Steps                 []WorkflowStep `json:"steps"`
+	Development           *DevelopmentSettings `json:"development,omitempty"`
+	ModelTimeBudgetMillis int64                `json:"model_time_budget_millis,omitempty"`
+	Name                  string               `json:"name"`
+	Version               string               `json:"version"`
+	Grade                 string               `json:"grade"`
+	BudgetCalls           int64                `json:"budget_calls"`
+	GateReserve           int64                `json:"gate_reserve"`
+	Roles                 []RolePolicy         `json:"roles"`
+	Steps                 []WorkflowStep       `json:"steps"`
 }
 type SettingsSnapshot struct {
 	SchemaVersion string             `json:"schema_version"`
