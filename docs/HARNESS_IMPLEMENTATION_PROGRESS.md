@@ -908,3 +908,10 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - owner 모드에서 고정 Gate 0/증거/종료 상태를 확인한 뒤 기존 Run `waiting/approval`와 event를 한 tx에 저장한다. 승인 대상은 기존 immutable plan/batch이며 가짜 gate worker/Decision·별도 승인 큐/원장을 추가하지 않는다. 소유 worktree 점유와 인수 이력은 그대로 보존한다.
 - 실제 HTTP/SQLite 시나리오를 approval 대기→서비스 재구성→같은 대기 조회→stale 거부→정확한 승인→active 새 revision으로 확장했다. 대기의 반복 호출/완료 차단/발급 없음/비용 보존/취소 우선과 within_scope의 불필요한 owner 대기 거부를 확인한다. 실제 compiler는 waiting/approval에서 동일 계약을 만들지만 budget 대기를 우회하지 않는다.
 - 관련 planning/integration 검사 통과, 영향 race/lint 및 단계 hook 수행. kernel/HTTP 대기 기능까지이며 자동 coordinator 접수·대기 UI와 독립 gate 실패/국소 회복은 후속이다. 기존 전체 검증을 반복하지 않는다.
+
+### P3-O: 독립 gate 실패의 보존형 중단
+
+- 승인 대기 `82eaaa4` 독립 리뷰: 신규 핵심 계약 위반 없음. 기존 실패 대기는 step.CurrentAttemptID를 읽으므로 worker가 없는 독립 gate를 처리할 수 없었다. 공개 내부 coordinator API/상태 view 부재 Red→Green으로 이 경계를 교정한다.
+- gate의 실제 원래 producer·상속 후보·현재 계약/revision·완료 batch·종료된 실행/점유를 확인하고 기존 Run waiting/decision과 event를 저장한다. gate에 producer를 CurrentAttemptID로 위조하거나 worker Decision을 만들지 않는다. 상태 조회 gate_failure는 기존 Step/batch에서 실패 범위·결과/check·후보/producer·source_changed를 보여 준다. 새 실패 DB/큐/락은 없다.
+- 실제 SQLite/evidencefs에서 선행 work PASS→gate 필수 검사 FAIL 또는 source_changed ERROR→대기→서비스 재구성/동일 대기→취소/종료를 확인했다. 미완료 검증의 조기 실패 처리, answer로 실패 수락, 무승인 새 검증, 실패 Run 완료는 거부한다. 기존 accepted 진전/실패 batch·한 worker Attempt·비용 보존을 확인한다. 검사는 fixed CheckResult 시나리오이며 OS 실제 검사 실행은 기존 checkrunner 검증과 구분한다.
+- 자동 국소 복구/실패 VR 영향 계산과 새 commit 실행은 아직 후속이다. 안전 중단 경계만 완료했다고 기록한다. dev-feature admission은 계속 닫힌 상태다. 관련 integration race·quick coordinator 영향 검사·lint/단계 hook을 수행하고 전체 회귀를 다시 반복하지 않는다.

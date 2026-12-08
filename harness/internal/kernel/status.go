@@ -7,6 +7,7 @@ import (
 )
 
 type RunInspection struct {
+	GateFailure  *domain.GateFailure
 	Run          domain.Run
 	Decision     *domain.Decision
 	Finalization *domain.Finalization
@@ -24,6 +25,10 @@ func (s *Service) InspectRun(ctx context.Context, id domain.RunID, actor string)
 		return result, domain.ErrUnauthorized
 	}
 	result.Run = run
+	result.GateFailure, err = s.pendingGateFailure(ctx, run)
+	if err != nil {
+		return RunInspection{}, err
+	}
 	decision, err := s.store.PendingDecision(ctx, id)
 	if err != nil && !errors.Is(err, domain.ErrNotFound) {
 		return result, err

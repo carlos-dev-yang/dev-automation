@@ -6,9 +6,10 @@ import (
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/ports"
 )
 
-// Failed verification retains its verdict. A decision grants a bounded new work
-// Attempt under the same contract, never an override accepting the failed result.
-func (s *Service) waitForVerificationDecision(ctx context.Context, stepID domain.StepID) error {
+// WaitForVerificationDecision is an internal coordinator action. Failed work
+// uses its worker decision; a standalone gate retains a separate failed boundary
+// without inventing a worker or granting an automatic retry.
+func (s *Service) WaitForVerificationDecision(ctx context.Context, stepID domain.StepID) error {
 	id, err := newID()
 	if err != nil {
 		return err
@@ -17,6 +18,9 @@ func (s *Service) waitForVerificationDecision(ctx context.Context, stepID domain
 		step, err := tx.ReadStep(ctx, stepID)
 		if err != nil {
 			return err
+		}
+		if step.Spec.Kind == domain.StepGate {
+			return s.waitForGateRecovery(ctx, tx, step)
 		}
 		x, err := readExecution(ctx, tx, step.CurrentAttemptID)
 		if err != nil {

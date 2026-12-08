@@ -97,6 +97,10 @@ Slice 사이에 전체 Golden 평가를 반복하지 않는다. 작은 수정마
 
 실패 입력은 후보, 검증 범위, 실패 VR/check, 원인 후보, affected slices다. 커널 정책은 다음 중 선택한다.
 
+독립 gate에는 자기 worker Attempt가 없다. 실패 대기에서도 이전 producer를 gate의 CurrentAttemptID로 옮기거나 worker용 Decision을 위조하지 않는다. 종료된 실패 batch·상속 후보·원래 producer·동일 revision/계약/점유를 확인한 뒤 기존 Run을 `waiting/decision`으로 전환하고 `verification.recovery_waiting` event를 남긴다. 실패 Step/batch와 주변 accepted 진전·점유는 유지한다. 상태 조회의 `gate_failure`가 단계 이름, batch 버전, 후보/producer, 실패 결과·check 증거 참조·source_changed를 제공한다. 이는 저장된 실패 요약이며 증거의 현재 가용성 또는 복구 권한은 아니다. 실패 요약은 기존 Step/batch에서 읽고 별도 실패 원장을 복제하지 않는다.
+
+이 대기 전환은 새 Attempt/검사를 발급하지 않으며 동일 실패 반복·재시작도 비용/버전을 추가하지 않는다. 미종료 검증을 최종 실패로 처리하지 않고 취소를 되돌리지 않는다. worker용 answer로 gate 실패를 수락하거나 새 batch를 임의 재시도할 수 없다. 준비된 국소 복구 capability가 해당 경계·증거·한도를 재검증하여 재개하기 전에는 대기/취소만 허용한다. 이 안전 중단 경계만 구현된 상태를 자동 국소 복구 완료로 간주하지 않는다.
+
 - 현재 Slice 교정: 주변 진전을 유지하고 새 Attempt.
 - 영역 복구: 영향 Slice·의존 결과를 invalidated하고, 기본은 영향/보존 범위를 지정한 유한한 복구 work Attempt로 새 commit을 만든다. 경로 전체를 checkpoint 내용으로 덮어쓰지 않는다. 전체 tree 복원도 통합 base/보존 범위와 충돌하면 허용하지 않는다.
 - 재계획: Blueprint/계약 수정, 필요한 승인 갱신.

@@ -159,7 +159,7 @@ func (d *RunDriver) advancePlan(ctx context.Context, run domain.Run) error {
 			}
 			return err
 		case domain.StepRejected, domain.StepErrored:
-			return d.service.waitForVerificationDecision(ctx, step.ID)
+			return d.service.WaitForVerificationDecision(ctx, step.ID)
 		case domain.StepRunning:
 			return nil
 		default:

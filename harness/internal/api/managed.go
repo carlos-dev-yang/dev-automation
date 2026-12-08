@@ -34,9 +34,10 @@ type CleanupView struct {
 	CompletedAt    int64  `json:"completed_at"`
 }
 type RunStatus struct {
-	Run      domain.Run    `json:"run"`
-	Decision *DecisionView `json:"decision,omitempty"`
-	Cleanup  *CleanupView  `json:"cleanup,omitempty"`
+	GateFailure *domain.GateFailure `json:"gate_failure,omitempty"`
+	Run         domain.Run          `json:"run"`
+	Decision    *DecisionView       `json:"decision,omitempty"`
+	Cleanup     *CleanupView        `json:"cleanup,omitempty"`
 }
 type ControlRequest struct {
 	Development      *domain.DevelopmentCommand      `json:"development,omitempty"`
@@ -126,7 +127,7 @@ func (s *Service) status(ctx context.Context, id domain.RunID, actor string) (Ru
 	if err != nil {
 		return RunStatus{}, err
 	}
-	result := RunStatus{Run: inspected.Run}
+	result := RunStatus{Run: inspected.Run, GateFailure: inspected.GateFailure}
 	if d := inspected.Decision; d != nil {
 		result.Decision = &DecisionView{d.ID, d.Details, d.ProgressRef}
 	}
