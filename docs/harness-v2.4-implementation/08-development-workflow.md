@@ -31,6 +31,12 @@ Frame/Blueprint는 plan Step, 각 Slice는 work Step으로 저장한다. Gate 0�
 
 승인된 dev-feature 설정은 `frame`, `blueprint`, `gate0`, `slice`, `checkpoint`, `final` 순서의 여섯 템플릿과 역할별 모델/effort를 가진다. 이 여섯 개를 곧바로 실행하지 않는다. 최초 `Plan.phase=planning`에는 앞의 세 단계만 컴파일하며 변경성 Step은 없다. 인수/승인된 Blueprint의 Slice·checkpoint를 확장하는 실행 Plan은 이후 별도 revision으로 활성화한다. 같은 Run의 원문·신뢰 출처·기존 소비/예약 예산을 유지해야 한다.
 
+실행 제안의 `DevelopmentSource`는 planning snapshot·Frame/Blueprint 후보/본문·Gate 0 batch ID/version을 고정한다. 이는 출처 기록이며 승인 증명 자체가 아니다. `CompileDevelopment`는 현재 active planning Run을 변경하지 않고 다음 revision의 계약을 준비한다. 검증/복원은 원래 planning snapshot의 원문·등급·경계·설정·스킬 및 본문 증거를 대조하고 같은 Run worktree를 유지한다. Blueprint의 revision은 작성 당시 번호를 유지하며, 실행 계약만 다음 revision을 사용한다.
+
+초기 `SetPlan`은 execution phase를 거부한다. 실행 활성화는 후속 전용 커널 tx에서 실제 Gate 0 PASS·고정 출처·승인 모드/사용자 승인·미종료 효과 없음과 현재 예산을 대조해야 한다. 기존 비용/예약/추가 승인 예산을 초기화하는 `InsertBudget` 경로를 재사용하지 않는다. compiler의 예산 값은 원래 정책을 보존한 것이며 잔여 비용 확인이나 실행권 발급을 대신하지 않는다.
+
+각 Slice 입력에는 해당 경로·VR의 기대 결과·done_conditions·의존 ID를 전달한다. 다른 Slice의 상세 작업 지시를 전부 반복하지 않는다. 최종 평가에는 전체 VR 의미와 목표를 전달한다. 역할별 effort는 각 템플릿을 사용하고 계획 역할의 effort를 복사하지 않는다. 각 execution contract는 `DevelopmentSource`를 포함하며 입력 복원 시 원래 계획 본문 증거도 검사한다.
+
 Frame/Blueprint는 고정 native 검사만, Gate 0는 설정된 독립 검토, Slice는 Blueprint가 선택한 fast 검사, checkpoint는 지정 영역 검사, final은 필수 full 및 A/B를 사용한다. 설정의 final 필수 검사는 Blueprint가 빼거나 약화할 수 없다. 단계별 역할 설정은 서로 복사하지 않는다. 계획의 높은 effort를 Slice에 일괄 적용하지 않는다.
 
 `DevelopmentSettings.checks`는 구현 commit에서 사용할 승인 검사 카탈로그다. native Frame/Blueprint 정의를 이 목록에 혼입하지 않는다. 계획 작성 입력에 이 카탈로그·허용 경로·복구 상한과 `frame-v1`/`blueprint-v1` 본문 schema를 고정해 전달한다. 본문 schema는 외부 JSON Schema의 표준 키를 보존한 문자열로 summary에 포함한다. 하네스 wire의 snake_case/중복 키 제한을 풀지 않는다.

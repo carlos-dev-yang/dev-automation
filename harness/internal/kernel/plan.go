@@ -7,6 +7,9 @@ import (
 )
 
 func (s *Service) SetPlan(ctx context.Context, id domain.RunID, actor string, expected int64, plan domain.Plan) (domain.Run, error) {
+	if plan.Phase == "execution" {
+		return domain.Run{}, domain.ErrUnsupported
+	} // Gate 0 activation must preserve accumulated budgets.
 	if err := plan.Validate(); err != nil {
 		return domain.Run{}, err
 	}

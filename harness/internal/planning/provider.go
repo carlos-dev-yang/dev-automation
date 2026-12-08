@@ -44,11 +44,11 @@ func (c *Compiler) loadPlan(ctx context.Context, run domain.Run, plan domain.Pla
 		return p, settings, domain.ErrConflict
 	}
 
-	expectedSteps, err := p.phaseSteps(run, settings)
+	units, err := c.phaseUnits(ctx, run, p, settings)
 	if err != nil {
 		return p, settings, err
 	}
-	if p.Version != settings.Version || p.BudgetCalls != settings.BudgetCalls || p.GateReserve != settings.GateReserve || len(p.Steps) != len(expectedSteps) {
+	if p.Version != settings.Version || p.BudgetCalls != settings.BudgetCalls || p.GateReserve != settings.GateReserve || len(p.Steps) != len(units) {
 		return p, settings, domain.ErrConflict
 	}
 	var request domain.IntakeRequest
@@ -59,13 +59,13 @@ func (c *Compiler) loadPlan(ctx context.Context, run domain.Run, plan domain.Pla
 		return p, settings, domain.ErrEvidenceUnavailable
 	}
 	for i, step := range p.Steps {
-		if !reflect.DeepEqual(stepSpec(expectedSteps[i], settings.Roles, step.Spec.WorkspaceID), step.Spec) {
+		if !reflect.DeepEqual(stepSpec(units[i].Step, settings.Roles, step.Spec.WorkspaceID), step.Spec) {
 			return p, settings, domain.ErrConflict
 		}
 	}
 	return p, settings, nil
 }
-func (c *Compiler) loadContract(ctx context.Context, p planSnapshot, w domain.WorkflowSettings, ordinal int) (domain.ExecutionContract, error) {
+func (c *Compiler) loadContract(ctx context.Context, p planSnapshot, w domain.WorkflowSettings, ordinal int, unit workflow.DevelopmentUnit) (domain.ExecutionContract, error) {
 	var contract domain.ExecutionContract
 	if ordinal < 0 || ordinal >= len(p.Steps) {
 		return contract, domain.ErrInvalidRequest
@@ -76,12 +76,12 @@ func (c *Compiler) loadContract(ctx context.Context, p planSnapshot, w domain.Wo
 	if err := contract.Validate(); err != nil {
 		return contract, err
 	}
-	step := w.Steps[ordinal]
+	step := unit.Step
 	checks := step.Checks
 	if checks == nil {
 		checks = []domain.CheckSpec{}
 	}
-	expected := domain.ExecutionContract{Source: p.Source.Clone(), DeclaredPaths: p.Assessment.Paths, SchemaVersion: "v2", RunID: p.RunID, PlanRevision: p.PlanRevision, Workflow: p.Workflow, WorkflowVersion: p.Version, Grade: p.Grade, Input: p.Input, Sources: p.Sources, Requirements: step.Requirements, Checks: checks}
+	expected := domain.ExecutionContract{Development: p.Development, Source: p.Source.Clone(), DeclaredPaths: unit.Paths, SchemaVersion: "v2", RunID: p.RunID, PlanRevision: p.PlanRevision, Workflow: p.Workflow, WorkflowVersion: p.Version, Grade: p.Grade, Input: p.Input, Sources: p.Sources, Requirements: step.Requirements, Checks: checks}
 	for _, role := range w.Roles {
 		if role.Role != step.Role && !slices.Contains(step.RequiredRoles, role.Role) {
 			continue
@@ -110,7 +110,11 @@ func (c *Compiler) Prepare(ctx context.Context, scope domain.InputScope) (domain
 	if !scope.Source.Equal(p.Source) || scope.Step.RunID != scope.Run.ID || scope.Step.PlanRevision != scope.Run.PlanRevision || scope.Step.Ordinal < 0 || scope.Step.Ordinal >= len(p.Steps) || !reflect.DeepEqual(p.Steps[scope.Step.Ordinal].Spec, scope.Step.Spec) {
 		return domain.ReadyInput{}, domain.ErrConflict
 	}
-	contract, err := c.loadContract(ctx, p, w, scope.Step.Ordinal)
+	units, err := c.phaseUnits(ctx, scope.Run, p, w)
+	if err != nil {
+		return domain.ReadyInput{}, err
+	}
+	contract, err := c.loadContract(ctx, p, w, scope.Step.Ordinal, units[scope.Step.Ordinal])
 	if err != nil {
 		return domain.ReadyInput{}, err
 	}
@@ -180,8 +184,12 @@ func (c *Compiler) ValidatePlan(ctx context.Context, run domain.Run, plan domain
 	if (p.Workflow == "inquiry") != (run.Request.Goal == domain.GoalAnswer) {
 		return domain.ErrInvalidRequest
 	}
+	units, err := c.phaseUnits(ctx, run, p, w)
+	if err != nil {
+		return err
+	}
 	for i := range p.Steps {
-		if _, err := c.loadContract(ctx, p, w, i); err != nil {
+		if _, err := c.loadContract(ctx, p, w, i, units[i]); err != nil {
 			return err
 		}
 	}

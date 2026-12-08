@@ -18,12 +18,17 @@ func (c *Compiler) acceptanceSummary(ctx context.Context, scope domain.InputScop
 	if b.Status != "checks" || !complete || result.Result != domain.Pass || b.SourceChanged {
 		return nil, domain.ErrConflict
 	}
+	task, err := c.developmentTask(ctx, scope)
+	if err != nil {
+		return nil, err
+	}
 	summary := struct {
+		DevelopmentTask *developmentTask        `json:"development_task,omitempty"`
 		PlanningContext *domain.PlanningContext `json:"planning_context,omitempty"`
 		Candidate       domain.Candidate        `json:"candidate"`
 		Checks          []domain.CheckResult    `json:"checks"`
 		Evidence        []verificationEvidence  `json:"evidence"`
-	}{PlanningContext: scope.PlanningContext, Candidate: *candidate, Checks: b.CheckResults, Evidence: []verificationEvidence{}}
+	}{DevelopmentTask: task, PlanningContext: scope.PlanningContext, Candidate: *candidate, Checks: b.CheckResults, Evidence: []verificationEvidence{}}
 	refs := []domain.ArtifactRef{candidate.Manifest, candidate.Report}
 	if scope.PlanningContext != nil {
 		refs = append(refs, scope.PlanningContext.Body)

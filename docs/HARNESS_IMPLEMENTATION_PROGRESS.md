@@ -848,3 +848,11 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - Gate 0 입력 `686e2b1` 독립 리뷰에서 추가 핵심 계약 위반 없음. `ExpandDevelopment` API 부재 Red→Green. 네 Slice/한 checkpoint fixture로 fast와 영역 검사, 마지막 full/A/B를 분리했다. 저장 배열 순서와 무관한 동일 실행 순서·각 단위의 경로/VR·템플릿 요구·역할 보존을 확인한다.
 - Blueprint가 다른 full 목록을 제시해도 설정의 필수 final 검사를 제거하지 않는다. approved boundary와 settings의 검사 카탈로그/복구 한도가 다르면 혼합하지 않는다. review-only Slice에 가짜 기계 검사나 매 Slice A/B를 추가하지 않는다. workflow race·lint 통과, 단계 hook 수행.
 - 설계 대조에서 공통 커널의 빈 검증 거부와 review-only Slice의 차이를 확인했다. I08에 후보 구조 인수와 최종 품질 인수의 연결 필요를 명시했다. 현재 순수 확장만 추가했으며 실행 활성화/빈 검증 허용은 아직 하지 않았다. 후속 compiler는 이 단위를 고정 계약으로 저장하고 승인/비용 보존형 revision 전환에 연결한다.
+
+
+### P3-J: 다음 실행 revision의 고정 compiler/입력
+
+- 확장 단위 `6c24c01` 커밋 후 실행 compiler API 부재 Red→Green. `CompileDevelopment`는 동일 원문/설정/스킬/경계/예산 정책을 보존하고 다음 revision의 Slice/final 계약만 준비한다. 기존 Run 객체·DB·예산·workspace를 변경하지 않는다. source는 planning snapshot·Frame/Blueprint·Gate0 batch ID/version이며 승인 증명으로 취급하지 않는다.
+- 실제 evidencefs/ContextAssembler에서 두 Slice의 각 경로·low effort·해당 done condition만 전달하며 최종 A/B에는 전체 VR의 의미를 전달함을 확인한다. 처음 입력에서는 조건 본문이 누락되는 Red가 있었고 development_task를 연결해 교정했다. final 역할 제거·이전 revision 혼용·다른 출처 revision·본문 유실 시 계약/입력 복원을 거부한다. 계약마다 전체 청사진을 AI에게 반복 전달하지 않는다.
+- 초기 SetPlan으로 execution proposal을 등록하면 통과하는 실제 SQLite 반례를 Red 재현했다. 해당 초기 경로는 명시 unsupported이며 Run/예산에 변화가 없다. 후속 승인 활성화가 실제 Gate0/owner 또는 within_scope 정책과 현재 누적 비용을 검증하도록 I08 경계를 명시했다.
+- 영향 planning/domain/contextassembly/workflow race 및 핵심 integration·lint·단계 hook으로 검증한다. 아직 승인 원장/활성화 tx·review-only 구조 인수·gate 실패 복구·daemon dev-feature dispatch는 연결 전이다. 현재 compiler 테스트는 고정 합성 Gate0 출처를 사용하며 실제 승인 완료나 개발 Run 인수를 주장하지 않는다.

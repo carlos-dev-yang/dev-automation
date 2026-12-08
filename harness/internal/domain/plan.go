@@ -14,6 +14,7 @@ type StepSpec struct {
 	RequiredRoles []string    `json:"required_roles"`
 }
 type Plan struct {
+	Development                *DevelopmentSource `json:"development,omitempty"`
 	Phase                      string             `json:"phase,omitempty"`
 	BlueprintBoundary          *BlueprintBoundary `json:"blueprint_boundary,omitempty"`
 	ModelTimeBudgetMillis      int64              `json:"model_time_budget_millis,omitempty"`
@@ -160,7 +161,13 @@ func (s StepSpec) validateVerification() error {
 
 func (p Plan) validPlanningPhase() bool {
 	if p.Workflow == "dev-feature" {
-		return p.Phase == "planning" && p.BlueprintBoundary != nil
+		if p.BlueprintBoundary == nil {
+			return false
+		}
+		if p.Phase == "planning" {
+			return p.Development == nil
+		}
+		return p.Phase == "execution" && p.Development.Valid(p.BlueprintBoundary.PlanRevision)
 	}
-	return p.Phase == "" && p.BlueprintBoundary == nil
+	return p.Phase == "" && p.BlueprintBoundary == nil && p.Development == nil
 }
