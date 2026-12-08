@@ -55,7 +55,7 @@ flowchart TD
 
 구조는 domain/ports, kernel/workflow, api/skillset, mcp/protocol, sqlite/localexec/workspace/evidencefs/git 어댑터로 나눈다. 이는 패키지 경계이며 각각 별도 서버가 아니다. 내부 호출을 불필요한 RPC로 만들지 않는다. MCP SDK는 MCP 어댑터에만, SQL·프로세스 호출은 해당 어댑터에만 둔다.
 
-Rust/Python helper, 언어 간 IPC, 범용 에이전트 프레임워크는 도입하지 않는다. Git·외부 에이전트 CLI·대상 프로젝트 빌드 도구는 별도 프로그램이다. 기존 Node 스킬 검증기는 Go 대체기의 동등성 확인 후 전환한다. 실제 교체 변경에는 AGENTS.md 4항의 필수 명령, 관련 ADR(D-15/D-17의 적용 내용), 검증 스크립트·훅·rd-project.yaml·사용 안내를 함께 갱신한다. 그 전까지 `node scripts/validate-skills.mjs` 의무는 유지하며 이번 문서 보완으로 검증기를 교체하지 않는다.
+Rust/Python helper, 언어 간 IPC, 범용 에이전트 프레임워크는 도입하지 않는다. Git·외부 에이전트 CLI·대상 프로젝트 빌드 도구는 별도 프로그램이다. 스킬 검증은 Go `rd-harness validate-skills`를 사용하며 개발용 명령은 `bash scripts/validate-skills.sh`다. 기존 23개 스킬의 오류·경고·요약 출력 동등성을 확인하고 AGENTS.md 4항, D-15/D-17, 스크립트·훅·rd-project.yaml·사용 안내를 함께 교체했다. 필수 메타데이터/링크 검사와 경고 기준은 유지한다. 정상 YAML parser를 사용하므로 중복 키 등 잘못된 YAML도 거부하며 런타임 승인 기준과 문서 작성 검증은 분리한다.
 
 채팅은 사용자 의도·결정·결과를 전달하고 AI 조율은 계획을 제안한다. 실행권·예산·상태·완료는 결정론적 커널이 집행한다. 특정 모델·벤더는 고정 아키텍처가 아니다. 상태·증거·인증 정보는 저장소 밖 `~/.dev-automation/`에 저장한다.
 

@@ -31,7 +31,7 @@ func TestImprovementCompilerPreservesApprovalAndRequiresSkillValidation(t *testi
 	a, b := worker, worker
 	a.Role, a.Mode, a.ReportSchema = "a", "evaluate", "evaluation-v2"
 	b.Role, b.Mode, b.ReportSchema = "b", "evaluate", "evaluation-v2"
-	validation := domain.CheckSpec{ID: "skill-validation", Version: "1", Command: "skills.validate", Args: []string{"scripts/validate-skills.mjs"}, TimeoutMillis: 10000, Required: true, DefinitionHash: "approved-validator-v1"}
+	validation := domain.CheckSpec{ID: "skill-validation", Version: "1", Command: "skills.validate", Args: []string{"validate-skills", "--skills-root", "skills"}, TimeoutMillis: 10000, Required: true, DefinitionHash: "approved-validator-v1"}
 	w := domain.WorkflowSettings{Name: "quick-code", Version: "v2.4", Grade: "lean", BudgetCalls: 8, GateReserve: 2, Roles: []domain.RolePolicy{worker, a, b}, Steps: []domain.WorkflowStep{{Name: "amend", Kind: domain.StepWork, Role: "worker", Mutable: true, RequiredRoles: []string{"a", "b"}, Checks: []domain.CheckSpec{validation}, Requirements: []string{"clarify the reviewed failure"}}}}
 	run.Request.Goal = domain.GoalValidated
 	run.Request.Routing = &domain.RoutingRequest{Grade: "lean", RiskReviewed: true, Assessment: domain.TaskAssessment{Intent: "code", RequirementsClear: true, SingleSlice: true, Paths: []string{"skills/example/SKILL.md"}, RiskFlags: []string{}}}

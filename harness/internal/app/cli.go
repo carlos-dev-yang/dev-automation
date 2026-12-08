@@ -17,6 +17,9 @@ func RunCLI(ctx context.Context, args []string, input io.Reader, output, logs io
 	if len(args) == 0 {
 		return writeCLI(output, api.ErrorResponse("", domain.ErrInvalidRequest), 2)
 	}
+	if args[0] == "validate-skills" {
+		return runSkillValidation(args[1:], output, logs)
+	}
 	if args[0] == "admin" {
 		return runAdmin(ctx, args[1:], input, output, logs)
 	}

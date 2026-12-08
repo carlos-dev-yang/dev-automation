@@ -23,7 +23,6 @@ case "${MODE}" in
 esac
 
 verify_scaffold() {
-  require_cmd node
   require_cmd go
   require_cmd golangci-lint
   test -f "${HARNESS_DIR}/go.mod"
@@ -32,10 +31,7 @@ verify_scaffold() {
   for script in "${SCRIPT_DIR}"/*.sh "${REPO_ROOT}"/.githooks/pre-*; do
     bash -n "${script}"
   done
-  for script in "${SCRIPT_DIR}"/*.mjs; do
-    node --check "${script}"
-  done
-  node "${SCRIPT_DIR}/validate-skills.mjs"
+  bash "${SCRIPT_DIR}/validate-skills.sh"
 }
 
 sources="$(find "${HARNESS_DIR}" -type f -name '*.go' -not -path '*/vendor/*' -not -path '*/testdata/*')"

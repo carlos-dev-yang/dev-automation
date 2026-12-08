@@ -7,7 +7,7 @@ description: >-
   중앙 rd-skills 레포 갱신 시 사용. 프로젝트 코드 버그 수정이나 골든셋 평가에는 사용하지 않는다.
 metadata:
   status: official
-  version: "2.0"
+  version: "2.1"
   stages: [stage-4]
   scopes: [core]
   roles: [director]
@@ -51,7 +51,7 @@ metadata:
 스킬을 생성·수정·승격한 뒤 반드시 저장소 루트에서 아래 검증을 실행해 에러 0건을 확인한다:
 
 ```bash
-node scripts/validate-skills.mjs
+bash scripts/validate-skills.sh
 ```
 
 ## 보고 출력 형식
@@ -69,5 +69,5 @@ Skill Evolution Action: [NEW DRAFT | CLEAN REWRITE | PROMOTE TO OFFICIAL | RETIR
    - [DECISION_HISTORY 및 타 스킬 충돌 0건 / 기존 기준 완화 없음]
 
 4. Validation Output:
-   - `node scripts/validate-skills.mjs` 통과 결과
+   - `bash scripts/validate-skills.sh` 통과 결과
 ```

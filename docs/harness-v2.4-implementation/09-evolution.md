@@ -54,7 +54,7 @@ Finding과 Proposal은 다대다다. 하나의 ERROR가 여러 원인일 수 있
 1. 관련 Finding·기존 스킬·기대 결과를 묶은 개정 계약 생성.
 2. 작업 범위를 `skills/`로 제한한 계획. 신규는 draft 규약, official 개정은 독립 branch/PR·사람 검토.
 3. 작성 규범을 읽고 기존 내용과 신규 규칙을 통합한 clean rewrite.
-4. 기계 검증 `node scripts/validate-skills.mjs`와 관련 사례 비교.
+4. 기계 검증 `bash scripts/validate-skills.sh`와 관련 사례 비교.
 5. 인수·발행 승인 후 새 version/commit 기록.
 6. 발행 후 I04 ActivateTrustSource로 적용 scope의 활성 참조를 승인 갱신한다. 그 뒤 접수되는 Run부터 적용하며, 대기 중 원래 Run은 명시적 plan revision과 영향 검증 후 재개한다. 발행만으로 모든 프로젝트의 활성 참조를 변경하지 않는다.
 
@@ -160,7 +160,7 @@ Proposal의 경로는 허용 범위 prefix이고 `routing.assessment.paths`는 �
 
 실행 엔진은 추가하지 않는다. 작은 skill 후보는 `quick-code`, 여러 Slice가 필요한 skill 후보와 control 후보는 `dev-feature`를 사용한다. 이는 개선 유형과 실행 규모를 분리하는 구현 결정이다. 규범 스킬을 비규범 `quick-document`로 낮추지 않는다. compiler와 저장 계획 복원 모두 승인된 assessment·Proposal snapshot·실효 예산을 대조하며, 실제 worker/평가 입력에도 같은 Proposal을 전달한다. dev-feature의 계획·복구 revision은 기존 고정 계약과 비용 원장을 재사용한다.
 
-skill 후보의 변경 역할은 `ops-skill-evolution`을 필수 bundle에 포함해야 한다. 현재 공식 스킬 metadata는 `roles: [director]`이므로 개정 역할도 `director`로 설정한다. 일반 writer 이름으로 스킬의 role 필터를 우회하지 않는다. 독립 평가자는 평가에 맞는 별도 스킬을 받는다. quick의 최종 Step 또는 dev-feature의 final Step에는 required `skill-validation` check가 필요하다. 등록 command `skills.validate`와 args `["scripts/validate-skills.mjs"]`를 승인 settings에 기록하고 실제 Node 실행 파일을 호스트 check command에 등록한다. command 이름 자체가 validator의 진위를 보증하는 것은 아니며 호스트 등록은 기존 신뢰 경계다. 누락·optional·다른 인자는 지원하지 않는다. CheckRunner의 실제 결과와 후보 OID가 기존 검증 주기에 연결되며 실행하지 않은 검사를 PASS로 대체하지 않는다. Node→Go 교체는 AGENTS/ADR/동등성 확인과 함께 별도 수행한다.
+skill 후보의 변경 역할은 `ops-skill-evolution`을 필수 bundle에 포함해야 한다. 현재 공식 스킬 metadata는 `roles: [director]`이므로 개정 역할도 `director`로 설정한다. 일반 writer 이름으로 스킬의 role 필터를 우회하지 않는다. 독립 평가자는 평가에 맞는 별도 스킬을 받는다. quick의 최종 Step 또는 dev-feature의 final Step에는 required `skill-validation` check가 필요하다. 등록 command `skills.validate`와 args `["validate-skills", "--skills-root", "skills"]`를 승인 settings에 기록하고 승인된 Go `rd-harness` 바이너리을 호스트 check command에 등록한다. command 이름 자체가 validator의 진위를 보증하는 것은 아니며 호스트 등록은 기존 신뢰 경계다. 누락·optional·다른 인자는 지원하지 않는다. CheckRunner의 실제 결과와 후보 OID가 기존 검증 주기에 연결되며 실행하지 않은 검사를 PASS로 대체하지 않는다. 저장소 스크립트는 같은 Go 명령의 개발용 래퍼다. 호스트 CheckCommand는 후보가 수정할 수 없는 절대 경로의 빌드된 바이너리를 사용한다. 기계 검증은 행동 Replay나 발행 승인을 대신하지 않는다.
 
 호출 한도는 승인 settings와 Proposal.MaxCalls 중 작은 값이며 최종 게이트 reserve를 없애서 맞추지 않는다. SetPlan과 추가 grant도 해당 제안 상한을 넘을 수 없다. 원래 목표의 공통 비용 상한이 추가로 적용된다. 제안 상한은 이 후보 Run의 한도이며 여러 후보·재생의 총량은 상위 Run 원장이 제한한다. 더 큰 개정 계약은 새 제안과 명시 승인으로 만든다.
 

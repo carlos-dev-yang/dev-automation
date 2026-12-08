@@ -17,7 +17,7 @@
    - AI가 제안하는 신규 실험 스킬은 `metadata.status: draft`와 `description`의 `[DRAFT]` 프리픽스로 등록합니다.
    - 기존 `official` 스킬의 개정은 독립 브랜치/PR로 제안하며, 사람의 검토 없이 무단으로 기준을 완화하거나 머지하지 않습니다.
 4. **변경 후 필수 검증**
-   - 스킬을 추가하거나 수정한 뒤에는 반드시 `node scripts/validate-skills.mjs`를 실행해 frontmatter·네이밍·메타데이터·상대 링크에 오류가 없는지 확인합니다.
+   - 스킬을 추가하거나 수정한 뒤에는 반드시 `bash scripts/validate-skills.sh`를 실행해 frontmatter·네이밍·메타데이터·상대 링크에 오류가 없는지 확인합니다.
 5. **원격 작업 경계**
    - Git 원격 등록, push, PR 생성 및 머지는 사용자가 명시적으로 요청하거나 승인한 범위에서만 수행합니다.
 6. **스킬 교정 ↔ 하네스 수정 경계 (Meta Reward Hacking 차단)**

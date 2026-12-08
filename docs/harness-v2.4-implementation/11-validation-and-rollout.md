@@ -88,7 +88,7 @@ full이 호출할 `scripts/smoke-harness.sh`는 실제 CLI 경로가 생기는 �
 
 기존 lint·depguard·MCP SDK 격리·main 직접 push 차단을 유지한다. 새 패키지 경계에 맞게 규칙과 반례를 함께 추가한다. 테스트 실패를 우회하려고 hooks나 required checks를 끄지 않는다.
 
-`SCAFFOLD ONLY`는 기반 검사 결과이며 제품 검증이 아니다. 빈 Go 모듈의 build/test 성공과 같은 의미로 보고하지 않는다. 스킬을 실제 수정하면 해당 작성 규범과 `node scripts/validate-skills.mjs`를 반드시 적용한다. Go 검증기로 실제 교체할 때는 동등성 확인과 함께 AGENTS.md 4항·관련 ADR·스크립트/훅·rd-project.yaml·사용 안내를 갱신해야 한다. 그 전에는 기존 명령이 유효하며 문서 계획만으로 필수 검증을 생략하지 않는다.
+`SCAFFOLD ONLY`는 기반 검사 결과이며 제품 검증이 아니다. 빈 Go 모듈의 build/test 성공과 같은 의미로 보고하지 않는다. 스킬을 실제 수정하면 해당 작성 규범과 `bash scripts/validate-skills.sh`를 반드시 적용한다. Go 검증기 전환은 실제 23개 스킬 출력 동등성과 핵심 실패 시나리오로 확인했다. AGENTS.md 4항·D-15/D-17·스크립트/훅·rd-project.yaml의 필수 명령도 함께 갱신했다.
 
 ## Go 구현 명세
 

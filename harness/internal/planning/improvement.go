@@ -61,9 +61,9 @@ func improvementSettings(run domain.Run, w domain.WorkflowSettings) (domain.Work
 	return w, workflow.ValidateSettings(w)
 }
 
-// The executable registered as skills.validate is host-approved Node. The
-// settings snapshot pins this non-mutating invocation; source cannot change
-// scripts/validate-skills.mjs inside a skills-only candidate.
+// skills.validate resolves to a host-approved rd-harness binary. The settings
+// snapshot pins the non-mutating command and candidate-local skills directory;
+// the skills-only candidate cannot replace the registered executable.
 func skillValidation(c domain.CheckSpec) bool {
-	return c.Valid() && c.Required && c.ID == "skill-validation" && c.Command == "skills.validate" && slices.Equal(c.Args, []string{"scripts/validate-skills.mjs"})
+	return c.Valid() && c.Required && c.ID == "skill-validation" && c.Command == "skills.validate" && slices.Equal(c.Args, []string{"validate-skills", "--skills-root", "skills"})
 }

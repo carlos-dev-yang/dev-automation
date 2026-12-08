@@ -35,7 +35,7 @@ docs/                    의사결정·설계·검토·작업 이력
 ## 현재 가능한 검증
 
 ```bash
-node scripts/validate-skills.mjs
+bash scripts/validate-skills.sh
 bash scripts/verify-go.sh full
 ```
 

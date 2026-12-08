@@ -27,19 +27,18 @@ const improvementSkillBefore = "---\nname: example\ndescription: Example bounded
 const improvementSkillAfter = "---\nname: example\ndescription: Example bounded work\nmetadata:\n  status: official\n  version: '1.1'\n  scopes: [core]\n---\nClarified bounded rule.\n"
 
 func TestDaemonImprovementCandidateValidatesAndChargesParentWithoutPublishing(t *testing.T) {
+	binary := filepath.Join(t.TempDir(), "rd-harness")
+	build := exec.Command("go", "build", "-o", binary, "../../cmd/rd-harness")
+	if out, err := build.CombinedOutput(); err != nil {
+		t.Fatal(string(out), err)
+	}
 	setup := func(config *RuntimeConfig, repo string) {
-		node, err := exec.LookPath("node")
+		config.CheckCommands["skills.validate"] = CheckCommandConfig{Executable: binary}
+		guide, err := os.ReadFile("../../../SKILL_AUTHORING_GUIDE.md")
 		if err != nil {
-			t.Fatal("required repository validator", err)
+			t.Fatal(err)
 		}
-		config.CheckCommands["skills.validate"] = CheckCommandConfig{Executable: node}
-		files := map[string][]byte{"skills/example/SKILL.md": []byte(improvementSkillBefore)}
-		for _, name := range []string{"scripts/validate-skills.mjs", "SKILL_AUTHORING_GUIDE.md"} {
-			files[name], err = os.ReadFile(filepath.Join("../../..", name))
-			if err != nil {
-				t.Fatal(err)
-			}
-		}
+		files := map[string][]byte{"skills/example/SKILL.md": []byte(improvementSkillBefore), "SKILL_AUTHORING_GUIDE.md": guide}
 		for name, data := range files {
 			file := filepath.Join(repo, name)
 			if err := os.MkdirAll(filepath.Dir(file), 0700); err != nil {
@@ -49,7 +48,7 @@ func TestDaemonImprovementCandidateValidatesAndChargesParentWithoutPublishing(t 
 				t.Fatal(err)
 			}
 		}
-		for _, args := range [][]string{{"add", "skills", "scripts", "SKILL_AUTHORING_GUIDE.md"}, {"-c", "user.name=Fixture", "-c", "user.email=fixture@invalid", "-c", "commit.gpgsign=false", "commit", "-m", "add actual validator and synthetic skill"}} {
+		for _, args := range [][]string{{"add", "skills", "SKILL_AUTHORING_GUIDE.md"}, {"-c", "user.name=Fixture", "-c", "user.email=fixture@invalid", "-c", "commit.gpgsign=false", "commit", "-m", "add actual validator and synthetic skill"}} {
 			cmd := exec.Command("/usr/bin/git", args...)
 			cmd.Dir = repo
 			if out, err := cmd.CombinedOutput(); err != nil {
@@ -206,7 +205,7 @@ func improvementFixtureSettings() domain.SettingsSnapshot {
 	a.RequiredSkills, b.RequiredSkills = []string{"base"}, []string{"base"}
 	a.Role, a.Mode, a.ReportSchema = "reviewer-a", "evaluate", "evaluation-v2"
 	b.Role, b.Mode, b.ReportSchema = "reviewer-b", "evaluate", "evaluation-v2"
-	check := domain.CheckSpec{ID: "skill-validation", Version: "1", Command: "skills.validate", Args: []string{"scripts/validate-skills.mjs"}, Required: true, TimeoutMillis: 10000, DefinitionHash: "actual-validator-fixture"}
+	check := domain.CheckSpec{ID: "skill-validation", Version: "1", Command: "skills.validate", Args: []string{"validate-skills", "--skills-root", "skills"}, Required: true, TimeoutMillis: 10000, DefinitionHash: "actual-validator-fixture"}
 	return domain.SettingsSnapshot{SchemaVersion: "v2", Kind: "settings", Scope: "global", Workflows: []domain.WorkflowSettings{{Name: "quick-code", Version: "v2.4", Grade: "lean", BudgetCalls: 6, GateReserve: 2, Roles: []domain.RolePolicy{role, a, b}, Steps: []domain.WorkflowStep{{Name: "amend", Kind: domain.StepWork, Role: "director", Mutable: true, RequiredRoles: []string{"reviewer-a", "reviewer-b"}, Checks: []domain.CheckSpec{check}, Requirements: []string{"clarify the bounded rule without publishing"}}}}}}
 }
 

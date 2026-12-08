@@ -164,6 +164,7 @@
   * **구축 순서 유지**: 앞단 통신·2계층 채팅·오케스트레이터 영속/스레드 관리 환경이 안착된 뒤 Stage 2~4 하네스 핵심 보장 기능(동적 스킬 선택, Living Blueprint, Slice 분할 루프)을 순차 고도화.
 
 ### D-15. Stage 2 작업 라인 No-AI 기계적 검증 관문 + 4축 검증 매트릭스 통합 + 스택별 셋업 스킬
+* **현재 적용 교정 (2026-12-08)**: D-17과 최신 사용자 지침에 따라 부분 시나리오 검증/최종 full 1회를 적용한다. 스킬 필수 검증은 동등성 확인을 마친 Go 명령 `bash scripts/validate-skills.sh`로 교체했다.
 * **검토했던 대안**:
   1. 모든 코드 품질·회귀 검증을 스킬 문구 보강과 AI 코드 리뷰(골든셋)에 의존
   2. 테스트 설계를 기존 코어 스킬과 별도 스킬(`design-test-plan`)로 분리
@@ -203,7 +204,7 @@
 - 결정일: 2026-12-07. 근거: 사용자의 Go 통일 및 V2.3/재조정안 통합·과도기 문서 정리 요청.
 - 현재 기준: [V2.4 설계](HARNESS_V2_4_DESIGN.md), [상세 구현 문서](harness-v2.4-implementation/README.md). V2.1~V2.3과 리뷰는 [보관](archive/harness/README.md)이며 현재 지시가 아니다.
 - 최신 구현 작업 지침(2026-12-08): 체크포인트별 변경 시나리오만 검증한다. 리뷰 기본 1회/최대 2회, 동일 작업 교정 실패 3회 중단. 전체 구현 종료 후 full 1회, 이후 국소 교정/검증. 이 저장소의 D-15 및 스킬의 Slice/phase 전체 검사 주기를 대체한다. 제거된 V1·폐기된 개발 중 형식의 호환/이전은 요구하지 않는다. 실행 규칙은 `skills/impl-design-driven/SKILL.md`를 따른다.
-- 결정: Go 단일 모듈/바이너리, SQLite·단일 커널/dispatcher. Rust/Python helper·범용 플러그인/DSL·분산 큐·강제 격리는 초기 미도입. 기존 Node 검증은 Go 대체 검증의 동등성 확인 후 전환한다. 실제 교체 시 AGENTS.md 4항·관련 ADR(D-15/D-17 적용 내용)·검증 스크립트/훅·rd-project.yaml·안내를 같은 변경에서 맞춘다. 그 전에는 기존 Node 필수 명령을 유지한다.
+- 결정: Go 단일 모듈/바이너리, SQLite·단일 커널/dispatcher. Rust/Python helper·범용 플러그인/DSL·분산 큐·강제 격리는 초기 미도입. 스킬 검증은 Go `rd-harness validate-skills`로 전환했다(개발용 `bash scripts/validate-skills.sh`). 실제 23개 스킬의 출력 동등성과 핵심 오류/경고 시나리오를 확인했고 AGENTS 4항·D-15 적용 내용·훅·rd-project.yaml·안내를 함께 갱신했다. 구 Node validator와 호환 경로는 제거한다. 작성 규칙 검사와 런타임 스킬 신뢰/입장 판정은 분리한다.
 - 결정: Workspace identity·현재 reservation·Run 결과 보존을 구분한다. 2026-12-07 추가 사용자 결정에 따라 변경 작업은 Run worktree, 조회는 stable 브랜치의 고정 OID와 프로젝트별 재사용 조회 공간으로 분리한다. 조회마다 worktree를 만들지 않으며 풀은 필수가 아니다. 종료 불명/미보존 진행 공간은 재사용하지 않는다.
 - 결정: 변경 결과는 committed HEAD를 후보로 받고 임의 파일 선별 자동 커밋을 하지 않는다. 자동 복구는 영향 범위를 새 커밋으로 적용한다. fresh 세션·구조화된 요약이 기본이며 resume은 후속 capability다.
 - 결정: needs_decision과 quota를 같은 Run의 유한 대기/재개로 처리한다. 상태 전이·입력 조립/실효 설정·신뢰 출처·증거를 처음부터 기록한다. 강화는 원인 확인과 관련 사례 검증 후 적용한다.

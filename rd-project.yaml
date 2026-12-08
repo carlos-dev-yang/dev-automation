@@ -14,7 +14,7 @@ commands:
   e2e: "bash scripts/verify-go.sh smoke"
   full_gate: "bash scripts/verify-go.sh full"
   audit: "bash scripts/verify-go.sh audit"
-  validate_skills: "node scripts/validate-skills.mjs"
+  validate_skills: "bash scripts/validate-skills.sh"
 protected_paths:
   - "docs/DECISION_HISTORY.md"
   - "AGENTS.md"

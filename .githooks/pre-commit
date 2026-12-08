@@ -9,8 +9,8 @@ git diff --cached --check
 STAGED="$(git diff --cached --no-renames --name-only --diff-filter=ACMTD)"
 if [ -z "${STAGED}" ]; then exit 0; fi
 
-if echo "${STAGED}" | grep -qE '^skills/|^scripts/validate-skills\.mjs$'; then
-  node scripts/validate-skills.mjs
+if echo "${STAGED}" | grep -qE '^skills/|^scripts/validate-skills\.sh$|^harness/internal/skillvalidate/|^harness/internal/app/skill_validation\.go$'; then
+  bash scripts/validate-skills.sh
 fi
 
 if echo "${STAGED}" | grep -qE '^harness/|^scripts/.*\.sh$|^\.githooks/|^rd-project\.yaml$'; then

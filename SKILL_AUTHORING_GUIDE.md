@@ -92,4 +92,4 @@ metadata:
 - [ ] 발단된 실패 근거(골든셋 A/B 리포트 요약 또는 실제 사례)가 명시되어 있는가?
 - [ ] 예외 문장 단순 덧붙이기가 아니라 기존 구조에 맞춰 클린 재작성되었는가?
 - [ ] 기존 스킬과 충돌하거나 기준을 부당하게 완화(Reward Hacking)하지 않았는가?
-- [ ] `node scripts/validate-skills.mjs` 검증을 통과했는가?
+- [ ] `bash scripts/validate-skills.sh` 검증을 통과했는가?
