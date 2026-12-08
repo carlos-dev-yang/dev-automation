@@ -33,7 +33,7 @@ Frame/Blueprint는 plan Step, 각 Slice는 work Step으로 저장한다. Gate 0�
 
 실행 제안의 `DevelopmentSource`는 planning snapshot·Frame/Blueprint 후보/본문·Gate 0 batch ID/version을 고정한다. 이는 출처 기록이며 승인 증명 자체가 아니다. `CompileDevelopment`는 현재 active planning Run을 변경하지 않고 다음 revision의 계약을 준비한다. 검증/복원은 원래 planning snapshot의 원문·등급·경계·설정·스킬 및 본문 증거를 대조하고 같은 Run worktree를 유지한다. Blueprint의 revision은 작성 당시 번호를 유지하며, 실행 계약만 다음 revision을 사용한다.
 
-초기 `SetPlan`은 execution phase를 거부한다. 실행 활성화는 후속 전용 커널 tx에서 실제 Gate 0 PASS·고정 출처·승인 모드/사용자 승인·미종료 효과 없음과 현재 예산을 대조해야 한다. 기존 비용/예약/추가 승인 예산을 초기화하는 `InsertBudget` 경로를 재사용하지 않는다. compiler의 예산 값은 원래 정책을 보존한 것이며 잔여 비용 확인이나 실행권 발급을 대신하지 않는다.
+초기 `SetPlan`은 execution phase를 거부한다. 실행 활성화는 전용 커널 `ActivateDevelopment` tx에서 실제 Gate 0 PASS·고정 출처·승인 모드/사용자 승인·미종료 효과 없음과 현재 예산을 대조해야 한다. 기존 비용/예약/추가 승인 예산을 초기화하는 `InsertBudget` 경로를 재사용하지 않는다. compiler의 예산 값은 원래 정책을 보존한 것이며 잔여 비용 확인이나 실행권 발급을 대신하지 않는다.
 
 각 Slice 입력에는 해당 경로·VR의 기대 결과·done_conditions·의존 ID를 전달한다. 다른 Slice의 상세 작업 지시를 전부 반복하지 않는다. 최종 평가에는 전체 VR 의미와 목표를 전달한다. 역할별 effort는 각 템플릿을 사용하고 계획 역할의 effort를 복사하지 않는다. 각 execution contract는 `DevelopmentSource`를 포함하며 입력 복원 시 원래 계획 본문 증거도 검사한다.
 
@@ -117,7 +117,11 @@ Slice 사이에 전체 Golden 평가를 반복하지 않는다. 작은 수정마
 
 ## 7. 계획·승인 무효화
 
-승인 출처는 승인된 설정의 `blueprint_approval_mode`로 명시한다. `within_scope`는 최소 한 독립 Gate 0 검토의 PASS와 기존 승인 경계 확인을 전제로 커널 정책 승인을 기록하는 방식이다. `owner`는 고정 Blueprint 후보에 대한 요청자의 명시 승인을 필요로 한다. 이 경우 Gate 0의 AI 검토를 생략하려면 같은 고정 본문의 native 검사를 Gate 0에도 두며, 기계 PASS를 사용자 승인으로 간주하지 않는다. 누락된 설정을 암묵적 승인으로 해석하지 않는다. 이 옵션은 승인 출처를 구분하며, 필수 full/A/B·예산·범위나 기준 변경 승인을 낮추는 옵션이 아니다. 승인 기록/실행 Plan 활성화는 다음 구현 단위이며 현재 계획 compiler만으로 실행 권한이 발급되지 않는다.
+승인 출처는 승인된 설정의 `blueprint_approval_mode`로 명시한다. `within_scope`는 최소 한 독립 Gate 0 검토의 PASS와 기존 승인 경계 확인을 전제로 커널 정책 승인을 기록하는 방식이다. `owner`는 고정 Blueprint 후보에 대한 요청자의 명시 승인을 필요로 한다. 이 경우 Gate 0의 AI 검토를 생략하려면 같은 고정 본문의 native 검사를 Gate 0에도 두며, 기계 PASS를 사용자 승인으로 간주하지 않는다. 누락된 설정을 암묵적 승인으로 해석하지 않는다. 이 옵션은 승인 출처를 구분하며, 필수 full/A/B·예산·범위나 기준 변경 승인을 낮추는 옵션이 아니다. 커널의 `ActivateDevelopment`는 실제 완료된 Frame/Blueprint/Gate 0, 같은 후보·batch version·Run version·소유 공간·종료된 Attempt/effect를 확인하고 고정 증거를 검증한다. tx 밖에서 다음 계약을 컴파일한 뒤 같은 상태를 tx 안에서 다시 대조한다. owner 호출은 인증된 요청자와 명시한 대상에만 허용하며, 빈 actor는 내부 within_scope 정책 경로 전용이다. transport에서 누락된 사용자 신원을 빈 actor 정책 경로로 바꾸면 안 된다.
+
+승인 receipt·새 Plan/Step·Run revision CAS·event를 한 tx에 저장한다. 명령 재전송/동시 호출은 같은 receipt를 반환하고, 같은 command ID의 다른 내용은 거부한다. 활성화는 Attempt를 만들거나 기존 비용/예약/추가 승인 한도를 초기화하지 않는다. 남은 최소 작업 호출과 최종 평가 호출이 현재 call budget 안에 들어가는지 확인한다. model-time 예약/한도는 그대로 유지하고 이후 각 claim에서 기존 규칙으로 확인하며 활성화가 전체 실행 시간 확보를 보장하지 않는다. 중간 저장 실패는 revision/Step/receipt를 함께 롤백한다.
+
+이 커널 연결은 아직 daemon 자동 dispatch·owner 승인 CLI/MCP 라우팅·approval 대기 UI를 열지 않는다. 실패/취소·review-only 진전 처리와 함께 연결하여 개발 workflow를 활성화한다.
 
 정상적인 구현 commit마다 Blueprint 승인을 다시 받지 않는다. 목표·범위·위험·필수 검사·예산이 승인된 경계를 벗어나면 영향 부분에 대해 다시 확인한다. 인수 승인은 현재 후보/통합 대상에 연결한다.
 

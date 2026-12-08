@@ -11,6 +11,7 @@ import (
 )
 
 type Service struct {
+	development      ports.DevelopmentPlanner
 	inputs           ports.ExecutionInputProvider
 	projectInspector ports.ProjectInspector
 	operators        map[string]bool

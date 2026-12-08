@@ -26,6 +26,8 @@ type StateStore interface {
 	PendingDecision(context.Context, domain.RunID) (domain.Decision, error)
 }
 type StateTx interface {
+	FindDevelopmentActivation(context.Context, domain.RunID, string) (domain.DevelopmentActivation, error)
+	InsertDevelopmentActivation(context.Context, domain.DevelopmentActivation) error
 	FindCleanupRetry(context.Context, domain.RunID, string) (domain.CleanupRetryRecord, error)
 	InsertCleanupRetry(context.Context, domain.CleanupRetryRecord) error
 	EffectsForRun(context.Context, domain.RunID) ([]domain.Effect, error)

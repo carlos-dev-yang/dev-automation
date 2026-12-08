@@ -125,3 +125,14 @@ func (c *Compiler) executionBlueprint(ctx context.Context, run domain.Run, p pla
 	b, _, err := workflow.ParseBlueprint(raw, *p.BlueprintBoundary)
 	return b, err
 }
+
+func (c *Compiler) DevelopmentApprovalMode(ctx context.Context, run domain.Run, parent domain.Plan) (string, error) {
+	if parent.Workflow != "dev-feature" || parent.Phase != "planning" {
+		return "", domain.ErrConflict
+	}
+	_, w, err := c.loadPlan(ctx, run, parent)
+	if err != nil {
+		return "", err
+	}
+	return w.Development.BlueprintApprovalMode, nil
+}

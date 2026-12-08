@@ -864,3 +864,11 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - done_conditions.checks의 모든 참조는 필수 검사여야 하며, checkpoint에는 최소 한 필수 검사를 요구한다. optional 진단은 fast/checkpoint 목록에 추가할 수 있고 완료 조건으로 간주하지 않는다. 순수 parser·확장 반례와 optional 진단 유지 시나리오 Green.
 - native Blueprint 의미가 바뀌므로 version 2와 definition hash를 함께 변경했다. 구 정의를 같은 ID/hash의 새 의미로 재해석하지 않는다. 기존 미지원 정의의 발급 전 거부 경로를 유지하며 dev-feature 운영 활성화/DB 이전은 하지 않았다.
 - workflow/domain race, 관련 planning/integration race·lint 통과. 추가 전체 재검증 없이 단계 hook과 독립 교정 확인을 수행한다. 승인/활성화 작업은 이 교정 후 계속한다.
+
+
+### P3-K: Gate 0 승인과 비용 보존형 실행 활성화
+
+- 선택 검사 교정 `dd79d12` 독립 확인에서 이전 P2 해결·신규 핵심 결함 없음. 승인 API/포트/원장 부재 Red→Green. migration 028은 Run/명령 멱등성과 이전 revision당 한 전환을 저장한다. 기존 Run·plan·batch·workspace/예산 경로를 재사용하며 새 큐/락은 없다.
+- 실제 SQLite/evidencefs·native Frame/Blueprint/Gate0 인수 후 within_scope/owner를 구분한다. owner의 무승인 호출·다른 target 거부, 동시 승인 2개→한 receipt, 서비스 재구성 후 동일 receipt, 변경 재전송 거부를 확인했다. 기존 planner 2회+review 1회에서 활성화로 추가 Attempt가 생기지 않는다.
+- 초기 예산에 별도 owner grant를 한 뒤 spent/reserved/granted call·model-time hold를 모두 보존한다. 이전 accepted 단계는 그대로이고 같은 Run의 다음 revision 첫 Step만 ready다. 예산 부족·저장 실패·컴파일 중 취소/Gate 변경·증거 유실·종료 불명 외부 effect는 활성화를 막는다. 실패 시 새 Plan/receipt가 남지 않는 실제 rollback을 확인했다.
+- 실제 활성화 state/DB 검증은 고정 compiler port fixture, 실제 compiler의 출처/입력 검증은 별도 evidencefs 테스트다. 전체 production compiler→daemon/provider 개발 Run 인수는 아직 아니다. 영향 integration/planning race·lint 통과, 단계 hook 수행. 다음: review-only Slice의 구조 인수·gate 실패/국소 회복·owner API/대기·daemon 연결. 운영 DB/원격은 변경하지 않았다.

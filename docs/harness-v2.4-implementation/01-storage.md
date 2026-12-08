@@ -27,7 +27,7 @@
 | projects / repositories | ID, canonical root/common dir, stable_ref, stable_view_workspace_id, trusted profile reference | P1 |
 | intakes | id, source_scope, external_key, input_hash, raw_text, attachments_json, requester, project_id; UNIQUE(scope,key) | P1 |
 | runs | id, intake_id UNIQUE, status, version, plan_revision, goal, wait_reason, cancel_requested_at, parent_run_id nullable | P1 |
-| execution_plans | (run_id,revision) PK, phase(bootstrap/execution), schema_version, content_hash, plan_json, contract_hash | P1 |
+| execution_plans | (run_id,revision) PK, phase(planning/execution), schema_version, content_hash, plan_json, contract_hash | P1 |
 | steps | id, run_id, plan_revision, kind(work/plan/gate), status, next_purpose, verification_round, priority, ready_at, next_eligible_at, current_attempt_id, current_evaluation_batch_id, slice_id nullable | P1 |
 | step_dependencies | (step_id,depends_on_step_id) PK | P3; P1은 workflow 순서로 준비 상태 계산 |
 | workspaces | id, project_id, repo_id, canonical_path UNIQUE, mode(run_worktree/stable_view), lifecycle(active/retiring/removed), reservation_owner_run_id nullable, reservation_owner_effect_id nullable, generation, reservation_state | P1 I01-S3 |
@@ -37,6 +37,7 @@
 | effects | id, scope_key, run_id nullable, attempt_id nullable, kind, step_id/batch_id nullable, action_slot/retry_ordinal, idempotency_key UNIQUE, payload_hash, state, request_json, result_json, next_retry_at | P1 |
 | resources | id, effect_id, owner_run_id 또는 owner_project_id, owner identity/generation, ownership(exclusive/shared/borrowed), kind, handle_json, cleanup_phase(execution/post_run/project), disposition(remove/preserve), cleanup_required, cleanup_state, removed_at | P1 |
 | post_run_finalizations | run_id PK/FK, effect_id UNIQUE, policy_version, trigger_revision, status, blocker, next_eligible_at, manifest_ref, completed_at | I13-S1/P1 |
+| development_activations | (run_id,command_id) PK, UNIQUE(run_id,previous_revision), record_json(명령·승인 출처·이전/새 revision·계획 snapshot·전환 전 예산) | P3 / migration 028 |
 | command_receipts | (actor_scope,command_id) PK, input_hash, run_id, result_json | P1 |
 | events | sequence PK, scope_key, run_id nullable, kind, entity_id, payload, created_at | P1 |
 | cost_entries | id, scope_key, run_id nullable, attempt_id/effect_id, source_key UNIQUE, amount/unit, measurement_kind | P1 |
@@ -105,6 +106,7 @@ CREATE UNIQUE INDEX one_role_verdict_per_batch
 | 결정 대기/답변 | 종료·보존 확인 + Decision/blocked 이유 + Run waiting; 유효 답변 뒤 계획/Attempt 입력·ready 조건·event |
 | 취소 | cancel intent + 새 작업 불가 상태 + 권한 revoke + 필요한 stop effect + event |
 | 판정 수락 | artifact ready 참조 + 후보/계약 확인 + Verdict + Step 진행 + 비용 정산/후속 준비 + event |
+| 개발 계획 활성화 | 현재 planning Run/version·accepted Frame/Blueprint/Gate0·종료/소유/증거 출처 재대조 + 승인 receipt + 새 Plan/Step + Run revision CAS + event; 기존 예산/이력 변경 없음 |
 | 복구 계획 | 복구 의도 + 영향을 받는 Step/verdict invalidation + 권한 폐기 + event; 실제 Git 복구는 tx 밖 |
 | remote 확인 | effect 결과 + Sync/Integration 상세 + goal 재평가 + event; terminal Run의 늦은 merge면 기존 후처리 재평가 예약 |
 | terminal 확정 | 기존 완료 전제 + Run terminal + unique post_run_finalize effect/요약 + event |

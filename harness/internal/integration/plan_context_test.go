@@ -4,6 +4,7 @@ import (
 	"context"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/adapters/artifactcheck"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/adapters/evidencefs"
+	"github.com/carlos-dev-yang/dev-automation/harness/internal/adapters/sqlite"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/domain"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/kernel"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/ports"
@@ -13,22 +14,28 @@ import (
 	"testing"
 )
 
-func TestAcceptedFrameSuppliesFixedBodyToBlueprintInput(t *testing.T) {
+func TestAcceptedFrameSuppliesFixedBodyToBlueprintInput(t *testing.T) { acceptedDevelopmentPlanning(t) }
+
+func acceptedDevelopmentPlanning(t *testing.T) (*sqlite.Store, *kernel.Service, domain.Run, *evidencefs.Store, domain.EvaluationBatch) {
+	t.Helper()
 	ctx := context.Background()
+	root := t.TempDir()
+	fs, err := evidencefs.Open(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { fs.Close() })
 	spec := artifactcheck.FrameSpec()
 	full := domain.CheckSpec{ID: "full", Version: "1", Command: "go", DefinitionHash: "approved", Required: true, TimeoutMillis: 1000}
 	specs := []domain.StepSpec{{Name: "frame", Kind: domain.StepPlan, Role: "planner", WorkspaceID: "w", TimeoutMillis: 1000, Checks: []domain.CheckSpec{spec}}, {Name: "blueprint", Kind: domain.StepPlan, Role: "planner", WorkspaceID: "w", TimeoutMillis: 1000, Checks: []domain.CheckSpec{artifactcheck.BlueprintSpec()}}, {Name: "gate0", Kind: domain.StepGate, Role: "planner", WorkspaceID: "w", TimeoutMillis: 1000, RequiredRoles: []string{"a"}}}
 	state, _, run := plannedRunWithSteps(t, specs, func(run domain.Run, plan *domain.Plan) {
 		plan.Workflow = "dev-feature"
 		plan.Phase = "planning"
+		plan.Snapshot = evidence(t, fs, "fixed planning snapshot")
+		plan.InputRef = plan.Snapshot.ID
+		plan.ContractHash = plan.Snapshot.ID
 		plan.BlueprintBoundary = &domain.BlueprintBoundary{RunID: run.ID, PlanRevision: run.PlanRevision, Paths: []string{"a.go"}, Checks: []domain.CheckSpec{full}, MaxRecoveryAttempts: 1}
 	})
-	root := t.TempDir()
-	fs, err := evidencefs.Open(root)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer fs.Close()
 	inputs := &progressInputs{}
 	svc := testService(state, kernel.WithEvidence(fs), kernel.WithExecutionInputs(inputs))
 	frame := domain.Frame{SchemaVersion: "frame-v1", RunID: run.ID, PlanRevision: run.PlanRevision, Goals: []string{"build a"}, AcceptanceCriteria: []string{"a satisfies input/output case"}, Constraints: []string{}, UnresolvedDecisions: []string{}}
@@ -183,4 +190,6 @@ func TestAcceptedFrameSuppliesFixedBodyToBlueprintInput(t *testing.T) {
 	if err != nil || len(attempts) != 3 {
 		t.Fatal("gate created a worker or missing evidence spent attempts", attempts, err)
 	}
+	return state, svc, run, fs, gate
+
 }

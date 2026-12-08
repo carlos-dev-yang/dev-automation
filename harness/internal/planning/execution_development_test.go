@@ -41,6 +41,10 @@ func TestDevelopmentExecutionProposalPinsParentAndSliceInputsWithoutActivatingRu
 	}
 	source := domain.DevelopmentSource{PlanningSnapshot: parent.Snapshot, Frame: contextFor("frame", frame), Blueprint: contextFor("gate0", body), GateBatchID: "gate0-batch", GateBatchVersion: 4}
 	run.Status = domain.RunActive
+	mode, err := compiler.DevelopmentApprovalMode(ctx, run, parent)
+	if err != nil || mode != "within_scope" {
+		t.Fatal("approval mode detached from parent settings", mode, err)
+	}
 	original := run
 	plan, err := compiler.CompileDevelopment(ctx, run, parent, source)
 	if err != nil {
