@@ -1240,3 +1240,11 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - 실제 HTTP의 create/status/cancel/observe_pr_creation을 연결하고 worker/다른 action 혼합·불명 발송 후 취소·조회 중 중복 permit을 거부했다. 동일 read command receipt 재전송은 호출을 늘리지 않는다. daemon은 선택적 provider와 동일 driver를 조립하며 미구현 보호/merge/발행 기능의 성공을 반환하지 않는다.
 - 기계 검사에서 실행권 claim의 err 변수 가림을 발견했다. `TestPRCreationClaimStorageFailureNeverDispatches`에서 저장 실패를 숨기는 Red를 재현한 뒤 error 경로를 교정했다. 저장 실패 호출 0과 복구 뒤 단 한 번의 생성까지 Green으로 확인했다. 공개 분기는 기능별 helper로 나눠 cyclop 한도를 유지했다.
 - PR 생성/관측·Sync/LocalIntegration/stale 관리 영향 race 17.0초, lint 0 issues. I07/CLI 문서에 현재 수직 경로와 새 쓰기 재승인·보호/PR ready/merge/원격 정리 미구현 경계를 맞췄다. 실제 원격 쓰기는 수행하지 않았다.
+
+
+### P2-PR-F: 검사 ID·suite·출처의 읽기 관측
+
+- `2196fe8` 생성 effect 단계 hook 최종 exit 0(app 225.8초/integration 139.6초/planning 97.3초), 별도 채팅에 고정 범위 리뷰 요청. 생성 API·저장 실패 교정 뒤 app/provider 추가 race 2.2/1.6초도 통과했다.
+- RemoteCheckReader/DTO 부재 Red 이후 개별 Check ID와 suite 조회 primitive를 구현했다. 실제 TLS 테스트에서 success/neutral/skipped/queued와 이전 check success+재요청된 suite queued를 구분한다. repo ID/이름·check/suite ID·App·head SHA·필수 상태/완료 시각 누락과 불일치를 거부한다.
+- suite 조회가 401/404/429/500이면 기존 check 성공을 사용하지 않고 전체 관측 불가로 반환하며 호출은 GET 두 번 이하, 잘못된 요청은 호출 0이다. 외부 응답 URL을 따라가지 않고 기존 timeout/body/redirect/secret 정제 경계를 재사용한다. focused race 1.6초, lint 0 issues.
+- GitHub 공식 계약을 확인해 suite 재요청은 check 자체를 초기화하지 않을 수 있음을 반영했다. 이 개별 관측은 최신 required-check 전체 coverage·trusted reporter 승인·보호 규칙 수락이 아니며 아직 공개 인수 판정으로 조립하지 않았다. I07에 이 구분과 reference 목록 제한을 기록했다.

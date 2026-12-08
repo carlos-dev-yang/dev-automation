@@ -247,3 +247,14 @@ local bare remote는 Git 동기화 검증일 뿐 서버 보호 증거가 아니�
 정확한 승인 후보의 open PR 관측을 얻으면 action 성공·최초 PRLink·PR 관측 receipt·event를 같은 tx에 저장한다. 생성 경로의 관측 receipt는 서버에서 고유 ID를 파생하고 `creation_effect_id`로 원승인을 참조하며 사용자의 별도 읽기 명령으로 위장하지 않는다. `already_exists`는 관측으로 보존한다. 기존 PR 설명/ready 상태를 새로 승인하거나, PR 생성 성공만으로 `pr_ready` goal·보호 정책 통과·merge 수락·I13 폐기 권한을 만들지 않는다. 원래 Run의 goal/status/version/모델 예산도 그대로다.
 
 `run pr_creation_status`는 원장 상태를 조회한다. GitHub provider가 설정된 daemon은 동일 Service/RunDriver에 provider와 생성 driver를 조립한다. provider 없는 환경의 새 생성은 명시 미지원이고 과거 상태 조회는 가능하다. HTTP 승인/취소/재관측과 실제 SQLite rollback·중복·취소/stale·저장 실패를 검증하며 provider 전송은 별도의 실제 TLS fixture로 검증한다. 운영 GitHub 인수와 보호/검사/merge/발행 활성화는 이 단위의 완료 주장에 포함하지 않는다.
+
+
+### 원격 검사 출처 관측 primitive
+
+`ports.RemoteCheckReader.ReadCheck`는 등록 repository identity와 알려진 check run ID를 받아 개별 검사와 연결된 suite를 제한된 GET 두 번으로 읽는다. check ID/suite ID·App ID·head SHA·suite repository ID/이름을 대조한다. 반환은 검사 이름·external ID·각각의 status/conclusion·완료/관측 시각이며 로컬 Verdict를 만들지 않는다. expected candidate·정책이 신뢰한 App/검사 이름·계약에 대한 판정은 커널 인수 계층의 책임이다. external ID 문자열 자체도 권한 증명이 아니다.
+
+재실행 요청은 suite를 queued로 바꾸면서 이전 check의 success를 유지할 수 있으므로 두 상태를 독립 보존한다. neutral/skipped를 success로 정규화하지 않는다. 누락된 필수 identity/완료 시각·불일치·권한/속도/통신 오류는 미관측이다. 전체 제한 10초·개별 HTTP/본문 제한·redirect 금지·자동 재시도 없음은 기존 provider 경계를 재사용한다. 응답에 들어 있는 URL을 후속 호출 대상으로 따라가지 않는다.
+
+이 개별 ID 관측은 최신 필수 검사 집합을 모두 읽었다는 증명이 아니다. GitHub reference check 목록에는 suite 수 제한이 있으므로 해당 API의 일부 목록을 전체 coverage로 사용하지 않는다. 후속 required-check 선택·동시 갱신/최신성·정책 확인·trusted reporter와 연결하기 전에는 이 primitive로 enforced/pr_ready/merged를 열지 않는다. 두 GET 역시 원자적인 snapshot으로 주장하지 않는다. 실제 GitHub 운영 인수는 별도다.
+
+근거: [check run 조회·재요청](https://docs.github.com/en/rest/checks/runs), [suite 조회](https://docs.github.com/en/rest/checks/suites).
