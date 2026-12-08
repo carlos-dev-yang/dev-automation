@@ -1515,3 +1515,12 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - 원문·대화방/실제 actor·reply를 보존하고 익명 관리자/bot/business·topic·수정 update·미지원 첨부는 실행 envelope 대신 사유와 원문을 반환한다. 본문+첨부 조합이 본문만 접수되는 추가 Red를 확인해 복합 content도 거부하도록 교정했다. 첨부 ID를 내용 hash로 가장하지 않는다.
 - domain race 1.2초·Telegram 실제 HTTP race 2.4초·lint 0 issues·diff check 통과. 해석 실패를 안전한 거절 자료로 분류하는 함수를 분리해 nilerr 규범도 유지했다. I10 §16에 offset의 실제 확인 효과, 장기 idle/random ID, 수신 loop/영속 receipt 미연결을 명시했다.
 - 다음은 원문 batch의 영속화·접수/거절 receipt와 cursor의 일치, 단일 polling 소유권·실패 backoff다. 외부 운영 API/메시지/DB는 사용하지 않았다.
+
+
+### P5-J: 실제 접수에 근거한 수신 receipt·cursor
+
+- `d594991` 수신 adapter hook exit 0(Telegram 1.2초/domain 0.1초). 1817d80..d594991 독립 리뷰는 source/identity·미지원 입력·batch/offset 경계에 새 핵심 결함 없음으로 종료했다.
+- 서비스/DTO 부재 Red 후 044 수신 receipt/cursor를 구현했다. accepted는 기존 공통 goal/control receipt의 같은 원문에만 연결되며 새 Run·제어·event를 생성하지 않는다. 접수 후 binding 해제나 재시작에서도 이미 일어난 사실만 복구한다. source 변조·외부 owner를 거부하고 최초 receipt 실패는 cursor 생성도 rollback한다.
+- 실제 SQLite에서 일부 receipt 미저장 시 cursor 유지, 6개 동시 CAS 중 하나, cursor 저장 실패 뒤 재시도, 첫 수신 시각/receipt 보존, actual control과 원문 대조, 7일 idle의 낮아진 update ID 재조회/확정을 검증했다. 첫 receipt 이후 version이 달라지므로 driver는 처리 후 cursor를 재조회하되 실제 poll offset과 대조하도록 계약을 명시했다.
+- 초기 replay 테스트는 반환 receipt와 테스트 입력이 같은 Envelope pointer를 공유한 채 fixture를 변경해 비교에 실패했다. replay 입력을 복사해 저장된 첫 receipt와 정확히 비교하도록 고쳤다. 구현 상태를 성공으로 가장하는 변경은 없었다.
+- 집중 race integration 2.5초·실제 041→042 migration race 1.7초 통과. 린트는 exported comment 표현을 교정했다. I01/I10에 caller의 전체 batch 보존 책임과 public/worker 미노출, 미지원 명령/등록 거절 후속 경계를 기록했다. 다음은 정상 hook·독립 리뷰 후 공통 명령 gateway와 실제 polling 소유 수명이다.

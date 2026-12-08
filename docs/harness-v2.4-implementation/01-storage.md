@@ -230,3 +230,8 @@ Intake 중복은 UNIQUE(scope,key) 충돌 뒤 기존 hash·actor를 읽어 비�
 `channel_deliveries`는 Run/event sequence와 원래 channel goal message 및 binding snapshot을 FK로 연결한다. `(run_id,event_sequence)`는 유일하며 ID도 이 쌍으로 결정한다. 기존 `(run_id,sequence)` events 인덱스를 사용해 실제 해당 이벤트 metadata만 읽고 payload를 복제하지 않는다. source/destination/notice content hash는 생성 후 변경할 수 없으며 현재 version/status/record_json은 CAS한다. `channel_delivery_history`는 `(delivery_id,version)` PK의 전체 이전 기록이며 최초 pending과 이후 각 전이를 같은 tx로 남긴다. unknown을 나중에 실제 receipt로 해소해도 이전 unknown 근거를 삭제하지 않는다.
 
 pending→sending은 단일 전송권이며 lost response/재시작으로 재발급하지 않는다. 상태는 pending/sending/sent/failed/unknown/cancelled이고 아직 발급하지 않은 pending만 취소한다. provider 결과 저장 실패는 전송을 반복하는 근거가 아니다. 실제 provider 호출은 이 tx 밖에서 수행하고 같은 claim의 관측만 회신한다. Run/Attempt/작업 예산 또는 기존 execution queue는 변경하지 않는다. 새 schema를 자동 발송·offset·전체 P5 완료로 해석하지 않으며 상세 동작은 [I10 §12](10-channels-and-operations.md#12-발신-원장과-한-번의-전송권)를 따른다.
+
+
+### 044: 채널 수신 완료 기록과 offset
+
+channel_cursors(account_id PK, owner, version, next_offset, last_update_at)와 channel_receptions(account_id/update_sequence PK, owner, update_hash, disposition, run_id/message_key FK, record_json)를 추가한다. accepted는 실제 channel_messages의 같은 message/run 존재를 요구하며 rejected는 두 참조가 NULL이다. cursor 최초 생성과 첫 receipt는 같은 tx다. 후속 cursor CAS는 커널에서 전체 batch의 영속 receipt를 검사한 뒤 실행한다. 원문·수신 시각·source hash를 보존하고 동일 update의 수정은 허용하지 않는다. 기존 041→042 goal migration도 새 schema에서 재검증했다. 상세 수신/장기 idle 경계는 [I10 §17](10-channels-and-operations.md#17-수신-receipt와-cursor-확인-경계).

@@ -207,3 +207,18 @@ Go 조립 함수의 private factory는 테스트에서만 포트 fixture를 주�
 거절 가능한 개별 update는 Envelope 없이 사유와 원문을 보존한다. 이 반환값은 영속 거절 receipt나 실행 접수 성공 자체가 아니다. 중복/역전/offset 이전 sequence, JSON 모호성, 불완전·과대 응답, HTTP/API 실패는 batch 전체 오류이며 부분 결과나 새 offset을 반환하지 않는다. 이 경우 마지막 확정 cursor를 유지하고 상위 gateway가 유한 backoff/조치 대기를 관리해야 한다. 상한 초과 항목을 임의로 skip하는 기본값은 없다.
 
 getUpdates에 더 큰 offset을 전달하면 provider가 앞 update를 확인 처리하므로 **receipt 저장 전에 offset을 증가시키지 않는다**. 이 어댑터는 cursor 저장·처리 완료·binding ACL·Run 접수를 소유하지 않고, 아직 daemon polling loop에 연결하지 않았다. durable batch/거절 receipt와 기존 공통 접수 연결이 선행해야 한다. 일주일 무수신 이후 update ID가 임의 값으로 바뀔 수 있으므로 향후 cursor 복구는 장기 idle의 보수적 offset 0 재조회와 영속 중복 판정을 포함해야 한다. 서버의 보존 기간을 넘어선 메시지 복구를 보장하지 않는다. [Telegram getUpdates/Update](https://core.telegram.org/bots/api#getupdates), [Message identity](https://core.telegram.org/bots/api#message).
+
+
+## 17. 수신 receipt와 cursor 확인 경계
+
+044의 channel_receptions는 bot account/update sequence별 불변 원문·hash·owner·accepted/rejected·실제 Run/message 연결을 보존한다. channel_cursors는 같은 account의 owner/version/다음 offset/마지막 batch 확정 시각을 소유한다. 첫 receipt와 cursor의 최초 생성은 같은 tx이며 저장 실패 시 함께 rollback한다. 별도 Run 실행 큐나 channel 전용 작업 상태는 아니다.
+
+커널 RecordChannelReception은 신뢰 gateway/operator에만 열리는 내부 경계다. runnable Envelope는 기존 channel_messages의 goal 또는 control receipt와 원문·identity·message/reply·첨부가 일치해야 accepted가 된다. caller가 Run ID나 성공 문구를 주어 접수를 만들어내지 못한다. core 접수는 성공했지만 transport 기록 전에 중단되면 기존 실제 receipt를 찾아 복구한다. 그 뒤 binding이 해제되어도 이미 일어난 접수 사실만 기록할 수 있고 새 실행이나 제어는 수행하지 않는다. 다른 원문/actor/계정 소유자와의 충돌은 거부한다.
+
+개별 transport 거절은 §16의 Envelope 없는 원문과 사유로만 기록한다. 아직 일반 text의 미등록 binding·명령 해석 실패를 영속 거절로 바꾸는 기능은 없으므로 이를 성공 접수나 skip으로 처리하면 안 된다. 이 부분은 공통 명령 gateway 단위에서 검증 가능한 사유와 함께 추가한다.
+
+AdvanceChannelCursor는 기대 cursor 전체와 version·요청 offset을 확인하고, **전달된 전체 batch의 모든 update에 같은 hash/owner의 영속 receipt가 있을 때만** 마지막 sequence+1을 CAS 저장한다. 중간 receipt 누락·cursor 쓰기 실패는 offset을 바꾸지 않는다. 6개 동시 확정은 한 번만 성공하고, 빈 batch는 기존 값을 유지한다. driver는 Receive가 반환한 batch를 일부 걸러 넘기지 않는 책임을 갖는다. 이 API는 public/worker 도구에 노출하지 않는다. 신뢰 adapter의 관측을 바꿔 제출하는 내부 버그까지 DB가 외부 사실 없이 증명할 수 있다는 보장은 하지 않는다.
+
+첫 ReadChannelCursor는 미생성일 때 version 0/offset 0의 빈 관측만 반환하며 DB를 만들지 않는다. 첫 receipt가 version 1을 만들므로 driver는 접수/receipt 처리 뒤 cursor를 다시 읽고 실제 poll에 쓴 offset과 대조해야 한다. 정상 구간의 임의 offset reset은 conflict다. 마지막 확정으로부터 7일 이상 지나면 PollOffset은 0으로 unconfirmed backlog를 보수적으로 조회하고, 전체 batch receipt를 확인한 뒤에만 낮아진 새 ID의 offset도 저장한다. 빈 응답은 idle 시각을 갱신하지 않는다.
+
+실제 SQLite에서 core 접수 전 accepted 금지, binding 해제 후 기존 사실만 복구, 부분 receipt·원문 변조·외부 owner 거부, 동시 CAS, 재오픈, 실제 control receipt 연결, receipt/cursor 저장 실패, 장기 idle의 낮은 ID 복구를 확인했다. 자동 loop·backoff·명령 분류·운영 인수는 아직 후속이다.

@@ -1,0 +1,161 @@
+package kernel
+
+import (
+	"context"
+	"errors"
+	"github.com/carlos-dev-yang/dev-automation/harness/internal/domain"
+	"github.com/carlos-dev-yang/dev-automation/harness/internal/ports"
+)
+
+func channelCursor(ctx context.Context, tx ports.StateTx, actor, account string) (domain.ChannelCursor, error) {
+	c, err := tx.ReadChannelCursor(ctx, account)
+	if errors.Is(err, domain.ErrNotFound) {
+		return domain.ChannelCursor{AccountID: account, Owner: actor}, nil
+	}
+	if err != nil {
+		return domain.ChannelCursor{}, err
+	}
+	if c.Owner != actor {
+		return domain.ChannelCursor{}, domain.ErrUnauthorized
+	}
+	return c, nil
+}
+
+func (s *Service) ReadChannelCursor(ctx context.Context, actor, account string) (domain.ChannelCursor, error) {
+	c := domain.ChannelCursor{AccountID: account, Owner: actor}
+	if !c.Valid() {
+		return domain.ChannelCursor{}, domain.ErrInvalidRequest
+	}
+	if err := s.AuthorizeOperator(actor); err != nil {
+		return domain.ChannelCursor{}, err
+	}
+	err := s.store.Transact(ctx, func(tx ports.StateTx) error {
+		var err error
+		c, err = channelCursor(ctx, tx, actor, account)
+		return err
+	})
+	if err != nil {
+		return domain.ChannelCursor{}, err
+	}
+	return c, nil
+}
+
+// RecordChannelReception acknowledges no external update. Accepted observations
+// must resolve to the already persisted common intake/control receipt.
+func (s *Service) RecordChannelReception(ctx context.Context, actor string, update domain.ChannelUpdate) (domain.ChannelReceptionReceipt, error) {
+	if !update.Valid() {
+		return domain.ChannelReceptionReceipt{}, domain.ErrInvalidRequest
+	}
+	if err := s.AuthorizeOperator(actor); err != nil {
+		return domain.ChannelReceptionReceipt{}, err
+	}
+	var receipt domain.ChannelReceptionReceipt
+	err := s.store.Transact(ctx, func(tx ports.StateTx) error {
+		cursor, err := channelCursor(ctx, tx, actor, update.AccountID)
+		if err != nil {
+			return err
+		}
+		prior, err := tx.ReadChannelReception(ctx, update.AccountID, update.Sequence)
+		if err == nil {
+			if prior.Owner != actor || prior.UpdateHash != update.Hash() {
+				return domain.ErrConflict
+			}
+			receipt = prior
+			return nil
+		}
+		if !errors.Is(err, domain.ErrNotFound) {
+			return err
+		}
+		receipt = domain.ChannelReceptionReceipt{Update: update, UpdateHash: update.Hash(), Owner: actor, RecordedAt: s.now().UnixMilli(), Disposition: "rejected"}
+		if update.Envelope != nil {
+			run, err := acceptedChannelMessage(ctx, tx, actor, *update.Envelope)
+			if err != nil {
+				return err
+			}
+			receipt.Disposition, receipt.RunID, receipt.MessageKey = "accepted", run, update.Envelope.MessageKey()
+		}
+		if cursor.Version == 0 {
+			cursor.Version = 1
+			if err := tx.CASChannelCursor(ctx, cursor, 0); err != nil {
+				return err
+			}
+		}
+		return tx.InsertChannelReception(ctx, receipt)
+	})
+	if err != nil {
+		return domain.ChannelReceptionReceipt{}, err
+	}
+	return receipt, nil
+}
+
+func acceptedChannelMessage(ctx context.Context, tx ports.StateTx, actor string, envelope domain.InboundEnvelope) (domain.RunID, error) {
+	goal, err := tx.ReadChannelIntake(ctx, envelope.MessageKey())
+	if err == nil {
+		if goal.Binding.Owner != actor {
+			return "", domain.ErrUnauthorized
+		}
+		if goal.Request.Envelope.Hash() != envelope.Hash() {
+			return "", domain.ErrConflict
+		}
+		return goal.RunID, nil
+	}
+	if !errors.Is(err, domain.ErrConflict) {
+		return "", err
+	}
+	control, err := tx.ReadChannelControl(ctx, envelope.MessageKey())
+	if err != nil {
+		return "", err
+	}
+	if control.Binding.Owner != actor {
+		return "", domain.ErrUnauthorized
+	}
+	if control.Request.Envelope.Hash() != envelope.Hash() {
+		return "", domain.ErrConflict
+	}
+	return control.RunID, nil
+}
+
+func (s *Service) AdvanceChannelCursor(ctx context.Context, actor string, expected domain.ChannelCursor, offset int64, updates []domain.ChannelUpdate) (domain.ChannelCursor, error) {
+	if !expected.Valid() || expected.Owner != actor || offset < 0 || len(updates) > 20 {
+		return domain.ChannelCursor{}, domain.ErrInvalidRequest
+	}
+	if err := s.AuthorizeOperator(actor); err != nil {
+		return domain.ChannelCursor{}, err
+	}
+	var result domain.ChannelCursor
+	err := s.store.Transact(ctx, func(tx ports.StateTx) error {
+		current, err := channelCursor(ctx, tx, actor, expected.AccountID)
+		if err != nil {
+			return err
+		}
+		if current != expected || offset != current.PollOffset(s.now().UnixMilli()) {
+			return domain.ErrConflict
+		}
+		previous := int64(-1)
+		for _, update := range updates {
+			if !update.Valid() || update.AccountID != current.AccountID || update.Sequence < offset || update.Sequence <= previous {
+				return domain.ErrInvalidRequest
+			}
+			receipt, err := tx.ReadChannelReception(ctx, update.AccountID, update.Sequence)
+			if err != nil {
+				return err
+			}
+			if receipt.Owner != actor || receipt.UpdateHash != update.Hash() {
+				return domain.ErrConflict
+			}
+			previous = update.Sequence
+		}
+		result = current
+		if len(updates) == 0 {
+			return nil
+		}
+		result.Version++
+		result.NextOffset = previous + 1
+		result.LastUpdateAt = s.now().UnixMilli()
+		return tx.CASChannelCursor(ctx, result, current.Version)
+	})
+	if err != nil {
+		return domain.ChannelCursor{}, err
+	}
+	return result, nil
+}
