@@ -1403,3 +1403,9 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - 고정 HEAD에서 `bash scripts/verify-go.sh full` exit 0: lint/vet·SQL/exec 우회 실제 차단·검사 범위 fixture·전체 race(app 281.1초/integration 247.4초/planning 99.8초)·build·domain/skillset fuzz·실제 binary smoke 통과. 검증 중 코드/문서를 편집하지 않았다. 이 결과를 이후 작은 변경마다 반복하지 않는다.
 - 자기 설계 대조: 공통 Go/SQLite·owner 권한·원문/실행권·고정 정책·증거 저장·유한 복구 경계를 유지한다. 새 보호 관측은 명시 관리 조회이며 매 Slice 검증이나 새 실행 큐가 아니다. 선언 검사/서버 사실을 현재 보호 보장·PRReady·Merge로 승격하지 않는다.
 - 다음 수직 단위는 이미 병합된 PR의 실제 commit/tree와 검증 후보 관계를 확인해 기존 I13 정리를 예약하는 경로다. 보호 qualification이나 원격 병합 요청을 완료한 것으로 표시하지 않는다. 원격 merge API는 별도이며, 최신 GitHub의 비동기 접수는 보호 검사/병합 완료가 아니고 stack에서는 다른 PR까지 병합될 수 있음을 후속 쓰기 계약에서 다뤄야 한다. 이번 phase는 실제 원격 변경·유료 모델·운영 DB를 사용하지 않았다.
+
+### P2-MERGE-A: 결과 commit의 실제 tree·부모 관측
+
+- `b100fef`에 앞선 전체 검증·독립 리뷰 결과를 보존했다. 원격 결과를 임의 candidate OID나 PR merged flag로 대체하지 않도록 exact commit object reader를 먼저 추가했다.
+- DTO/port/method 부재 컴파일 Red 후 repository identity 앞뒤·exact OID·tree·순서 있는 부모 배열을 읽는 GET-only 경로를 구현했다. 실제 TLS로 merge/단일 부모/root, OID 변경·tree/parents 누락·중복 부모·repository 교체·404를 검증했다. focused race 1.4초/lint 0 issues 통과.
+- 3GET/10초·최대 16 부모이며 fetch/ref/원격 쓰기는 없다. PR 병합·서명·후보 품질/정리 권한은 아직 이 관측 단독으로 주장하지 않는다. 다음은 PR 원장의 실제 merged 결과를 검증 후보 관계와 묶고 I13의 로컬 통합 전용 정리 권한을 원격 확인에도 명시적으로 확장하는 시나리오다.

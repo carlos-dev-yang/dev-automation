@@ -392,3 +392,9 @@ workflow job의 PR 대상 이벤트는 push/pull_request/pull_request_review/pul
 receipt scope는 `server_protection_facts`다. `sources_consistent`는 위 출처/규칙 대조의 결과이며 **우회 불가·검사 충족·보호 qualification이 아니다.** 특히 상세의 bypass=null과 알 수 없는 규칙/actor가 남아 있어도 출처끼리는 일치할 수 있다. `basis_current`는 저장 직전 로컬 정책·project/remote snapshot 일치다. 조회 중 정책이 바뀌면 원래 정책과 실제 관측을 보존하고 false로 남긴다. 둘 다 과거 수집 시점의 사실이며 저장 receipt 재조회로 현재성이나 원자 snapshot을 보장하지 않는다. 상세 bypass가 조회 후 변경되는 것도 상시 감지하지 않는다.
 
 040 원장은 project/remote/command별 불변이며 동일 명령 replay는 네트워크 호출 없이 당시 receipt를 반환한다. 다른 payload의 같은 명령은 conflict다. 원격 오류는 부분 관측이지만 저장 오류에는 receipt를 반환하지 않는다. 첫 동시 요청이나 저장 실패 후 명시적인 새 호출은 읽기를 중복할 수 있으며 자동 재시도하지 않는다. 저장 JSON은 1 MiB로 제한하고 초과 사실을 잘라 성공 저장하지 않는다. protected baseline 인수는 이 사실에 현재 actor 우회·server required set/후보/사람 승인 조건을 추가로 평가해야 한다.
+
+### 실제 원격 commit object 관측
+
+`RemoteCommitReader.ReadCommit`는 등록 repository와 exact OID로 Git commit object의 실제 tree OID와 순서 있는 부모 OID를 읽는다. repository identity를 앞뒤 확인하고 GET 3회/총 10초로 제한한다. 누락/null parents를 root commit으로 만들지 않으며 명시 빈 배열만 root 사실이다. 중복/잘못된 부모·다른 OID·tree 누락·repository 교체·조회 불가는 실패다. 부모가 16개를 넘는 object는 이 capability에서 지원하지 않는다.
+
+이 관측은 서명 검증, PR 병합, 최종 후보 검증이나 정리 권한을 단독으로 증명하지 않는다. 후속 원격 통합 확인은 실제 merged PR identity/result OID와 검증 후보의 tree/부모 관계·보존 증거를 함께 대조해야 한다. 원격 object를 읽는 동안 fetch/ref 변경이나 원격 쓰기를 수행하지 않는다. 근거: [GitHub Git commit object 조회](https://docs.github.com/en/rest/git/commits#get-a-commit-object).
