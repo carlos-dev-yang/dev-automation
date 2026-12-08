@@ -156,3 +156,23 @@ func TestSyncRejectsUnboundInputsBeforeDispatch(t *testing.T) {
 		}
 	}
 }
+
+func TestSyncRejectsConfiguredRemoteNamedAsEndpoint(t *testing.T) {
+	c, repo, remote, _, command := syncFixture(t)
+	other := filepath.Join(t.TempDir(), "redirect.git")
+	command("init", "--bare", other)
+	command("config", "remote."+remote+".url", other)
+	command("config", "remote."+remote+".pushurl", other)
+	oid := command("rev-parse", "HEAD")
+	_, err := c.PushCommit(context.Background(), "named-endpoint", repo, remote, "refs/heads/codex/run", oid)
+	var notSent *domain.SyncNotSent
+	if err == nil || !errors.As(err, &notSent) {
+		t.Fatal("endpoint interpreted as configured remote", err)
+	}
+	if _, err := c.ObserveRemoteRef(context.Background(), repo, remote, "refs/heads/codex/run"); err == nil {
+		t.Fatal("observation accepted redirected endpoint")
+	}
+	if refs := command("--git-dir="+other, "for-each-ref"); refs != "" {
+		t.Fatal("registered endpoint redirected to another repository", refs)
+	}
+}

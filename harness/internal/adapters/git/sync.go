@@ -2,8 +2,8 @@ package git
 
 import (
 	"context"
-	"net/url"
 	"path/filepath"
+	"regexp"
 	"strings"
 
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/domain"
@@ -63,7 +63,10 @@ func (c *Client) remotePreflight(ctx context.Context, repo, endpoint, ref string
 	// A URL rewrite can make push and ls-remote observe different repositories.
 	// Provider push options also carry unapproved server-side actions. These
 	// features require a separate capability rather than ambient configuration.
-	out, err := c.command(ctx, "git-read-remote-config:"+randomKey(), repo, "config", "--get-regexp", `^(url\..*\.(insteadof|pushinsteadof)|push\.pushoption)$`)
+	// Even an absolute path/HTTPS URL can be the literal name of a configured
+	// remote. Reject that alias too; pushurl and url may point elsewhere.
+	pattern := `^(url\..*\.(insteadof|pushinsteadof)|push\.pushoption|remote\.` + regexp.QuoteMeta(endpoint) + `\.[^.]+)$`
+	out, err := c.command(ctx, "git-read-remote-config:"+randomKey(), repo, "config", "--name-only", "--get-regexp", pattern)
 	if err != nil {
 		return nil, err
 	}
@@ -77,16 +80,12 @@ func (c *Client) remotePreflight(ctx context.Context, repo, endpoint, ref string
 }
 
 func remoteArguments(endpoint string) ([]string, error) {
-	if endpoint == "" || strings.ContainsAny(endpoint, "\x00\r\n\t") {
+	if !domain.ValidSyncEndpoint(endpoint) {
 		return nil, domain.ErrInvalidRequest
 	}
 	args := []string{"-c", "protocol.allow=never"}
 	if filepath.IsAbs(endpoint) {
 		return append(args, "-c", "protocol.file.allow=always"), nil
-	}
-	u, err := url.Parse(endpoint)
-	if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" || u.Opaque != "" {
-		return nil, domain.ErrInvalidRequest
 	}
 	// Only a credential-free registered endpoint, never a remote alias/helper.
 	// SSH, URL rewrites and provider credentials are separate capabilities.

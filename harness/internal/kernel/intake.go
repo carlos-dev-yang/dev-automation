@@ -11,6 +11,7 @@ import (
 )
 
 type Service struct {
+	syncInspector     ports.SyncRemoteInspector
 	recovery          ports.DevelopmentRecoveryPlanner
 	recoveryInspector ports.TargetInspector
 	development       ports.DevelopmentPlanner

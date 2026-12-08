@@ -1060,3 +1060,10 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - Sync API 부재 Red→실제 임시 bare Git Green. 승인 commit 뒤 unreviewed HEAD/annotated tag가 있어도 정확한 후보/ref 하나만 전송한다. 같은 tip/정상 fast-forward, 분기된 후보 거절과 원격 tip 보존, 실제 push 후 응답 유실→두 번의 읽기 관측에도 write 1회를 확인했다.
 - remote alias/자격 포함 URL/다른 ref 종류/동적 OID/URL rewrite는 전송 전에 거부한다. porcelain/ls-remote의 foreign·중복·forced·deleted·부족한 응답과 접속 실패를 성공/부재로 오인하지 않는다. 기존 process 경계·제한 출력/timeout을 재사용한다.
 - 영향 Git race 4.7초·lint 통과, 단계 hook 수행. I07에 초기 transport의 제한·권한 상위 책임·보통 push의 expected-old CAS 미보장을 명시했다. 공개 Sync/등록 정책/effect/goal/PR은 아직 미연결이며 실제 네트워크 push나 서버 보호 검증을 수행하지 않았다. 다음은 승인된 프로젝트 remote 정책과 같은 effect 원장의 연결이다.
+
+### P2 remote-B: 등록 대상과 소유자 승인/effect 원장
+
+- 새 등록/Sync API 부재 Red→실제 SQLite/evidencefs Green. operator이면서 project owner만 불변 sync remote를 등록하고, 별도 승인에서 current Run version·final 후보·등록 ID·고정 Run branch를 묶는다. 같은 승인 재전송은 기존 effect를 반환하며 endpoint/승인 payload 교체·미등록 remote·외부 actor·stale version·stable 직접 전송은 거부한다.
+- 기존 effects에 intent→executing→succeeded/failed/unknown과 관측 event를 저장한다. 발송 전 증거 유실은 failed로 멈추고, pending 취소/전송 전 거절·실제 call 뒤 응답 유실·결과 tx 유실·재시작 읽기 복구·원격 다른 tip/부재 대기를 검증했다. polling은 재발송하지 않으며 Run/goal/Attempt 이력은 불변이다. 완료된 후처리가 미해결 Sync를 숨기는 Red를 dispatcher의 기존 effect 검색 확장으로 교정했다.
+- `b733865` 독립 리뷰 P1 수용: endpoint와 같은 이름의 configured remote가 url/pushurl을 바꿀 수 있었다. 실제 임시 bare에서 잘못된 저장소로 전송 성공하는 Red를 확인하고 push/관측 공통 preflight에서 같은 이름 충돌을 거부했다. domain endpoint 검증을 등록/transport 공통으로 사용한다.
+- Sync+기존 local integration 영향 race 7.4초, 실제 Git Sync race 5.6초, lint 통과. 029 migration은 project별 불변 remote 등록만 추가하며 큐/실행 상태 머신을 만들지 않는다. integration의 원격 전송은 port fixture이고 Git transport는 별도 실제 bare 테스트다. I07에 첫 Run당 1회/후속 권한·credential·goal·PR 경계를 명시했다. 공개 API/daemon 연결은 다음 단위다.

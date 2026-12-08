@@ -61,6 +61,16 @@ pending -> cancelled (발송 전 취소)
 
 같은 operation의 동일 payload 재전송은 기존 결과를 반환한다. response가 유실되면 remote ref를 조회한다. target tip 일치, 목표가 이력에만 존재, 전혀 다른 tip을 구분한다. 목표가 과거에 있었음을 확인했어도 현재 tip을 검증된 후보라고 보고하지 않는다. 자동 재시도 가능 여부를 명시적 상태로 정한다.
 
+### 3.1 첫 승인/effect 수직 단위
+
+첫 Sync capability는 완료된 `validated` Run의 소유자가 별도로 승인한 final 후보를 전송한다. `SyncRemoteRegistration`은 project/id/credential-free endpoint/remote stable ref를 불변 등록한다. 등록은 operator이면서 해당 project owner만 가능하고, 전송 허가 자체가 아니다. Git remote 설정을 수정하지 않는다. `sync-v1`은 작업 branch 전송 정책이며 baseline `off` 수준으로만 취급한다. PR/검사 제공자의 저장소 ID·서버 보호를 확인한 정책으로 승격하지 않는다.
+
+`SyncCommand`는 command ID/current Run version/등록 remote ID/정확한 candidate OID/reason을 가진다. target은 `refs/heads/codex/<run_id>`로 고정하고 등록 remote stable/local stable과 겹치면 거부한다. 임의 endpoint/ref를 실행 요청에서 받지 않는다. existing `effects`의 `git_sync:<run>` payload에 actor·원래 command·등록 project/remote snapshot·plan revision·candidate·final batch/contract·상태·관측 OID/시각을 보존한다. 원래 Run goal/status를 소급 변경하거나 새 worker를 발급하지 않는다.
+
+pending의 발송 전 final 후보/증거를 재확인하고 소유자 승인과 불변 등록값·version을 같은 claim tx에서 대조한다. 증거/검증 유실은 failed로 고정해 polling 반복을 막는다. 취소는 pending에만 가능하다. executing/unknown은 재시작 복구에서 읽기만 수행하고 exact tip 확인 시 succeeded, 부재/다른 tip/관측 실패는 unknown으로 남긴다. 정리가 먼저 완료되어도 dispatcher가 미해결 Sync를 찾는다. 전송 결과의 DB 기록 유실도 같은 effect로 재관측한다.
+
+첫 단위의 발송 기회는 Run당 1회이며 failed/unknown에 대한 새 command 덮어쓰기·자동 재전송은 제공하지 않는다. 원격 이력만 포함한 경우의 관계 분석, 유한 재승인/명시 재관측, 최초 접수부터 synced/pr_ready/merged goal, 제공자 credential·PR 정책은 후속 인수다. 상위 공개 명령과 daemon 조립도 별도 인수하며, kernel/port 테스트만으로 실제 원격 운영 지원을 표시하지 않는다.
+
 한도 내 실패 뒤 `Waiting(sync_failed)`로 통일한다. Verdict는 유지하되 새 작업은 멈춘다. 동기화 확인·재시도는 관리 effect로 수행할 수 있다. 오프라인 계속 진행은 첫 구현에서 제공하지 않는다.
 
 ## 4. 보호 브랜치 인수 흐름
@@ -145,7 +155,7 @@ I07-S1/S4는 임시 bare remote에서 non-fast-forward·head 변경·복구 comm
 
 `PushCommit`은 정확한 commit OID와 단일 `refs/heads/...` refspec을 사용하며 현재 HEAD·태그·submodule·force/mirror·push option을 암묵적으로 추가하지 않는다. `ObserveRemoteRef`는 object fetch 없이 같은 endpoint의 정확한 ref 하나를 관측한다. 저장한 권한·Run 연결·프로젝트 remote 등록은 상위 커널 책임이다. 이 primitive만으로 공개 Sync API나 완료 goal이 활성화되지 않는다.
 
-첫 transport는 자격 정보 없는 HTTPS endpoint와 절대 로컬 경로를 받는다. 요청에서 remote alias/임의 URL을 받아 직접 전달하지 않으며 프로젝트에 등록한 대상만 상위 계층이 공급해야 한다. URL rewrite(`insteadOf`/`pushInsteadOf`)와 ambient `push.pushOption` 설정은 거부한다. HTTPS redirect는 비활성화하고 SSH·인증 자격 공급은 별도 capability로 남긴다. 저장소 설정은 신뢰하는 호스트 입력이며 외부 프로세스의 동시 설정 변조를 막는 OS 격리를 주장하지 않는다.
+첫 transport는 자격 정보 없는 HTTPS endpoint와 절대 로컬 경로를 받는다. 요청에서 remote alias/임의 URL을 받아 직접 전달하지 않으며 프로젝트에 등록한 대상만 상위 계층이 공급해야 한다. URL rewrite(`insteadOf`/`pushInsteadOf`)와 ambient `push.pushOption`, endpoint와 같은 이름의 configured remote는 거부한다. URL/절대 경로도 Git에서 remote 이름으로 해석될 수 있으므로 push와 조회 모두 같은 검사를 적용한다. HTTPS redirect는 비활성화하고 SSH·인증 자격 공급은 별도 capability로 남긴다. 저장소 설정은 신뢰하는 호스트 입력이며 외부 프로세스의 동시 설정 변조를 막는 OS 격리를 주장하지 않는다.
 
 전송 전 검증 거절만 `SyncNotSent`다. 발송 후 오류는 stdout/exit 정보가 있어도 호출자가 재관측해야 하며 자동 재전송하지 않는다. porcelain의 단일 정상 ref 결과와 직후 exact tip 관측이 모두 일치해야 성공이다. 관측 실패와 ref 부재(exit 2)는 구분한다. 원격이 나중 전진하면 이전 동기화 성공이 현재 tip 검증을 뜻하지 않는다. expected_remote_oid를 추가할 때도 보통 push가 원격 expected-old CAS를 보장한다고 표현하지 않으며, force-with-lease를 암묵적으로 도입하지 않는다.
 
