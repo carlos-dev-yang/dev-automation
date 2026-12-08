@@ -6,7 +6,7 @@
 
 - 메인 에이전트가 구현. 서브에이전트 없음. 주요 phase별 읽기 전용 리뷰는 별도 채팅.
 - 테스트 선작성→실패 확인→구현→영향 검사→커밋. 주요 phase에서 전체 검증·설계 대조.
-- 현재: P0 계약, P1 접수/실행권/제출·검증·terminal, P2 스킬 조회 CLI·MCP preview, 실제 macOS 프로세스/로컬 CLI 입력·후보 회수, Run worktree 소유·결과 보존·후처리와 프로젝트 stable_view 고정 출처 조회를 구현했다. 단일 daemon에 조회와 명시 분류된 변경 작업의 자동 경로를 연결했다. managed worker MCP의 실제 SDK/OS helper 경로도 연결했다. 실제 유료 AI·원격 인수는 진행 전이다. 전체 구현 완료 전이다.
+- 현재: P0 계약, P1 접수/실행권/제출·검증·terminal, P2 스킬 조회 CLI·MCP preview, 실제 macOS 프로세스/로컬 CLI 입력·후보 회수, Run worktree 소유·결과 보존·후처리와 프로젝트 stable_view 고정 출처 조회를 구현했다. 단일 daemon에 조회와 명시 분류된 변경 작업의 자동 경로를 연결했다. managed worker MCP의 실제 SDK/OS helper 경로도 연결했다. 개발 workflow도 실제 daemon에서 Frame/Blueprint·Gate 0·다중 Slice·국소 복구·full/A-B·로컬 통합/정리를 연결했다. 실제 유료 AI·원격 인수는 진행 전이다. 전체 구현 완료 전이다.
 - 기존 Go 1.26.3 최소 버전, 로컬 Go 1.27.4 / golangci-lint 2.15.0. Node 스킬 검증기는 유지.
 - 외부 runtime·임시 테스트 자원만 사용. 운영 DB/원격 설정/실제 작업 브랜치를 변경하지 않는다.
 
@@ -18,7 +18,7 @@
 | P0 / I00 | 기본 계약·리뷰 교정 완료, DTO/포트는 소비 단위에서 확장 | 전이·후보/증거·취소 우선·goal·검증 fan-in 순수 계약 |
 | P1 / I01~I05·I13 fake | 진행 | 실제 SQLite 접수/claim/CAS·예산·재시작·결정·증거·후처리 |
 | P2 / I03~I07·I13 | 부분 구현 | 프로세스/워크트리/스킬/CLI·HTTP·MCP·실제 provider/머지 capability별 검증 |
-| P3 / I08 | 기반 계약·후보/검증 연결, production 실행 미연결 | Frame/Blueprint·Gate0·승인/대기·진전·gate 실패 중단·복구 compiler, 실제 복구/daemon 후속 |
+| P3 / I08 | 로컬 daemon 연결·G3 핵심 시나리오 인수 | 실제 Git/SQLite/OS helper의 두 Slice→실패 교정→최종 A/B→로컬 통합/정리; 실제 외부 모델 운영·계획 gate 실패 재계획은 후속 |
 | P4 / I09 | 미착수 | 원인·사례·승인 발행/활성화 |
 | P5 / I10 | 미착수 | 동일 접수·질문·결과의 채널 연결 |
 
@@ -28,7 +28,7 @@
 
 ## 다음 작업
 
-다음: P3 복구 발급 직전 관측/실제 재개/결과 보존과 RunDriver/daemon 개발 실행을 연결한다. 실제 gate 실패 활성화와 누적 발급 상한까지 준비됐다. Frame/Blueprint·Gate0·승인/대기·진전·독립 gate 실패 중단·이력 보존형 복구 compiler/입력·후보 delta가 준비됐다. 로컬 통합/branch 폐기·managed advisory check는 연결됐다. P2 원격 sync/PR/최초 merged goal·추가 복구 제어 및 P4~P5는 후속이다. 구현된 입력/신뢰 snapshot·ContextAssembler·기본 실행·예산·제보·보존/정리를 다시 작성하지 않는다. 마지막 이력과 git 상태를 함께 확인한다.
+다음: P3 실제 daemon 연결의 단계 커밋/독립 리뷰를 마무리한 뒤 P2 원격 sync/PR/최초 merged goal과 P4 원인·사례·개선 승인, P5 채널 연결을 구현한다. planning artifact gate 실패 뒤 자동 새 계획 구성은 아직 지원하지 않아 보존 대기/취소로 남긴다. 운영 DB 이전·유료 provider·실제 원격 변경은 별도 운영 인수다. 기존 입력/신뢰 snapshot·ContextAssembler·실행/예산·managed MCP·후처리와 이미 연결한 개발 Run을 다시 작성하지 않는다. 마지막 이력과 git 상태를 함께 확인한다.
 
 ### 준비 완료
 
@@ -1040,3 +1040,16 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - 종료된 실행/불명 시작의 보존 근거를 확인한 대기는 새 작업을 발급하지 않는다. 기존 상한/Attempt/진전은 유지하며 resume_budget/retry_recovery로 해제하지 않는다. 원래 Blueprint 상한 변경 capability가 없는 동안 취소/새 Run 선택을 남긴다는 제한을 I08에 명시했다.
 - SQLite 회수 fixture에서 InsertAttempt는 발급 필드만 저장하므로 cleanup/start outcome 지정만으로는 실제 종료 기록이 되지 않는 점을 확인했다. 이력 주입 후 WriteAttempt로 종료/not_started 필드도 저장하도록 테스트 전제를 교정했다. 불완전한 종료 기록의 대기를 허용하도록 구현을 완화하지 않았다.
 - 동일/이전 revision·not_started·평가자 구분 Claim 상한과 coordinator 반복 3회 중단/우회 거부, 기존 budget 영향 race(10.8초)·lint 통과. 단계 hook 수행 후 coordinator 연결 묶음 전체 phase 검증을 한 번 진행한다. production dev-feature admission은 계속 후속이다.
+
+### P3 coordinator 연결 묶음 전체 검증
+
+- `0d41531`에서 `bash scripts/verify-go.sh full` 최종 exit 0. 23개 스킬·lint/vet·SQL/exec 경계 반례·staged 선택/rename hook 반례·전체 race·build·JSON/스킬 fuzz·실제 바이너리 preview smoke 통과. app 133.0초/integration 165.6초/workspace 112.1초/planning 92.4초.
+- 마지막 `4d062c3..0d41531` 독립 리뷰에서도 신규 핵심 계약 위반 없음. 기존 inquiry/quick 실제 daemon 회귀이며 아직 실제 dev-feature 자동 접수/전체 개발 실행을 검증한 것은 아니다. 다음은 native 검사/라우팅/실제 다중 Slice·실패 복구·최종 평가/후처리 인수다.
+
+### P3-AD: 실제 daemon의 개발 workflow와 최종 결과 전달
+
+- 명시 development Router 옵션 부재, 실제 HTTP 개발 요청의 unsupported_workflow Red를 확인했다. Router는 개발 조립/기존 risk_reviewed·protected/governance·goal 경계를 유지한다. native artifact 검사·compiler·개발/복구 서비스·후보 관측을 기존 daemon/RunDriver에 조립했다. 별도 실행 경로/모델/큐/락은 없다.
+- 실제 임시 Git/SQLite/evidencefs/OS CLI helper에서 계획2회→Gate0 평가1회→a 인수→b committed fast 실패→b 교정1회→checkpoint→full/A-B 2회→보존/worktree 제거를 통과했다. 이때 결과 조회가 quick-only여서 unsupported인 Red를 추가 발견했다. ReadValidatedResult는 현재 실행 revision 전체 Step/계약 인수와 마지막 final gate/실제 producer/후보·batch·증거를 확인하도록 교정했다. 계획/중간 결과를 완료로 내보내지 않는다.
+- 동일 시나리오는 HTTP 결과 조회→명시 로컬 FF 인수→Run branch 제거/전체 owned resource 제거까지 통과했다. 8개 실제 helper Attempt(계획2/Gate0 1/work3/최종2)와 process check5개, native 검사의 무프로세스, accepted a/failed b 과거 이력·원래 Run·진전 보존과 재작업 범위, stable 사용자 checkout 불변을 확인했다. 외부 provider 모델 품질/원격 PR은 검증하지 않았다.
+- 첫 일반 실행 28.6초, 추가 최종 gate 출처 검증 포함 race 30.8초, 기존 quick 결과/권한/증거 유실 회귀 race 5.2초, Router/quick 분류 race 2.1초, lint 통과. 테스트의 대기 조건 lint 권고를 적용했으며 검사 기준은 유지했다. 앞선 `0d41531` 전체 phase 검증 근거에 이 새 실제 경로·결과 영향 검사를 추가한다. 변경 패키지 전체 검사는 단계 hook에서 수행한다.
+- I08/진행 요약을 실제 연결 범위로 갱신했다. 계획 gate 실패 뒤 자동 재계획·원격 완료 목표·P4/P5·운영 전환은 여전히 후속이다. 새로운 helper 이름/입력에 따른 production 성공 경로를 만들지 않았다.

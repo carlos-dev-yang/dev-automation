@@ -153,7 +153,11 @@ executed_through는 현재 실패 위치와 부모의 실행 이력 중 더 뒤�
 
 공통 RunDriver는 명시적인 development 조립과 개발 planner/자동 복구/관측/검증 port가 있을 때만 이 workflow를 실행한다. ready gate는 worker Claim 없이 BeginVerification으로 진행한다. planning 전체 인수는 Run 완료가 아니라 원래 승인 정책의 owner 대기 또는 within_scope 활성화로 연결한다. execution commit 검증 실패는 recovery 준비로, recovery 대기는 준비 소비로 연결하고 기존 decision/approval 대기는 자동 재해석하지 않는다. 미조립 workflow도 기존 실행 관측/회수와 취소는 유지한다.
 
-이 coordinator 서비스와 실제 daemon 조립은 별도 인수 대상이다. native plan 검사/실제 compiler부터 종료까지의 통합 인수가 남아 있는 동안 production admission은 열지 않는다. 지금 연결되지 않은 capability를 성공 응답으로 대신하지 않는다.
+로컬 daemon은 native Frame/Blueprint 검사·compiler·개발 활성화·자동 복구·후보 관측을 같은 커널에 조립하고 Router/RunDriver에 development capability를 명시한다. 기본 Router 또는 quick-only 조립은 개발 요청을 수락하지 않는다. 현재 자동 접수는 인증된 명시 분류·risk_reviewed·validated 목표에 한정하며 기존 보호/거버넌스 경로 제한을 유지한다. 자연어 자동 분류·원격 PR/merged 목표를 이 조립으로 암묵 개방하지 않는다.
+
+실제 임시 Git/SQLite/evidencefs/OS CLI helper 시나리오는 Frame→Blueprint→Gate 0→Slice a→Slice b의 committed 검사 실패→b만 교정하는 새 revision→checkpoint→full/A-B→결과 보존/worktree 제거→명시 local integration→branch 폐기를 확인한다. 보존 a의 worker 재호출, gate의 가짜 worker, 매 Slice A/B 반복, 이전 실패 이력 교체가 없어야 한다. 외부 유료 모델이나 운영 repository 전환을 대신 검증한 것은 아니다.
+
+`read(result)`는 execution phase의 모든 Step 인수를 확인하고 마지막 `final` gate의 후보·완료 batch·증거를 반환한다. gate에 worker를 위조하지 않으며 원래 producer/이전 인수 후보를 대조한다. Frame/Gate 0 또는 중간 Slice의 PASS를 최종 결과로 제공하지 않는다. 이 결과를 기존 I07 local integration과 I13 후처리가 사용한다. planning artifact gate의 실패 뒤 새 계획을 자동 재구성하는 기능, 초기 원격 완료 목표는 별도 capability이며 현재 안전 대기/취소 경계를 유지한다.
 
 ## 6. 커버리지와 A/B
 

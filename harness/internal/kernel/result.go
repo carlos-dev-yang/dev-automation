@@ -4,6 +4,8 @@ import (
 	"context"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/domain"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/ports"
+	"reflect"
+	"slices"
 )
 
 type ValidatedResult struct {
@@ -31,17 +33,14 @@ func (s *Service) ReadValidatedResult(ctx context.Context, id domain.RunID, acto
 		if err != nil {
 			return err
 		}
-		if plan.Plan.Workflow != "quick-code" && plan.Plan.Workflow != "quick-document" {
-			return domain.ErrUnsupported
-		}
 		steps, err := tx.ReadSteps(ctx, id, run.PlanRevision)
 		if err != nil {
 			return err
 		}
-		if len(steps) != 1 || steps[0].Status != domain.StepAccepted {
-			return domain.ErrConflict
+		step, err := validatedResultStep(run, plan.Plan, steps)
+		if err != nil {
+			return err
 		}
-		step := steps[0]
 		candidate, err := tx.ReadCandidate(ctx, step.ID)
 		if err != nil {
 			return err
@@ -52,6 +51,9 @@ func (s *Service) ReadValidatedResult(ctx context.Context, id domain.RunID, acto
 		}
 		if !validResultBinding(run, plan.Plan, step, candidate, batch) {
 			return domain.ErrConflict
+		}
+		if err := evaluatorCandidateSource(ctx, tx, step, candidate); err != nil {
+			return err
 		}
 		if err := batchQuiescent(ctx, tx, batch); err != nil {
 			return err
@@ -76,9 +78,38 @@ func (s *Service) ReadValidatedResult(ctx context.Context, id domain.RunID, acto
 }
 
 func validResultBinding(run domain.Run, plan domain.Plan, step domain.Step, candidate domain.Candidate, batch domain.EvaluationBatch) bool {
-	return candidate.StepID == step.ID && candidate.AttemptID == step.CurrentAttemptID &&
+	return candidate.StepID == step.ID &&
 		candidate.PlanRevision == run.PlanRevision && candidate.Target.Valid() && candidate.Target.Kind == domain.TargetCommit &&
 		candidate.Target.Commit.RepoID == run.Request.RepoID && batch.RunID == run.ID && batch.StepID == step.ID &&
 		batch.PlanRevision == run.PlanRevision && batch.Generation == candidate.Generation && batch.ContractHash == plan.ContractHash &&
 		candidate.Target.Equal(batch.Target) && batch.Status == "finished" && batch.Result.Result == domain.Pass && !batch.SourceChanged
+}
+
+func validatedResultStep(run domain.Run, plan domain.Plan, steps []domain.Step) (domain.Step, error) {
+	var empty domain.Step
+	if len(steps) == 0 || len(steps) != len(plan.Steps) {
+		return empty, domain.ErrConflict
+	}
+	for i, step := range steps {
+		if step.RunID != run.ID || step.PlanRevision != run.PlanRevision || step.Ordinal != i || step.Status != domain.StepAccepted || !reflect.DeepEqual(step.Spec, plan.Steps[i]) {
+			return empty, domain.ErrConflict
+		}
+	}
+	last := steps[len(steps)-1]
+	switch plan.Workflow {
+	case "quick-code", "quick-document":
+		if len(steps) != 1 || last.Spec.Kind != domain.StepWork {
+			return empty, domain.ErrConflict
+		}
+	case "dev-feature":
+		if plan.Phase != "execution" || plan.Development == nil || last.Spec.Kind != domain.StepGate || last.Spec.Name != "final" || last.Spec.Mutable || last.Spec.ReviewDeferred || len(last.Spec.RequiredRoles) != 2 || !slices.ContainsFunc(last.Spec.Checks, func(c domain.CheckSpec) bool { return c.Required }) {
+			return empty, domain.ErrConflict
+		}
+		if err := plan.Validate(); err != nil {
+			return empty, err
+		}
+	default:
+		return empty, domain.ErrUnsupported
+	}
+	return last, nil
 }

@@ -39,6 +39,10 @@ func TestDaemonProviderProcess(t *testing.T) {
 	if err != nil || !bytes.Contains(prompt, []byte("original payload")) || value("-m") != "fixture" || os.Getenv("RD_ATTEMPT_TOKEN") == "" {
 		os.Exit(41)
 	}
+	if os.Getenv("HARNESS_DEVELOPMENT_HELPER") != "" {
+		runDevelopmentProvider(t, prompt, value)
+		return
+	}
 	if !bytes.Contains(prompt, []byte(`"mode":"inquiry"`)) {
 		runMutationProvider(t, prompt, value)
 		return
@@ -112,6 +116,11 @@ func runAutomaticScenario(t *testing.T, workflow string, managedMCP, integrate, 
 	t.Setenv("HARNESS_PROVIDER_HELPER", binary)
 	t.Setenv("GORACE", "atexit_sleep_ms=0")
 	config.Provider.EnvNames = []string{"HARNESS_PROVIDER_HELPER", "GORACE"}
+	if workflow == "dev-feature" {
+		t.Setenv("HARNESS_DEVELOPMENT_HELPER", "1")
+		config.Provider.EnvNames = append(config.Provider.EnvNames, "HARNESS_DEVELOPMENT_HELPER")
+		config.Provider.Efforts = append(config.Provider.Efforts, "high")
+	}
 	if advisory {
 		t.Setenv("HARNESS_ADVISORY_HELPER", advisoryBinary)
 		config.Provider.EnvNames = append(config.Provider.EnvNames, "HARNESS_ADVISORY_HELPER")
@@ -211,6 +220,11 @@ func runAutomaticScenario(t *testing.T, workflow string, managedMCP, integrate, 
 			w.Roles = append(w.Roles, policy)
 		}
 	}
+	if workflow == "dev-feature" {
+		settings.Workflows = []domain.WorkflowSettings{daemonDevelopmentSettings()}
+		routing.Assessment.SingleSlice = false
+		routing.Assessment.Paths = []string{"a.txt", "b.txt"}
+	}
 	activate("settings", admin("import-settings", api.AdminRequest{SchemaVersion: "v2", Settings: &settings}))
 	payload, _ := json.Marshal(api.UserGoal{Source: "cli", ExternalKey: "request-1", RepoID: "repo", Text: "explain the source", Payload: "original payload", Goal: goal, Routing: routing})
 	request := api.Request{SchemaVersion: "v2", CommandID: "request-1", ProjectID: "project", Payload: payload}
@@ -238,7 +252,7 @@ func runAutomaticScenario(t *testing.T, workflow string, managedMCP, integrate, 
 		decodeResult(t, response, &status)
 		// Recovery waits may be visible between durable stop/collect actions.
 		// Completion still must occur within the same finite scenario deadline.
-		if status.Run.Status == domain.RunWaiting && !slices.Contains([]string{"process_unknown", "cleanup_required", "evidence_unavailable"}, status.Run.WaitReason) {
+		if status.Run.Status == domain.RunWaiting && !slices.Contains([]string{"process_unknown", "cleanup_required", "evidence_unavailable"}, status.Run.WaitReason) && (workflow != "dev-feature" || status.Run.WaitReason != "recovery") {
 			t.Fatal("automatic path paused", status)
 		}
 		if status.Run.Status == domain.RunDone && status.Cleanup != nil && (status.Cleanup.Status == "complete" || (workflow != "inquiry" && status.Cleanup.Blocker == "workspace:"+string(receipt.RunID)+":awaiting_integration")) {
@@ -289,6 +303,9 @@ func runAutomaticScenario(t *testing.T, workflow string, managedMCP, integrate, 
 		decodeResult(t, response, &result)
 		if result.RunID != receipt.RunID || result.Verification.Result.Result != domain.Pass || result.Candidate.Target.Kind != domain.TargetCommit {
 			t.Fatal(result)
+		}
+		if workflow == "dev-feature" {
+			assertDevelopmentResult(t, ctx, runtime, result)
 		}
 		if integrate {
 			assertLocalIntegrationHTTP(t, ctx, runtime, client, repo, result)

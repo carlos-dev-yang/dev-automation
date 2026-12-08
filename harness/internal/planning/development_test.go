@@ -123,6 +123,37 @@ func TestDevelopmentCompilerFreezesPlanningPhaseAndPreservesStagePolicies(t *tes
 	if router.Supports(run) {
 		t.Fatal("quick-only runtime silently enabled development")
 	}
+	enabled, err := planning.NewRouter(compiler, "standard", planning.WithDevelopmentWorkflows(), planning.WithProtectedPaths(map[string][]string{run.Request.ProjectID: {"protected"}}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	run.InputHash = run.Request.Hash()
+	run.Status = domain.RunPlanning
+	proposed, err := enabled.ProposePlan(ctx, run, "w", domain.SourceBinding{})
+	if err != nil || proposed.Workflow != "dev-feature" || proposed.Phase != "planning" || len(proposed.Steps) != 3 {
+		t.Fatal("assembled development not routed", proposed, err)
+	}
+	for _, scenario := range []string{"unreviewed", "protected", "governance", "remote_goal", "quick_without_assembly"} {
+		candidate := run
+		hint := *run.Request.Routing
+		candidate.Request.Routing = &hint
+		switch scenario {
+		case "unreviewed":
+			hint.RiskReviewed = false
+		case "protected":
+			hint.Assessment.Paths = []string{"protected/file.go"}
+		case "governance":
+			hint.Assessment.Paths = []string{"skills/core/SKILL.md"}
+		case "remote_goal":
+			candidate.Request.Goal = domain.GoalMerged
+		case "quick_without_assembly":
+			hint.Assessment.SingleSlice = true
+		}
+		if enabled.Supports(candidate) {
+			t.Fatal("development routing expanded authority", scenario)
+		}
+	}
+
 }
 func TestDevelopmentSettingsCannotRemoveMandatoryGates(t *testing.T) {
 	for _, mode := range []string{"valid", "owner_review", "missing_final_role", "missing_required_full", "altered_native", "mutable_plan", "implicit_approval", "missing_catalog_check", "duplicate_final_check", "native_in_commit_catalog", "configured_deferred_review"} {

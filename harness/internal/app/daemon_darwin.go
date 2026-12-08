@@ -14,6 +14,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/carlos-dev-yang/dev-automation/harness/internal/adapters/artifactcheck"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/adapters/candidate"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/adapters/checkrunner"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/adapters/daemonlock"
@@ -150,7 +151,7 @@ func openRuntime(ctx context.Context, config RuntimeConfig, logs io.Writer) (res
 	r.closers = append(r.closers, executor)
 	r.executor = executor
 	commands := map[string]checkrunner.Command{}
-	var commandNames []string
+	commandNames := []string{domain.FrameCheckSpec().Command, domain.BlueprintCheckSpec().Command}
 	for name, command := range config.CheckCommands {
 		commands[name] = checkrunner.Command{Executable: command.Executable, Env: selectedEnvironment(command.EnvNames)}
 		commandNames = append(commandNames, name)
@@ -159,18 +160,18 @@ func openRuntime(ctx context.Context, config RuntimeConfig, logs io.Writer) (res
 	if err != nil {
 		return nil, err
 	}
+	collector := candidate.New(evidence, spaces, git)
 	compiler := planning.New(evidence, []domain.ExecutorCapability{executor.Capability()}, planning.WithCheckCommands(commandNames))
-	service := kernel.New(state, kernel.WithEvidence(evidence), kernel.WithExecutionInputs(compiler), kernel.WithOperators([]string{config.Operator}), kernel.WithTrustValidator(trust.New(evidence)), kernel.WithProjectInspector(workspace.NewProjectInspector(git)))
-	router, err := planning.NewRouter(compiler, config.defaultGrade(), planning.WithQuickWorkflows(), planning.WithProtectedPaths(config.ProtectedPaths))
+	service := kernel.New(state, kernel.WithEvidence(evidence), kernel.WithExecutionInputs(compiler), kernel.WithDevelopmentPlanner(compiler), kernel.WithDevelopmentRecovery(compiler, collector), kernel.WithOperators([]string{config.Operator}), kernel.WithTrustValidator(trust.New(evidence)), kernel.WithProjectInspector(workspace.NewProjectInspector(git)))
+	router, err := planning.NewRouter(compiler, config.defaultGrade(), planning.WithQuickWorkflows(), planning.WithDevelopmentWorkflows(), planning.WithProtectedPaths(config.ProtectedPaths))
 	if err != nil {
 		return nil, err
 	}
 	r.integration = kernel.NewLocalIntegrationDriver(service, git)
 	r.execution = kernel.NewExecutionDriver(service, executor)
 	r.finalization = kernel.NewFinalizationDriver(service, runtimeCleaners{execution: executor, checks: checks}, kernel.WithResultPreservation(archives, spaces), kernel.WithBranchRemoval(spaces))
-	r.checks = kernel.NewCheckDriver(service, checks)
-	collector := candidate.New(evidence, spaces, git)
-	driver := kernel.NewRunDriver(service, kernel.RunDrivers{Integration: r.integration, Verification: kernel.NewVerificationDriver(service, r.checks, collector), Planning: kernel.NewPlanningDriver(service, router, spaces), Execution: r.execution, Candidate: kernel.NewCandidateDriver(service, collector), Finalization: r.finalization, Workspace: kernel.NewWorkspaceDriver(service, spaces), StableView: kernel.NewStableViewDriver(service, spaces)})
+	r.checks = kernel.NewCheckDriver(service, checks, kernel.WithArtifactChecks(artifactcheck.New(evidence)))
+	driver := kernel.NewRunDriver(service, kernel.RunDrivers{Development: true, Integration: r.integration, Verification: kernel.NewVerificationDriver(service, r.checks, collector), Planning: kernel.NewPlanningDriver(service, router, spaces), Execution: r.execution, Candidate: kernel.NewCandidateDriver(service, collector), Finalization: r.finalization, Workspace: kernel.NewWorkspaceDriver(service, spaces), StableView: kernel.NewStableViewDriver(service, spaces)})
 	r.dispatcher, err = kernel.NewDispatcher(state, kernel.DispatchConfig{PollInterval: time.Duration(config.PollMillis) * time.Millisecond, Concurrency: config.ManagementConcurrency, PageSize: 100, OnError: r.report}, driver.Advance)
 	if err != nil {
 		return nil, err

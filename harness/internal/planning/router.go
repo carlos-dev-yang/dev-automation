@@ -13,10 +13,11 @@ import (
 // an unsupported completion goal to an answer. Ambiguous mutation planning is a
 // separate capability, not a hidden call to an unbudgeted classifier model.
 type Router struct {
-	compiler     *Compiler
-	grade        string
-	protected    map[string][]string
-	quickChanges bool
+	compiler           *Compiler
+	grade              string
+	protected          map[string][]string
+	quickChanges       bool
+	developmentChanges bool
 }
 
 type RouterOption func(*Router) error
@@ -62,7 +63,7 @@ func (r *Router) selection(run domain.Run) (workflow.Assessment, string, error) 
 		}
 	} else {
 		hint := run.Request.Routing
-		if !r.quickChanges || run.Request.Goal != domain.GoalValidated || hint == nil || !hint.RiskReviewed || a.Intent == "inquiry" {
+		if (!r.quickChanges && !r.developmentChanges) || run.Request.Goal != domain.GoalValidated || hint == nil || !hint.RiskReviewed || a.Intent == "inquiry" {
 			return a, grade, domain.ErrUnsupported
 		}
 		for _, p := range a.Paths {
@@ -72,7 +73,7 @@ func (r *Router) selection(run domain.Run) (workflow.Assessment, string, error) 
 		}
 	}
 	id, err := workflow.Select(a)
-	if id == "dev-feature" {
+	if (id == "dev-feature" && !r.developmentChanges) || ((id == "quick-code" || id == "quick-document") && !r.quickChanges) {
 		return a, grade, domain.ErrUnsupported
 	}
 	return a, grade, err
@@ -121,4 +122,10 @@ func governedPath(p string) bool {
 // WithQuickWorkflows is supplied only by a host assembling change verification.
 func WithQuickWorkflows() RouterOption {
 	return func(r *Router) error { r.quickChanges = true; return nil }
+}
+
+// WithDevelopmentWorkflows declares that the host assembled native plan checks,
+// approved Blueprint activation and bounded recovery in the common RunDriver.
+func WithDevelopmentWorkflows() RouterOption {
+	return func(r *Router) error { r.developmentChanges = true; return nil }
 }

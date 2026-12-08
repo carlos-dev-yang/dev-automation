@@ -109,6 +109,10 @@ func runMutationProvider(t *testing.T, prompt []byte, value func(string) string)
 }
 func assertMutationRetired(t *testing.T, ctx context.Context, runtime *daemonRuntime, config RuntimeConfig, repo string, id domain.RunID, workflow string, advisory bool) {
 	t.Helper()
+	if workflow == "dev-feature" {
+		assertDevelopmentRetired(t, ctx, runtime, config, repo, id)
+		return
+	}
 	attempts, err := runtime.store.Attempts(ctx, id)
 	expected := 3
 	if workflow == "quick-document" {
