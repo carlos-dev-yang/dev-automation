@@ -177,9 +177,23 @@ GitHub의 `merge_commit_sha`는 병합 전 테스트 병합 커밋일 수 있다
 
 HTTP는 context·총 10초 제한·헤더/본문 크기 제한·응답 close·redirect 거부를 적용하고 한 호출에서 자동 재시도하지 않는다. 401/403/404/429/서버 오류는 안전한 코드와 관측 불가로 반환하며 404를 PR 부재의 증거로 쓰지 않는다. 오류에 token/응답 본문/임의 URL을 포함하지 않는다. 제공자 스키마의 추가 필드는 허용하되 필수 사실 누락·잘못된 값·추가 JSON 문서는 거부한다. API 버전은 2026-03-10으로 고정한다.
 
-이 primitive 자체에는 PR 생성/병합/검사 게시/보호 정책 조회가 없고 Run 완료나 I13 정리 권한을 만들지 않는다. 공통 API의 등록·Run/candidate 연결·관측 이력 저장·제공자 credential 조립은 다음 수직 단위에서 별도로 연결한다. httptest의 실제 TLS/HTTP 관측 검증과 운영 GitHub 인수는 구분한다.
+이 primitive 자체에는 PR 생성/병합/검사 게시/보호 정책 조회가 없고 Run 완료나 I13 정리 권한을 만들지 않는다. 공통 API의 등록·Run/candidate 연결·관측 이력·credential 조립은 아래 알려진 PR 관측 경로로 연결한다. httptest의 실제 TLS/HTTP 관측 검증과 운영 GitHub 인수는 구분한다.
 
 계약 근거: [GitHub PR 조회와 병합 SHA 의미](https://docs.github.com/en/rest/pulls/pulls), [REST API 버전 지정](https://docs.github.com/en/rest/about-the-rest-api/api-versions).
+
+### 알려진 PR과 Run의 관측 이력 연결
+
+`admin register-pr-repository`는 `pr_repository: {project_id, remote_id, repository: {provider: "github", host: "github.com", id, owner, name}}`를 operator이자 project owner 권한으로 불변 등록한다. `id`는 GitHub 숫자 repository ID의 문자열이다. 기존 등록 SyncRemote의 HTTPS GitHub endpoint와 owner/name이 일치해야 한다. 이는 운영자가 지정한 관측 identity이며 실제 조회 응답의 ID 대조 전 서버가 확인한 identity나 보호 정책으로 주장하지 않는다. 같은 등록의 재전송은 과거 레코드를 반환하고 다른 ID로 덮어쓰지 않는다.
+
+소유자의 `run observe_pr`는 `pr_observe: {command_id, expected_run_version, remote_id, number, reason}`을 받는다. 첫 연결에서 기존 `ReadValidatedResult`의 실제 final 후보/증거를 확인하고, PR head repository ID·`codex/<run_id>` branch·정확한 candidate OID와 등록 stable base branch가 일치해야 한다. 기존 PR을 명시적으로 연결하는 읽기 행동이므로 검증된 push effect를 새로 만들거나 PR을 생성하지 않는다. 최초 Run goal은 여전히 validated다.
+
+등록 identity/권한/version은 읽기 전 tx와 응답 후 tx에서 다시 확인한다. 네트워크 호출은 DB tx 밖의 제한된 1회 read다. 성공 시 immutable `pr_links`에 Run/revision/candidate/manifest/final batch/contract·PR ID/번호·등록 원격을 고정하고 `pr_observations`와 `pr.observed` event를 같은 tx에 저장한다. 실패한 저장은 링크까지 롤백한다. 같은 command/payload 성공 receipt 재전송은 HTTP 재조회 없이 과거 결과를 반환하고 다른 payload는 conflict다. 실패한 조회는 성공 receipt/부재 기록을 만들지 않으며 다음 명시 호출만 새 read를 한다. 자동 polling/쓰기 재시도는 없다.
+
+기존 연결의 후속 head/base 변화·늦은 병합은 이전 기록을 덮어쓰지 않고 관측 자료로 추가한다. PR ID/번호/저장소를 다른 것으로 바꾸지 않는다. `head_matches_candidate`는 저장한 head repo/ref/OID 대조, `base_matches_target`는 등록 base branch 이름 대조에 한정한다. base OID와 통합 검사 target의 일치·server acceptance를 대신하지 않는다. actual resulting_oid가 candidate OID와 달라도 독립 보존하며 squash/rebase 전략을 API의 SHA만으로 추론하지 않는다.
+
+`run pr_history`는 선택적 `pr_history: {after_sequence}`로 연결과 최대 100개 관측/next_sequence를 반환한다. 순서는 저장 sequence이며 provider observed_at도 함께 남긴다. 결과 이력 조회에는 provider token이나 재실행이 필요하지 않는다. 소유자 이외와 worker token은 등록/관측/이력 조회를 수행할 수 없다. 읽기 관측은 Run status/goal/version·기존 실행/정리 effect를 바꾸지 않는다. 이 기록만으로 I13 폐기를 시작하지 않고 실제 보존/통합 수락 capability까지 기다린다.
+
+daemon의 선택적 `pr_provider: {provider: "github", token_env?: "HARNESS_GITHUB_TOKEN"}`가 reader를 조립한다. 항목을 생략하면 새 provider read는 unsupported이며 저장 이력은 조회 가능하다. token_env 생략은 공개 저장소 무인증 읽기이며 명시한 환경 값이 없으면 시작을 거부한다. operator token과 이름/값을 공유하지 않고 provider/check EnvNames에 해당 token_env를 넣는 설정을 거부한다. Git 전송의 자격 공급에는 이 토큰을 자동 연결하지 않는다. 실제 worker를 OS로 격리한다는 보장은 아니며 trusted host가 임의로 다른 이름에 같은 비밀을 복사하는 행위까지 차단하는 체계는 아니다.
 
 ### 첫 Git 전송 primitive의 경계
 

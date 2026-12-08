@@ -47,7 +47,7 @@ func (c *Client) Invoke(ctx context.Context, command string, request api.Request
 	return response, err
 }
 func (c *Client) Control(ctx context.Context, action string, request api.ControlRequest) (api.Response, error) {
-	if !slices.Contains([]string{"status", "cancel", "answer", "sync", "sync_status", "cancel_sync", "observe_sync", "observe_integration", "grant_budget", "resume_budget", "resume_skill_review", "retry_cleanup", "retry_recovery", "integrate_local", "integration_status", "cancel_integration", "blueprint_review", "approve_blueprint"}, action) {
+	if !slices.Contains([]string{"status", "cancel", "answer", "sync", "sync_status", "cancel_sync", "observe_sync", "observe_integration", "observe_pr", "pr_history", "grant_budget", "resume_budget", "resume_skill_review", "retry_cleanup", "retry_recovery", "integrate_local", "integration_status", "cancel_integration", "blueprint_review", "approve_blueprint"}, action) {
 		return api.Response{}, domain.ErrUnsupported
 	}
 	return c.call(ctx, "/v1/run/"+action, request)
@@ -88,7 +88,7 @@ func (c *Client) call(ctx context.Context, path string, body any) (result api.Re
 }
 
 func (c *Client) Admin(ctx context.Context, action string, request api.AdminRequest) (api.Response, error) {
-	if !slices.Contains([]string{"register-project", "register-sync-remote", "activate", "import-skills", "import-settings", "triage-feedback", "review-finding", "read-finding", "finding-history", "propose-improvement", "read-proposal", "create-case", "read-case", "related-cases", "prepare-replay", "create-replay-plan", "read-replay-plan"}, action) {
+	if !slices.Contains([]string{"register-project", "register-sync-remote", "register-pr-repository", "activate", "import-skills", "import-settings", "triage-feedback", "review-finding", "read-finding", "finding-history", "propose-improvement", "read-proposal", "create-case", "read-case", "related-cases", "prepare-replay", "create-replay-plan", "read-replay-plan"}, action) {
 		return api.Response{}, domain.ErrUnsupported
 	}
 	return c.call(ctx, "/v1/admin/"+action, request)

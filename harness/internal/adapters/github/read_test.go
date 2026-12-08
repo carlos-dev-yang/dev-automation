@@ -37,7 +37,7 @@ func fixtureClient(t *testing.T, h http.HandlerFunc) *Client {
 	}
 	c.endpoint = server.URL
 	c.http.Transport = server.Client().Transport
-	t.Cleanup(c.Close)
+	t.Cleanup(func() { c.Close() })
 	return c
 }
 func TestReadPRSeparatesTestMergeClosedAndActualMerge(t *testing.T) {

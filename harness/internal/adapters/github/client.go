@@ -38,7 +38,7 @@ func New(token string) (*Client, error) {
 	}}, nil
 }
 
-func (c *Client) Close() { c.http.CloseIdleConnections() }
+func (c *Client) Close() error { c.http.CloseIdleConnections(); return nil }
 
 func (c *Client) ReadPR(ctx context.Context, request domain.PRReadRequest) (domain.PRObservation, error) {
 	if !validRequest(request) {
@@ -51,18 +51,7 @@ func (c *Client) ReadPR(ctx context.Context, request domain.PRReadRequest) (doma
 	}
 	return dto.observation(request, time.Now().UnixMilli())
 }
-func validRequest(r domain.PRReadRequest) bool {
-	id, err := strconv.ParseInt(r.Repository.ID, 10, 64)
-	return r.Repository.Provider == "github" && r.Repository.Host == "github.com" && err == nil && id > 0 && strconv.FormatInt(id, 10) == r.Repository.ID && r.Number > 0 && validName(r.Repository.Owner) && validName(r.Repository.Name)
-}
-func validName(s string) bool {
-	if s == "" || len(s) > 100 || s == "." || s == ".." {
-		return false
-	}
-	return strings.IndexFunc(s, func(r rune) bool {
-		return (r < 'a' || r > 'z') && (r < 'A' || r > 'Z') && (r < '0' || r > '9') && r != '-' && r != '_' && r != '.'
-	}) < 0
-}
+func validRequest(r domain.PRReadRequest) bool { return r.Repository.Valid() && r.Number > 0 }
 func (c *Client) readJSON(ctx context.Context, endpoint string, target any) error {
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
 	if err != nil {

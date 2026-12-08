@@ -26,6 +26,13 @@ type StateStore interface {
 	PendingDecision(context.Context, domain.RunID) (domain.Decision, error)
 }
 type StateTx interface {
+	ReadPRRepository(context.Context, string, string) (domain.PRRepositoryRecord, error)
+	InsertPRRepository(context.Context, domain.PRRepositoryRecord) error
+	ReadPRLink(context.Context, domain.RunID) (domain.PRLink, error)
+	InsertPRLink(context.Context, domain.PRLink) error
+	ReadPRObservation(context.Context, domain.RunID, string) (domain.PRObservationReceipt, error)
+	InsertPRObservation(context.Context, domain.PRObservationReceipt) (int64, error)
+	PRObservationPage(context.Context, domain.RunID, int64) ([]domain.PRObservationReceipt, error)
 	BudgetChildren(context.Context, domain.RunID) ([]domain.RunID, error)
 	FindReplayPlan(context.Context, string, string) (domain.ReplayPlan, error)
 	ReadReplayPlan(context.Context, string) (domain.ReplayPlan, error)

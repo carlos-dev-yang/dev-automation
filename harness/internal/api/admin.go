@@ -11,13 +11,14 @@ import (
 )
 
 type AdminRequest struct {
-	Evolution     *EvolutionRequest              `json:"evolution,omitempty"`
-	SyncRemote    *domain.SyncRemoteRegistration `json:"sync_remote,omitempty"`
-	SchemaVersion string                         `json:"schema_version"`
-	Project       *domain.ProjectRegistration    `json:"project,omitempty"`
-	Activation    *domain.ActivationRequest      `json:"activation,omitempty"`
-	Settings      *domain.SettingsSnapshot       `json:"settings,omitempty"`
-	Skills        []skillset.PackageFile         `json:"skills,omitempty"`
+	PRRepository  *domain.PRRepositoryRegistration `json:"pr_repository,omitempty"`
+	Evolution     *EvolutionRequest                `json:"evolution,omitempty"`
+	SyncRemote    *domain.SyncRemoteRegistration   `json:"sync_remote,omitempty"`
+	SchemaVersion string                           `json:"schema_version"`
+	Project       *domain.ProjectRegistration      `json:"project,omitempty"`
+	Activation    *domain.ActivationRequest        `json:"activation,omitempty"`
+	Settings      *domain.SettingsSnapshot         `json:"settings,omitempty"`
+	Skills        []skillset.PackageFile           `json:"skills,omitempty"`
 }
 type ManagedOption func(*Service)
 
@@ -43,11 +44,8 @@ func (s *Service) Admin(ctx context.Context, action string, req AdminRequest, p 
 	switch action {
 	case "triage-feedback", "review-finding", "read-finding", "finding-history", "propose-improvement", "read-proposal", "create-case", "read-case", "related-cases", "prepare-replay", "create-replay-plan", "read-replay-plan":
 		return s.evolutionAdmin(ctx, action, req.Evolution, p.Actor)
-	case "register-sync-remote":
-		if req.SyncRemote == nil {
-			return nil, domain.ErrInvalidRequest
-		}
-		return s.kernel.RegisterSyncRemote(ctx, p.Actor, *req.SyncRemote)
+	case "register-pr-repository", "register-sync-remote":
+		return s.registerRemote(ctx, action, req, p.Actor)
 	case "register-project":
 		if req.Project == nil || s.workspaceRoot == "" {
 			return nil, domain.ErrInvalidRequest
@@ -101,10 +99,23 @@ func (s *Service) Admin(ctx context.Context, action string, req AdminRequest, p 
 
 func validAdminPayload(req AdminRequest) bool {
 	count := 0
-	for _, present := range []bool{req.Evolution != nil, req.SyncRemote != nil, req.Project != nil, req.Activation != nil, req.Settings != nil, len(req.Skills) > 0} {
+	for _, present := range []bool{req.PRRepository != nil, req.Evolution != nil, req.SyncRemote != nil, req.Project != nil, req.Activation != nil, req.Settings != nil, len(req.Skills) > 0} {
 		if present {
 			count++
 		}
 	}
 	return req.SchemaVersion == "v2" && count == 1
+}
+
+func (s *Service) registerRemote(ctx context.Context, action string, req AdminRequest, actor string) (any, error) {
+	if action == "register-pr-repository" {
+		if req.PRRepository == nil {
+			return nil, domain.ErrInvalidRequest
+		}
+		return s.kernel.RegisterPRRepository(ctx, actor, *req.PRRepository)
+	}
+	if req.SyncRemote == nil {
+		return nil, domain.ErrInvalidRequest
+	}
+	return s.kernel.RegisterSyncRemote(ctx, actor, *req.SyncRemote)
 }

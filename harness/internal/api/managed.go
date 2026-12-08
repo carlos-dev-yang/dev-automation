@@ -45,6 +45,8 @@ type RunStatus struct {
 	Cleanup         *CleanupView             `json:"cleanup,omitempty"`
 }
 type ControlRequest struct {
+	PRObserve        *domain.PRObserveCommand        `json:"pr_observe,omitempty"`
+	PRHistory        *domain.PRHistoryQuery          `json:"pr_history,omitempty"`
 	Reobserve        *domain.ReobserveCommand        `json:"reobserve,omitempty"`
 	Sync             *domain.SyncCommand             `json:"sync,omitempty"`
 	Development      *domain.DevelopmentCommand      `json:"development,omitempty"`
@@ -148,8 +150,8 @@ func (s *Service) Control(ctx context.Context, action string, req ControlRequest
 	if p.Actor == "" || p.AttemptToken != "" {
 		return nil, domain.ErrUnauthorized
 	}
-	if req.SchemaVersion != "v2" || req.RunID == "" {
-		return nil, domain.ErrInvalidRequest
+	if err := validateControlEnvelope(req); err != nil {
+		return nil, err
 	}
 	if s.kernel == nil {
 		return nil, ErrKernelUnavailable
@@ -158,6 +160,8 @@ func (s *Service) Control(ctx context.Context, action string, req ControlRequest
 		return nil, err
 	}
 	switch action {
+	case "observe_pr", "pr_history":
+		return s.prControl(ctx, action, req, p)
 	case "observe_sync", "observe_integration":
 		return s.reobserveControl(ctx, action, req, p)
 	case "sync", "sync_status", "cancel_sync":
@@ -254,6 +258,9 @@ func (s *Service) retryCleanup(ctx context.Context, req ControlRequest, p Princi
 }
 
 func validateControlPayload(action string, req ControlRequest) error {
+	if action != "observe_pr" && req.PRObserve != nil || action != "pr_history" && req.PRHistory != nil {
+		return domain.ErrInvalidRequest
+	}
 	if action != "observe_sync" && action != "observe_integration" && req.Reobserve != nil {
 		return domain.ErrInvalidRequest
 	}
@@ -324,4 +331,11 @@ func (s *Service) retryRecovery(ctx context.Context, req ControlRequest, p Princ
 	}
 	s.signal()
 	return s.status(ctx, req.RunID, p.Actor)
+}
+
+func validateControlEnvelope(req ControlRequest) error {
+	if req.SchemaVersion != "v2" || req.RunID == "" {
+		return domain.ErrInvalidRequest
+	}
+	return nil
 }

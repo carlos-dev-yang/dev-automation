@@ -201,3 +201,8 @@ Intake 중복은 UNIQUE(scope,key) 충돌 뒤 기존 hash·actor를 읽어 비�
 ### 구현 중 확정한 직렬화 경계
 
 저장 JSON은 읽기와 동일한 strict schema/key/크기 한도를 쓰기 전에 검사한다. 원문 길이뿐 아니라 JSON escape 후 크기를 기준으로 하며, 읽을 수 없는 데이터를 성공 접수하지 않는다. 큰 본문은 별도 artifact 참조로 전달하는 인터페이스와 구분한다.
+
+
+### P2 PR 관측의 실제 저장 단위
+
+037 migration의 `pr_repositories`는 (project_id,remote_id) PK/FK로 기존 SyncRemote에 제공자 identity를 불변 연결한다. `pr_links`는 Run당 하나의 최초 검증 후보·final batch/contract/manifest·PR identity 연결이다. `pr_observations`는 global sequence와 UNIQUE(run_id,command_id), PRLink FK를 가지고 명시적 조회 결과를 누적한다. 최초 link/관측/event는 같은 tx이며 조회 실패·record 실패를 merged/absent 성공으로 기록하지 않는다. 이 테이블은 제공자 사실 이력이고 검증된 통합/발행 또는 cleanup effect를 대체하지 않는다. DTO JSON이 사실의 단일 원본이며 sequence와 조회/관계 키만 열로 유지한다. 이력 페이지는 Run scope와 after_sequence를 적용해 최대 100개다.

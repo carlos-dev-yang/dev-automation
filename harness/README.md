@@ -96,11 +96,18 @@ bash scripts/verify-go.sh full
 
 ### 운영자 bootstrap
 
-`admin register-project|register-sync-remote|import-skills|import-settings|activate --endpoint <URL> --request <JSON>`은 `/v1/admin/...`를 사용합니다. `admin import-skills --skills-root <local skills>`는 catalog를 검증해 bytes만 업로드합니다. import 반환값은 content hash 기반 snapshot 참조이며, 별도 `activate`의 `approval_ref`, `reason`, `expected_generation`이 있어야 실행 기준으로 활성화됩니다. 기존 Run의 고정 참조는 변경되지 않습니다.
+`admin register-project|register-sync-remote|register-pr-repository|import-skills|import-settings|activate --endpoint <URL> --request <JSON>`은 `/v1/admin/...`를 사용합니다. `admin import-skills --skills-root <local skills>`는 catalog를 검증해 bytes만 업로드합니다. import 반환값은 content hash 기반 snapshot 참조이며, 별도 `activate`의 `approval_ref`, `reason`, `expected_generation`이 있어야 실행 기준으로 활성화됩니다. 기존 Run의 고정 참조는 변경되지 않습니다.
 
 `admin register-sync-remote`는 `sync_remote: {id, project_id, endpoint, stable_ref}`를 project owner/operator 권한으로 불변 등록합니다. Git remote 설정을 수정하거나 전송을 승인하지 않습니다. `run sync`는 완료된 validated Run에 별도 `sync: {command_id, expected_run_version, remote_id, candidate_oid, reason}` 승인을 받아 정확한 후보를 `refs/heads/codex/<run_id>`에 한 번 전송합니다. 등록 stable에는 직접 push하지 않습니다. `run sync_status`는 원장/실제 관측을, `run cancel_sync`는 current `version`으로 발송 전 취소를 제공합니다. worker token은 이 명령들을 사용할 수 없습니다.
 
-Sync는 기존 완료 goal을 바꾸지 않습니다. 첫 전송은 credential-free HTTPS/절대 local endpoint로 한정하며 SSH/자격 공급·PR/보호 브랜치·최초 synced goal은 후속입니다. unknown은 재시작 복구 또는 소유자의 `run observe_sync|observe_integration`으로 읽기 관측하고 자동 재발송하지 않습니다. 재관측 JSON은 `reobserve: {command_id, expected_run_version, reason}`이며 한 명령은 관측 한 번만 허용합니다. 같은 ID 재전송은 기회를 늘리지 않습니다. 상세 계약은 [I07](../docs/harness-v2.4-implementation/07-git-integration.md)입니다.
+Sync는 기존 완료 goal을 바꾸지 않습니다. 첫 전송은 credential-free HTTPS/절대 local endpoint로 한정하며 SSH/자격 공급·PR 생성/보호 브랜치·최초 synced goal은 후속입니다. unknown은 재시작 복구 또는 소유자의 `run observe_sync|observe_integration`으로 읽기 관측하고 자동 재발송하지 않습니다. 재관측 JSON은 `reobserve: {command_id, expected_run_version, reason}`이며 한 명령은 관측 한 번만 허용합니다. 같은 ID 재전송은 기회를 늘리지 않습니다. 상세 계약은 [I07](../docs/harness-v2.4-implementation/07-git-integration.md)입니다.
+
+알려진 GitHub PR 읽기는 선택적 runtime `pr_provider: {provider: "github", token_env: "HARNESS_GITHUB_TOKEN"}`로 활성화합니다. operator/worker/check 환경 참조와 분리하며 명시한 token 값이 없으면 시작을 거부합니다. `token_env` 생략은 공개 저장소 무인증 읽기입니다. Git push 인증에는 자동 사용하지 않습니다.
+
+`admin register-pr-repository`의 `pr_repository`에는 `{project_id, remote_id, repository: {provider: "github", host: "github.com", id: "숫자 repository ID", owner, name}}`를 넣습니다. 기존 SyncRemote의 GitHub HTTPS endpoint와 일치해야 합니다. 등록은 PR 생성/병합 승인이 아닙니다. `run observe_pr`는 `pr_observe: {command_id, expected_run_version, remote_id, number, reason}`으로 기존 PR을 검증 후보에 연결하거나 후속 사실을 관측합니다. 첫 연결은 정확한 candidate/head repo/work branch/base target을 확인합니다. `run pr_history`는 선택적 `pr_history: {after_sequence}`로 저장 이력을 최대 100개씩 읽습니다. 공통 외피는 `schema_version: "v2", run_id`입니다. 같은 성공 명령은 재조회 없이 기존 receipt를 반환합니다.
+
+관측의 `head_matches_candidate`/`base_matches_target`는 해당 값의 일치 여부이며 보호 정책·통합 검사 PASS가 아닙니다. PR closed·test merge SHA를 actual merge로 바꾸지 않고, 늦은 병합 OID도 원래 Run 완료 결과와 별도 보존합니다. PR 생성/검사 게시/보호 규칙·병합 실행/원격 병합 뒤 자동 정리는 아직 미지원입니다.
+
 
 등록 요청은 `{"schema_version":"v2","project":{"id":"example","repo_id":"repo","repo_path":"/absolute/repo","stable_ref":"refs/heads/main"}}` 형태입니다. 현재 daemon의 workspace root를 사용하며 다른 provider root는 미지원입니다. 운영자 인증만 허용하고 worker나 MCP 도구에 관리 권한을 추가하지 않습니다. 각 요청은 기존 1 MiB 전송 한도를 지키며 큰 catalog는 묵시적으로 잘라서 가져오지 않습니다.
 

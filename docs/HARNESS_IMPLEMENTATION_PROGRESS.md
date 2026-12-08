@@ -28,7 +28,7 @@
 
 ## 다음 작업
 
-다음: P4 발행의 선행 경계인 P2 PR 관측·Run/candidate 연결·관측 이력 저장을 이어간다. 이후 실제 Replay 수집·발행 승인·발행 수락 후 원래 Run의 새 revision 재개를 진행한다. 확정 skill 원인의 다음 변경 발급 대기와 원인 판단 교정 후 명시 재개는 연결했다. 개선 후보의 실제 daemon/validator/상위 비용 인수는 완료했다. 이후 P2 원격 sync의 유한 쓰기 재승인·최초 synced/PR/merged goal과 P5 채널 연결을 이어간다. Sync/local integration의 명시적 1회 재관측은 연결했다. 등록 remote·별도 승인/effect·HTTP/daemon 전송 연결은 구현했다. P3 실제 daemon 연결은 단계 커밋/독립 리뷰까지 마쳤다. planning artifact gate 실패 뒤 자동 새 계획 구성은 아직 지원하지 않아 보존 대기/취소로 남긴다. 운영 DB 이전·유료 provider·실제 원격 변경은 별도 운영 인수다. 기존 입력/신뢰 snapshot·ContextAssembler·실행/예산·managed MCP·후처리와 이미 연결한 개발 Run을 다시 작성하지 않는다. 마지막 이력과 git 상태를 함께 확인한다.
+다음: 알려진 PR 관측/이력은 연결했으며 PR 생성의 승인·중복 방지·결과 불명 관측과 실제 보호/검사 제공자 경계를 이어간다. 이후 실제 Replay 수집·발행 승인·발행 수락 후 원래 Run의 새 revision 재개를 진행한다. 확정 skill 원인의 다음 변경 발급 대기와 원인 판단 교정 후 명시 재개는 연결했다. 개선 후보의 실제 daemon/validator/상위 비용 인수는 완료했다. 이후 P2 원격 sync의 유한 쓰기 재승인·최초 synced/PR/merged goal과 P5 채널 연결을 이어간다. Sync/local integration의 명시적 1회 재관측은 연결했다. 등록 remote·별도 승인/effect·HTTP/daemon 전송 연결은 구현했다. P3 실제 daemon 연결은 단계 커밋/독립 리뷰까지 마쳤다. planning artifact gate 실패 뒤 자동 새 계획 구성은 아직 지원하지 않아 보존 대기/취소로 남긴다. 운영 DB 이전·유료 provider·실제 원격 변경은 별도 운영 인수다. 기존 입력/신뢰 snapshot·ContextAssembler·실행/예산·managed MCP·후처리와 이미 연결한 개발 Run을 다시 작성하지 않는다. 마지막 이력과 git 상태를 함께 확인한다.
 
 ### 준비 완료
 
@@ -1203,3 +1203,14 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - PRReader/관측 DTO가 없는 컴파일 Red 후 Go 표준 HTTP adapter를 구현했다. 첫 제공자는 GitHub.com, API 2026-03-10이며 공식 API의 병합 전 test merge SHA와 실제 merge result 의미를 확인해 I07에 구분했다. 토큰은 host 조립 값이고 임의 endpoint/worker 자격을 받는 공개 옵션을 열지 않았다.
 - 실제 TLS httptest에서 open/test merge·mergeable 미상·closed unmerged·실제 merged·삭제된 head repo·fork ID를 구분한다. repo ID/경로/PR 번호 불일치·필수 필드 누락·불완전 병합·OID 오류를 거부하고, 401/403/404/429/500은 1회 조회 실패로 보존하며 부재/성공으로 꾸미지 않는다. redirect 대상 호출 0·과대/다중 JSON·context 취소·잘못된 target의 HTTP 호출 0을 검증했다.
 - focused race 1.6초 통과. 자체 검토로 HTTP idle 자원 소유·close와 제한 시간을 명확히 했다. 이 primitive만으로 PR 발행/원격 보호/병합 완료/정리를 지원한다고 주장하지 않는다. 다음 단위는 등록 identity와 공통 API의 Run/candidate 관측 이력 연결이다.
+
+
+### P2-PR-B: 알려진 PR의 등록·공통 API·영속 이력·credential 조립
+
+- `67589b2` primitive 단계 hook 최종 exit 0. `2e0c65f` 독립 재검토는 이전 P2 교정 확인·새 핵심 결함 없음. 이번 단위는 테스트를 먼저 추가해 등록/ObservePR API 부재 Red를 확인한 뒤 실제 SQLite 원장을 구현했다.
+- 037은 기존 SyncRemote에 불변 PR repository ID를 연결하고 Run당 최초 검증 후보/final batch/contract/manifest와 PR identity를 고정한다. 최초 실제 final 증거 확인·head repo/ref/OID·base target 대조 후 link/관측/event를 같은 tx에 넣는다. 실패 tx는 최초 link도 롤백한다. 결과 응답 대기 중 Run version 변경은 기록을 거부한다.
+- 동일 성공 command는 provider 재호출 없이 receipt를 반환한다. 후속 head/base drift·늦은 merge result OID는 별도 관측에 쌓이며 최초 candidate/Run goal·status/version 및 기존 실행/cleanup effect는 그대로다. PR identity 교체/불완전 merge·foreign/stale/missing registration은 거부한다. 실제 provider 실패는 기존 이력을 덮어쓰지 않는다. PRHistory는 provider 없는 service에서도 소유자에게 sequence 페이지를 반환한다.
+- 공통 HTTP/CLI admin register-pr-repository, run observe_pr/pr_history를 연결했다. worker·다른 owner·다른 action에 섞은 payload를 차단하고 실제 HTTP의 등록 재전송/관측/이력 page를 확인했다. 별도 provider 포트 fixture는 상태 경계 테스트용이며 HTTP parser/TLS 제한은 PR-A의 실제 httptest로 검증한다.
+- daemon 선택적 pr_provider 설정은 GitHub reader를 조립하고 모든 종료/실패 경로에서 idle 연결을 닫는다. credential 설정 부재 Red 뒤 operator token과 provider/check 환경 참조 공유·없는 명시 token을 차단했다. 실제 OS provider probe에서 관리 비밀이 보이면 실패하는 fixture로 전달되지 않음을 인수했다. provider endpoint를 임의 설정하는 우회는 추가하지 않았다.
+- 영향 PR/HTTP/기존 control race integration 2.5초/provider 1.6초, 실제 startup credential 경계 race 2.2초. lint가 API 복잡도 증가와 불가능한 nil 조건을 발견해 관련 원격 등록/공통 요청 envelope를 분리했다. 기준 완화나 성공 stub 없이 교정했다. 마지막 영향 race integration 3.0초/app 3.2초/provider 1.6초, lint 0 issues 및 diff whitespace 검사 통과.
+- 이 관측은 보호/acceptance 통과, PR 생성, merge 실행, Publication 활성화, 원격 병합 후 worktree 폐기의 근거를 모두 대신하지 않는다. 해당 쓰기/검사/보존 수직 단위와 운영 GitHub 인수는 남아 있다. 현재 구현·CLI·I01/I07 문서를 함께 맞췄다.

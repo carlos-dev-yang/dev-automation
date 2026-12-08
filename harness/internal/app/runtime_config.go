@@ -23,7 +23,12 @@ type CheckCommandConfig struct {
 	Executable string   `json:"executable"`
 	EnvNames   []string `json:"env_names,omitempty"`
 }
+type PRProviderConfig struct {
+	Provider string `json:"provider"`
+	TokenEnv string `json:"token_env,omitempty"`
+}
 type RuntimeConfig struct {
+	PRProvider            *PRProviderConfig             `json:"pr_provider,omitempty"`
 	CheckCommands         map[string]CheckCommandConfig `json:"check_commands,omitempty"`
 	ProtectedPaths        map[string][]string           `json:"protected_paths,omitempty"`
 	DefaultGrade          string                        `json:"default_grade,omitempty"`
@@ -68,6 +73,9 @@ func (c RuntimeConfig) Validate() error {
 		return domain.ErrInvalidRequest
 	}
 	if err := c.validateCommandsAndPaths(); err != nil {
+		return err
+	}
+	if err := c.validatePRProvider(); err != nil {
 		return err
 	}
 	return c.Provider.validate(c.TokenEnv)
@@ -128,4 +136,26 @@ func (c RuntimeConfig) defaultGrade() string {
 		return "standard"
 	}
 	return c.DefaultGrade
+}
+
+func (c RuntimeConfig) validatePRProvider() error {
+	if c.PRProvider == nil {
+		return nil
+	}
+	p := c.PRProvider
+	if p.Provider != "github" {
+		return domain.ErrUnsupported
+	}
+	if p.TokenEnv == "" {
+		return nil
+	}
+	if !environmentName.MatchString(p.TokenEnv) || p.TokenEnv == c.TokenEnv || slices.Contains(c.Provider.EnvNames, p.TokenEnv) {
+		return domain.ErrInvalidRequest
+	}
+	for _, command := range c.CheckCommands {
+		if slices.Contains(command.EnvNames, p.TokenEnv) {
+			return domain.ErrInvalidRequest
+		}
+	}
+	return nil
 }

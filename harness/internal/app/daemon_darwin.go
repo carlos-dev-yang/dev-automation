@@ -89,10 +89,20 @@ func openRuntime(ctx context.Context, config RuntimeConfig, logs io.Writer) (res
 	if err != nil {
 		return nil, err
 	}
+	pr, err := configuredPRProvider(config)
+	if err != nil {
+		return nil, err
+	}
 	if err := prepareRuntimeDirectory(config.StateDir); err != nil {
+		if pr != nil {
+			err = errors.Join(err, pr.Close())
+		}
 		return nil, err
 	}
 	r := &daemonRuntime{config: config, log: slog.New(slog.NewJSONHandler(logs, nil))}
+	if pr != nil {
+		r.closers = append(r.closers, pr)
+	}
 	r.lifetime, r.endLifetime = context.WithCancel(context.Background())
 	defer func() {
 		if outErr != nil {
@@ -162,7 +172,11 @@ func openRuntime(ctx context.Context, config RuntimeConfig, logs io.Writer) (res
 	}
 	collector := candidate.New(evidence, spaces, git)
 	compiler := planning.New(evidence, []domain.ExecutorCapability{executor.Capability()}, planning.WithCheckCommands(commandNames))
-	service := kernel.New(state, kernel.WithEvidence(evidence), kernel.WithExecutionInputs(compiler), kernel.WithDevelopmentPlanner(compiler), kernel.WithDevelopmentRecovery(compiler, collector), kernel.WithOperators([]string{config.Operator}), kernel.WithTrustValidator(trust.New(evidence)), kernel.WithProjectInspector(workspace.NewProjectInspector(git)), kernel.WithSyncRemoteInspector(git))
+	serviceOptions := []kernel.Option{kernel.WithEvidence(evidence), kernel.WithExecutionInputs(compiler), kernel.WithDevelopmentPlanner(compiler), kernel.WithDevelopmentRecovery(compiler, collector), kernel.WithOperators([]string{config.Operator}), kernel.WithTrustValidator(trust.New(evidence)), kernel.WithProjectInspector(workspace.NewProjectInspector(git)), kernel.WithSyncRemoteInspector(git)}
+	if pr != nil {
+		serviceOptions = append(serviceOptions, kernel.WithPRReader(pr))
+	}
+	service := kernel.New(state, serviceOptions...)
 	router, err := planning.NewRouter(compiler, config.defaultGrade(), planning.WithQuickWorkflows(), planning.WithDevelopmentWorkflows(), planning.WithProtectedPaths(config.ProtectedPaths))
 	if err != nil {
 		return nil, err
