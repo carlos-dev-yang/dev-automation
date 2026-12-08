@@ -146,6 +146,9 @@ func (d *AcceptanceDriver) claim(ctx context.Context, e domain.Effect, r domain.
 			return err
 		}
 		if !allowed {
+			// Keep the immutable approval, but retain the preflight facts that
+			// explain why this write was rejected after observation.
+			current.PR, current.Integration = r.PR, r.Integration
 			r = current
 			r.Status, r.FailureCode = "failed", "approval_stale"
 			return saveAcceptance(ctx, tx, e, r, d.service.now().UnixMilli())

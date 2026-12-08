@@ -207,6 +207,9 @@ func TestAcceptancePublicationStopsBeforeWriteWhenApprovedInputsChange(t *testin
 			if (scenario == "head_changed" || scenario == "base_changed") && (got.PR == nil || got.PR.HeadOID != provider.observation.HeadOID || got.PR.BaseOID != provider.observation.BaseOID) {
 				t.Fatal("rejected PR facts lost", got)
 			}
+			if scenario == "policy_changed_during_preflight" && (got.PR == nil || got.Integration == nil || !got.PR.Valid() || !got.Integration.Valid() || got.PR.BaseOID != cmd.BaseOID || got.Integration.HeadOID != cmd.CandidateOID || got.FailureCode != "approval_stale" || got.Policy.Revision != cmd.PolicyRevision) {
+				t.Fatal("stale approval lost observed facts or rewrote authorization")
+			}
 			for range 2 {
 				if err := driver.Advance(ctx, run.ID, false); err != nil {
 					t.Fatal(err)

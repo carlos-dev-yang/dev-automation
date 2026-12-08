@@ -28,7 +28,9 @@
 
 ## 다음 작업
 
-다음: 알려진 PR 관측/이력과 검증 후 명시 승인 draft 생성·중복 방지·결과 불명 재관측을 연결했다. 실제 보호/검사 제공자 경계를 이어간다. 이후 실제 Replay 수집·발행 승인·발행 수락 후 원래 Run의 새 revision 재개를 진행한다. 확정 skill 원인의 다음 변경 발급 대기와 원인 판단 교정 후 명시 재개는 연결했다. 개선 후보의 실제 daemon/validator/상위 비용 인수는 완료했다. 이후 P2 원격 sync의 유한 쓰기 재승인·최초 synced/PR/merged goal과 P5 채널 연결을 이어간다. Sync/local integration의 명시적 1회 재관측은 연결했다. 등록 remote·별도 승인/effect·HTTP/daemon 전송 연결은 구현했다. P3 실제 daemon 연결은 단계 커밋/독립 리뷰까지 마쳤다. planning artifact gate 실패 뒤 자동 새 계획 구성은 아직 지원하지 않아 보존 대기/취소로 남긴다. 운영 DB 이전·유료 provider·실제 원격 변경은 별도 운영 인수다. 기존 입력/신뢰 snapshot·ContextAssembler·실행/예산·managed MCP·후처리와 이미 연결한 개발 Run을 다시 작성하지 않는다. 마지막 이력과 git 상태를 함께 확인한다.
+다음: 현재 required-check 선택/coverage와 서버 보호·우회 정책 qualification을 연결한다. 정책 선언·PR 관측/이력·승인 draft 생성·승인 후보 acceptance 게시·불명 결과의 유한 읽기 복구는 구현했다. 최초 synced 목표도 동일 Run의 로컬 검증→별도 승인→실제 임시 bare Git 전송→완료로 인수했다. 최초 pr_ready/merged goal, 실제 merge와 결과 관계/원격 merge 후 정리, 유한 쓰기 재승인은 남아 있다.
+
+이후 실제 Replay 수집·발행 승인·발행 수락 후 원래 Run의 새 revision 재개, P5 채널 연결을 이어간다. P4는 조사/원인·사례·비교 계획·승인 개선 후보/실제 validator·상위 비용과 skill_review 대기/원인 교정 후 재개까지 연결했다. planning artifact gate 실패 뒤 자동 새 계획 구성은 아직 지원하지 않아 보존 대기/취소로 남긴다. 운영 DB 이전·유료 provider·실제 원격 변경은 별도 운영 인수다. 기존 공통 접수·실행/예산·managed MCP·후처리·개발 Run을 다시 작성하지 않는다. 마지막 이력과 git 상태를 함께 확인한다.
 
 ### 준비 완료
 
@@ -1330,3 +1332,10 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - 실제 SQL/Efs와 authenticated HTTP 시나리오에서 transport action 목록 누락으로 not_found Red를 추가 확인했다. client/server route 목록을 한 함수로 통합하고 공개 publish/status/cancel/observe를 연결했다. 후처리 완료 Run도 새 action을 발견하며 원래 goal/Run/Attempt/모델 예산은 바꾸지 않는다.
 - 승인 취소·정책 변경(사전/PR 조회 중)·head/base 변경·통합 관계 불일치·실제 증거 소실은 POST 0으로 종료한다. 실행권 저장 실패도 POST 0, 게시 결과 저장 실패는 POST 총 1 후 조회로만 복구한다. 관측 소비 저장→조회→결과 저장 유실에서는 같은 driver 생애의 반복 읽기를 차단하고 새 생애만 한 번 읽는다. 입력 불일치 시 실제 PR 관측 유실 Red를 재현하고 실패 기록에도 유효한 실제 관측을 보존하도록 교정했다.
 - focused acceptance race 6.9초, lint 0 issues 통과. I07/사용 안내에 고정 후보 acceptance 게시와 현재 전체 인수/보호 보장의 차이, Draft 허용, POST 이후 비원자 변경, Run당 첫 쓰기 한도와 후속 재승인을 명시했다. 실제 GitHub 쓰기·유료 모델·운영 DB 작업은 수행하지 않았다. 다음은 확정 commit 독립 리뷰와 정책/게시 연결 phase 전체 검증이다.
+
+
+### 정책·후보 게시 phase 검증과 독립 리뷰 교정
+
+- `d96e6b1` acceptance commit hook exit 0(app 264.9초/integration 145.7초/planning 98.7초). 고정 HEAD에서 `bash scripts/verify-go.sh full` exit 0: lint/vet·실제 금지 의존/exec 경계 반례·검사 범위 fixture·전체 race(app 279.6초/integration 231.7초/planning 97.0초)·build·domain/skillset fuzz·실제 binary smoke 통과. 실행 중 편집하지 않았다.
+- 608b985..d96e6b1 별도 읽기 전용 리뷰의 P2를 수용했다. PR/Git 관측 후 claim tx에서 정책 변경을 발견하면 POST는 막지만 r=current로 수집한 관측을 잃는 공백이다. policy_changed_during_preflight 시나리오에 실제 PR/관계 보존과 원래 승인 revision 유지 assertion을 넣어 Red를 확인했다. 최신 stored approval을 유지하면서 이번 preflight의 실제 관측만 실패 기록에 함께 보존하도록 교정했다.
+- 전체 검증으로 모든 진단 보존 경합이 확인됐다고 주장하지 않는다. 교정은 acceptance 영향 race/lint·정상 hook·고정 범위 재리뷰로 확인하며 같은 전체 phase 검증을 반복하지 않는다. Run goal/권한·원자 effect claim·유한 읽기·게시/현재 보호 qualification 분리 설계는 유지한다.
