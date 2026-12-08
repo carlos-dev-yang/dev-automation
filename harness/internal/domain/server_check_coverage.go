@@ -85,6 +85,7 @@ func (s ServerCheckCoverage) targetMatches(r CheckCoverageReceipt, t *PRCheckTar
 
 func (s ServerCheckCoverage) TargetsCurrent(r CheckCoverageReceipt) bool {
 	return s.targetMatches(r, s.TargetBefore) && s.targetMatches(r, s.TargetAfter) &&
+		(r.Command.TestMergeOID == "" || s.TargetBefore.TargetOID == r.Command.TestMergeOID) &&
 		s.TargetBefore.TargetKind == s.TargetAfter.TargetKind && s.TargetBefore.TargetOID == s.TargetAfter.TargetOID && s.TargetBefore.Before.TestMergeOID == s.TargetAfter.Before.TestMergeOID &&
 		s.TargetBefore.Before.Draft == s.TargetAfter.Before.Draft && sameCommitSignals(s.TargetBefore.Head, s.TargetAfter.Head) && sameCommitSignals(s.TargetBefore.TestMerge, s.TargetAfter.TestMerge)
 }

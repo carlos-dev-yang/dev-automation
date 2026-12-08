@@ -1710,3 +1710,10 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - 검증: checkpoint 명령 부재 Red→선택한 실제 테스트만 실행 Green. 같은 패키지의 의도적 실패 테스트는 실행하지 않고, 빈 선택/전체 선택은 거부한다. 실제 staged 경로에서도 관련 없는 테스트를 실행하지 않음. fixture 포맷 교정 1회, 잔여 실패 0. `bash scripts/test-go-test-scope.sh` 통과.
 - 서버 검사 폐기 형식 수락 Red→v1 판정/역사 조회 호환 분기 및 호환 테스트 제거. 현재 server coverage 5개 시나리오만 `checkpoint ./internal/integration '^TestServerCheckCoverage'`로 검증(0.643초). 구 하네스 V1 복원·DB 이전 없음.
 - 리뷰: 셀프 검토 1회. 공식 스킬 전체를 개정하거나 운영 데이터에 영향을 주지 않는다. 다음 체크포인트 C2: 정확한 test-merge target acceptance 승인/게시→동일 대상 검사 관측. 정상 완료·대상 변경 거부·불명 쓰기 재관측을 하나의 묶음으로 검증, 전체 검사 없음.
+
+
+### C2 — 정확한 test-merge acceptance와 서버 검사 연결
+
+- 적용 스킬: impl-design-driven v2.0 / impl-autonomous-slice의 범위·핵심 전이. 승인 test_merge_oid → 실제 부모/tree 증명 → 한 번 게시 → 불명 읽기 복구 → 같은 target의 서버 검사까지 연결했다. field 생략은 HEAD, HEAD 전용 관측은 test_merge_oid를 거부한다.
+- API 부재 Red→실제 SQLite 핵심 2개 시나리오(6개 경우) Green 0.674초. 대상 변경·tree/부모 불일치·capability 누락은 쓰기 0, 불명 복구 후 쓰기 총 1. 직접 영향받은 HEAD 게시/정책·서버 검사만 추가 검증했다. 전체 검사는 하지 않았다.
+- 셀프 리뷰 1회, 교정 실패 0. 원격 provider는 fixture이며 live GitHub/운영 DB 작업은 없다. 선택 target의 게시를 merge 권한으로 해석하지 않는다. 다음은 승인된 원격 행동과 완료/후처리 연결이다.

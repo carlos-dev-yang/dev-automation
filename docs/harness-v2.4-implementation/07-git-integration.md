@@ -168,9 +168,11 @@ Integration의 실제 resulting_oid/merge 관계를 확인한 뒤 terminal 전�
 
 ### 5.1 승인된 후보 acceptance 게시
 
-공통 owner/operator control `run publish_acceptance`는 `acceptance: {command_id, expected_run_version, remote_id, candidate_oid, base_oid, policy_revision, policy_hash, reason}`을 받는다. 완료된 validated/synced Run의 실제 final 후보·검사/A-B·증거, immutable PRLink, 현재 IntegrationPolicy snapshot을 같은 기존 effect에 고정한다. worker가 conclusion·App·검사 이름·외부 표식·게시 문구를 선택하지 않는다. daemon이 정책의 acceptance_check 출처와 고유 external ID를 사용하며, 외부에는 Run/후보/base/계약 hash/정책 revision·hash만 요약한다. 증거 본문·credential을 worker나 원격 check 출력에 복사하지 않는다.
+공통 owner/operator control `run publish_acceptance`는 `acceptance: {command_id, expected_run_version, remote_id, candidate_oid, base_oid, test_merge_oid?, policy_revision, policy_hash, reason}`을 받는다. 완료된 validated/synced Run의 실제 final 후보·검사/A-B·증거, immutable PRLink, 현재 IntegrationPolicy snapshot을 같은 기존 effect에 고정한다. worker가 conclusion·App·검사 이름·외부 표식·게시 문구를 선택하지 않는다. daemon이 정책의 acceptance_check 출처와 고유 external ID를 사용하며, 외부에는 Run/후보/base/계약 hash/정책 revision·hash만 요약한다. 증거 본문·credential을 worker나 원격 check 출력에 복사하지 않는다.
 
 발송 전에 실제 final 증거를 다시 읽고 현재 PR identity/head/base/ref·통합 가능성을 대조한다. Draft PR에도 후보 검사는 게시할 수 있다. 현재 base가 검증한 head의 조상인 경우만 지원하며 실제 Git tree/관계 관측을 함께 저장한다. 객체 누락·base 전진·검증 증거 소실은 failed로 멈추며 새 모델 작업·자동 통합으로 우회하지 않는다. 읽은 유효한 PR/관계 사실은 실패 시에도 보존한다. claim tx에서 현재 Run version·정책 revision/hash·프로젝트·PRLink를 다시 확인해 승인 이후 정책 변경은 POST 전에 차단한다.
+
+선택적 `test_merge_oid`를 명시하면 그 정확한 OID만 게시 대상으로 승인한다. 현재 PR의 test merge와 일치하고, 원격 commit의 부모가 `[base_oid, candidate_oid]`이며 실제 tree가 로컬 검증 후보 tree와 같아야 한다. 해당 commit 사실과 게시 직전 PR 재확인을 저장한다. proof가 없거나 대상이 바뀌면 쓰기 전에 failed다. 필드 생략은 HEAD 게시다. 동일 tree에 전체 AI 검증을 새로 반복하지 않으며 다른 tree의 검증을 재사용하지 않는다.
 
 `pending → executing` 기록 이후 POST는 한 번이다. 저장 실패는 외부 호출을 허용하지 않는다. 응답/결과 저장 유실은 unknown/executing이며 알려진 check ID 또는 고유 external ID의 bounded 조회로만 복구한다. 같은 driver 생애 또는 `run observe_acceptance`의 명시적 reobserve 명령당 조회 한 번을 먼저 영속 소비하므로 결과 저장 실패·polling이 호출을 반복하지 않는다. `run acceptance_status`는 기록 조회, `run cancel_acceptance`는 현재 version으로 pending만 취소한다. 원래 Run/goal/Attempt/모델 비용을 변경하지 않고 별도 queue 없이 기존 dispatcher가 후처리 완료 Run도 발견한다.
 
@@ -459,7 +461,7 @@ required_status_checks 외 ruleset 요구는 `other_rules`에 출처/종류를 �
 
 정책과 서버의 name/App 요구를 합쳐 최대 32개의 출처 고정 check로 읽는다. 같은 check는 한 번 읽고 서버 규칙에 없더라도 정책 요구를 빠뜨리지 않는다. any-App/legacy 요구는 동일 이름의 명시 정책 App이 있으면 그 더 좁은 출처로 확인하며, 출처가 없으면 required_source_unsupported다. 이는 commit status만 성공하면 신뢰한 App 검사를 대체한다는 뜻이 아니다. 실제 선택된 OID의 current check/suite/Actions attempt 증명과 동명(case-insensitive) status를 **모든 요구**에 함께 평가한다. 동명 pending/failure/error는 성공 check를 PASS로 만들 수 없다.
 
-target 관측을 검사 전후에 대조한다. head/base/test-merge/선택 대상/관측 status 또는 check 존재가 바뀌면 check_target_changed다. target이 test merge인데 현재 head 게시만 지원하는 acceptance가 요구되면 acceptance_target_unsupported이며, HEAD의 승인 게시를 다른 OID에 복사하거나 성공으로 재사용하지 않는다. unknown/누락/비성공은 새 쓰기나 재시도 루프를 만들지 않는다.
+target 관측을 검사 전후에 대조한다. head/base/test-merge/선택 대상/관측 status 또는 check 존재가 바뀌면 check_target_changed다. target이 test merge이면 그 OID로 승인·증명·게시한 acceptance의 정확한 ID/marker가 필요하다. HEAD 게시만 있으면 acceptance_target_unsupported다. 관측 명령에 test_merge_oid를 지정하면 선택 대상도 일치해야 한다. HEAD 전용 observe_checks는 이 필드를 거부한다. unknown/누락/비성공은 새 쓰기나 재시도 루프를 만들지 않는다.
 
 `requirements_satisfied`는 선택 대상에서 정책+서버 status-check 목록을 확인한 결과에만 해당한다. 보호 구조 판정, other_rules의 required workflow/review/queue, 사람의 실제 merge 행동 승인, 현재 actor의 규칙 우회 여부는 후속 qualification이다. 이 API는 Run goal/status/version·worker 발급·원격 쓰기 권한을 바꾸지 않는다. 같은 tx에서 최종 로컬 Run/정책/link/project basis를 다시 확인하고 receipt+event를 저장하며, 실패하면 둘 다 rollback한다. 중첩 보호 사실은 수집 snapshot이고 receipt 최상위 basis_current가 저장 직전의 로컬 유효성을 나타낸다. 여러 provider GET을 원자적 서버 판정으로 표현하지 않는다.
 

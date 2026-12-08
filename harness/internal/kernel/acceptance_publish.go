@@ -57,7 +57,7 @@ func (s *Service) RequestAcceptancePublication(ctx context.Context, id domain.Ru
 	if !errors.Is(err, domain.ErrNotFound) {
 		return result, err
 	}
-	if s.acceptancePublisher == nil || s.integrationInspector == nil {
+	if s.acceptancePublisher == nil || s.integrationInspector == nil || c.TestMergeOID != "" && s.remoteCommitReader == nil {
 		return result, domain.ErrUnsupported
 	}
 	accepted, err := s.ReadValidatedResult(ctx, id, actor)

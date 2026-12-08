@@ -20,6 +20,7 @@ type CheckCoverageEntry struct {
 // CheckCoverageReceipt covers only declared checks on the requested head.
 // It is not server-required coverage, protection qualification or PR readiness.
 type CheckCoverageReceipt struct {
+	AcceptanceTargetOID   string                  `json:"acceptance_target_oid,omitempty"`
 	Server                *ServerCheckCoverage    `json:"server,omitempty"`
 	Sequence              int64                   `json:"sequence"`
 	Scope                 string                  `json:"scope"`
@@ -57,7 +58,7 @@ func (r CheckCoverageReceipt) EntryStatus(e CheckCoverageEntry) string {
 		return "mismatch"
 	}
 	acceptance := r.Policy.Command.Definition.AcceptanceCheck
-	if acceptance != nil && *acceptance == e.Check && (r.AcceptanceCheckID <= 0 || r.AcceptanceExternalID == "" || o.ID != r.AcceptanceCheckID || o.ExternalID != r.AcceptanceExternalID) {
+	if acceptance != nil && *acceptance == e.Check && (r.AcceptanceTargetOID != o.HeadOID || r.AcceptanceCheckID <= 0 || r.AcceptanceExternalID == "" || o.ID != r.AcceptanceCheckID || o.ExternalID != r.AcceptanceExternalID) {
 		return "mismatch"
 	}
 	// An Actions job tied to the current attempt remains a completed required

@@ -42,6 +42,9 @@ func (s *Service) ObserveRequiredChecks(ctx context.Context, id domain.RunID, ac
 
 func (s *Service) observeCheckCoverage(ctx context.Context, id domain.RunID, actor string, command domain.CheckCoverageCommand, server bool) (domain.CheckCoverageReceipt, error) {
 	var result domain.CheckCoverageReceipt
+	if !server && command.TestMergeOID != "" {
+		return result, domain.ErrInvalidRequest
+	}
 	scope := "policy_head_checks"
 	if server {
 		if !s.operators[actor] {
@@ -166,6 +169,7 @@ func (s *Service) prepareCheckCoverage(ctx context.Context, id domain.RunID, act
 			return err
 		}
 		if err == nil && publication.Status == "succeeded" && publication.Command.CandidateOID == c.CandidateOID && publication.Command.BaseOID == c.BaseOID && publication.Command.PolicyRevision == c.PolicyRevision && publication.Command.PolicyHash == c.PolicyHash && reflect.DeepEqual(publication.Link, r.Link) && acceptancePublicationMatches(publication, publication.Result) {
+			r.AcceptanceTargetOID = publication.TargetOID()
 			r.AcceptanceCheckID = publication.Result.CheckID
 			r.AcceptanceExternalID = publication.ExternalID
 		}

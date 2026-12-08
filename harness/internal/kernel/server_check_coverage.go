@@ -37,10 +37,14 @@ func (s *Service) collectServerChecks(ctx context.Context, r *domain.CheckCovera
 	}
 	server.TargetBefore = &before
 	r.PRBefore = &before.Before
+	if r.Command.TestMergeOID != "" && before.TargetOID != r.Command.TestMergeOID {
+		server.FailureCode = "approved_target_changed"
+		return
+	}
 	for _, check := range checks {
 		entry := domain.CheckCoverageEntry{Check: check}
 		acceptance := r.Policy.Command.Definition.AcceptanceCheck
-		if acceptance != nil && *acceptance == check && before.TargetOID != r.Command.CandidateOID {
+		if acceptance != nil && *acceptance == check && before.TargetOID != r.Command.CandidateOID && before.TargetOID != r.AcceptanceTargetOID {
 			entry.FailureCode = "acceptance_target_unsupported"
 		} else {
 			observation, readErr := s.checkCoverageReader.ReadCurrentCheck(ctx, domain.CurrentCheckRequest{Repository: request.PR.Repository, HeadOID: before.TargetOID, Check: check})

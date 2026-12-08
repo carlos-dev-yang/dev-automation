@@ -122,17 +122,34 @@ func (d *AcceptanceDriver) prepare(ctx context.Context, r domain.AcceptancePubli
 		return r, "integration_required", domain.ErrConflict
 	}
 	r.PR, r.Integration = &pr, &integration
+	if r.Command.TestMergeOID != "" {
+		if d.service.remoteCommitReader == nil {
+			return r, "target_reader_unavailable", domain.ErrUnsupported
+		}
+		target, err := d.service.remoteCommitReader.ReadCommit(bounded, domain.RemoteCommitRequest{Repository: pr.Repository, OID: r.Command.TestMergeOID})
+		if target.Valid() {
+			r.TestMerge = &target
+		}
+		if err != nil || !r.TargetProven() {
+			return r, "target_not_proven", domain.ErrConflict
+		}
+		after, err := d.service.acceptancePublisher.ReadPR(bounded, domain.PRReadRequest{Repository: pr.Repository, Number: pr.Number})
+		if err != nil || !acceptancePRMatches(r, after) {
+			return r, "pr_target_changed", domain.ErrConflict
+		}
+		r.PR = &after
+	}
 	return r, "", nil
 }
 func acceptancePRMatches(r domain.AcceptancePublication, o domain.PRObservation) bool {
-	return o.Valid() && o.Repository == r.Link.Repository.Registration.Repository && o.ID == r.Link.PRID && o.Number == r.Link.PRNumber && o.State == domain.PROpen && o.HeadRepositoryID == o.Repository.ID && o.HeadRef == "codex/"+string(r.RunID) && o.HeadOID == r.Command.CandidateOID && o.BaseOID == r.Command.BaseOID && o.BaseRef == strings.TrimPrefix(r.Link.Repository.Remote.Registration.StableRef, "refs/heads/") && o.Mergeability == domain.PRMergePossible
+	return (r.Command.TestMergeOID == "" || o.TestMergeOID == r.Command.TestMergeOID) && o.Valid() && o.Repository == r.Link.Repository.Registration.Repository && o.ID == r.Link.PRID && o.Number == r.Link.PRNumber && o.State == domain.PROpen && o.HeadRepositoryID == o.Repository.ID && o.HeadRef == "codex/"+string(r.RunID) && o.HeadOID == r.Command.CandidateOID && o.BaseOID == r.Command.BaseOID && o.BaseRef == strings.TrimPrefix(r.Link.Repository.Remote.Registration.StableRef, "refs/heads/") && o.Mergeability == domain.PRMergePossible
 }
 func acceptancePublicationMatches(r domain.AcceptancePublication, result domain.RemoteCheckPublishResult) bool {
 	o := result.Observation
 	p := r.PublishRequest()
 	// Suite completion excludes a pending re-request. Its aggregate conclusion
 	// can include optional checks and is not the approved check's conclusion.
-	return o != nil && o.Valid() && result.CheckID == o.ID && o.Repository == p.Repository && o.AppID == p.AppID && o.Name == p.Name && o.HeadOID == p.HeadOID && o.ExternalID == p.ExternalID && o.Status == "completed" && o.Conclusion == "success" && o.SuiteStatus == "completed"
+	return r.TargetProven() && o != nil && o.Valid() && result.CheckID == o.ID && o.Repository == p.Repository && o.AppID == p.AppID && o.Name == p.Name && o.HeadOID == p.HeadOID && o.ExternalID == p.ExternalID && o.Status == "completed" && o.Conclusion == "success" && o.SuiteStatus == "completed"
 }
 func (d *AcceptanceDriver) claim(ctx context.Context, e domain.Effect, r domain.AcceptancePublication) (domain.Effect, domain.AcceptancePublication, error) {
 	err := d.service.store.Transact(ctx, func(tx ports.StateTx) error {
@@ -150,12 +167,12 @@ func (d *AcceptanceDriver) claim(ctx context.Context, e domain.Effect, r domain.
 		if !allowed {
 			// Keep the immutable approval, but retain the preflight facts that
 			// explain why this write was rejected after observation.
-			current.PR, current.Integration = r.PR, r.Integration
+			current.PR, current.Integration, current.TestMerge = r.PR, r.Integration, r.TestMerge
 			r = current
 			r.Status, r.FailureCode = "failed", "approval_stale"
 			return saveAcceptance(ctx, tx, e, r, d.service.now().UnixMilli())
 		}
-		if r.PR == nil || r.Integration == nil || !acceptancePRMatches(r, *r.PR) || !r.Integration.Valid() {
+		if r.PR == nil || r.Integration == nil || !acceptancePRMatches(r, *r.PR) || !r.Integration.Valid() || !r.TargetProven() {
 			return domain.ErrConflict
 		}
 		r.Status = "executing"
@@ -234,6 +251,9 @@ func (d *AcceptanceDriver) record(ctx context.Context, e domain.Effect, r domain
 		}
 		if r.Integration != nil && r.Integration.Valid() {
 			current.Integration = r.Integration
+		}
+		if r.TestMerge != nil && r.TestMerge.Valid() {
+			current.TestMerge = r.TestMerge
 		}
 		if result.CheckID > 0 {
 			current.Result.CheckID = result.CheckID
