@@ -1339,3 +1339,10 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - `d96e6b1` acceptance commit hook exit 0(app 264.9초/integration 145.7초/planning 98.7초). 고정 HEAD에서 `bash scripts/verify-go.sh full` exit 0: lint/vet·실제 금지 의존/exec 경계 반례·검사 범위 fixture·전체 race(app 279.6초/integration 231.7초/planning 97.0초)·build·domain/skillset fuzz·실제 binary smoke 통과. 실행 중 편집하지 않았다.
 - 608b985..d96e6b1 별도 읽기 전용 리뷰의 P2를 수용했다. PR/Git 관측 후 claim tx에서 정책 변경을 발견하면 POST는 막지만 r=current로 수집한 관측을 잃는 공백이다. policy_changed_during_preflight 시나리오에 실제 PR/관계 보존과 원래 승인 revision 유지 assertion을 넣어 Red를 확인했다. 최신 stored approval을 유지하면서 이번 preflight의 실제 관측만 실패 기록에 함께 보존하도록 교정했다.
 - 전체 검증으로 모든 진단 보존 경합이 확인됐다고 주장하지 않는다. 교정은 acceptance 영향 race/lint·정상 hook·고정 범위 재리뷰로 확인하며 같은 전체 phase 검증을 반복하지 않는다. Run goal/권한·원자 effect claim·유한 읽기·게시/현재 보호 qualification 분리 설계는 유지한다.
+
+### P2-CHECK-J: 현재 검사 선택과 재실행 관측
+
+- `9107005` 정책 경합 교정 focused race 7.0초/lint 0 issues, hook integration 27.9초 exit 0. d96e6b1..9107005 독립 재리뷰는 원래 승인/POST 차단과 관측 보존을 확인했고 새 핵심 결함 없음으로 종료했다.
+- CurrentCheck DTO/port/method 부재 컴파일 Red 후, 과거 check ID를 받지 않는 fixed head/name/App 선택 조회를 구현했다. 공식 API의 latest가 완료 시각 기준이라는 계약을 확인해 전체 scoped 실행도 읽고, 선택 밖의 active 재실행을 무시하지 않도록 했다. 모호한 다중 latest는 자체 ID 정렬로 성공을 고르지 않는다.
+- 실제 TLS 테스트에서 과거 실패→성공 재실행, 과거 성공→실패/queued, latest 밖 active, suite 재요청, 빈 결과, 조회 중 새 active/선택·상세 변경·출처/페이지/한도/provider 장애를 확인했다. 입력 오류 호출 0, GET-only이며 일반 10회/최대 28회·10초로 제한한다. 앞뒤 목록 비교는 원자 snapshot 보장이 아니다.
+- 기존 bounded FindCheck 목록 읽기를 공유하고 게시 identity 복구/두 marker/10페이지 한도도 함께 검증했다. provider 전체 race 2.1초, lint 0 issues. I07에 현재 선택과 전체 coverage/보호 qualification의 경계를 추가했으며 공개 인수/goal 성공은 아직 활성화하지 않았다. 다음은 이 관측들을 정책의 required 전체 집합과 PR/base에 결합하는 인수 경로다.

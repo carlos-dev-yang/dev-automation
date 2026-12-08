@@ -30,7 +30,8 @@ func (c *Client) FindCheck(ctx context.Context, r domain.RemoteCheckLookupReques
 	if err := c.verifyRepository(bounded, r.Repository); err != nil {
 		return nil, err
 	}
-	before, err := c.checkSuiteCount(bounded, r)
+	scope := domain.CurrentCheckRequest{Repository: r.Repository, HeadOID: r.HeadOID, Check: domain.TrustedCheck{Name: r.Name, AppID: r.AppID}}
+	before, err := c.checkSuiteCount(bounded, scope)
 	if err != nil {
 		return nil, err
 	}
@@ -38,7 +39,7 @@ func (c *Client) FindCheck(ctx context.Context, r domain.RemoteCheckLookupReques
 	if err != nil {
 		return nil, err
 	}
-	after, err := c.checkSuiteCount(bounded, r)
+	after, err := c.checkSuiteCount(bounded, scope)
 	if err != nil {
 		return nil, err
 	}
@@ -57,7 +58,7 @@ func (c *Client) FindCheck(ctx context.Context, r domain.RemoteCheckLookupReques
 	}
 	return &o, nil
 }
-func (c *Client) checkSuiteCount(ctx context.Context, r domain.RemoteCheckLookupRequest) (int, error) {
+func (c *Client) checkSuiteCount(ctx context.Context, r domain.CurrentCheckRequest) (int, error) {
 	var page suiteCountPage
 	endpoint := c.repositoryEndpoint(r.Repository) + "/commits/" + r.HeadOID + "/check-suites?per_page=1&page=1"
 	if err := c.readJSON(ctx, endpoint, &page); err != nil {
@@ -77,49 +78,67 @@ func (c *Client) checkSuiteCount(ctx context.Context, r domain.RemoteCheckLookup
 	return *page.Total, nil
 }
 func (c *Client) findCheckID(ctx context.Context, r domain.RemoteCheckLookupRequest) (int64, error) {
-	seen := map[int64]bool{}
-	total := -1
+	scope := domain.CurrentCheckRequest{Repository: r.Repository, HeadOID: r.HeadOID, Check: domain.TrustedCheck{Name: r.Name, AppID: r.AppID}}
+	checks, err := c.scopedChecks(ctx, scope, "all")
+	if err != nil {
+		return 0, err
+	}
 	var match int64
+	for id, check := range checks {
+		if check.ExternalID == r.ExternalID {
+			if match != 0 {
+				return 0, domain.ErrConflict
+			}
+			match = id
+		}
+	}
+	return match, nil
+}
+
+// scopedChecks reads a complete bounded scope, without filtering away active
+// executions. latest is intentionally rejected when the provider selects more
+// than one execution; the client never invents ordering from numeric IDs.
+func (c *Client) scopedChecks(ctx context.Context, r domain.CurrentCheckRequest, filter string) (map[int64]checkRun, error) {
+	seen := map[int64]checkRun{}
+	total := -1
 	for page := 1; page <= 10; page++ {
-		q := url.Values{"app_id": {strconv.FormatInt(r.AppID, 10)}, "check_name": {r.Name}, "filter": {"all"}, "per_page": {"100"}, "page": {strconv.Itoa(page)}}
+		q := url.Values{"app_id": {strconv.FormatInt(r.Check.AppID, 10)}, "check_name": {r.Check.Name}, "filter": {filter}, "per_page": {"100"}, "page": {strconv.Itoa(page)}}
 		var dto checkPage
 		if err := c.readJSON(ctx, c.repositoryEndpoint(r.Repository)+"/commits/"+r.HeadOID+"/check-runs?"+q.Encode(), &dto); err != nil {
-			return 0, err
+			return nil, err
 		}
 		if dto.Total == nil || *dto.Total < 0 || dto.Checks == nil || len(dto.Checks) > 100 {
-			return 0, &domain.PRReadFailure{Code: "invalid_response"}
+			return nil, &domain.PRReadFailure{Code: "invalid_response"}
 		}
 		if *dto.Total > 1000 {
-			return 0, &domain.PRReadFailure{Code: "lookup_limit"}
+			return nil, &domain.PRReadFailure{Code: "lookup_limit"}
+		}
+		if filter == "latest" && *dto.Total > 1 {
+			return nil, &domain.PRReadFailure{Code: "selection_ambiguous"}
 		}
 		if total >= 0 && total != *dto.Total {
-			return 0, &domain.PRReadFailure{Code: "lookup_changed"}
+			return nil, &domain.PRReadFailure{Code: "lookup_changed"}
 		}
 		total = *dto.Total
 		for _, check := range dto.Checks {
-			if !checkLookupScope(check, r) || seen[check.ID] {
-				return 0, &domain.PRReadFailure{Code: "invalid_response"}
+			_, duplicate := seen[check.ID]
+			if !checkScopeMatches(check, r) || duplicate {
+				return nil, &domain.PRReadFailure{Code: "invalid_response"}
 			}
-			seen[check.ID] = true
-			if check.ExternalID == r.ExternalID {
-				if match != 0 {
-					return 0, domain.ErrConflict
-				}
-				match = check.ID
-			}
+			seen[check.ID] = check
 		}
 		if len(seen) > total {
-			return 0, &domain.PRReadFailure{Code: "invalid_response"}
+			return nil, &domain.PRReadFailure{Code: "invalid_response"}
 		}
 		if len(seen) == total {
-			return match, nil
+			return seen, nil
 		}
 		if len(dto.Checks) < 100 {
-			return 0, &domain.PRReadFailure{Code: "incomplete_lookup"}
+			return nil, &domain.PRReadFailure{Code: "incomplete_lookup"}
 		}
 	}
-	return 0, &domain.PRReadFailure{Code: "lookup_limit"}
+	return nil, &domain.PRReadFailure{Code: "lookup_limit"}
 }
-func checkLookupScope(c checkRun, r domain.RemoteCheckLookupRequest) bool {
-	return c.ID > 0 && c.App != nil && c.App.ID == r.AppID && c.Suite != nil && c.Suite.ID > 0 && c.HeadSHA == r.HeadOID && c.Name == r.Name
+func checkScopeMatches(c checkRun, r domain.CurrentCheckRequest) bool {
+	return c.ID > 0 && c.App != nil && c.App.ID == r.Check.AppID && c.Suite != nil && c.Suite.ID > 0 && c.HeadSHA == r.HeadOID && c.Name == r.Check.Name
 }

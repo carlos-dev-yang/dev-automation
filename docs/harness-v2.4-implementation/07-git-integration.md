@@ -335,3 +335,11 @@ local bare remote는 Git 동기화 검증일 뿐 서버 보호 증거가 아니�
 유일한 identity는 상세 check/suite GET으로 재확인하며 external ID·App/name/head가 달라졌으면 실패한다. 최대 GET 15회/총 10초 안에서 수행하고 외부 API를 재시도하지 않는다. 이는 bounded 상관관계 관측이며 최신 필수 검사 전체 coverage나 원자 snapshot·현재 호출의 생성 인과를 증명하지 않는다. provider가 삭제한 과거 이력이나 같은 count 안의 동시 변경까지 검출한다고 주장하지 않는다.
 
 완전히 읽은 범위에서 일치하지 않으면 nil이지만, 그 결과는 과거 요청 미발송의 증명이 아니다. unknown 승인 effect에 새 POST를 허용하지 않는다. 복구에서 실제 check 결론은 그대로 반환하며 원래 게시 의도와의 일치·원장 상태 전이는 상위 dispatcher가 결정해야 한다. 운영 acceptance/보호 인수에는 이 탐색만 사용하지 않는다.
+
+### 현재 named check 선택 관측
+
+`CurrentCheckReader.ReadCurrentCheck`는 repository/exact head OID/정책의 trusted name·App을 받으며 과거 성공 check ID를 호출자가 고르지 않는다. provider의 `filter=latest`가 유일하게 선택한 실행을 사용하되, 같은 scope의 `filter=all` 목록을 함께 확인한다. 선택되지 않은 진행 중 실행이 있으면 과거 completed 성공을 현재 성공으로 반환하지 않고 selection_ambiguous로 거부한다. 최신 재실행이 failure/queued이면 그 사실을, check는 success지만 suite 재요청이 queued이면 두 상태를 그대로 보존한다. neutral/skipped를 여기서 PASS로 바꾸지 않는다.
+
+reference의 1000-suite 제한을 필터 없는 count로 확인하며 각 전체 목록은 최대 10페이지×100개다. 전체 목록·latest 선택·suite count를 앞뒤 비교하고 실제 check/suite 출처를 대조한다. 중복/불완전 페이지·다중 latest·상태/identity 변경·한도 초과·provider 오류는 관측 실패다. 완전한 빈 목록만 nil이며 required 검사 충족이 아니다. 최신 실행 ID나 완료 시각을 자체 정렬로 추정하지 않는다.
+
+총 10초/최대 GET 28회(한 페이지인 일반 경로 10회), 재시도·쓰기·모델 호출은 없다. 기존 FindCheck와 bounded scope 목록 읽기를 공유하되, 게시 복구는 external ID의 역사적 identity를 찾고 현재 선택은 재실행/현재 상태를 확인하는 별도 계약이다. 이 관측도 원자 snapshot·삭제된 이력·조회 뒤 변경을 보장하지 않는다. 모든 required check의 coverage, 현재 PR/base/정책 대응과 서버 보호 qualification은 상위 인수 경로에서 추가로 확인해야 하며 아직 이 primitive만으로 PR-ready/merged를 열지 않는다. 근거: [GitHub reference 검사 선택·필터·suite 제한](https://docs.github.com/en/rest/checks/runs#list-check-runs-for-a-git-reference).
