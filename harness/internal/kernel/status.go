@@ -7,11 +7,12 @@ import (
 )
 
 type RunInspection struct {
-	RecoveryBlock *domain.RecoveryBlock
-	GateFailure   *domain.GateFailure
-	Run           domain.Run
-	Decision      *domain.Decision
-	Finalization  *domain.Finalization
+	ActivationBlock *domain.PreparationBlock
+	RecoveryBlock   *domain.PreparationBlock
+	GateFailure     *domain.GateFailure
+	Run             domain.Run
+	Decision        *domain.Decision
+	Finalization    *domain.Finalization
 }
 
 // InspectRun returns user-visible state only after verifying its immutable owner.
@@ -31,6 +32,10 @@ func (s *Service) InspectRun(ctx context.Context, id domain.RunID, actor string)
 		return RunInspection{}, err
 	}
 	result.RecoveryBlock, err = s.pendingRecoveryBlock(ctx, run, result.GateFailure)
+	if err != nil {
+		return RunInspection{}, err
+	}
+	result.ActivationBlock, err = s.pendingActivationBlock(ctx, run)
 	if err != nil {
 		return RunInspection{}, err
 	}

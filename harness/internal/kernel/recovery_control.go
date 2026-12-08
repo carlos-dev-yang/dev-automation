@@ -9,11 +9,11 @@ import (
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/ports"
 )
 
-func (s *Service) pendingRecoveryBlock(ctx context.Context, run domain.Run, failure *domain.GateFailure) (*domain.RecoveryBlock, error) {
+func (s *Service) pendingRecoveryBlock(ctx context.Context, run domain.Run, failure *domain.GateFailure) (*domain.PreparationBlock, error) {
 	if failure == nil || run.Status != domain.RunWaiting || run.WaitReason != "decision" {
 		return nil, nil
 	}
-	var result *domain.RecoveryBlock
+	var result *domain.PreparationBlock
 	err := s.store.Transact(ctx, func(tx ports.StateTx) error {
 		current, err := tx.ReadRun(ctx, run.ID)
 		if err != nil {
@@ -22,7 +22,7 @@ func (s *Service) pendingRecoveryBlock(ctx context.Context, run domain.Run, fail
 		if current.Version != run.Version {
 			return domain.ErrConflict
 		}
-		block, err := tx.ReadRecoveryBlock(ctx, run.ID, failure.BatchID)
+		block, err := tx.ReadPreparationBlock(ctx, run.ID, "recovery", failure.BatchID)
 		if errors.Is(err, domain.ErrNotFound) {
 			return nil
 		}
@@ -91,7 +91,7 @@ func retryRecoveryBoundary(ctx context.Context, tx ports.StateTx, run domain.Run
 	if !reflect.DeepEqual(current, failure) {
 		return domain.ErrConflict
 	}
-	if _, err := tx.ReadRecoveryBlock(ctx, run.ID, failure.BatchID); err != nil {
+	if _, err := tx.ReadPreparationBlock(ctx, run.ID, "recovery", failure.BatchID); err != nil {
 		return err
 	}
 	producer, err := tx.ReadAttempt(ctx, failure.Candidate.AttemptID)

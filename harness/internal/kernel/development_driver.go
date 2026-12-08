@@ -15,6 +15,17 @@ func (d *RunDriver) beginStep(ctx context.Context, step domain.Step) error {
 }
 
 func (d *RunDriver) advanceDevelopmentPlan(ctx context.Context, run domain.Run) error {
+	err := d.prepareDevelopmentPlan(ctx, run)
+	if err == nil {
+		return nil
+	}
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+	return d.service.blockDevelopmentActivation(ctx, run, preparationBlockCode(err))
+}
+
+func (d *RunDriver) prepareDevelopmentPlan(ctx context.Context, run domain.Run) error {
 	review, err := d.service.ReadDevelopmentReview(ctx, run.ID, run.Request.Actor)
 	if err != nil {
 		return err

@@ -1026,3 +1026,10 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - 실제 SQLite/evidencefs에서 accepted planning→owner 승인 대기/within_scope 새 revision, 재시작 승인 대기 불변, Slice PASS→ready final gate 검증(새 worker/비용 없음), failed Slice/독립 gate→recovery→한도 decision 중단과 이후 polling 무반복을 확인했다. 명시 조립 없이는 기존 unsupported 거부를 유지하고 기존 unsupported 실행의 관측/취소 회귀를 통과했다.
 - 영향 coordinator race(5.3초), 복구/기존 budget·unsupported 회귀 race(8.9초), lint 통과. compiler/executor/HEAD는 port fixture이고 production daemon admission은 아직 닫혀 있다. native 검사 조립·활성화 준비 오류 중단/명시 재시도·복구 발급 한도 대기·실제 compiler→다중 Slice→최종 평가의 통합 인수가 다음이다.
 - I08에 실행 흐름과 남은 admission 조건을 기록했다. 단계 hook/독립 리뷰를 진행하고 주요 연결 완료 시 전체 phase 검증을 수행한다.
+
+### P3-AB: 실행 활성화 준비 실패의 명시 승인 대기
+
+- coordinator 연결을 대조하면서 all-accepted planning의 컴파일/증거/비용 오류가 active 상태로 남으면 polling마다 활성화를 반복하는 공백을 확인했다. activation_block API 부재 Red→Green으로 기존 approval 대기와 fixed-target 승인 제어를 재사용했다.
+- 같은 Gate 0/Run version/종료 상태를 다시 읽고 activation_blocked event와 waiting/approval을 원자적으로 저장한다. 실제 호출 context 종료/취소 경합은 덮어쓰지 않는다. 상태 조회는 증거 본문 없이 저장된 사유를 읽고, 원래 Gate 0 결과는 보존한다. 공통 PreparationBlock DTO/좁은 event reader로 recovery와 activation의 중복 저장 코드를 합쳤다.
+- 실제 SQLite/evidencefs/API에서 compiler 내부 timeout·실제 call 부족·증거 유실→재구성 polling 3회에도 준비 반복 없음→증거/예산 복원→최신 fixed-target owner 승인→같은 Run 새 revision을 확인했다. stale 승인·과거 blocker 노출·Attempt 발급/비용 초기화를 거부한다. compiler는 port fixture이며 production admission 인수는 후속이다.
+- 영향 integration race(9.6초 및 증거 유실 2.2초), lint 통과. I08에 기본 실패 disposition을 추가했다. 단계 hook 후 복구 Claim 시 한도 중단과 native 검사/daemon 실제 조립을 이어간다.

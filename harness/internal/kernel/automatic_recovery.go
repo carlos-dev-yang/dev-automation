@@ -59,7 +59,7 @@ func (s *Service) AdvanceDevelopmentRecovery(ctx context.Context, id domain.RunI
 	if ctx.Err() != nil {
 		return ctx.Err()
 	}
-	return s.blockAutomaticRecovery(ctx, run, *failure, recoveryBlockCode(err))
+	return s.blockAutomaticRecovery(ctx, run, *failure, preparationBlockCode(err))
 }
 
 func (s *Service) prepareAutomaticRecovery(ctx context.Context, run domain.Run, failure domain.GateFailure) error {
@@ -84,7 +84,7 @@ func (s *Service) prepareAutomaticRecovery(ctx context.Context, run domain.Run, 
 	return err
 }
 
-func recoveryBlockCode(err error) string {
+func preparationBlockCode(err error) string {
 	for _, known := range []error{domain.ErrRecoveryExhausted, domain.ErrBudgetExhausted, domain.ErrEvidenceUnavailable, domain.ErrUnsupported, domain.ErrInvalidRequest} {
 		if errors.Is(err, known) {
 			return known.Error()
@@ -93,7 +93,7 @@ func recoveryBlockCode(err error) string {
 	if errors.Is(err, domain.ErrConflict) {
 		return "source_or_state_changed"
 	}
-	return "recovery_preparation_failed"
+	return "preparation_failed"
 }
 
 func (s *Service) blockAutomaticRecovery(ctx context.Context, expected domain.Run, failure domain.GateFailure, code string) error {
@@ -120,7 +120,7 @@ func (s *Service) blockAutomaticRecovery(ctx context.Context, expected domain.Ru
 		if err := tx.CASRun(ctx, run, expected.Version); err != nil {
 			return err
 		}
-		raw, err := domain.EncodeStrict(domain.RecoveryBlock{BatchID: failure.BatchID, Code: code})
+		raw, err := domain.EncodeStrict(domain.PreparationBlock{BatchID: failure.BatchID, Code: code})
 		if err != nil {
 			return err
 		}

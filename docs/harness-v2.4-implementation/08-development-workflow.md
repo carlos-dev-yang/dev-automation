@@ -93,6 +93,10 @@ review 전용 Slice의 빈 fast 목록에 의미 없는 성공 검사를 생성�
 
 Slice 사이에 전체 Golden 평가를 반복하지 않는다. 작은 수정마다 full을 실행하도록 기본 설정하지 않는다. 영향 범위가 예상보다 커지면 필요한 검사·checkpoint를 다시 정하고 plan revision을 올린다.
 
+계획 전체가 인수됐더라도 실행 활성화 준비가 실패할 수 있다. coordinator는 준비의 증거 유실·정책/컴파일 오류·비용 부족을 같은 Gate 0 batch의 `development.activation_blocked` event로 기록하고 `waiting/approval`로 중단한다. 상태 조회의 `activation_block {batch_id, code}`로 원인을 알리며 Gate 0 PASS나 후보를 FAIL로 바꾸지 않는다. 반복 polling/재시작은 자동 활성화를 다시 호출하지 않는다. 실제 호출 context 종료는 영속 실패로 만들지 않고, 취소/version 경합은 현재 상태를 보존한다.
+
+문제를 해결한 소유자는 기존 `blueprint_review`로 고정 출처/최신 Run version을 확인하고 `approve_blueprint`로 재시도한다. within_scope 정책에서도 이 오류 대기 뒤에는 명시 제어를 요구한다. call 한도 추가는 별도 owner 명령이며 재시도/새 revision이 한도를 초기화하지 않는다. 성공한 활성화/취소 뒤에는 과거 activation_block를 현재 오류로 표시하지 않는다. 준비 차단 조회는 원본 증거 본문을 다시 읽지 않으므로 본문 유실 원인도 안내할 수 있다.
+
 ## 5. 실패 후 국소 재작업
 
 실패 입력은 후보, 검증 범위, 실패 VR/check, 원인 후보, affected slices다. 커널 정책은 다음 중 선택한다.
@@ -149,7 +153,7 @@ executed_through는 현재 실패 위치와 부모의 실행 이력 중 더 뒤�
 
 공통 RunDriver는 명시적인 development 조립과 개발 planner/자동 복구/관측/검증 port가 있을 때만 이 workflow를 실행한다. ready gate는 worker Claim 없이 BeginVerification으로 진행한다. planning 전체 인수는 Run 완료가 아니라 원래 승인 정책의 owner 대기 또는 within_scope 활성화로 연결한다. execution commit 검증 실패는 recovery 준비로, recovery 대기는 준비 소비로 연결하고 기존 decision/approval 대기는 자동 재해석하지 않는다. 미조립 workflow도 기존 실행 관측/회수와 취소는 유지한다.
 
-이 coordinator 서비스와 실제 daemon 조립은 별도 인수 대상이다. 활성화 준비의 오류 중단/재시도, 복구 발급 시 한도 대기, native plan 검사/실제 compiler부터 종료까지의 통합 인수가 남아 있는 동안 production admission은 열지 않는다. 지금 연결되지 않은 capability를 성공 응답으로 대신하지 않는다.
+이 coordinator 서비스와 실제 daemon 조립은 별도 인수 대상이다. 복구 발급 시 한도 대기, native plan 검사/실제 compiler부터 종료까지의 통합 인수가 남아 있는 동안 production admission은 열지 않는다. 지금 연결되지 않은 capability를 성공 응답으로 대신하지 않는다.
 
 ## 6. 커버리지와 A/B
 
