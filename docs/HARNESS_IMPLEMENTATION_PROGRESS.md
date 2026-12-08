@@ -2,6 +2,8 @@
 
 기준: [V2.4](HARNESS_V2_4_DESIGN.md), [I00~I13](harness-v2.4-implementation/README.md), [구현 스킬](../skills/impl-design-driven/SKILL.md).
 
+전체 상태를 빠르게 읽으려면 [중간 현황 보고서](HARNESS_IMPLEMENTATION_STATUS_REPORT.md)를 참고한다. 보고서 기준 이후 변경은 이 진행 기록과 커밋 이력을 따른다.
+
 ## 실행 지침과 현재 상태
 
 - 메인 에이전트가 구현. 서브에이전트 없음. 주요 phase별 읽기 전용 리뷰는 별도 채팅.
