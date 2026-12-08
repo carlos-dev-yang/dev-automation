@@ -119,6 +119,7 @@ func (d *LocalIntegrationDriver) claimObservation(ctx context.Context, e domain.
 		if stored.State != e.State || stored.Payload != e.Payload || (current.ObservationSession == d.observationSession && !current.ObservationPending()) {
 			return domain.ErrConflict
 		}
+		r.ObservationActive = true
 		r.ObservationSession = d.observationSession
 		r.ObservationConsumedID = r.ObservationRequestID
 		raw, err := domain.EncodeStrict(r)
@@ -179,6 +180,7 @@ func (d *LocalIntegrationDriver) record(ctx context.Context, e domain.Effect, r 
 		if stored.State != e.State || stored.Payload != e.Payload {
 			return domain.ErrConflict
 		}
+		current.ObservationActive = false
 		current.Status = status
 		current.ObservedOID = oid
 		current.ObservedAt = d.service.now().UTC().UnixMilli()

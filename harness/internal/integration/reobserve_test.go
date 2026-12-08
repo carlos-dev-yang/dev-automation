@@ -101,6 +101,13 @@ func TestOwnerCanRequestOneSyncObservationWithoutResendingWrite(t *testing.T) {
 		t.Fatal(err)
 	}
 	adapter.observed = domain.RemoteRefObservation{Exists: true, OID: oid}
+	adapter.duringObservation = func() {
+		next := cmd
+		next.CommandID = "racing-third"
+		if _, err := svc.RequestSyncObservation(ctx, run.ID, "owner", next); !errors.Is(err, domain.ErrConflict) {
+			t.Fatal("next permit invalidated in-flight observation", err)
+		}
+	}
 	if err := driver.Advance(ctx, run.ID, false); err != nil {
 		t.Fatal(err)
 	}
@@ -146,6 +153,13 @@ func TestOwnerCanReobserveLocalIntegrationWithoutRepeatingRefUpdate(t *testing.T
 		t.Fatal(err)
 	}
 	adapter.oid = oid
+	adapter.duringObservation = func() {
+		next := read
+		next.CommandID = "racing-next"
+		if _, err := svc.RequestLocalObservation(ctx, run.ID, "owner", next); !errors.Is(err, domain.ErrConflict) {
+			t.Fatal("next permit invalidated in-flight observation", err)
+		}
+	}
 	for range 2 {
 		if err := driver.Advance(ctx, run.ID, false); err != nil {
 			t.Fatal(err)

@@ -59,6 +59,7 @@ func (c SyncCommand) Validate() error {
 }
 
 type SyncRecord struct {
+	ObservationActive     bool                 `json:"observation_active,omitempty"`
 	ObservationRequestID  string               `json:"observation_request_id,omitempty"`
 	ObservationConsumedID string               `json:"observation_consumed_id,omitempty"`
 	ObservationSession    string               `json:"observation_session,omitempty"`

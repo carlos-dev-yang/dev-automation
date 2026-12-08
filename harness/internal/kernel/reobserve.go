@@ -70,7 +70,7 @@ func queueObservation(ctx context.Context, tx ports.StateTx, id domain.RunID, ac
 		var r domain.SyncRecord
 		r, effect, err = readSync(ctx, tx, id)
 		if err == nil {
-			if r.Actor != actor || r.Status != "unknown" || r.ObservationPending() {
+			if r.Actor != actor || r.Status != "unknown" || r.ObservationPending() || r.ObservationActive {
 				return "", domain.ErrConflict
 			}
 			r.ObservationRequestID = commandID
@@ -80,7 +80,7 @@ func queueObservation(ctx context.Context, tx ports.StateTx, id domain.RunID, ac
 		var r domain.LocalIntegration
 		r, effect, err = readLocalIntegration(ctx, tx, id)
 		if err == nil {
-			if r.Actor != actor || r.Status != "unknown" || r.ObservationPending() {
+			if r.Actor != actor || r.Status != "unknown" || r.ObservationPending() || r.ObservationActive {
 				return "", domain.ErrConflict
 			}
 			r.ObservationRequestID = commandID

@@ -1104,3 +1104,10 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - 관측 전 request ID 소비를 저장한다. 같은 driver에서 일반 polling·중복 승인·결과 저장 실패는 읽기/쓰기를 늘리지 않는다. 새 명시 명령으로 결과를 해소하더라도 원래 Run goal/version과 발송 횟수는 유지한다. 기존 singleton 복구 1회 예산·소유 process 회수·후처리 경로를 재사용하고 새 큐/테이블은 만들지 않았다.
 - 실제 daemon HTTP→임시 bare 원격의 non-FF 충돌→unknown→명시 관측→fixture의 원격 상태 교정→새 관측→succeeded를 인수했다. production write event는 1회이며 fixture 조작은 임시 remote에만 적용했다. 실제 성공 push 경로도 함께 race 25.0초 통과. 상태/승인/기존 복구 영향 integration race 6.1초·lint 통과. I07/CLI 안내를 현재 동작으로 맞췄다.
 - 이 단위는 추가 쓰기 승인·원격 PR/보호·최초 remote goal 지원이 아니다. 전체 phase 검사는 직전 `71a4fbc` 근거를 유지하고 영향 범위만 추가했다. 단계 hook 이후 P4 Finding/원인 검토부터 이어간다.
+
+
+### P2 remote-G: 관측 중 다음 승인 경합 교정
+
+- `c3db1d5` 단계 hook 최종 exit 0(app 190.4초/integration 131.3초). 별도 리뷰 P2 수용: 관측 A가 permit을 소비한 뒤 I/O 중 B 승인을 받으면 payload CAS가 달라져 A의 확인 결과가 유실될 수 있었다. 두 effect 모두 실제 SQLite의 I/O 중 승인 반례 Red를 확인했다.
+- 관측 시작 전 observation_active를 저장하고 결과 저장과 함께 해제한다. 진행 중 다음 command는 거부하며 기존 관측 결과가 정상 저장된다. 결과 tx 유실 때 active를 남기고 새 singleton 복구가 관측/기록을 끝내야 해제한다. 읽기 재허용과 종료 불명 관측 덮어쓰기를 구분했다.
+- 영향 승인/관측·기존 결과 tx 유실 integration race 3.4초, lint 통과. I07의 다음 승인 조건을 'permit 소비'에서 '관측 결과 저장 완료'로 교정했다. 현재 P4 미커밋 단위는 지정 경로 stash로 보존했으며 이 교정 커밋 후 복원한다.

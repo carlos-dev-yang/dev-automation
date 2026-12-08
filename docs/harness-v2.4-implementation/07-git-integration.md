@@ -75,9 +75,9 @@ local integration 복구도 영속 승인 record의 Run/effect/owner binding을 
 
 같은 daemon의 후처리 오류가 관리 effect 관측까지 반복시키지 않도록 Sync/local integration 각 driver는 수명별 observation session을 가진다. executing/unknown을 관측하기 **전** 같은 effect payload와 event에 해당 session의 관측 기회를 기록한다. 후속 cleanup 오류나 관측 결과 tx 유실이 있어도 그 driver 수명 안에서는 다시 발급하지 않는다. 이는 조회 예산이며 실행권·별도 큐가 아니다. 재시작으로 새 driver가 조립되면 한 번 더 관측할 수 있다. 관측 불명/한도 소진을 성공으로 바꾸지 않는다.
 
-소유자는 `run observe_sync` 또는 `run observe_integration`의 `reobserve: {command_id, expected_run_version, reason}`으로 **unknown 행동에 한 번의 추가 관측**을 승인할 수 있다. 같은 Run/effect에 pending permit을 하나만 두며, 기존 write intent·후보·Run version/goal은 바꾸지 않는다. 영속 event receipt와 permit을 같은 tx로 저장한다. 같은 command ID/동일 payload 재전송은 과거 receipt를 반환하고 읽기 기회를 늘리지 않으며, 같은 ID의 변경 payload는 거부한다. 새 command도 이전 permit이 소비된 뒤에만 받는다. worker 토큰·다른 소유자·stale Run version은 승인할 수 없다.
+소유자는 `run observe_sync` 또는 `run observe_integration`의 `reobserve: {command_id, expected_run_version, reason}`으로 **unknown 행동에 한 번의 추가 관측**을 승인할 수 있다. 같은 Run/effect에 pending permit을 하나만 두며, 기존 write intent·후보·Run version/goal은 바꾸지 않는다. 영속 event receipt와 permit을 같은 tx로 저장한다. 같은 command ID/동일 payload 재전송은 과거 receipt를 반환하고 읽기 기회를 늘리지 않으며, 같은 ID의 변경 payload는 거부한다. 새 command는 이전 permit이 소비되고 **관측 결과까지 저장된 뒤**에만 받는다. worker 토큰·다른 소유자·stale Run version은 승인할 수 없다.
 
-관측 호출 **전** request ID를 consumed ID로 기록한다. 읽기 응답/결과 tx 유실·후처리 오류·일반 polling은 같은 permit을 재사용하지 않는다. 소유 process 회수와 실제 ref 관측은 기존 제한 시간 안에서 처리하며, 확인되지 않은 결과는 unknown으로 남긴다. 완료·실패·취소된 행동을 다시 열거나 executing에 새 권한을 주지 않는다. executing은 기존 singleton 복구의 관측 대상으로 유지한다. 명시적 관측 승인과 새 daemon 수명의 자동 1회 관측은 쓰기 권한을 추가하지 않는다.
+관측 호출 **전** request ID를 consumed ID로 기록하고 observation_active를 세운다. 결과 저장과 함께 active를 해제하며, 진행 중에는 다음 승인을 거부하여 기존 관측 결과 CAS를 무효화하지 않는다. 결과 tx 유실이면 active를 보존하며 기존 singleton 재시작 복구가 실제 상태를 다시 확인한 뒤 해제한다. 소유자 명령만으로 미종료 관측을 덮어쓰지 않는다. 읽기 응답/결과 tx 유실·후처리 오류·일반 polling은 같은 permit을 재사용하지 않는다. 소유 process 회수와 실제 ref 관측은 기존 제한 시간 안에서 처리하며, 확인되지 않은 결과는 unknown으로 남긴다. 완료·실패·취소된 행동을 다시 열거나 executing에 새 권한을 주지 않는다. executing은 기존 singleton 복구의 관측 대상으로 유지한다. 명시적 관측 승인과 새 daemon 수명의 자동 1회 관측은 쓰기 권한을 추가하지 않는다.
 
 첫 단위의 발송 기회는 Run당 1회이며 failed/unknown에 대한 새 command 덮어쓰기·자동 재전송은 제공하지 않는다. 원격 이력만 포함한 경우의 관계 분석, 유한 쓰기 재승인, 최초 접수부터 synced/pr_ready/merged goal, 제공자 credential·PR 정책은 후속 인수다.
 

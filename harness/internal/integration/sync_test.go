@@ -17,6 +17,7 @@ type syncAdapter struct {
 	fail, notSent       bool
 	observed            domain.RemoteRefObservation
 	before              func(domain.SyncRecord)
+	duringObservation   func()
 }
 
 func (*syncAdapter) InspectSyncRemote(context.Context, domain.Project, domain.SyncRemoteRegistration) error {
@@ -38,6 +39,9 @@ func (a *syncAdapter) SyncCommit(_ context.Context, r domain.SyncRecord) (domain
 }
 func (a *syncAdapter) ObserveSync(context.Context, domain.SyncRecord) (domain.RemoteRefObservation, error) {
 	a.observations++
+	if a.duringObservation != nil {
+		a.duringObservation()
+	}
 	return a.observed, nil
 }
 
@@ -373,7 +377,18 @@ func TestSyncObservationRecordFailureCannotRepeatTheRead(t *testing.T) {
 	if err != nil || got.Status != "unknown" || got.ObservationSession == "" || adapter.observations != 1 || adapter.calls != 1 {
 		t.Fatal("result transaction failure repeated observation", got, err, adapter)
 	}
+	if !got.ObservationActive {
+		t.Fatal("lost result cleared in-flight marker", got)
+	}
+	if _, err := svc.RequestSyncObservation(ctx, run.ID, "owner", domain.ReobserveCommand{CommandID: "after-lost-record", ExpectedRunVersion: run.Version, Reason: "read again"}); !errors.Is(err, domain.ErrConflict) {
+		t.Fatal("unresolved in-flight result accepted new permit", err)
+	}
 	if err := kernel.NewSyncDriver(svc, adapter).Advance(ctx, run.ID, true); err != nil || adapter.observations != 2 {
 		t.Fatal("new lifetime could not recover lost record", err, adapter)
 	}
+	got, err = svc.ReadSync(ctx, run.ID, "owner")
+	if err != nil || got.Status != "succeeded" || got.ObservationActive {
+		t.Fatal("recovery did not finish the observation", got, err)
+	}
+
 }

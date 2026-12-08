@@ -115,6 +115,7 @@ func (d *SyncDriver) claimObservation(ctx context.Context, e domain.Effect, r do
 		if stored.State != e.State || stored.Payload != e.Payload || (current.ObservationSession == d.observationSession && !current.ObservationPending()) {
 			return domain.ErrConflict
 		}
+		r.ObservationActive = true
 		r.ObservationSession = d.observationSession
 		r.ObservationConsumedID = r.ObservationRequestID
 		raw, err := domain.EncodeStrict(r)
@@ -184,6 +185,7 @@ func (d *SyncDriver) record(ctx context.Context, e domain.Effect, r domain.SyncR
 		if stored.State != e.State || stored.Payload != e.Payload {
 			return domain.ErrConflict
 		}
+		current.ObservationActive = false
 		current.Status, current.FailureCode = status, code
 		if observed {
 			current.Observation = observation

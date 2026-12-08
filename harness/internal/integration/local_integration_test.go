@@ -81,6 +81,7 @@ func validatedIntegrationRun(t *testing.T) (*sqlite.Store, *evidencefs.Store, *k
 }
 
 type localIntegrator struct {
+	duringObservation   func()
 	calls, observations int
 	notSent             bool
 	oid                 string
@@ -104,6 +105,9 @@ func (a *localIntegrator) IntegrateLocal(_ context.Context, r domain.LocalIntegr
 }
 func (a *localIntegrator) ObserveLocalIntegration(context.Context, domain.LocalIntegration) (string, error) {
 	a.observations++
+	if a.duringObservation != nil {
+		a.duringObservation()
+	}
 	return a.oid, nil
 }
 
