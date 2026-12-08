@@ -28,7 +28,7 @@
 
 ## 다음 작업
 
-다음: I10의 공통 접수/제어·이벤트 구독·발신 driver/daemon·수신 adapter와 영속 receipt/cursor를 기반으로, 자연어 typed proposal과 운영 중단/재개 상태 조회를 연결한다. I10의 선행 I04/I06은 연결돼 있어 원격 인수의 미지원 기능과 독립적으로 진행할 수 있다. 이후 실효 required target·현재 PR/actor/사람 인수 판정도 남아 있다. 선언된 head check coverage와 프로젝트 보호 사실 원장은 구현했고 서버 보호·우회 정책 qualification은 후속이다. 실제 병합 사실에 기반한 로컬 잔여물 정리와 protected baseline 보장은 구분한다. 정책 선언·PR 관측/이력·승인 draft 생성·승인 후보 acceptance 게시·불명 결과의 유한 읽기 복구는 구현했다. 최초 synced 목표도 동일 Run의 로컬 검증→별도 승인→실제 임시 bare Git 전송→완료로 인수했다. 실제 merged PR의 지원 가능한 commit/tree/부모 관계 확인과 원격 확인 후 기존 I13 정리는 연결했다. 최초 pr_ready/merged goal, 실제 원격 merge 요청과 유한 쓰기 재승인은 남아 있다.
+다음: 원격 인수의 실효 required 집합·검사 대상 관측을 공통 커널에 연결하고 현재 PR/actor/사람 인수 판정을 구현한다. 선언된 head check coverage·보호 사실 원장·PR check target HTTP 관측은 구현했고 서버 보호·우회 정책 qualification은 후속이다. I10 명시 채널과 거절 안내 관리까지 인수했으며 자연어 typed proposal·운영 상태/재개 UI는 별도 후속으로 유지한다. 실제 병합 사실에 기반한 로컬 잔여물 정리와 protected baseline 보장은 구분한다. 정책 선언·PR 관측/이력·승인 draft 생성·승인 후보 acceptance 게시·불명 결과의 유한 읽기 복구는 구현했다. 최초 synced 목표도 동일 Run의 로컬 검증→별도 승인→실제 임시 bare Git 전송→완료로 인수했다. 실제 merged PR의 지원 가능한 commit/tree/부모 관계 확인과 원격 확인 후 기존 I13 정리는 연결했다. 최초 pr_ready/merged goal, 실제 원격 merge 요청과 유한 쓰기 재승인은 남아 있다.
 
 이후 실제 Replay 수집·발행 승인·발행 수락 후 원래 Run의 새 revision 재개, P5 채널 연결을 이어간다. P4는 조사/원인·사례·비교 계획·승인 개선 후보/실제 validator·상위 비용과 skill_review 대기/원인 교정 후 재개까지 연결했다. planning artifact gate 실패 뒤 자동 새 계획 구성은 아직 지원하지 않아 보존 대기/취소로 남긴다. 운영 DB 이전·유료 provider·실제 원격 변경은 별도 운영 인수다. 기존 공통 접수·실행/예산·managed MCP·후처리·개발 Run을 다시 작성하지 않는다. 마지막 이력과 git 상태를 함께 확인한다.
 
@@ -1661,3 +1661,11 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - focused race: 기존 delivery API 영향 포함 integration 2.318s, 추가 혼합/미구성 및 실제 daemon composition app 3.056s/integration 2.036s. lint 0 issues. 전체 검증은 고정 ed41602의 근거를 재사용하고 반복하지 않았다.
 - 설계 대조: recover는 sending을 unknown으로 보존하고 같은 claim을 유지한다. pending으로 돌아가는 경로가 없으며 답변/Run/예산/실행 wake에 영향을 주지 않는다. notify_enabled=false여도 명시 operator 발신은 설정된 provider에서만 가능하다.
 - 다음: 발신/수신 loop의 운영 상태와 유한 재개 경계, 제한된 자연어 typed proposal. 원격·P4 등 전체 잔여 범위도 유지한다.
+
+### P2-CHECK-M: 실제 검사 대상과 commit status
+
+- P5-U `8f2d416..50a6d2f` 독립 리뷰: 새 핵심 결함 없음. 정적 읽기 전용 리뷰이며 테스트를 재실행하지 않았다. 추가 채널 UI보다 원격 인수의 미구현 경계를 먼저 연결한다.
+- 테스트 선작성 Red: CommitSignals/PRCheckTarget port·adapter 부재. 실제 TLS HTTP Green: 101개 status의 페이지 수집과 동명 실패 보존, 명시 빈 target, test-merge check/status에 따른 대상 선택, 불명·부분·조회 중 변경의 HEAD 우회 거부. 대소문자 alias 중복도 Red 재현 후 거부했다.
+- 집중 race github 1.546s. 이 단위는 명시 read port이며 Run/goal/version/예산·원격 쓰기·폴링 큐를 추가하지 않았다. 기존 head coverage를 서버 전체 인수 성공으로 바꾸지 않는다.
+- 설계 대조: 서버가 보는 대상과 acceptance 게시 대상의 차이를 I07에 명시했다. exact head 성공만으로 머지 OID 검사·동명 status를 충족했다고 할 수 없다. 미래 kernel receipt와 실제 인수 평가에 사용할 사실을 확보한 단계이며 현재 PR-ready/merged 지원은 아니다.
+- 다음: 실효 검사 집합과 이 관측의 커널 receipt 연결. 공통 qualification·원격 쓰기/유한 재승인·P4 Replay·자연어 등 잔여 범위는 계속 미완료다.

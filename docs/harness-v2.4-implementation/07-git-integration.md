@@ -426,3 +426,15 @@ ruleset에서는 앞뒤 active 목록·상속 출처·상세의 적용/규칙 �
 **confirmed는 수집 당시 서버의 최소 보호 구조다.** 모든 실효 required check·추가 규칙의 충족, 현재 PR의 head/test-merge/동명 status, 현재 후보의 승인/acceptance, merge queue·stack의 처리, 실행 시점의 actor 권한·재확인은 포함하지 않는다. 이 값만으로 baseline_mode를 활성화하거나 PR-ready/merged/원격 쓰기 권한을 발급하지 않는다. 여러 GET의 비원자성·관측 이후 설정 변경·관리자가 설정 자체를 바꾸는 운영 권한도 남는다. 기록 재조회는 최신 판정이 아니다.
 
 과거 assessment 없는 receipt는 그대로 반환하며 읽을 때 새 판정으로 소급 승격하지 않는다. 평가 규칙을 바꾸려면 버전을 올리고 과거 버전의 읽기/검증 의미를 보존한다. 근거: [classic 우회와 관리자 적용](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches), [ruleset의 결합 방식](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/about-rulesets), [ruleset parameter와 우회 계약](https://docs.github.com/en/rest/repos/rules).
+
+### 실제 PR 검사 대상과 동명 commit status 관측
+
+`CommitSignalsReader`는 exact repository/OID의 최신 commit status 전체와 check 존재 여부를 읽는다. combined status의 SHA/repository/total_count와 페이지 길이를 대조하고 최대 1,000개 context/10페이지로 제한한다. null·누락·부분 페이지·중복 ID/context(case-insensitive)·상한 초과·조회 불가는 빈 결과가 아니다. check 조회는 App/name을 제한하지 않는 존재 확인이며 성공 판정이나 전체 check 목록이 아니다. source-bound 검사는 기존 `CurrentCheckReader`의 역할을 유지한다. commit status에는 신뢰 App 출처를 만들어 넣지 않는다.
+
+한 OID의 관측은 앞뒤 repository identity와 두 차례 동일한 status/존재 사실을 확인하며 총 10초, 최대 GET 24회다. 변경을 발견하면 내부 재시도하지 않는다. PR 단위 `PRCheckTargetReader`는 exact head/base를 입력받아 PR→head/test-merge 사실→PR을 최대 30초/GET 50회 안에서 확인한다. 일반적인 단일 페이지 경우 GET 14회이며 모델 호출은 없다. 조회는 원자적 서버 snapshot이나 이후 변경 차단을 뜻하지 않는다.
+
+`github-check-target-v1`은 열린 동일 repository PR의 mergeability와 test-merge OID가 확인되어야 한다. test merge에 check 또는 status가 있으면 그 OID를 검사 대상으로 선택하고, 둘 다 명시적으로 없을 때만 HEAD를 선택한다. test merge 조회 불가·mergeability 불명·head/base/test-merge 변경·fork는 HEAD 성공으로 우회하지 않는다. 동명 status의 실패는 원래 값으로 남겨 후속 필수 검사 평가에서 성공 check와 함께 대조한다. supplied target OID/kind는 원래 사실에서 재계산한 값과 같아야 한다.
+
+이 단위는 provider 관측 port와 실제 HTTP adapter다. 공통 커널의 실효 required 집합 평가/영속 인수 receipt에는 후속 연결하며, 기존 `policy_head_checks`의 의미를 바꾸지 않는다. 대상 선택만으로 PR-ready·merge·보호 qualification을 주장하거나 머지 쓰기를 수행하지 않는다. 특히 acceptance의 게시 OID와 서버 선택 대상이 다르면 현재 head 게시를 그대로 재사용할 수 없고 별도 지원·승인 계약이 필요하다.
+
+근거: [검사 대상·동명 status의 GitHub 판정](https://docs.github.com/en/pull-requests/how-tos/merge-and-close-pull-requests/troubleshooting-required-status-checks), [combined status와 context 계약](https://docs.github.com/en/rest/commits/statuses), [check 존재 조회](https://docs.github.com/en/rest/checks/runs).
