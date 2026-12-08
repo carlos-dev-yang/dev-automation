@@ -85,9 +85,10 @@ func (s *Service) observeCheckCoverage(ctx context.Context, id domain.RunID, act
 		limit = 60 * time.Second
 	}
 	bounded, cancel := context.WithTimeout(ctx, limit)
-	s.collectCheckCoverage(bounded, &result)
 	if server {
 		s.collectServerChecks(bounded, &result)
+	} else {
+		s.collectCheckCoverage(bounded, &result)
 	}
 	cancel()
 	result.CompletedAt = s.now().UnixMilli()

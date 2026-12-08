@@ -22,7 +22,7 @@ func (s *Service) collectServerChecks(ctx context.Context, r *domain.CheckCovera
 	p.CompletedAt = s.now().UnixMilli()
 	assessment, inventory := domain.AssessProtectionBaseline(p), domain.CollectRequiredChecks(p)
 	p.BaselineAssessment, p.RequiredChecks = &assessment, &inventory
-	server := &domain.ServerCheckCoverage{Version: "server-status-checks-v1", Protection: p, Entries: []domain.CheckCoverageEntry{}}
+	server := &domain.ServerCheckCoverage{Version: "server-status-checks-v2", Protection: p, Entries: []domain.CheckCoverageEntry{}}
 	r.Server = server
 	checks, failure := server.ExpectedChecks(*r)
 	if failure != "" {
@@ -36,6 +36,7 @@ func (s *Service) collectServerChecks(ctx context.Context, r *domain.CheckCovera
 		return
 	}
 	server.TargetBefore = &before
+	r.PRBefore = &before.Before
 	for _, check := range checks {
 		entry := domain.CheckCoverageEntry{Check: check}
 		acceptance := r.Policy.Command.Definition.AcceptanceCheck
@@ -56,8 +57,10 @@ func (s *Service) collectServerChecks(ctx context.Context, r *domain.CheckCovera
 	after, err := s.serverCheckTargetReader.ReadPRCheckTarget(ctx, request)
 	if err == nil && after.Valid() && after.Request == request && coveragePRMatches(*r, after.Before) {
 		server.TargetAfter = &after
+		r.PRAfter = &after.After
 	}
-	if !server.TargetsCurrent(*r) {
+	r.BasisCurrent = server.TargetsCurrent(*r)
+	if !r.BasisCurrent {
 		server.FailureCode = "check_target_changed"
 	}
 }

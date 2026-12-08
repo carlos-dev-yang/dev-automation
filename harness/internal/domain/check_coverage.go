@@ -73,7 +73,13 @@ func (r CheckCoverageReceipt) EntryStatus(e CheckCoverageEntry) string {
 }
 
 func (r CheckCoverageReceipt) Satisfied() bool {
-	if !r.BasisCurrent || r.FailureCode != "" || len(r.Entries) != len(r.Policy.Command.Definition.RequiredChecks) {
+	if !r.BasisCurrent || r.FailureCode != "" {
+		return false
+	}
+	if r.Scope == "policy_and_server_status_checks" && r.Server != nil && r.Server.Version == "server-status-checks-v2" {
+		return len(r.Entries) == 0 && r.Server.Satisfied(r)
+	}
+	if len(r.Entries) != len(r.Policy.Command.Definition.RequiredChecks) {
 		return false
 	}
 	for i, e := range r.Entries {
@@ -89,6 +95,9 @@ func (r CheckCoverageReceipt) Valid() bool {
 		return false
 	}
 	if r.Scope != "policy_head_checks" && r.Scope != "policy_and_server_status_checks" || (r.Server == nil) != (r.Scope == "policy_head_checks") {
+		return false
+	}
+	if r.Server != nil && r.Server.Version == "server-status-checks-v2" && len(r.Entries) != 0 {
 		return false
 	}
 	for _, e := range r.Entries {

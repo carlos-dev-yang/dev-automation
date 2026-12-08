@@ -119,16 +119,33 @@ func TestServerCheckCoverageRecordsActualRequirementsAndTargetWithoutRunPromotio
 	c := domain.CheckCoverageCommand(publish)
 	c.CommandID = "server-checks"
 	r, err := svc.ObserveServerChecks(t.Context(), run.ID, "owner", c)
-	if err != nil || r.Scope != "policy_and_server_status_checks" || r.Server == nil || !r.RequirementsSatisfied || len(r.Server.Entries) != 2 || len(r.Entries) != 1 || r.Server.Entries[1].Observation == nil || r.Server.Entries[1].Observation.AppID != 27 {
+	if err != nil || r.Scope != "policy_and_server_status_checks" || r.Server == nil || !r.RequirementsSatisfied || len(r.Server.Entries) != 2 || len(r.Entries) != 0 || r.Server.Entries[1].Observation == nil || r.Server.Entries[1].Observation.AppID != 27 {
 		t.Fatal(r, err)
 	}
 	reads, targetReads := checks.calls, targets.calls
+	if reads != 2 {
+		t.Fatal("same selected check was fetched twice", reads)
+	}
 	again, err := svc.ObserveServerChecks(t.Context(), run.ID, "owner", c)
 	if err != nil || !reflect.DeepEqual(again, r) || checks.calls != reads || targets.calls != targetReads || provider.writes != 1 {
 		t.Fatal("replay repeated provider work", again, err)
 	}
 	if _, err := svc.ObserveRequiredChecks(t.Context(), run.ID, "owner", c); !errors.Is(err, domain.ErrConflict) {
 		t.Fatal("same command reinterpreted as another observation scope", err)
+	}
+	legacy := r
+	legacy.Server = new(domain.ServerCheckCoverage)
+	*legacy.Server = *r.Server
+	legacy.Server.Version = "server-status-checks-v1"
+	legacy.Command.CommandID = "historical-v1"
+	legacy.Server.Protection.Command.CommandID = legacy.Command.CommandID
+	legacy.Entries = []domain.CheckCoverageEntry{r.Server.Entries[0]}
+	if err := state.Transact(t.Context(), func(tx ports.StateTx) error { _, err := tx.InsertCheckCoverage(t.Context(), legacy); return err }); err != nil {
+		t.Fatal(err)
+	}
+	historical, err := svc.ReadRequiredCheckObservation(t.Context(), run.ID, "owner", legacy.Command.CommandID)
+	if err != nil || historical.Server.Version != "server-status-checks-v1" || len(historical.Entries) != 1 || !historical.RequirementsSatisfied {
+		t.Fatal("historical scope reinterpreted", err)
 	}
 	actual, err := state.ReadRun(t.Context(), run.ID)
 	if err != nil || !reflect.DeepEqual(actual, run) {
@@ -169,6 +186,58 @@ func TestServerCheckCoverageRecordsActualRequirementsAndTargetWithoutRunPromotio
 				t.Fatal("head acceptance reused on merge target", failed.Server)
 			}
 		})
+	}
+}
+
+func TestServerCheckCoverageKeepsPolicyChecksOutsideServerRequirements(t *testing.T) {
+	state, fs, original, provider, _, run, publish := acceptanceFixture(t)
+	policy, err := original.ReadIntegrationPolicy(t.Context(), "owner", domain.IntegrationPolicyQuery{ProjectID: "p", RemoteID: "origin"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	pc := policy.Command
+	pc.CommandID, pc.ExpectedRevision = "extra-declared", policy.Revision
+	pc.Definition.RequiredChecks = append(pc.Definition.RequiredChecks, domain.TrustedCheck{Name: "policy-ci", AppID: 20})
+	policy, err = original.SetIntegrationPolicy(t.Context(), "owner", pc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	publish.PolicyRevision, publish.PolicyHash = policy.Revision, policy.Hash
+	checks := &coverageReader{checks: map[string]*domain.RemoteCheckObservation{}}
+	protection := baselineReader(provider.observation.Repository, "classic")
+	targets := &checkTargetReader{pr: provider.observation}
+	svc := testService(state, kernel.WithOperators([]string{"owner"}), kernel.WithEvidence(fs), kernel.WithPRReader(provider), kernel.WithCheckCoverageReader(checks), kernel.WithProtectionReader(protection), kernel.WithServerCheckTargetReader(targets))
+	c := domain.CheckCoverageCommand(publish)
+	c.CommandID = "policy-plus-server"
+	r, err := svc.ObserveServerChecks(t.Context(), run.ID, "owner", c)
+	if err != nil || r.Server == nil || len(r.Server.Entries) != 2 || r.Server.Entries[1].Check.Name != "policy-ci" || r.Server.Entries[1].Status != "missing" || r.RequirementsSatisfied || checks.calls != 2 {
+		t.Fatal(r, err, checks.calls)
+	}
+}
+
+func TestServerCheckCoveragePolicyOnlyStatusFailureCannotPass(t *testing.T) {
+	state, fs, original, provider, _, run, publish := acceptanceFixture(t)
+	if _, err := original.RequestAcceptancePublication(t.Context(), run.ID, "owner", publish); err != nil {
+		t.Fatal(err)
+	}
+	if err := kernel.NewAcceptanceDriver(original).Advance(t.Context(), run.ID, false); err != nil {
+		t.Fatal(err)
+	}
+	provider.observed.AppSlug = "fixture-acceptance"
+	ci := *provider.observed
+	ci.ID, ci.AppID, ci.AppSlug, ci.Name, ci.ExternalID = 83, 27, "fixture-security", "security", "security-run"
+	checks := &coverageReader{checks: map[string]*domain.RemoteCheckObservation{"harness/acceptance": provider.observed, "security": &ci}}
+	protection := baselineReader(provider.observation.Repository, "ruleset")
+	protection.classic.ChecksAbsent = true
+	protection.detail.Rules[0].Parameters = []byte(`{"strict_required_status_checks_policy":true,"required_status_checks":[{"context":"security","integration_id":27}]}`)
+	syncBaselineRules(protection)
+	targets := &checkTargetReader{pr: provider.observation, mode: "status_failure"}
+	svc := testService(state, kernel.WithOperators([]string{"owner"}), kernel.WithEvidence(fs), kernel.WithPRReader(provider), kernel.WithCheckCoverageReader(checks), kernel.WithProtectionReader(protection), kernel.WithServerCheckTargetReader(targets))
+	c := domain.CheckCoverageCommand(publish)
+	c.CommandID = "policy-status-failure"
+	r, err := svc.ObserveServerChecks(t.Context(), run.ID, "owner", c)
+	if err != nil || r.RequirementsSatisfied {
+		t.Fatal("policy-only failed status was omitted", err, r.RequirementsSatisfied)
 	}
 }
 

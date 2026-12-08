@@ -28,7 +28,7 @@
 
 ## 다음 작업
 
-다음: 원격 인수의 실효 required 집합·검사 대상 관측을 공통 커널에 연결하고 현재 PR/actor/사람 인수 판정을 구현한다. 선언된 head check coverage·보호 사실 원장·PR check target HTTP 관측은 구현했고 서버 보호·우회 정책 qualification은 후속이다. I10 명시 채널과 거절 안내 관리까지 인수했으며 자연어 typed proposal·운영 상태/재개 UI는 별도 후속으로 유지한다. 실제 병합 사실에 기반한 로컬 잔여물 정리와 protected baseline 보장은 구분한다. 정책 선언·PR 관측/이력·승인 draft 생성·승인 후보 acceptance 게시·불명 결과의 유한 읽기 복구는 구현했다. 최초 synced 목표도 동일 Run의 로컬 검증→별도 승인→실제 임시 bare Git 전송→완료로 인수했다. 실제 merged PR의 지원 가능한 commit/tree/부모 관계 확인과 원격 확인 후 기존 I13 정리는 연결했다. 최초 pr_ready/merged goal, 실제 원격 merge 요청과 유한 쓰기 재승인은 남아 있다.
+다음: 현재 PR/actor/사람 인수 판정, 실제 선택 target의 acceptance 지원과 원격 merge 행동을 연결한다. 선언된 head 관측과 별개로 정책+서버 요구를 선택 target에서 한 번씩 확인하는 공통 커널 receipt/API(v2)까지 구현했다. 서버 보호·우회 정책 qualification은 후속이다. I10 명시 채널과 거절 안내 관리까지 인수했으며 자연어 typed proposal·운영 상태/재개 UI는 별도 후속으로 유지한다. 실제 병합 사실에 기반한 로컬 잔여물 정리와 protected baseline 보장은 구분한다. 정책 선언·PR 관측/이력·승인 draft 생성·승인 후보 acceptance 게시·불명 결과의 유한 읽기 복구는 구현했다. 최초 synced 목표도 동일 Run의 로컬 검증→별도 승인→실제 임시 bare Git 전송→완료로 인수했다. 실제 merged PR의 지원 가능한 commit/tree/부모 관계 확인과 원격 확인 후 기존 I13 정리는 연결했다. 최초 pr_ready/merged goal, 실제 원격 merge 요청과 유한 쓰기 재승인은 남아 있다.
 
 이후 실제 Replay 수집·발행 승인·발행 수락 후 원래 Run의 새 revision 재개, P5 채널 연결을 이어간다. P4는 조사/원인·사례·비교 계획·승인 개선 후보/실제 validator·상위 비용과 skill_review 대기/원인 교정 후 재개까지 연결했다. planning artifact gate 실패 뒤 자동 새 계획 구성은 아직 지원하지 않아 보존 대기/취소로 남긴다. 운영 DB 이전·유료 provider·실제 원격 변경은 별도 운영 인수다. 기존 공통 접수·실행/예산·managed MCP·후처리·개발 Run을 다시 작성하지 않는다. 마지막 이력과 git 상태를 함께 확인한다.
 
@@ -1687,3 +1687,10 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - 집중 race integration 6.921s, protocol 전체 13.123s, lint 0 issues. 전체 검증을 반복하지 않고 공통 저장/프로토콜의 영향 경로를 검사했다.
 - 설계 결함 교정: kernel 60초 수집보다 HTTP 10초 header/30초 write 한도가 짧았다. 실제 지연 HTTP Red(10초 중단)를 재현하고 해당 action에만 유한 70초 response/client/header를 적용했다. 호출자 취소·일반 action 한도·redirect/credential 경계는 유지한다.
 - 이 관측의 성공은 status-check 범위다. other_rules·현재 actor·사람 merge 승인·실제 병합 쓰기와 최초 PR-ready/merged goal은 아직 후속이다. 다음 qualification에서 이 경계를 우회하거나 이전 receipt를 현재 권한으로 쓰지 않는다.
+
+### P2-CHECK-O: 선택 target의 합집합 평가와 리뷰 교정
+
+- 셀프 리뷰의 HEAD 이중 조건과 독립 리뷰 `85e51d0..9e09da1`의 정책 전용 check/status 누락 지적을 수용했다. 정책 acceptance는 성공, 동명 status는 실패, 서버는 다른 security만 요구할 때 v1이 성공을 반환하는 Red를 실제 SQLite 경로로 재현했다. 동일 check를 3회 중복 수집하던 반례도 2개의 고유 요구만 조회하도록 교정했다.
+- 새 server-status-checks-v2는 선택 OID에서 정책+서버 요구를 합치고 모든 항목에 동일 source/Actions/status/acceptance 제한을 적용한다. 별도 HEAD 성공 조건·중복 관측을 제거했다. policy-only 누락과 실패 status는 PASS가 되지 않는다.
+- 기존 policy_head_checks는 유지한다. v1 receipt는 원래 형식/평가로 읽히는 저장 시나리오를 추가했고 새 v2나 현재 인수 근거로 소급 승격하지 않는다. 원격 쓰기/Run/예산에 영향을 추가하지 않았다.
+- 집중 race 기존/새 coverage 시나리오 integration 6.619s. 앞 단계 고정 커밋 9e09da1의 hook은 app196.625s/integration69.419s/protocol11.216s 통과했으며 이번 순수 커널 교정으로 무관한 전체 검증을 반복하지 않는다.

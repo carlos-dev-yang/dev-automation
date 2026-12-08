@@ -435,7 +435,7 @@ ruleset에서는 앞뒤 active 목록·상속 출처·상세의 적용/규칙 �
 
 `github-check-target-v1`은 열린 동일 repository PR의 mergeability와 test-merge OID가 확인되어야 한다. test merge에 check 또는 status가 있으면 그 OID를 검사 대상으로 선택하고, 둘 다 명시적으로 없을 때만 HEAD를 선택한다. test merge 조회 불가·mergeability 불명·head/base/test-merge 변경·fork는 HEAD 성공으로 우회하지 않는다. 동명 status의 실패는 원래 값으로 남겨 후속 필수 검사 평가에서 성공 check와 함께 대조한다. supplied target OID/kind는 원래 사실에서 재계산한 값과 같아야 한다.
 
-이 단위는 provider 관측 port와 실제 HTTP adapter다. 공통 커널의 실효 required 집합 평가/영속 인수 receipt에는 후속 연결하며, 기존 `policy_head_checks`의 의미를 바꾸지 않는다. 대상 선택만으로 PR-ready·merge·보호 qualification을 주장하거나 머지 쓰기를 수행하지 않는다. 특히 acceptance의 게시 OID와 서버 선택 대상이 다르면 현재 head 게시를 그대로 재사용할 수 없고 별도 지원·승인 계약이 필요하다.
+이 provider 관측 port와 실제 HTTP adapter는 아래 명시 서버 검사 경로의 공통 커널 receipt에 연결한다. 기존 `policy_head_checks`의 의미는 바꾸지 않는다. 대상 선택만으로 PR-ready·merge·보호 qualification을 주장하거나 머지 쓰기를 수행하지 않는다. 특히 acceptance의 게시 OID와 서버 선택 대상이 다르면 현재 head 게시를 그대로 재사용할 수 없고 별도 지원·승인 계약이 필요하다.
 
 근거: [검사 대상·동명 status의 GitHub 판정](https://docs.github.com/en/pull-requests/how-tos/merge-and-close-pull-requests/troubleshooting-required-status-checks), [combined status와 context 계약](https://docs.github.com/en/rest/commits/statuses), [check 존재 조회](https://docs.github.com/en/rest/checks/runs).
 
@@ -455,12 +455,14 @@ required_status_checks 외 ruleset 요구는 `other_rules`에 출처/종류를 �
 
 `run observe_server_checks`는 기존 `check_coverage` 명령 DTO와 `check_observation` 조회를 사용한다. owner이면서 operator인 주체와 설정된 provider, requested mode=enforced가 필요하다. 미구성/다른 mode는 unsupported이며 worker는 사용할 수 없다. `observe_checks`의 가벼운 기존 경로는 head 검사만 수행하고 추가 보호/target 호출을 하지 않는다.
 
-새 receipt scope는 `policy_and_server_status_checks`, `server.version`은 `server-status-checks-v1`이다. 기존 `Entries`는 선언된 head 검사이며 `server`에는 같은 정책에 묶인 보호 사실/전체 required 목록, 검사 전후 target 관측, 서버 요구별 check를 보존한다. 추가 테이블·큐·실행 Attempt를 만들지 않는다. 명령 ID namespace는 기존 검사 관측과 공유하되 다른 scope로 재사용하면 conflict다. 같은 scope/payload replay는 저장된 사실만 반환한다.
+새 receipt scope는 `policy_and_server_status_checks`, 현재 `server.version`은 `server-status-checks-v2`다. 같은 정책에 묶인 보호 사실/전체 required 목록, 검사 전후 target 관측, 정책+서버 요구의 check를 `server`에 보존한다. 이 scope의 최상위 Entries는 빈 배열이며 선택 대상과 무관한 HEAD 성공을 중복 요구하지 않는다. 추가 테이블·큐·실행 Attempt를 만들지 않는다. 명령 ID namespace는 기존 검사 관측과 공유하되 다른 scope로 재사용하면 conflict다. 같은 scope/payload replay는 저장된 사실만 반환한다.
 
-서버의 name/App 요구는 중복을 합쳐 최대 32개의 출처 고정 check로 읽는다. any-App/legacy 요구는 동일 이름의 명시 정책 App이 있으면 그 더 좁은 출처로 확인하며, 출처가 없으면 required_source_unsupported다. 이는 commit status만 성공하면 신뢰한 App 검사를 대체한다는 뜻이 아니다. 실제 선택된 OID의 current check/suite/Actions attempt 증명과 동명(case-insensitive) status를 함께 평가한다. 동명 pending/failure/error는 성공 check를 PASS로 만들 수 없다.
+정책과 서버의 name/App 요구를 합쳐 최대 32개의 출처 고정 check로 읽는다. 같은 check는 한 번 읽고 서버 규칙에 없더라도 정책 요구를 빠뜨리지 않는다. any-App/legacy 요구는 동일 이름의 명시 정책 App이 있으면 그 더 좁은 출처로 확인하며, 출처가 없으면 required_source_unsupported다. 이는 commit status만 성공하면 신뢰한 App 검사를 대체한다는 뜻이 아니다. 실제 선택된 OID의 current check/suite/Actions attempt 증명과 동명(case-insensitive) status를 **모든 요구**에 함께 평가한다. 동명 pending/failure/error는 성공 check를 PASS로 만들 수 없다.
 
 target 관측을 검사 전후에 대조한다. head/base/test-merge/선택 대상/관측 status 또는 check 존재가 바뀌면 check_target_changed다. target이 test merge인데 현재 head 게시만 지원하는 acceptance가 요구되면 acceptance_target_unsupported이며, HEAD의 승인 게시를 다른 OID에 복사하거나 성공으로 재사용하지 않는다. unknown/누락/비성공은 새 쓰기나 재시도 루프를 만들지 않는다.
 
-`requirements_satisfied`는 선언 head 검사와 이 서버 status-check 목록의 관측 성공에만 해당한다. 보호 구조 판정, other_rules의 required workflow/review/queue, 사람의 실제 merge 행동 승인, 현재 actor의 규칙 우회 여부는 후속 qualification이다. 이 API는 Run goal/status/version·worker 발급·원격 쓰기 권한을 바꾸지 않는다. 같은 tx에서 최종 로컬 Run/정책/link/project basis를 다시 확인하고 receipt+event를 저장하며, 실패하면 둘 다 rollback한다. 중첩 보호 사실은 수집 snapshot이고 receipt 최상위 basis_current가 저장 직전의 로컬 유효성을 나타낸다. 여러 provider GET을 원자적 서버 판정으로 표현하지 않는다.
+`requirements_satisfied`는 선택 대상에서 정책+서버 status-check 목록을 확인한 결과에만 해당한다. 보호 구조 판정, other_rules의 required workflow/review/queue, 사람의 실제 merge 행동 승인, 현재 actor의 규칙 우회 여부는 후속 qualification이다. 이 API는 Run goal/status/version·worker 발급·원격 쓰기 권한을 바꾸지 않는다. 같은 tx에서 최종 로컬 Run/정책/link/project basis를 다시 확인하고 receipt+event를 저장하며, 실패하면 둘 다 rollback한다. 중첩 보호 사실은 수집 snapshot이고 receipt 최상위 basis_current가 저장 직전의 로컬 유효성을 나타낸다. 여러 provider GET을 원자적 서버 판정으로 표현하지 않는다.
+
+v1은 HEAD 정책 검사와 서버 요구를 별도로 평가했으므로 정책에만 있는 이름의 status 실패를 놓칠 수 있었다. v2는 그 반례와 불필요한 이중 HEAD 조건을 교정한다. 과거 v1 receipt는 당시 의미와 version으로 읽으며 현재 인수/권한의 근거로 사용하지 않는다. 새 command 관측만 v2를 만들고 기존 command replay를 소급 덮어쓰지 않는다.
 
 외부 수집은 전체 60초, 분리된 저장은 최대 5초다. 명시 action에만 HTTP client/header·서버 response deadline 70초를 적용하고 더 짧은 호출자 취소를 따른다. 기존 일반 요청의 10초 header/30초 client·서버 제한은 유지한다. 실제 11초 응답/짧은 서버 write deadline 시나리오에서 기존 연결이 10초에 끊기는 Red를 재현해 교정했다. payload/receipt는 기존 strict JSON 1 MiB 제한을 유지한다. 큰/느린 조합은 확인 불가나 저장 오류로 나타나며 절반의 receipt를 성공 반환하지 않는다.
