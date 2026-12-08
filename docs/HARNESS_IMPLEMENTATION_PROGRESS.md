@@ -1256,3 +1256,11 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - 실제 SQLite 테스트에서 생성 먼저/별도 read 먼저/생성 pending 세 순서의 링크 선점과 이미 상충한 과거 link의 관측 유실을 Red로 재현했다. 최초 링크 기록의 prepare tx에 생성 intent 귀속 확인을 추가해 read 전/후 양쪽에서 거부한다. 생성 취소 후에는 명시 조회가 정상 연결됨도 확인했다.
 - 이미 충돌한 이력은 자동 교체하지 않고 실제 생성 관측을 effect/event에 저장해 unknown / pr_link_conflict로 유지한다. PRLink 및 기존 관측은 그대로 보존하고 단발 복구는 알려진 identity만 조회한다. 저장 실패를 성공으로 삼거나 새 쓰기로 우회하지 않는다. 과거 충돌 자체의 명시 조정 capability는 후속이다.
 - 생성/관측 영향 race 7.1초, lint 0 issues. 기존 원자 성공 저장과 결과 저장 실패 rollback 시나리오도 함께 통과했다. 다음은 이 교정 확정 커밋 재검토 및 PR 원장/dispatcher 주요 phase 전체 검증이다.
+
+
+### PR 접수·생성·복구 단계 검증 완료
+
+- `dcab88a` 교정 hook 최종 exit 0(integration 27.0초). 2196fe8..dcab88a 독립 재검토는 최초 연결 경합 교정과 실제 효과 보존을 확인했고 새 핵심 결함 없음으로 종료했다. Check/suite provenance 역시 전체 required coverage/정책 PASS로 승격하지 않음을 확인했다.
+- `dcab88a`에서 `bash scripts/verify-go.sh full` 최종 exit 0. lint/vet·실제 금지 의존/exec 경계 반례·검사 범위 fixture·전체 race(app 236.4초/integration 223.0초/planning 97.5초)·build·domain/skillset fuzz·실제 binary smoke가 통과했다. 검증 중 코드 변경은 없었다.
+- 설계 대조: 공통 접수/한 Run/기존 effects·dispatcher 유지, 실제 증거에 고정한 행동 승인, 저장 후 발송, 불명 응답의 유한 읽기 복구, Run 결과와 후처리 분리, 서버 사실과 최종 인수 분리를 유지한다. 이번 단계는 원격 보호 enforcement나 원격 merge/폐기·P4 활성화·P5 완료가 아니다. 실제 GitHub credential/원격 작업은 사용하지 않았다.
+- 다음은 I07의 보호 정책 관측과 trusted reporter/현재 검사 집합·후보/통합 대상 대응이다. 이후 실제 replay/승인 발행·최초 synced/pr_ready/merged goal·P5 채널을 이어간다. 같은 전체 검증은 이 단위에 반복하지 않는다.
