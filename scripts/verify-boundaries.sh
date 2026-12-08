@@ -29,10 +29,22 @@ if golangci-lint run --enable-only=depguard,forbidigo ./... > check.log 2>&1; th
 fi
 grep -q 'forbidigo' check.log || { cat check.log; exit 1; }
 rm internal/domain/bypass.go
+mkdir -p internal/evolution
+cat > internal/evolution/bypass.go <<'GO'
+package evolution
+import "database/sql"
+func Bypass(db *sql.DB) error { return db.Ping() }
+GO
+if golangci-lint run --enable-only=depguard,forbidigo ./... > check.log 2>&1; then
+  echo 'FAIL: evolution SQL bypass was accepted' >&2
+  exit 1
+fi
+grep -q 'depguard' check.log || { cat check.log; exit 1; }
+rm internal/evolution/bypass.go
 cat > internal/adapters/process/spawn.go <<'GO'
 package process
 import "os/exec"
 func Spawn() *exec.Cmd { return exec.Command("fixture") }
 GO
 golangci-lint run --enable-only=depguard,forbidigo ./...
-echo '[boundaries] SQL/exec bypasses rejected; reviewed spawn boundary accepted'
+echo '[boundaries] domain/evolution SQL and direct exec bypasses rejected; reviewed spawn boundary accepted'

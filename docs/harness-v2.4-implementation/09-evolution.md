@@ -86,6 +86,29 @@ ReplaySpec에는 case/version, 비교할 skill/policy/model, 기대값, 실행 �
 
 skill/control change의 변경 경로는 최종 diff manifest와 비교한다. skills 전용 Run이 harness/판정 코드를 수정하면 별도 control-change로 전환해야 하며 그 변경을 같은 게이트가 자동 발행하지 않는다. 발행 commit과 적용 plan revision을 나눠 저장하고 진행 중 Run의 계약을 일괄 변경하지 않는다.
 
+## 첫 구현: 제보 기반 검토 원장
+
+`evolution.Service`는 기존 StateStore/StateTx와 evidence port만 사용한다. 새 executor·dispatcher·활성화 경로는 없다. 첫 source adapter는 저장된 `feedback`이며, 자동 event 승격·후속 Git 이력 수집·Case/Replay/발행은 후속이다. gate Report 안의 일회성 `domain.Finding`과 구분해 영속 조사 기록은 `domain.EvolutionFinding`으로 명명한다.
+
+030 migration의 `findings`는 `(source_kind, source_id)` unique와 source FK, `finding_reviews`는 command ID 및 결과 version unique를 가진다. `proposals`/`proposal_findings`는 다대다와 각 Finding의 검토 당시 version을 보존한다. 아직 사용하지 않는 Case/Replay/Publication 테이블은 만들지 않는다. 원본 feedback을 바꾸어 원인을 꾸미지 않으며, Finding 생성과 inbox의 `triaged` 표시는 같은 tx다. source snapshot은 제보 당시 분류·본문·claimed evidence와 Run/Attempt/input 참조를 보존한다. `triaged`는 조사 대상으로 연결됐다는 뜻이며 결함 확정이 아니다.
+
+관리자 CLI·HTTP는 project owner이면서 등록 operator인 principal에게 다음 명령을 제공한다. worker token은 사용할 수 없다. 공통 `AdminRequest`의 `evolution` payload를 사용하고 다른 command payload를 섞지 않는다.
+
+| 명령 | evolution 필드 | 효과 |
+|---|---|---|
+| `triage-feedback` | `id` = feedback ID | 없으면 candidate Finding 생성, 있으면 기존 Finding 반환 |
+| `review-finding` | `id` = Finding ID, `review` | 기대 version·command ID·사유·가설·증거·심각도·영향 범위로 검토 이력 저장 |
+| `read-finding` | `id` | 최신 원인 판단·원문 출처 조회 |
+| `finding-history` | `id`, 선택 `after_version` | 과거 검토를 결과 version 순서로 최대 5개 반환; `next_version`으로 다음 조회 |
+| `propose-improvement` | `project_id`, `proposal` | Finding ID/version 목록·kind(skill/control)·paths·가설·예상 이득·제안 MaxCalls·사유의 immutable 제안 생성 |
+| `read-proposal` | `id` = Proposal ID | 제안과 출처 version 조회 |
+
+검토 disposition은 `hypothesis`, `confirmed`, `dismissed`다. source의 category를 confirmed cause로 복사하지 않는다. 원인 후보는 skill/model/process/harness/environment/requirements와 각각의 이유를 갖고, confirmed에서는 그중 하나를 명시적으로 선택한다. 이후 새로운 근거로 판단을 바꾸려면 최신 version을 대상으로 새 command를 제출한다. 이전 판단과 증거 참조는 지우지 않는다. 같은 command ID/동일 payload는 원래 receipt를 반환하고 최신 판단을 되돌리지 않으며, 변경 payload·stale version은 거부한다. Finding 갱신과 검토 receipt/event는 같은 tx로 저장한다.
+
+confirmed 검토에는 실제 evidence 저장소에서 hash/size를 검증할 수 있는 ArtifactRef가 필요하다. 파일 I/O는 tx 밖에서 수행하고 저장 tx에서 권한·Finding version을 다시 확인한다. 이는 증거 존재/무결성 검사이며 인과관계의 자동 증명이 아니다. 원인 판단은 인증된 owner/operator의 명시 검토 기록이다. 과거 receipt 조회는 당시 판단을 보여줄 뿐, 파일 유실 뒤 현재 발행 게이트가 유효하다고 보증하지 않는다. 후속 발행은 해당 증거와 관련 사례를 다시 검사해야 한다.
+
+제안은 항상 `proposed`이며 실행·발행·활성화 승인과 다르다. Finding 하나를 여러 제안에 연결할 수 있지만 같은 제안의 중복 ID나 다른 프로젝트 Finding은 거부한다. 현재 version을 묶어 저장하고 이후 Finding 교정이 기존 제안의 근거를 몰래 바꾸지 않게 한다. 승인 단계는 이 버전의 유효성을 다시 확인해야 한다. `MaxCalls`는 제안 비용 상한으로, 실행 예산을 충전하지 않는다. skill 제안은 정규화된 `skills/` 경로만 받으며, 이것만으로 실제 worker 쓰기를 차단했다고 주장하지 않는다. 최종 diff 수락·공식 스킬 개정 승인·상위 비용 귀속은 후속 실행 단계의 필수 조건이다.
+
 ## 8. 구현 Slice·인수
 
 | Slice | 작업 | 완료 |

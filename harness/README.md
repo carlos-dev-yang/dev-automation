@@ -112,3 +112,6 @@ Sync는 기존 완료 goal을 바꾸지 않습니다. 첫 전송은 credential-f
 `submit`의 goal=answer는 등록한 stable ref의 OID를 고정하고 프로젝트 공통 조회 공간을 예약해 같은 커널에서 실행합니다. 별도 분류 모델이나 코드 A/B를 호출하지 않습니다. 준비된 source가 있으면 도중 branch 전진으로 바꾸지 않습니다. `read`의 `resource_type=result`, `run_id`는 완료된 자신의 Run의 답변과 source/ref/OID를 돌려줍니다. 임의 artifact ID로 다른 증거를 읽는 API가 아닙니다.
 
 변경 workflow의 자동 계획과 unsupported/evidence 대기에서의 명시적 재계획은 후속 범위입니다. 현재 이 대기는 status로 확인하고 같은 Run을 cancel할 수 있습니다. 입력 원문·목표·기존 신뢰 snapshot을 새 접수로 대체하지 않습니다.
+
+
+`admin triage-feedback|review-finding|read-finding|finding-history|propose-improvement|read-proposal`은 기존 `--endpoint`, `--request` 경로로 제보 조사와 개선 제안을 관리합니다. JSON은 `{"schema_version":"v2","evolution":{"id":"<feedback-or-finding-id>"}}` 형식이며, 검토/제안에는 각각 `review`/`proposal`이 필요합니다. owner/operator만 검토하고 worker는 제보만 할 수 있습니다. 검토 이력과 제안은 실행·스킬 발행 승인이 아닙니다. 필드와 전이 계약은 [I09](../docs/harness-v2.4-implementation/09-evolution.md)에 있습니다.

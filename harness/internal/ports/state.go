@@ -26,6 +26,16 @@ type StateStore interface {
 	PendingDecision(context.Context, domain.RunID) (domain.Decision, error)
 }
 type StateTx interface {
+	FindEvolutionFinding(context.Context, string, string) (domain.EvolutionFinding, error)
+	ReadEvolutionFinding(context.Context, string) (domain.EvolutionFinding, error)
+	InsertEvolutionFinding(context.Context, domain.EvolutionFinding) error
+	CASEvolutionFinding(context.Context, domain.EvolutionFinding, int64) error
+	ReadFindingReview(context.Context, string, string) (domain.FindingReview, error)
+	FindingReviewPage(context.Context, string, int64) ([]domain.FindingReview, error)
+	InsertFindingReview(context.Context, domain.FindingReview) error
+	FindImprovementProposal(context.Context, string, string) (domain.ImprovementProposal, error)
+	ReadImprovementProposal(context.Context, string) (domain.ImprovementProposal, error)
+	InsertImprovementProposal(context.Context, domain.ImprovementProposal) error
 	ReadReobservationGrant(context.Context, domain.RunID, string, string) (domain.ReobservationGrant, error)
 	ReadSyncRemote(context.Context, string, string) (domain.SyncRemote, error)
 	InsertSyncRemote(context.Context, domain.SyncRemote) error
@@ -38,6 +48,7 @@ type StateTx interface {
 	FindFeedback(context.Context, string, string, string) (domain.FeedbackRecord, error)
 	ReadFeedback(context.Context, string) (domain.FeedbackRecord, error)
 	InsertFeedback(context.Context, string, domain.FeedbackRecord) error
+	MarkFeedbackTriaged(context.Context, string) error
 	ReclaimUnissuedStableReservation(context.Context, domain.WorkspaceID, domain.RunID, int64) error
 	ReadBudgetWait(context.Context, domain.RunID) (domain.BudgetWait, error)
 	PutBudgetWait(context.Context, domain.BudgetWait) error

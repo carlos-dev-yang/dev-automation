@@ -19,7 +19,7 @@
 | P1 / I01~I05·I13 fake | 진행 | 실제 SQLite 접수/claim/CAS·예산·재시작·결정·증거·후처리 |
 | P2 / I03~I07·I13 | 부분 구현 | 프로세스/워크트리/스킬/CLI·HTTP·MCP·실제 provider/머지 capability별 검증 |
 | P3 / I08 | 로컬 daemon 연결·G3 핵심 시나리오 인수 | 실제 Git/SQLite/OS helper의 두 Slice→실패 교정→최종 A/B→로컬 통합/정리; 실제 외부 모델 운영·계획 gate 실패 재계획은 후속 |
-| P4 / I09 | 미착수 | 원인·사례·승인 발행/활성화 |
+| P4 / I09 | 조사/제안 원장 연결 | 실제 SQLite·HTTP의 제보 중복 제거·원인 검토 이력·다대다 제안; Case/Replay·실행/승인 발행은 후속 |
 | P5 / I10 | 미착수 | 동일 접수·질문·결과의 채널 연결 |
 
 ## 검증·설계 교정·리뷰 이력
@@ -28,7 +28,7 @@
 
 ## 다음 작업
 
-다음: P4 원인·사례·개선 승인 원장을 구현하고, P2 원격 sync의 유한 쓰기 재승인·최초 synced/PR/merged goal과 P5 채널 연결을 이어간다. Sync/local integration의 명시적 1회 재관측은 연결했다. 등록 remote·별도 승인/effect·HTTP/daemon 전송 연결은 구현했다. P3 실제 daemon 연결은 단계 커밋/독립 리뷰까지 마쳤다. planning artifact gate 실패 뒤 자동 새 계획 구성은 아직 지원하지 않아 보존 대기/취소로 남긴다. 운영 DB 이전·유료 provider·실제 원격 변경은 별도 운영 인수다. 기존 입력/신뢰 snapshot·ContextAssembler·실행/예산·managed MCP·후처리와 이미 연결한 개발 Run을 다시 작성하지 않는다. 마지막 이력과 git 상태를 함께 확인한다.
+다음: P4 Case·Replay 계약과 개선 실행/승인을 구현하고, P2 원격 sync의 유한 쓰기 재승인·최초 synced/PR/merged goal과 P5 채널 연결을 이어간다. Sync/local integration의 명시적 1회 재관측은 연결했다. 등록 remote·별도 승인/effect·HTTP/daemon 전송 연결은 구현했다. P3 실제 daemon 연결은 단계 커밋/독립 리뷰까지 마쳤다. planning artifact gate 실패 뒤 자동 새 계획 구성은 아직 지원하지 않아 보존 대기/취소로 남긴다. 운영 DB 이전·유료 provider·실제 원격 변경은 별도 운영 인수다. 기존 입력/신뢰 snapshot·ContextAssembler·실행/예산·managed MCP·후처리와 이미 연결한 개발 Run을 다시 작성하지 않는다. 마지막 이력과 git 상태를 함께 확인한다.
 
 ### 준비 완료
 
@@ -1111,3 +1111,13 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - `c3db1d5` 단계 hook 최종 exit 0(app 190.4초/integration 131.3초). 별도 리뷰 P2 수용: 관측 A가 permit을 소비한 뒤 I/O 중 B 승인을 받으면 payload CAS가 달라져 A의 확인 결과가 유실될 수 있었다. 두 effect 모두 실제 SQLite의 I/O 중 승인 반례 Red를 확인했다.
 - 관측 시작 전 observation_active를 저장하고 결과 저장과 함께 해제한다. 진행 중 다음 command는 거부하며 기존 관측 결과가 정상 저장된다. 결과 tx 유실 때 active를 남기고 새 singleton 복구가 관측/기록을 끝내야 해제한다. 읽기 재허용과 종료 불명 관측 덮어쓰기를 구분했다.
 - 영향 승인/관측·기존 결과 tx 유실 integration race 3.4초, lint 통과. I07의 다음 승인 조건을 'permit 소비'에서 '관측 결과 저장 완료'로 교정했다. 현재 P4 미커밋 단위는 지정 경로 stash로 보존했으며 이 교정 커밋 후 복원한다.
+
+
+### P4-A: 제보 기반 원인 검토·개선 제안 원장
+
+- `cfe3e3b` 독립 리뷰는 관측 경합 교정 확인·새 핵심 결함 없음. 저장해 두었던 P4 작업을 충돌 없이 복원하고 임시 stash를 제거했다.
+- evolution API/타입 부재 Red→기존 실제 SQLite/evidencefs Green. source unique로 feedback을 candidate Finding에 연결하고 같은 tx에서 inbox triaged 상태를 기록한다. 제보 category/claimed evidence를 확정 원인으로 승격하지 않는다. 가설·owner 검토·version·증거·사유와 이후 판단 교정을 별도로 저장한다.
+- 실제 증거 유실/빈 증거의 confirmed 거부, 결과 receipt tx 실패의 전체 rollback, stale/같은 ID 다른 payload 거부, 이후 재검토 뒤 과거 command replay의 원래 receipt 반환을 확인했다. 원래 Run/Attempt/effect/예산은 바꾸지 않는다. 증거 존재 검사가 원인의 자동 증명이라고 표현하지 않았다.
+- Proposal은 같은 프로젝트의 Finding ID/version 다대다를 묶고 immutable proposed 상태만 생성한다. skill 제안의 harness 경로·중복 Finding·틀린 version·타 owner를 거부한다. 제안 비용은 예산 승인/새 worker 권한이 아니다. 현재 Case/Replay/발행 빈 테이블이나 성공 stub은 추가하지 않았다.
+- 공개 DTO/history API 부재 Red→기존 관리자 HTTP·CLI 경로 연결. worker와 타 프로젝트 소유자는 검토 불가, 읽기 요청의 검토 payload 혼합 거부. 실제 httptest HTTP→SQL/Efs에서 제보→확정→제안→원인/이력 조회를 확인했다. history는 version cursor/5개 page로 제한한다.
+- 영향 Evolution/Feedback/Admin race 3.3초·lint 통과. evolution package도 직접 SQL/adapter 접근 금지 대상에 포함하고 실제 SQL 우회 반례를 guardrail 스크립트로 차단했다. I09/CLI 설명을 실제 지원과 미구현 경계로 정리했다. 단계 hook/독립 리뷰 후 Case 정제와 관련 사례 선택을 이어간다.

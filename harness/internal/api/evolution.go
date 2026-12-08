@@ -1,0 +1,53 @@
+package api
+
+import (
+	"context"
+	"strings"
+
+	"github.com/carlos-dev-yang/dev-automation/harness/internal/domain"
+)
+
+// EvolutionRequest binds its ID to the explicit action (feedback, finding or
+// proposal). Review and proposal payloads cannot be smuggled into a read action.
+type EvolutionRequest struct {
+	AfterVersion int64                              `json:"after_version,omitempty"`
+	ID           string                             `json:"id,omitempty"`
+	ProjectID    string                             `json:"project_id,omitempty"`
+	Review       *domain.FindingReviewCommand       `json:"review,omitempty"`
+	Proposal     *domain.ImprovementProposalCommand `json:"proposal,omitempty"`
+}
+
+func (s *Service) evolutionAdmin(ctx context.Context, action string, r *EvolutionRequest, actor string) (any, error) {
+	if r == nil {
+		return nil, domain.ErrInvalidRequest
+	}
+	if action != "finding-history" && r.AfterVersion != 0 {
+		return nil, domain.ErrInvalidRequest
+	}
+	if action == "propose-improvement" {
+		if r.ID != "" || r.Review != nil || r.Proposal == nil || strings.TrimSpace(r.ProjectID) == "" {
+			return nil, domain.ErrInvalidRequest
+		}
+		return s.kernel.ProposeImprovement(ctx, actor, r.ProjectID, *r.Proposal)
+	}
+	if strings.TrimSpace(r.ID) == "" || len(r.ID) > 256 || r.ProjectID != "" || r.Proposal != nil || (action != "review-finding" && r.Review != nil) {
+		return nil, domain.ErrInvalidRequest
+	}
+	switch action {
+	case "finding-history":
+		return s.kernel.ReadFindingHistory(ctx, actor, r.ID, r.AfterVersion)
+	case "triage-feedback":
+		return s.kernel.TriageFeedback(ctx, actor, r.ID)
+	case "read-finding":
+		return s.kernel.ReadEvolutionFinding(ctx, actor, r.ID)
+	case "read-proposal":
+		return s.kernel.ReadImprovementProposal(ctx, actor, r.ID)
+	case "review-finding":
+		if r.Review == nil {
+			return nil, domain.ErrInvalidRequest
+		}
+		return s.kernel.ReviewEvolutionFinding(ctx, actor, r.ID, *r.Review)
+	default:
+		return nil, domain.ErrUnsupported
+	}
+}

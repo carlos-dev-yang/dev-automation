@@ -102,7 +102,7 @@ linters:
             - pkg: "github.com/carlos-dev-yang/dev-automation/harness/internal/adapters"
               desc: "Domain must not import adapters"
         core-boundary:
-          files: ["**/internal/kernel/**/*.go", "**/internal/kernel/*.go", "**/internal/ports/**/*.go", "**/internal/ports/*.go", "**/internal/workflow/**/*.go", "**/internal/workflow/*.go"]
+          files: ["**/internal/kernel/**/*.go", "**/internal/kernel/*.go", "**/internal/evolution/**/*.go", "**/internal/evolution/*.go", "**/internal/ports/**/*.go", "**/internal/ports/*.go", "**/internal/workflow/**/*.go", "**/internal/workflow/*.go"]
           deny:
             - pkg: "database/sql"
               desc: "Core uses StateTx, never concrete SQL"

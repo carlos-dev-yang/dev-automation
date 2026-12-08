@@ -28,3 +28,20 @@ func (t *transaction) InsertFeedback(ctx context.Context, source string, r domai
 	_, err = t.tx.ExecContext(ctx, "INSERT INTO feedback(id,project_id,source_key,command_id,record_json) VALUES(?,?,?,?,?)", r.ID, r.ProjectID, source, r.CommandID, string(raw))
 	return mapError(err)
 }
+
+func (t *transaction) MarkFeedbackTriaged(ctx context.Context, id string) error {
+	r, err := t.ReadFeedback(ctx, id)
+	if err != nil {
+		return err
+	}
+	if r.Status != "untriaged" {
+		return domain.ErrConflict
+	}
+	r.Status = "triaged"
+	raw, err := domain.EncodeStrict(r)
+	if err != nil {
+		return err
+	}
+	result, err := t.tx.ExecContext(ctx, "UPDATE feedback SET record_json=? WHERE id=?", string(raw), id)
+	return changed(result, err)
+}
