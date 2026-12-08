@@ -176,3 +176,65 @@ func TestSyncRejectsConfiguredRemoteNamedAsEndpoint(t *testing.T) {
 		t.Fatal("registered endpoint redirected to another repository", refs)
 	}
 }
+
+func TestSyncReconciliationRetiresOwnedCommandBeforeAcceptingRemoteTip(t *testing.T) {
+	c, repo, remote, manager, command := syncFixture(t)
+	ctx := context.Background()
+	oid := command("rev-parse", "HEAD")
+	ref := "refs/heads/codex/run-one"
+	if _, err := c.PushCommit(ctx, "initial-remote", repo, remote, ref, oid); err != nil {
+		t.Fatal(err)
+	}
+	snapshot, err := c.Snapshot(ctx, repo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	record := domain.SyncRecord{RunID: "run-one", EffectID: "git_sync:run-one", Actor: "owner", TargetRef: ref,
+		Command: domain.SyncCommand{CommandID: "one", RemoteID: "origin", ExpectedRunVersion: 1, CandidateOID: oid, Reason: "approve"},
+		Project: domain.Project{ID: "p", RepoPath: snapshot.Path, CommonDir: snapshot.CommonDir, Owner: "owner", StableRef: "refs/heads/main"},
+		Remote:  domain.SyncRemote{Owner: "owner", PolicyVersion: "sync-v1", Registration: domain.SyncRemoteRegistration{ID: "origin", ProjectID: "p", Endpoint: remote, StableRef: "refs/heads/main"}}}
+	// The original remote write is visible while the same owned operation still
+	// has a live local client. A remote read alone cannot prove local retirement.
+	started, err := manager.Start(ctx, process.Spec{OperationKey: string(record.EffectID), Executable: "/bin/sleep", Args: []string{"10"}, CWD: repo, Timeout: 10 * time.Second, MaxOutputBytes: 1024})
+	if err != nil || started.Outcome != "started" {
+		t.Fatal(started, err)
+	}
+	defer manager.Stop(ctx, started.Handle, 10*time.Millisecond)
+	blocked := &unsettledSyncRunner{Runner: process.NewCommandRunner(manager)}
+	blockedClient, err := gitadapter.New("/usr/bin/git", blocked)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := blockedClient.ObserveSync(ctx, record); !errors.Is(err, domain.ErrEvidenceUnavailable) || blocked.remoteReads != 0 {
+		t.Fatal("unsettled local execution still accepted remote proof", err, blocked.remoteReads)
+	}
+	recovering, err := gitadapter.New("/usr/bin/git", process.NewCommandRunner(manager))
+	if err != nil {
+		t.Fatal(err)
+	}
+	observed, err := recovering.ObserveSync(ctx, record)
+	if err != nil || !observed.Exists || observed.OID != oid {
+		t.Fatal(observed, err)
+	}
+	if err := manager.ObserveOperationAbsent(ctx, string(record.EffectID)); err != nil {
+		t.Fatal("remote match accepted with live/unretired local command", err)
+	}
+	if _, err := recovering.ObserveSync(ctx, record); err != nil {
+		t.Fatal("retired command reconciliation not idempotent", err)
+	}
+}
+
+type unsettledSyncRunner struct {
+	gitadapter.Runner
+	remoteReads int
+}
+
+func (r *unsettledSyncRunner) Run(ctx context.Context, spec process.Spec) (process.Output, error) {
+	if slices.Contains(spec.Args, "ls-remote") {
+		r.remoteReads++
+	}
+	return r.Runner.Run(ctx, spec)
+}
+func (*unsettledSyncRunner) ReconcileCommand(context.Context, string) error {
+	return domain.ErrEvidenceUnavailable
+}

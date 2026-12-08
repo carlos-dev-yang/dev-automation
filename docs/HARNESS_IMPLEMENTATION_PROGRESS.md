@@ -1068,10 +1068,18 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - `b733865` 독립 리뷰 P1 수용: endpoint와 같은 이름의 configured remote가 url/pushurl을 바꿀 수 있었다. 실제 임시 bare에서 잘못된 저장소로 전송 성공하는 Red를 확인하고 push/관측 공통 preflight에서 같은 이름 충돌을 거부했다. domain endpoint 검증을 등록/transport 공통으로 사용한다.
 - Sync+기존 local integration 영향 race 7.4초, 실제 Git Sync race 5.6초, lint 통과. 029 migration은 project별 불변 remote 등록만 추가하며 큐/실행 상태 머신을 만들지 않는다. integration의 원격 전송은 port fixture이고 Git transport는 별도 실제 bare 테스트다. I07에 첫 Run당 1회/후속 권한·credential·goal·PR 경계를 명시했다. 공개 API/daemon 연결은 다음 단위다.
 
-### P2 remote-C: 公開 control와 실제 daemon→bare remote 전송
+### P2 remote-C: 공개 control와 실제 daemon→bare remote 전송
 
 - `b733865..697cfd8` 별도 리뷰는 endpoint alias P1 해결·새 핵심 결함 없음. 단계 hook 최종 exit 0(Git 20.1초/integration 33.8초)을 확인했다.
 - AdminRequest/ControlRequest 필드 부재 Red→같은 API/HTTP·CLI control·daemon RunDriver에 연결했다. `register-sync-remote`, `sync`, `sync_status`, `cancel_sync`는 기존 owner/operator/worker 경계와 서로 다른 command payload 검증을 사용한다. 새 실행 루프/큐는 없다.
 - 실제 HTTP/SQLite/OS helper 최종 검증→worktree 회수→등록/전송 승인→임시 bare Git의 exact 후보 전송 11.3초 Green. 승인 뒤 local Run branch에 unreviewed commit을 추가해도 원래 OID만 전송되고 stable/사용자 checkout/그 이후 branch tip은 불변이다. 중복 승인에 requested/executing/succeeded event 각 1회와 원래 goal/version 보존을 확인했다.
 - API worker/외부 actor·다른 command 혼합·질문 payload 거부, pending 취소, cleanup complete 뒤 unknown polling의 무재발송/무반복 관측을 실제 SQLite로 확인했다. 이 영향 integration race 2.7초 통과. Admin payload 단일성 검사를 helper로 분리해 lint 복잡도 기준을 유지했고 관련 Admin 회귀도 검사한다.
 - I07/CLI 안내를 연결 범위로 갱신했다. 단계 hook 후 이 원격 전송 연결 묶음의 전체 phase 검사와 독립 리뷰를 한 번 수행한다. 실제 외부 서버 push·credential·PR/보호 규칙/처음부터 synced goal은 아직 미인수다.
+
+
+### P2 remote-D: 관리 프로세스 회수와 독립 관측 예산
+
+- `7d8176e` 단계 hook 최종 exit 0(app 167.0초/integration 119.2초). phase 전체 검증 전 셀프 검토에서 원격 exact tip만 확인하면 로컬 관리 subprocess가 남아도 Sync가 성공하는 반례를 실제 sleep 프로세스로 Red 재현했다. CommandRunner의 기존 소유 PID/birth/group 종료·capture 제거를 유한 ReconcileCommand로 연결하고 회수 실패 시 관측/성공을 막았다. 손상된 capture는 부재로 오인하거나 삭제하지 않는다. 같은 경계를 local integration에도 적용해 실제 반례 Red→Green을 확인했다.
+- 별도 리뷰 `697cfd8..7d8176e` P2 수용: 후처리 manifest 유실로 RunDriver가 오류를 반환하면 dispatcher의 recovering 상태가 유지되어 원격 재조회가 반복됐다. 실제 SQLite에서 3회 반복 관측 Red 확인. Sync/local integration 각각 관측 전 effect에 driver 수명별 observation_session을 원자 기록하여, 후처리 오류·관측 결과 tx 실패와 읽기 기회 소진을 분리했다. 새로운 daemon 수명은 재관측할 수 있으며 쓰기 권한·원래 Run/goal은 바꾸지 않는다.
+- 관리 process/Git 영향 race(3.1초/1.8초), 확장 local/Git race 7.3초, Sync 상태 integration race 6.1초 및 local/독립 관측 race 4.5초·관측 결과 tx 유실 추가 반례 통과. lint 통과. 원격/로컬 쓰기를 반복하거나 다른 process를 임의 제거하는 복구를 만들지 않았다. I07에 회수와 관측 예산을 명확화했다.
+- 이 교정 커밋 이후 phase 전체 검사와 읽기 전용 리뷰를 수행한다. 원래 planned 범위의 최초 synced/PR/merged goal 및 P4/P5는 여전히 다음 구현이다.

@@ -3,6 +3,7 @@ package process
 import (
 	"context"
 	"errors"
+	"os"
 	"time"
 
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/lifecycle"
@@ -35,4 +36,23 @@ func (r *CommandRunner) Run(ctx context.Context, spec Spec) (Output, error) {
 		return output, &ExecutionError{Handle: handle, Cause: errors.Join(runErr, err)}
 	}
 	return output, runErr
+}
+
+// ReconcileCommand retires only the named owned management operation. It never
+// starts a process or infers non-execution from a missing marker. Remote effects
+// still require independent read-only observation after local quiescence.
+func (r *CommandRunner) ReconcileCommand(ctx context.Context, key string) error {
+	work, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	handle, err := r.manager.Lookup(work, key)
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return r.manager.ObserveOperationAbsent(work, key)
+		}
+		return err
+	}
+	if _, err := r.manager.Stop(work, handle, 100*time.Millisecond); err != nil {
+		return err
+	}
+	return r.manager.RemoveOperation(work, key, handle)
 }

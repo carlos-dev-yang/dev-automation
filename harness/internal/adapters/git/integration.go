@@ -69,6 +69,9 @@ func (c *Client) integrationProject(ctx context.Context, r domain.LocalIntegrati
 	return c.directRef(ctx, root, r.Command.StableRef)
 }
 func (c *Client) IntegrateLocal(ctx context.Context, r domain.LocalIntegration) (string, error) {
+	if _, ok := c.runner.(commandReconciler); !ok {
+		return "", &domain.LocalIntegrationNotSent{Cause: domain.ErrUnsupported}
+	}
 	if err := c.integrationProject(ctx, r); err != nil {
 		return "", &domain.LocalIntegrationNotSent{Cause: err}
 	}
@@ -82,6 +85,13 @@ func (c *Client) IntegrateLocal(ctx context.Context, r domain.LocalIntegration) 
 }
 func (c *Client) ObserveLocalIntegration(ctx context.Context, r domain.LocalIntegration) (string, error) {
 	if err := c.integrationProject(ctx, r); err != nil {
+		return "", err
+	}
+	reconciler, ok := c.runner.(commandReconciler)
+	if !ok {
+		return "", domain.ErrUnsupported
+	}
+	if err := reconciler.ReconcileCommand(ctx, string(r.EffectID)); err != nil {
 		return "", err
 	}
 	return c.ResolveCommit(ctx, r.Project.RepoPath, r.Command.StableRef)

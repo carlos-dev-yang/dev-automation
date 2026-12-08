@@ -75,3 +75,44 @@ func TestManagementCommandPreservesUncertainExistingProcess(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestManagementReconciliationPreservesDamagedCapture(t *testing.T) {
+	root := t.TempDir()
+	manager, err := process.Open(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer manager.Close()
+	ctx := context.Background()
+	spec := process.Spec{OperationKey: "damaged-owned", Executable: filepath.Join(root, "missing"), CWD: root, Timeout: time.Second, MaxOutputBytes: 1024}
+	started, err := manager.Start(ctx, spec)
+	if err == nil || started.Outcome != "not_started" || started.Handle.ID == "" {
+		t.Fatal(started, err)
+	}
+	path := filepath.Join(root, started.Handle.ID, "state.json")
+	original, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte("damaged record"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	runner := process.NewCommandRunner(manager)
+	if err := runner.ReconcileCommand(ctx, spec.OperationKey); err == nil {
+		t.Fatal("damaged record treated as absent")
+	}
+	if _, err := os.Stat(path); err != nil {
+		t.Fatal("unproven capture removed", err)
+	}
+	if err := os.WriteFile(path, original, 0600); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if err := runner.ReconcileCommand(ctx, spec.OperationKey); err != nil {
+			t.Fatal("known unstarted/retired operation not reconciled", err)
+		}
+	}
+	if err := manager.ObserveOperationAbsent(ctx, spec.OperationKey); err != nil {
+		t.Fatal("known unstarted capture remains", err)
+	}
+}

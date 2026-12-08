@@ -17,6 +17,10 @@ import (
 type Runner interface {
 	Run(context.Context, process.Spec) (process.Output, error)
 }
+
+type commandReconciler interface {
+	ReconcileCommand(context.Context, string) error
+}
 type Client struct {
 	executable string
 	runner     Runner

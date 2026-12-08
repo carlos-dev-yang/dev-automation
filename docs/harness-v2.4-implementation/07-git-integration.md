@@ -69,6 +69,10 @@ pending -> cancelled (발송 전 취소)
 
 pending의 발송 전 final 후보/증거를 재확인하고 소유자 승인과 불변 등록값·version을 같은 claim tx에서 대조한다. 증거/검증 유실은 failed로 고정해 polling 반복을 막는다. 취소는 pending에만 가능하다. executing/unknown은 재시작 복구에서 읽기만 수행하고 exact tip 확인 시 succeeded, 부재/다른 tip/관측 실패는 unknown으로 남긴다. 정리가 먼저 완료되어도 dispatcher가 미해결 Sync를 찾는다. 전송 결과의 DB 기록 유실도 같은 effect로 재관측한다.
 
+재관측의 원격 동작은 읽기만 하지만, 그 전에 같은 effect operation key의 로컬 Git 프로세스를 회수해야 한다. `CommandRunner.ReconcileCommand`는 소유 PID/birth/group을 확인한 유한 종료와 기존 capture 제거를 재사용한다. 이미 부재한 capture와 state 파일만 손상된 capture를 구분하고, 종료/flush/소유 증거가 없으면 보존하며 unknown을 유지한다. 원격 tip 일치가 로컬 프로세스 종료를 대신하지 않는다. Git Sync 및 local integration 포트는 이 회수 capability가 조립된 runner를 사용한다. 프로세스를 재시작하거나 원격 쓰기를 다시 보내는 복구가 아니다.
+
+같은 daemon의 후처리 오류가 관리 effect 관측까지 반복시키지 않도록 Sync/local integration 각 driver는 수명별 observation session을 가진다. executing/unknown을 관측하기 **전** 같은 effect payload와 event에 해당 session의 관측 기회를 기록한다. 후속 cleanup 오류나 관측 결과 tx 유실이 있어도 그 driver 수명 안에서는 다시 발급하지 않는다. 이는 조회 예산이며 실행권·별도 큐가 아니다. 재시작으로 새 driver가 조립되면 한 번 더 관측할 수 있다. 별도 명시 재관측 명령 도입 전에는 관측 불명/한도 소진을 성공으로 바꾸지 않는다.
+
 첫 단위의 발송 기회는 Run당 1회이며 failed/unknown에 대한 새 command 덮어쓰기·자동 재전송은 제공하지 않는다. 원격 이력만 포함한 경우의 관계 분석, 유한 재승인/명시 재관측, 최초 접수부터 synced/pr_ready/merged goal, 제공자 credential·PR 정책은 후속 인수다.
 
 공개 경로는 `admin register-sync-remote`의 `sync_remote`와 `run sync`의 `sync` payload, `run sync_status`, current Run `version`을 받는 `run cancel_sync`다. 공통 API/HTTP 인증을 사용하고 worker token에는 모두 닫는다. CLI는 같은 HTTP control을 사용한다. daemon은 같은 RunDriver/dispatcher에 SyncDriver를 조립한다. 후처리 complete와 Sync unsettled를 따로 계산해 unknown이 매 polling마다 새로운 복구로 취급되지 않게 한다. 실제 daemon/HTTP/SQLite/OS helper→임시 bare Git의 전송 인수는 네트워크 인증이나 서버 보호 인수를 대신하지 않는다.

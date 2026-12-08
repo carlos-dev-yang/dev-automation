@@ -10,12 +10,17 @@ import (
 	"testing"
 	"time"
 
+	gitadapter "github.com/carlos-dev-yang/dev-automation/harness/internal/adapters/git"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/adapters/process"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/domain"
 )
 
 func TestLocalIntegrationUsesExactCandidateAndExpectedBase(t *testing.T) {
-	client, repo, manager := gitFixture(t)
+	_, repo, manager := gitFixture(t)
+	client, err := gitadapter.New("/usr/bin/git", process.NewCommandRunner(manager))
+	if err != nil {
+		t.Fatal(err)
+	}
 	ctx := context.Background()
 	command := func(args ...string) {
 		t.Helper()
@@ -89,5 +94,33 @@ func TestLocalIntegrationUsesExactCandidateAndExpectedBase(t *testing.T) {
 	command("symbolic-ref", "refs/heads/alias", "refs/heads/main")
 	if err := client.FastForwardRef(ctx, "alias", repo, "refs/heads/alias", candidate, current); !errors.Is(err, domain.ErrConflict) {
 		t.Fatal("symbolic alias accepted", err)
+	}
+}
+
+func TestLocalIntegrationObservationRetiresOwnedCommand(t *testing.T) {
+	_, repo, manager := gitFixture(t)
+	client, err := gitadapter.New("/usr/bin/git", process.NewCommandRunner(manager))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	snapshot, err := client.Snapshot(ctx, repo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	record := domain.LocalIntegration{EffectID: "local_integrate:run-test", PolicyVersion: "local-ff-v1",
+		Project: domain.Project{RepoPath: snapshot.Path, CommonDir: snapshot.CommonDir, StableRef: "refs/heads/main"},
+		Command: domain.LocalIntegrationCommand{CommandID: "one", ExpectedRunVersion: 1, StableRef: "refs/heads/main", ExpectedStableOID: snapshot.OID, CandidateOID: snapshot.OID, Reason: "approve"}}
+	started, err := manager.Start(ctx, process.Spec{OperationKey: string(record.EffectID), Executable: "/bin/sleep", Args: []string{"10"}, CWD: repo, Timeout: 10 * time.Second, MaxOutputBytes: 1024})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer manager.Stop(ctx, started.Handle, 10*time.Millisecond)
+	observed, err := client.ObserveLocalIntegration(ctx, record)
+	if err != nil || observed != snapshot.OID {
+		t.Fatal(observed, err)
+	}
+	if err := manager.ObserveOperationAbsent(ctx, string(record.EffectID)); err != nil {
+		t.Fatal("ref match accepted with live/unretired local command", err)
 	}
 }

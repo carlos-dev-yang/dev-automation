@@ -2,6 +2,7 @@ package kernel
 
 import (
 	"context"
+	"crypto/rand"
 	"errors"
 	"reflect"
 	"time"
@@ -12,11 +13,14 @@ import (
 )
 
 type SyncDriver struct {
-	service *Service
-	git     ports.GitSync
+	service            *Service
+	git                ports.GitSync
+	observationSession string
 }
 
-func NewSyncDriver(s *Service, git ports.GitSync) *SyncDriver { return &SyncDriver{s, git} }
+func NewSyncDriver(s *Service, git ports.GitSync) *SyncDriver {
+	return &SyncDriver{s, git, rand.Text()}
+}
 
 // Advance has one dispatch opportunity. Unknown/executing effects are only read
 // during singleton recovery, never automatically replayed by ordinary polling.
@@ -40,6 +44,15 @@ func (d *SyncDriver) Advance(ctx context.Context, id domain.RunID, recovering bo
 	}
 	if d.git == nil {
 		return domain.ErrUnsupported
+	}
+	if !pending {
+		if r.ObservationSession == d.observationSession {
+			return nil
+		}
+		e, r, err = d.claimObservation(ctx, e, r)
+		if err != nil {
+			return err
+		}
 	}
 	if pending {
 		if err := d.validate(ctx, r); err != nil {
@@ -80,6 +93,32 @@ func (d *SyncDriver) Advance(ctx context.Context, id domain.RunID, recovering bo
 		return recordErr // an ambiguous observation is a wait, not a retry loop
 	}
 	return errors.Join(err, recordErr)
+}
+
+// The durable marker precedes external observation. A later finalization error
+// or failed result transaction must not repeat network work in this lifetime.
+// This is a read budget, not another source of execution authority.
+func (d *SyncDriver) claimObservation(ctx context.Context, e domain.Effect, r domain.SyncRecord) (domain.Effect, domain.SyncRecord, error) {
+	err := d.service.store.Transact(ctx, func(tx ports.StateTx) error {
+		current, stored, err := readSync(ctx, tx, r.RunID)
+		if err != nil {
+			return err
+		}
+		if stored.State != e.State || stored.Payload != e.Payload || current.ObservationSession == d.observationSession {
+			return domain.ErrConflict
+		}
+		r.ObservationSession = d.observationSession
+		raw, err := domain.EncodeStrict(r)
+		if err != nil {
+			return err
+		}
+		e.Payload = string(raw)
+		if err := tx.WriteManagedEffect(ctx, e, e.State); err != nil {
+			return err
+		}
+		return tx.AppendEvent(ctx, domain.Event{RunID: r.RunID, Kind: "sync.observation_requested", EntityID: string(e.ID), Payload: string(raw), CreatedAt: d.service.now().UTC().UnixMilli()})
+	})
+	return e, r, err
 }
 func (d *SyncDriver) validate(ctx context.Context, r domain.SyncRecord) error {
 	accepted, err := d.service.ReadValidatedResult(ctx, r.RunID, r.Actor)

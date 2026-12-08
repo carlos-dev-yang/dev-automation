@@ -2,6 +2,7 @@ package kernel
 
 import (
 	"context"
+	"crypto/rand"
 	"errors"
 	"reflect"
 	"time"
@@ -12,12 +13,13 @@ import (
 )
 
 type LocalIntegrationDriver struct {
-	service *Service
-	local   ports.LocalIntegrator
+	service            *Service
+	local              ports.LocalIntegrator
+	observationSession string
 }
 
 func NewLocalIntegrationDriver(s *Service, local ports.LocalIntegrator) *LocalIntegrationDriver {
-	return &LocalIntegrationDriver{s, local}
+	return &LocalIntegrationDriver{s, local, rand.Text()}
 }
 
 // Advance observes the durable intent during recovery; it never repeats a ref update whose
@@ -45,6 +47,15 @@ func (d *LocalIntegrationDriver) Advance(ctx context.Context, id domain.RunID, r
 	}
 	if d.local == nil {
 		return domain.ErrUnsupported
+	}
+	if !pending {
+		if record.ObservationSession == d.observationSession {
+			return nil
+		}
+		effect, record, err = d.claimObservation(ctx, effect, record)
+		if err != nil {
+			return err
+		}
 	}
 	accepted, err := d.service.ReadValidatedResult(ctx, id, record.Actor)
 	if err != nil {
@@ -85,6 +96,29 @@ func (d *LocalIntegrationDriver) Advance(ctx context.Context, id domain.RunID, r
 		return recordErr
 	} // A recorded unknown observation is a wait, not a retry loop.
 	return errors.Join(err, recordErr)
+}
+
+func (d *LocalIntegrationDriver) claimObservation(ctx context.Context, e domain.Effect, r domain.LocalIntegration) (domain.Effect, domain.LocalIntegration, error) {
+	err := d.service.store.Transact(ctx, func(tx ports.StateTx) error {
+		current, stored, err := readLocalIntegration(ctx, tx, r.RunID)
+		if err != nil {
+			return err
+		}
+		if stored.State != e.State || stored.Payload != e.Payload || current.ObservationSession == d.observationSession {
+			return domain.ErrConflict
+		}
+		r.ObservationSession = d.observationSession
+		raw, err := domain.EncodeStrict(r)
+		if err != nil {
+			return err
+		}
+		e.Payload = string(raw)
+		if err := tx.WriteManagedEffect(ctx, e, e.State); err != nil {
+			return err
+		}
+		return tx.AppendEvent(ctx, domain.Event{RunID: r.RunID, Kind: "integration.local_observation_requested", EntityID: string(e.ID), Payload: string(raw), CreatedAt: d.service.now().UTC().UnixMilli()})
+	})
+	return e, r, err
 }
 func (d *LocalIntegrationDriver) claim(ctx context.Context, e domain.Effect, r domain.LocalIntegration) (domain.Effect, domain.LocalIntegration, error) {
 	err := d.service.store.Transact(ctx, func(tx ports.StateTx) error {

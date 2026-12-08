@@ -310,3 +310,31 @@ func TestLocalIntegrationPreflightRejectionIsNotAnUnknownWrite(t *testing.T) {
 		t.Fatal("preflight failed action retried", err, adapter)
 	}
 }
+
+func TestLocalIntegrationRecoveryDoesNotRepeatWhenFinalizationFails(t *testing.T) {
+	state, fs, svc, run, oid := validatedIntegrationRun(t)
+	ctx := context.Background()
+	command := domain.LocalIntegrationCommand{CommandID: "observe-once", ExpectedRunVersion: run.Version, StableRef: "refs/heads/main", ExpectedStableOID: strings.Repeat("b", 40), CandidateOID: oid, Reason: "explicit approval"}
+	if _, err := svc.RequestLocalIntegration(ctx, run.ID, "owner", command); err != nil {
+		t.Fatal(err)
+	}
+	adapter := &localIntegrator{fail: true}
+	if err := kernel.NewLocalIntegrationDriver(svc, adapter).Advance(ctx, run.ID, false); err == nil {
+		t.Fatal("lost response hidden")
+	}
+	final, err := state.ReadFinalization(ctx, run.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	broken := testService(state, kernel.WithEvidence(rejectCleanupEvidence{EvidenceStore: fs, id: final.Manifest.ID}))
+	adapter.oid = command.ExpectedStableOID
+	driver := kernel.NewRunDriver(broken, kernel.RunDrivers{Integration: kernel.NewLocalIntegrationDriver(broken, adapter), Finalization: kernel.NewFinalizationDriver(broken, nil)})
+	for range 3 {
+		if _, err := driver.Advance(ctx, run.ID, true); !errors.Is(err, domain.ErrEvidenceUnavailable) {
+			t.Fatal("fixture did not block finalization", err)
+		}
+	}
+	if adapter.observations != 1 || adapter.calls != 1 {
+		t.Fatal("finalization failure repeated local observation", adapter)
+	}
+}

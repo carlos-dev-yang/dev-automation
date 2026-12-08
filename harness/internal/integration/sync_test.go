@@ -309,3 +309,71 @@ func TestSyncUnknownDoesNotResetCompletedCleanupCoordinator(t *testing.T) {
 		}
 	}
 }
+
+func TestSyncRecoveryObservationIsBoundedEvenWhenFinalizationFails(t *testing.T) {
+	state, fs, _, run, oid := validatedIntegrationRun(t)
+	ctx := context.Background()
+	adapter := &syncAdapter{fail: true}
+	svc := testService(state, kernel.WithEvidence(fs), kernel.WithOperators([]string{"owner"}), kernel.WithSyncRemoteInspector(adapter))
+	if _, err := svc.RegisterSyncRemote(ctx, "owner", domain.SyncRemoteRegistration{ID: "origin", ProjectID: "p", Endpoint: "https://example.invalid/repo", StableRef: "refs/heads/main"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.RequestSync(ctx, run.ID, "owner", domain.SyncCommand{CommandID: "once", ExpectedRunVersion: run.Version, RemoteID: "origin", CandidateOID: oid, Reason: "approve"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := kernel.NewSyncDriver(svc, adapter).Advance(ctx, run.ID, false); err == nil {
+		t.Fatal("reply loss hidden")
+	}
+	final, err := state.ReadFinalization(ctx, run.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	broken := testService(state, kernel.WithEvidence(rejectCleanupEvidence{EvidenceStore: fs, id: final.Manifest.ID}))
+	adapter.observed = domain.RemoteRefObservation{}
+	driver := kernel.NewRunDriver(broken, kernel.RunDrivers{Sync: kernel.NewSyncDriver(broken, adapter), Finalization: kernel.NewFinalizationDriver(broken, nil)})
+	for range 3 {
+		if _, err := driver.Advance(ctx, run.ID, true); !errors.Is(err, domain.ErrEvidenceUnavailable) {
+			t.Fatal("fixture did not block finalization", err)
+		}
+	}
+	if adapter.observations != 1 || adapter.calls != 1 {
+		t.Fatal("finalization failure repeated independent remote observation", adapter)
+	}
+	// A fresh daemon/driver may re-observe once after external state changes.
+	if err := kernel.NewSyncDriver(svc, adapter).Advance(ctx, run.ID, true); err != nil || adapter.observations != 2 {
+		t.Fatal("new recovery lifetime lost observation opportunity", err, adapter)
+	}
+}
+
+func TestSyncObservationRecordFailureCannotRepeatTheRead(t *testing.T) {
+	state, fs, _, run, oid := validatedIntegrationRun(t)
+	ctx := context.Background()
+	adapter := &syncAdapter{fail: true}
+	svc := testService(state, kernel.WithEvidence(fs), kernel.WithOperators([]string{"owner"}), kernel.WithSyncRemoteInspector(adapter))
+	if _, err := svc.RegisterSyncRemote(ctx, "owner", domain.SyncRemoteRegistration{ID: "origin", ProjectID: "p", Endpoint: "https://example.invalid/repo", StableRef: "refs/heads/main"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.RequestSync(ctx, run.ID, "owner", domain.SyncCommand{CommandID: "once", ExpectedRunVersion: run.Version, RemoteID: "origin", CandidateOID: oid, Reason: "approve"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := kernel.NewSyncDriver(svc, adapter).Advance(ctx, run.ID, false); err == nil {
+		t.Fatal("lost reply hidden")
+	}
+	failing := testService(&rejectSyncRecord{StateStore: state}, kernel.WithEvidence(fs))
+	driver := kernel.NewSyncDriver(failing, adapter)
+	if err := driver.Advance(ctx, run.ID, true); err == nil {
+		t.Fatal("observation record failure hidden")
+	}
+	for range 2 {
+		if err := driver.Advance(ctx, run.ID, true); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := svc.ReadSync(ctx, run.ID, "owner")
+	if err != nil || got.Status != "unknown" || got.ObservationSession == "" || adapter.observations != 1 || adapter.calls != 1 {
+		t.Fatal("result transaction failure repeated observation", got, err, adapter)
+	}
+	if err := kernel.NewSyncDriver(svc, adapter).Advance(ctx, run.ID, true); err != nil || adapter.observations != 2 {
+		t.Fatal("new lifetime could not recover lost record", err, adapter)
+	}
+}
