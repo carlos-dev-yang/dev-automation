@@ -37,23 +37,25 @@ import (
 )
 
 type daemonRuntime struct {
-	reception        *channels.ReceptionDriver
-	receptionJoined  <-chan struct{}
-	integration      *kernel.LocalIntegrationDriver
-	executor         *localexec.Executor
-	httpJoined       <-chan struct{}
-	lifetime         context.Context
-	endLifetime      context.CancelFunc
-	config           RuntimeConfig
-	log              *slog.Logger
-	closers          []io.Closer
-	store            *sqlite.Store
-	checks           *kernel.CheckDriver
-	execution        *kernel.ExecutionDriver
-	finalization     *kernel.FinalizationDriver
-	dispatcher       *kernel.Dispatcher
-	handler          http.Handler
-	stopEventStreams func()
+	notifications       *channels.NotificationDriver
+	notificationsJoined <-chan struct{}
+	reception           *channels.ReceptionDriver
+	receptionJoined     <-chan struct{}
+	integration         *kernel.LocalIntegrationDriver
+	executor            *localexec.Executor
+	httpJoined          <-chan struct{}
+	lifetime            context.Context
+	endLifetime         context.CancelFunc
+	config              RuntimeConfig
+	log                 *slog.Logger
+	closers             []io.Closer
+	store               *sqlite.Store
+	checks              *kernel.CheckDriver
+	execution           *kernel.ExecutionDriver
+	finalization        *kernel.FinalizationDriver
+	dispatcher          *kernel.Dispatcher
+	handler             http.Handler
+	stopEventStreams    func()
 }
 
 // A fatal close cannot drop the last reference to a still-held OS lock. The CLI
@@ -68,7 +70,7 @@ func (r *daemonRuntime) close() error {
 	if r.endLifetime != nil {
 		r.endLifetime()
 	}
-	for _, joined := range []<-chan struct{}{r.receptionJoined, r.httpJoined} {
+	for _, joined := range []<-chan struct{}{r.receptionJoined, r.notificationsJoined, r.httpJoined} {
 		if joined == nil {
 			continue
 		}
@@ -232,6 +234,12 @@ func (r *daemonRuntime) configureHandlers(service *kernel.Service, evidence *evi
 			return err
 		}
 		apiOptions = append(apiOptions, api.WithChannelDeliveryDispatcher(delivery))
+		if r.config.ChannelProvider.NotifyEnabled {
+			r.notifications, err = channels.NewNotificationDriver(service, delivery, r.config.Operator, r.config.ChannelProvider.AccountID)
+			if err != nil {
+				return err
+			}
+		}
 	}
 	common := api.NewManaged(service, r.dispatcher.Wake, apiOptions...)
 	jsonHandler, err := protocol.NewHandler(common, auth)
@@ -397,6 +405,7 @@ func (r *daemonRuntime) serve(ctx context.Context, ready func(string)) (outErr e
 	go func() { served <- server.Serve(listener) }()
 	go func() { dispatched <- r.dispatcher.Run(work) }()
 	r.startReception(work)
+	r.startNotifications(work)
 	if ready != nil {
 		ready(listener.Addr().String())
 	}
@@ -431,6 +440,7 @@ func (r *daemonRuntime) serve(ctx context.Context, ready func(string)) (outErr e
 	// Preserve the existing Run/HTTP drain budget before waiting on an optional
 	// receiver. close still refuses to release ownership until both have joined.
 	receptionErr := r.joinReception(drain)
+	notificationsErr := r.joinNotifications(drain)
 	cancelDrain()
 	if !serverDone {
 		serveErr = <-served
@@ -441,5 +451,5 @@ func (r *daemonRuntime) serve(ctx context.Context, ready func(string)) (outErr e
 	if errors.Is(dispatchErr, context.Canceled) {
 		dispatchErr = nil
 	}
-	return errors.Join(serveErr, dispatchErr, drainErr, shutdownErr, receptionErr)
+	return errors.Join(serveErr, dispatchErr, drainErr, shutdownErr, receptionErr, notificationsErr)
 }

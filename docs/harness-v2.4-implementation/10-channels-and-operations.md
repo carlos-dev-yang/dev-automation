@@ -288,3 +288,14 @@ NotificationDriver.Tick은 metadata 100개 집계 뒤 DB의 pending을 다시 �
 Run loop는 정상 Tick 사이 최소 1초를 기다린다. provider failed/unknown, 결과 저장 실패, DB/소유권/충돌 오류를 자동 retry하지 않고 첫 실패에서 이 발신 loop를 중단한다. 원문 오류를 로그로 내보내지 않고 NotificationFailure의 delivery ID·안전한 code/outcome·retry_after_seconds를 운영 조립에 전달한다. 429도 기록 후 중단하며 다음 메시지로 즉시 진행하지 않는다. 실패한 발신은 운영자가 반복기를 다시 시작해도 재발급하지 않는다. 다른 pending의 재개 전에는 provider가 요구한 대기 시간을 운영자가 지켜야 하며 자동 영속 재개 scheduler는 아직 없다. Run/수신/HTTP 중단은 별개다.
 
 실제 SQLite 재오픈 후 기존 pending의 단일 send, 연결 해제 후 provider 호출 없이 취소, unknown·결과 기록 실패·429의 한 번 발신 후 중단과 명시 재시작의 비재발급을 검증했다. daemon 자동 알림 활성화/join과 사용자 질문 UI는 후속 조립이다.
+
+
+## 24. 선택적 daemon 상태 알림과 종료
+
+`channel_provider.notify_enabled: true`를 명시하면 검증된 동일 provider와 기존 DeliveryDriver로 NotificationDriver를 구성한다. 기본 false이며 receive_enabled와 독립적이다. 수신을 끈 상태에서도 이미 공통 API로 접수한 channel origin의 알림은 보낼 수 있다. HTTP/dispatcher 시작 이후 daemon 수명으로 반복기를 시작하며 별도 실행 큐는 없다.
+
+발신 loop 오류는 `channel notifications suspended` 로그에 account_id/delivery_id/outcome/code/retry_after_seconds만 남기고 그 loop를 종료한다. Run dispatcher·HTTP·수신은 그대로 유지한다. unknown/failed/issued 전송은 재발급하지 않는다. 현재 재개는 daemon 재시작이며 429의 대기 시간 준수는 운영자 책임이다. 자동 영속 재개/상태 UI가 구현된 것으로 표시하지 않는다.
+
+종료 시 기존 Run/HTTP drain을 먼저 수행하고, 같은 제한 시간 안에서 reception과 notifications 모두 join한다. 어느 하나라도 남으면 DB/provider/singleton을 닫지 않고 quarantine한다. 이후 실제 join이 확인된 경우에만 close를 재시도할 수 있다. 전송이 늦게 끝나 결과 기록이 수명 종료로 실패하면 기존 sending claim을 남기며 send를 반복하지 않는다.
+
+실제 daemon/SQLite/HTTP fixture에서 기본 비활성, 미발송 상태 알림 한 번 전송, 429 중단/HTTP 지속/안전한 로그, 정상 join을 검증했다. 취소를 무시하는 sender의 반례에서는 제한 시간 종료 실패·provider/OS lock 보존·실제 join 뒤 해제를 확인했다. 수신 수명 시나리오도 영향 검사했다. provider 네트워크 변환은 기존 실제 httptest 근거이며 live 서비스 인수는 아직 수행하지 않았다.

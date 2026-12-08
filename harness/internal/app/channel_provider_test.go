@@ -55,6 +55,7 @@ type channelProviderFixture struct {
 	verified, closed bool
 	verifyError      error
 	receive          func(context.Context, int64) ([]domain.ChannelUpdate, error)
+	send             func(context.Context, domain.ChannelDelivery) (domain.ChannelDeliveryObservation, error)
 }
 
 func (p *channelProviderFixture) Receive(ctx context.Context, offset int64) ([]domain.ChannelUpdate, error) {
@@ -74,7 +75,10 @@ func (p *channelProviderFixture) Verify(ctx context.Context) error {
 }
 func (p *channelProviderFixture) Close() error                             { p.closed = true; return nil }
 func (*channelProviderFixture) CheckDelivery(domain.ChannelDelivery) error { return nil }
-func (*channelProviderFixture) Send(context.Context, domain.ChannelDelivery) (domain.ChannelDeliveryObservation, error) {
+func (p *channelProviderFixture) Send(ctx context.Context, d domain.ChannelDelivery) (domain.ChannelDeliveryObservation, error) {
+	if p.send != nil {
+		return p.send(ctx, d)
+	}
 	return domain.ChannelDeliveryObservation{}, errors.New("unexpected send during startup")
 }
 

@@ -20,7 +20,7 @@
 | P2 / I03~I07·I13 | 부분 구현 | 프로세스/워크트리/스킬/CLI·HTTP·MCP·실제 provider/머지 capability별 검증 |
 | P3 / I08 | 로컬 daemon 연결·G3 핵심 시나리오 인수 | 실제 Git/SQLite/OS helper의 두 Slice→실패 교정→최종 A/B→로컬 통합/정리; 실제 외부 모델 운영·계획 gate 실패 재계획은 후속 |
 | P4 / I09 | 조사/제안·정제 사례·고정 비교 계획·승인 후보 계획 연결 | 실제 SQLite·HTTP의 제보/검토·다대다 제안·정제 Case·선택/반복 계획, 정리 완료 뒤 실행 출처 복원·순수 기대값 비교·개선 접수/계획/상위 예산; 후보 실제 daemon·validator·A/B·상위 정산 인수; Replay 실행·승인 발행은 후속 |
-| P5 / I10 | binding·공통 접수/제어·제한된 이벤트 구독 | 버전 연결/해제·원문/첨부/외부 메시지 보존·단일 Run/receipt tx·HTTP 관리 경로. 같은 Run 답변/취소·메시지 kind 공유·owner 이벤트 page/SSE/daemon drain·발신 claim/관측 원장. 실제 Telegram HTTP adapter·명시 dispatch·선택적 daemon 조립. 명시 수신 driver·유한 backoff·선택적 daemon 수신·상태 알림 집계. 자동 발신 loop/질문 UI/자연어·운영 인수는 후속 |
+| P5 / I10 | binding·공통 접수/제어·제한된 이벤트 구독 | 버전 연결/해제·원문/첨부/외부 메시지 보존·단일 Run/receipt tx·HTTP 관리 경로. 같은 Run 답변/취소·메시지 kind 공유·owner 이벤트 page/SSE/daemon drain·발신 claim/관측 원장. 실제 Telegram HTTP adapter·명시 dispatch·선택적 daemon 조립. 명시 수신 driver·유한 backoff·선택적 daemon 수신·상태 알림 집계·선택적 daemon 자동 발신/join. 질문 UI/자연어·운영 인수는 후속 |
 
 ## 검증·설계 교정·리뷰 이력
 
@@ -28,7 +28,7 @@
 
 ## 다음 작업
 
-다음: I10의 공통 접수/제어·이벤트 구독·발신 driver/daemon·수신 adapter와 영속 receipt/cursor를 기반으로, 상태 알림 집계의 영속 pending 재조회·유한 발신 loop와 질문/거절 안내를 연결한다. I10의 선행 I04/I06은 연결돼 있어 원격 인수의 미지원 기능과 독립적으로 진행할 수 있다. 이후 실효 required target·현재 PR/actor/사람 인수 판정도 남아 있다. 선언된 head check coverage와 프로젝트 보호 사실 원장은 구현했고 서버 보호·우회 정책 qualification은 후속이다. 실제 병합 사실에 기반한 로컬 잔여물 정리와 protected baseline 보장은 구분한다. 정책 선언·PR 관측/이력·승인 draft 생성·승인 후보 acceptance 게시·불명 결과의 유한 읽기 복구는 구현했다. 최초 synced 목표도 동일 Run의 로컬 검증→별도 승인→실제 임시 bare Git 전송→완료로 인수했다. 실제 merged PR의 지원 가능한 commit/tree/부모 관계 확인과 원격 확인 후 기존 I13 정리는 연결했다. 최초 pr_ready/merged goal, 실제 원격 merge 요청과 유한 쓰기 재승인은 남아 있다.
+다음: I10의 공통 접수/제어·이벤트 구독·발신 driver/daemon·수신 adapter와 영속 receipt/cursor를 기반으로, 질문/거절 안내와 자연어 typed proposal을 연결한다. I10의 선행 I04/I06은 연결돼 있어 원격 인수의 미지원 기능과 독립적으로 진행할 수 있다. 이후 실효 required target·현재 PR/actor/사람 인수 판정도 남아 있다. 선언된 head check coverage와 프로젝트 보호 사실 원장은 구현했고 서버 보호·우회 정책 qualification은 후속이다. 실제 병합 사실에 기반한 로컬 잔여물 정리와 protected baseline 보장은 구분한다. 정책 선언·PR 관측/이력·승인 draft 생성·승인 후보 acceptance 게시·불명 결과의 유한 읽기 복구는 구현했다. 최초 synced 목표도 동일 Run의 로컬 검증→별도 승인→실제 임시 bare Git 전송→완료로 인수했다. 실제 merged PR의 지원 가능한 commit/tree/부모 관계 확인과 원격 확인 후 기존 I13 정리는 연결했다. 최초 pr_ready/merged goal, 실제 원격 merge 요청과 유한 쓰기 재승인은 남아 있다.
 
 이후 실제 Replay 수집·발행 승인·발행 수락 후 원래 Run의 새 revision 재개, P5 채널 연결을 이어간다. P4는 조사/원인·사례·비교 계획·승인 개선 후보/실제 validator·상위 비용과 skill_review 대기/원인 교정 후 재개까지 연결했다. planning artifact gate 실패 뒤 자동 새 계획 구성은 아직 지원하지 않아 보존 대기/취소로 남긴다. 운영 DB 이전·유료 provider·실제 원격 변경은 별도 운영 인수다. 기존 공통 접수·실행/예산·managed MCP·후처리·개발 Run을 다시 작성하지 않는다. 마지막 이력과 git 상태를 함께 확인한다.
 
@@ -1597,3 +1597,12 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - 설계 대조: 메모리 Prepared 큐 대신 기존 DB head/발신 원장이 재시작 복구의 원본이다. disabled pending은 수거 시 취소하되 Begin에서도 현재 binding을 다시 검증한다. 원장 밖 성공 stub/새 Run worker/전체 골든셋 호출은 없다.
 - 독립 리뷰 384b0b6..0cff917: 새 핵심 결함 없음. 후속 질문 UI/자동 발신 조립 경계를 확인했다.
 - 다음: 기본 비활성 notify_enabled 설정·daemon 수명/join·안전한 중단 로그. 질문/거절 안내와 자연어 분류는 계속 미완료다.
+
+
+### P5-Q 선택적 daemon 자동 상태 알림
+
+- 선작성 Red: NotifyEnabled/notificationsJoined 부재. Green: 실제 daemon/SQLite/HTTP의 자동 알림 기본 비활성, 한 번 발신, 429에서 loop만 중단/HTTP 지속, safe delivery ID/code/retry_after 로그, 정상 종료를 확인했다. 로그 assertion의 text 형식 가정을 실제 JSON 형식으로 교정했다.
+- 취소를 무시하는 sender 반례에서 100ms drain 후 종료 오류·provider/DB/singleton 유지, 실제 join 뒤 close/lock 재획득을 확인했다. 수신 시나리오 영향 포함 race 6.079s. app lint 0 issues.
+- 설계 대조: notify_enabled와 receive_enabled는 독립적 기본 false. Run/HTTP drain을 먼저 하고 두 채널 goroutine의 join 전에는 공용 자원을 해제하지 않는다. 기존 Run 상태/실행큐에는 변화가 없다.
+- 독립 리뷰 0cff917..4162de9: 새 핵심 결함 없음. durable pending/한 번 dispatch/오류 중단·안전한 실패 정보 계약을 확인했다.
+- 다음: 현재 Decision을 일반 상태 이벤트가 가리지 않는 질문 전달, 명시 거절 안내·자연어 typed proposal. live provider/유료 모델 인수는 미실시.

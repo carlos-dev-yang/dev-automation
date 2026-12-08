@@ -15,6 +15,7 @@ import (
 )
 
 type ChannelProviderConfig struct {
+	NotifyEnabled  bool   `json:"notify_enabled,omitempty"`
 	ReceiveEnabled bool   `json:"receive_enabled,omitempty"`
 	Provider       string `json:"provider"`
 	AccountID      string `json:"account_id"`
