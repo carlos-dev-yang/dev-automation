@@ -26,6 +26,10 @@ type StateStore interface {
 	PendingDecision(context.Context, domain.RunID) (domain.Decision, error)
 }
 type StateTx interface {
+	FindEvolutionCase(context.Context, string, string) (domain.EvolutionCase, error)
+	ReadEvolutionCase(context.Context, string) (domain.EvolutionCase, error)
+	InsertEvolutionCase(context.Context, domain.EvolutionCase) error
+	RelatedCasePage(context.Context, string, string, string) (domain.CasePage, error)
 	FindEvolutionFinding(context.Context, string, string) (domain.EvolutionFinding, error)
 	ReadEvolutionFinding(context.Context, string) (domain.EvolutionFinding, error)
 	InsertEvolutionFinding(context.Context, domain.EvolutionFinding) error

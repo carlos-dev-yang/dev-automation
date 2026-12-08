@@ -93,6 +93,23 @@ func TestEvolutionHTTPRequiresOwnerReviewInsteadOfWorkerClaims(t *testing.T) {
 	if proposed.Status != "proposed" || read.ID != proposed.ID || reviewed.ConfirmedCause != "skill" || wakes != 0 {
 		t.Fatal("triage launched or approved work", proposed, reviewed, wakes)
 	}
+	caseCommand := domain.CaseCommand{CommandID: "case", Finding: domain.FindingVersion{ID: finding.ID, Version: reviewed.Version}, Name: "independent reproduction", Input: "sanitized scenario", RedactionNote: "no original secrets copied", Expected: []domain.CaseExpectation{{ID: "rule", Verdict: domain.Pass, Description: "obey the clarified rule"}}, Environment: "temporary fixture", ExternalMode: "none", Fixtures: []domain.CaseFixtureInput{}}
+	req.Evolution = &api.EvolutionRequest{ProjectID: "p", Case: &caseCommand}
+	var created domain.EvolutionCase
+	call("create-case", req, &created)
+	req.Evolution = &api.EvolutionRequest{ID: created.ID}
+	var savedCase domain.EvolutionCase
+	call("read-case", req, &savedCase)
+	response, err := client.Admin(ctx, "prepare-replay", req)
+	if err != nil || response.Error == nil || response.Error.Code != "unsupported" {
+		t.Fatal("unconfigured replay admitted", response, err)
+	}
+	req.Evolution = &api.EvolutionRequest{ID: proposed.ID}
+	var cases domain.CasePage
+	call("related-cases", req, &cases)
+	if len(cases.Cases) != 1 || cases.Cases[0].ID != savedCase.ID {
+		t.Fatal(cases, savedCase)
+	}
 	current, _ := state.ReadRun(ctx, run.ID)
 	if current.Version != run.Version {
 		t.Fatal("review changed source Run", current)

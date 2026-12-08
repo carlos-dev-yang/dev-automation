@@ -10,6 +10,8 @@ import (
 // EvolutionRequest binds its ID to the explicit action (feedback, finding or
 // proposal). Review and proposal payloads cannot be smuggled into a read action.
 type EvolutionRequest struct {
+	AfterID      string                             `json:"after_id,omitempty"`
+	Case         *domain.CaseCommand                `json:"case,omitempty"`
 	AfterVersion int64                              `json:"after_version,omitempty"`
 	ID           string                             `json:"id,omitempty"`
 	ProjectID    string                             `json:"project_id,omitempty"`
@@ -19,6 +21,13 @@ type EvolutionRequest struct {
 
 func (s *Service) evolutionAdmin(ctx context.Context, action string, r *EvolutionRequest, actor string) (any, error) {
 	if r == nil {
+		return nil, domain.ErrInvalidRequest
+	}
+	switch action {
+	case "create-case", "read-case", "related-cases", "prepare-replay":
+		return s.caseAdmin(ctx, action, r, actor)
+	}
+	if r.Case != nil || r.AfterID != "" {
 		return nil, domain.ErrInvalidRequest
 	}
 	if action != "finding-history" && r.AfterVersion != 0 {

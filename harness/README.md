@@ -115,3 +115,6 @@ Sync는 기존 완료 goal을 바꾸지 않습니다. 첫 전송은 credential-f
 
 
 `admin triage-feedback|review-finding|read-finding|finding-history|propose-improvement|read-proposal`은 기존 `--endpoint`, `--request` 경로로 제보 조사와 개선 제안을 관리합니다. JSON은 `{"schema_version":"v2","evolution":{"id":"<feedback-or-finding-id>"}}` 형식이며, 검토/제안에는 각각 `review`/`proposal`이 필요합니다. owner/operator만 검토하고 worker는 제보만 할 수 있습니다. 검토 이력과 제안은 실행·스킬 발행 승인이 아닙니다. 필드와 전이 계약은 [I09](../docs/harness-v2.4-implementation/09-evolution.md)에 있습니다.
+
+
+`admin create-case|read-case|related-cases`는 명시적으로 정제한 입력·기대값과 원래 실행의 출처를 보관합니다. `create-case`에는 `evolution.project_id`와 `evolution.case`를, 관련 사례 조회에는 Proposal `id`를 사용합니다. `prepare-replay`는 실행 환경을 아직 조립하지 않아 `unsupported`를 반환하며 새 AI 작업을 시작하지 않습니다.

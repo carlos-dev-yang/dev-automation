@@ -109,6 +109,29 @@ confirmed 검토에는 실제 evidence 저장소에서 hash/size를 검증할 �
 
 제안은 항상 `proposed`이며 실행·발행·활성화 승인과 다르다. Finding 하나를 여러 제안에 연결할 수 있지만 같은 제안의 중복 ID나 다른 프로젝트 Finding은 거부한다. 현재 version을 묶어 저장하고 이후 Finding 교정이 기존 제안의 근거를 몰래 바꾸지 않게 한다. 승인 단계는 이 버전의 유효성을 다시 확인해야 한다. `MaxCalls`는 제안 비용 상한으로, 실행 예산을 충전하지 않는다. skill 제안은 정규화된 `skills/` 경로만 받으며, 이것만으로 실제 worker 쓰기를 차단했다고 주장하지 않는다. 최종 diff 수락·공식 스킬 개정 승인·상위 비용 귀속은 후속 실행 단계의 필수 조건이다.
 
+## 정제 사례 등록과 관련 사례 조회
+
+031 migration의 `cases`는 project/command ID의 멱등 영수증, source Finding ID/version, 정제 입력 artifact, 고정 기대 판정과 환경·출처 참조를 보존한다. case 생성은 원래 Run/Attempt/예산/활성 스킬을 변경하지 않는다. 같은 command의 기대값·입력을 바꿔 재전송하면 conflict이며, 새 사례가 필요하면 새 command를 사용한다. 파일 저장은 tx 밖, 현재 권한/Finding version 재확인과 artifact 메타데이터·Case/event 연결은 같은 tx다. tx 실패는 성공 receipt를 남기지 않으며 이미 확정한 content-addressed artifact를 임의 삭제하지 않는다.
+
+추가 관리자 명령:
+
+| 명령 | evolution 필드 | 계약 |
+|---|---|---|
+| `create-case` | `project_id`, `case` | command ID, Finding ID/version, 선택 Attempt ID, name, 정제 input, redaction_note, expected 목록, environment, external_mode, fixtures를 받음 |
+| `read-case` | `id` | 정제 입력/대체물 ref·기대값·원래 실행의 출처 조회 |
+| `related-cases` | `id` = Proposal ID, 선택 `after_id` | Proposal과 같은 Finding **version**의 Case를 ID 순서로 최대 3개 반환, next_id/has_more로 계속 조회 |
+| `prepare-replay` | `id` = Case ID | 현재 executor 미조립이므로 명시 unsupported. 실행권·예산·외부 행동을 발급하지 않음 |
+
+`case.expected`는 `{id, verdict, description}` 목록이다. `external_mode`는 `none` 또는 `substituted`이며 후자는 `{name, content}` 대체물 목록이 필요하다. 이는 소유자가 요구한 재생 조건의 선언이고, 파일 저장만으로 외부 API 차단이 구현되었다는 뜻이 아니다. input/대체물은 명시 제공된 정제 내용만 별도 artifact로 저장한다. 원문 요청·로그·credential을 자동 복사하지 않는다. redaction_note는 사람의 정제 근거이며 자동 비밀정보 탐지/완전 익명화 보장이 아니다.
+
+source에는 Run/repository/revision/workflow, **plan snapshot과 개별 실행 contract를 별도로**, trust refs·선택 Attempt의 execution input/manifest·요청 및 확인 가능한 모델/effort/session·템플릿/bundle/schema/adapter·비용을 보존한다. 제보가 이미 특정 worker Attempt에 연결됐다면 다른 Attempt를 선택할 수 없고, owner 제보에서 선택하는 Attempt도 같은 Run/revision이어야 한다. 저장된 input은 기존 ContextAssembler의 LoadStored로 실제 내용/참조를 복원한 뒤 DB 실행 binding과 대조한다. 현재 Run의 최신 계획으로 과거 실행을 대체하지 않는다.
+
+조회 source의 고정 OID 또는 Run worktree의 최초 base OID를 `base_kind`와 함께 기록한다. **Run 최초 base는 모든 Attempt 진입 시 파일 상태와 같지 않다.** 실제 재생에는 accepted progress·복구 입력과 보존 object를 추가로 해석해야 한다. 완료 후 worktree/branch를 제거해도 영속 resource identity와 실행 artifact로 출처를 복원한다. 실제 daemon의 로컬 FF/정리 완료 뒤 이 경로를 인수했다.
+
+source Run/plan/input/base가 없거나 증거를 복원할 수 없는 사례도 정제 입력과 기대값을 잃지 않도록 등록할 수 있으며 `source.missing`에 부족한 항목을 남긴다. 기록한 source가 완전하다는 사실과 현재 환경이 재생 가능한지는 별개다. `prepare-replay`는 현재 모두 unsupported로 멈춘다. 실행 가능한 격리/대체 환경, 상위 비용 귀속, 독립 기대값 비교와 반복 상한을 연결하기 전에는 자동 재생을 열지 않는다.
+
+관련 사례 조회는 가벼운 catalog 탐색으로, 전체 골든셋 실행이나 고정된 발행 인수 집합이 아니다. 현재는 같은 Finding/version만 자동 관련으로 선택한다. 추가 영향 회귀 사례의 명시 선택, 선택 집합 고정·사례별 반복/허용 오차·비교와 Publication 연결은 후속 구현이다. Proposal이 과거 Finding version을 참조하는 경우 그 과거 사례를 표시할 수 있지만, 원인 교정 후에도 그 제안이 여전히 유효하다고 승인하지 않는다.
+
 ## 8. 구현 Slice·인수
 
 | Slice | 작업 | 완료 |

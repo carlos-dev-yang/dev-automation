@@ -86,7 +86,7 @@ func runAutomaticHTTPMode(t *testing.T, workflow string, managedMCP bool, integr
 func TestDaemonManagedAdvisoryCheckKeepsFormalValidationAndCleansCapture(t *testing.T) {
 	runAutomaticScenario(t, "quick-document", false, false, true, "")
 }
-func runAutomaticScenario(t *testing.T, workflow string, managedMCP, integrate, advisory bool, remoteSync string) {
+func runAutomaticScenario(t *testing.T, workflow string, managedMCP, integrate, advisory bool, remoteSync string, onResult ...func(context.Context, *daemonRuntime, *protocol.Client, kernel.ValidatedResult)) {
 	t.Helper()
 	config := daemonFixture(t)
 	config.DefaultGrade = "lean"
@@ -312,6 +312,9 @@ func runAutomaticScenario(t *testing.T, workflow string, managedMCP, integrate, 
 		}
 		if remoteSync != "" {
 			assertRemoteSyncHTTP(t, ctx, runtime, client, repo, result, remoteSync == "reconcile")
+		}
+		for _, check := range onResult {
+			check(ctx, runtime, client, result)
 		}
 		return
 	}
