@@ -28,7 +28,7 @@
 
 ## 다음 작업
 
-다음: 현재 required-check 선택/coverage와 서버 보호·우회 정책 qualification을 연결한다. 정책 선언·PR 관측/이력·승인 draft 생성·승인 후보 acceptance 게시·불명 결과의 유한 읽기 복구는 구현했다. 최초 synced 목표도 동일 Run의 로컬 검증→별도 승인→실제 임시 bare Git 전송→완료로 인수했다. 최초 pr_ready/merged goal, 실제 merge와 결과 관계/원격 merge 후 정리, 유한 쓰기 재승인은 남아 있다.
+다음: 실제 원격 병합 결과의 commit/tree 관계 관측을 기존 PR 이력·후처리에 연결한다. 선언된 head check coverage와 프로젝트 보호 사실 원장은 구현했고 서버 보호·우회 정책 qualification은 후속이다. 실제 병합 사실에 기반한 로컬 잔여물 정리와 protected baseline 보장은 구분한다. 정책 선언·PR 관측/이력·승인 draft 생성·승인 후보 acceptance 게시·불명 결과의 유한 읽기 복구는 구현했다. 최초 synced 목표도 동일 Run의 로컬 검증→별도 승인→실제 임시 bare Git 전송→완료로 인수했다. 최초 pr_ready/merged goal, 실제 merge와 결과 관계/원격 merge 후 정리, 유한 쓰기 재승인은 남아 있다.
 
 이후 실제 Replay 수집·발행 승인·발행 수락 후 원래 Run의 새 revision 재개, P5 채널 연결을 이어간다. P4는 조사/원인·사례·비교 계획·승인 개선 후보/실제 validator·상위 비용과 skill_review 대기/원인 교정 후 재개까지 연결했다. planning artifact gate 실패 뒤 자동 새 계획 구성은 아직 지원하지 않아 보존 대기/취소로 남긴다. 운영 DB 이전·유료 provider·실제 원격 변경은 별도 운영 인수다. 기존 공통 접수·실행/예산·managed MCP·후처리·개발 Run을 다시 작성하지 않는다. 마지막 이력과 git 상태를 함께 확인한다.
 
@@ -1395,3 +1395,11 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - 실제 SQL/Efs에서 hidden bypass/null과 명시 빈 목록, 동일 명령 무조회 replay·역사 보존·Run 불변, 조회 중 정책 변경의 당시 사실 보존, rule 집합/parameter 변경·다른 상세 ID·classic 불가·저장 실패를 확인했다. 정책 drift는 basis_current=false, 불완전/불일치 source는 failures와 sources_consistent=false다. 숨겨진 bypass가 있어도 출처 일치는 가능하므로 이 값을 enforcement 판정으로 쓰지 않는 계약을 분명히 했다.
 - 공개 DTO 부재 Red 후 authenticated HTTP/CLI admin observe-protection/read-protection과 daemon reader를 조립했다. worker·혼합 payload 거부, 저장 receipt 조회의 네트워크 0·외부 쓰기 0을 확인했다. 전체 focused race 4.8초, 추가 parameter drift 포함 영향 race 3.9초 통과. admin 분기의 린트 복잡도 초과는 기존 project 등록을 전용 함수로 추출해 lint 0 issues로 교정했다.
 - I01/I07/README에 역사적 관측과 최신 qualification 분리, 비원자 상세/bypass 변경·classic 404 미확인, 저장 실패/동시 최초 호출의 명시 재조회 가능성을 기록했다. 다음은 이 기록의 독립 리뷰와 검사/서버 사실 phase 검증, 이후 서버 보호 구조·실효 required target·actor/사람 인수 판정이다.
+
+
+### 검사·서버 보호 관측 phase 검증
+
+- `596ef45` 보호 사실 원장 hook exit 0(app 192.4초/integration 56.6초). d8debbf..596ef45 별도 읽기 전용 리뷰는 권한·snapshot/부분 관측·정책 drift·불변 receipt와 SourcesConsistent의 제한을 확인했고 새 핵심 결함 없음으로 종료했다.
+- 고정 HEAD에서 `bash scripts/verify-go.sh full` exit 0: lint/vet·SQL/exec 우회 실제 차단·검사 범위 fixture·전체 race(app 281.1초/integration 247.4초/planning 99.8초)·build·domain/skillset fuzz·실제 binary smoke 통과. 검증 중 코드/문서를 편집하지 않았다. 이 결과를 이후 작은 변경마다 반복하지 않는다.
+- 자기 설계 대조: 공통 Go/SQLite·owner 권한·원문/실행권·고정 정책·증거 저장·유한 복구 경계를 유지한다. 새 보호 관측은 명시 관리 조회이며 매 Slice 검증이나 새 실행 큐가 아니다. 선언 검사/서버 사실을 현재 보호 보장·PRReady·Merge로 승격하지 않는다.
+- 다음 수직 단위는 이미 병합된 PR의 실제 commit/tree와 검증 후보 관계를 확인해 기존 I13 정리를 예약하는 경로다. 보호 qualification이나 원격 병합 요청을 완료한 것으로 표시하지 않는다. 원격 merge API는 별도이며, 최신 GitHub의 비동기 접수는 보호 검사/병합 완료가 아니고 stack에서는 다른 PR까지 병합될 수 있음을 후속 쓰기 계약에서 다뤄야 한다. 이번 phase는 실제 원격 변경·유료 모델·운영 DB를 사용하지 않았다.
