@@ -841,3 +841,10 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - 실제 SQLite/evidencefs에서 Frame→Blueprint native PASS→Gate 0 평가 1회→인수를 연결한다. Blueprint가 사용한 Frame을 batch에 고정하고 Gate 0에서도 같은 출처를 요구한다. Gate 시작 전 Frame 출처 변경이 기존 코드에서 수용되는 반례도 Red→Green으로 교정했다. 평가 발급 전/후 본문 유실과 평가 후 출처 변경은 인수를 막으며 복원 후 동일 batch로 회복한다. 총 planner 2회+평가 1회다.
 - artifact 현재 본문 target_body와 공개 planning_context를 입력 manifest에 보존하고 복원 시 증거를 확인한다. production compiler/ContextAssembler 시나리오에서 실제 Frame·Blueprint 본문이 평가 prompt에 함께 들어가는 것을 확인했다. 다른 평가자의 대화는 전달하지 않는다. 검증 batch의 optional JSON 확장이며 별도 DB 원장은 만들지 않는다.
 - 영향 integration/planning/contextassembly/domain race와 lint·단계 hook으로 검증한다. 합성 계획과 실제 저장/기계 검사·입력 조립에 대한 검증이며 실제 AI 의미 평가나 청사진 승인/실행 활성화 인수는 아직 아니다. 다음은 승인된 Blueprint의 실행 계약 확장 및 예산 보존형 revision 전환이다.
+
+
+### P3-I: Blueprint의 실행 단위 확장
+
+- Gate 0 입력 `686e2b1` 독립 리뷰에서 추가 핵심 계약 위반 없음. `ExpandDevelopment` API 부재 Red→Green. 네 Slice/한 checkpoint fixture로 fast와 영역 검사, 마지막 full/A/B를 분리했다. 저장 배열 순서와 무관한 동일 실행 순서·각 단위의 경로/VR·템플릿 요구·역할 보존을 확인한다.
+- Blueprint가 다른 full 목록을 제시해도 설정의 필수 final 검사를 제거하지 않는다. approved boundary와 settings의 검사 카탈로그/복구 한도가 다르면 혼합하지 않는다. review-only Slice에 가짜 기계 검사나 매 Slice A/B를 추가하지 않는다. workflow race·lint 통과, 단계 hook 수행.
+- 설계 대조에서 공통 커널의 빈 검증 거부와 review-only Slice의 차이를 확인했다. I08에 후보 구조 인수와 최종 품질 인수의 연결 필요를 명시했다. 현재 순수 확장만 추가했으며 실행 활성화/빈 검증 허용은 아직 하지 않았다. 후속 compiler는 이 단위를 고정 계약으로 저장하고 승인/비용 보존형 revision 전환에 연결한다.

@@ -79,6 +79,10 @@ fast 검사 후 Slice를 수락하면 progress commit을 갱신한다. checkpoin
 
 이 연결은 기존 candidate/batch 원본을 사용하며 별도 진전 DB를 만들지 않는다. revision 간 재계획·checkpoint 인수·무효화/복구 원장은 후속 단위다. 이 계약 구현만으로 dev-feature 실행·청사진 승인·국소 복구가 완성됐다고 보지 않는다.
 
+`workflow.ExpandDevelopment`는 승인 설정과 Blueprint 경계를 대조한 뒤 위상 순서의 `slice:<id>`, 해당 종료점의 `checkpoint:<id>`, 마지막 `final` 계약을 만든다. Slice에는 해당 fast 검사·경로·VR, checkpoint에는 그룹의 경로/VR 합집합·검사를 넣는다. final은 승인 설정의 검사에 Blueprint의 추가 full 검사를 중복 없이 합치고 템플릿 요구와 전체 VR·A/B를 보존한다. worker 역할과 evaluator 역할은 각 템플릿을 유지한다. 이 순수 확장은 실행 승인이나 예산 재발급이 아니다.
+
+review 전용 Slice의 빈 fast 목록에 의미 없는 성공 검사를 생성하지 않는다. 실행 연결에서는 후보의 committed HEAD·범위·출처 확인을 거친 중간 진전 인수와 최종 A/B의 품질 인수를 구분해야 한다. 현재 공통 커널의 빈 검사/역할 거부를 무조건 해제하지 않으며, 해당 실행 계약과 최종 의무가 확인되는 경로를 후속 연결한다.
+
 Slice 사이에 전체 Golden 평가를 반복하지 않는다. 작은 수정마다 full을 실행하도록 기본 설정하지 않는다. 영향 범위가 예상보다 커지면 필요한 검사·checkpoint를 다시 정하고 plan revision을 올린다.
 
 ## 5. 실패 후 국소 재작업
