@@ -26,7 +26,7 @@ func (s *Service) ReadValidatedResult(ctx context.Context, id domain.RunID, acto
 		if actor == "" || run.Request.Actor != actor {
 			return domain.ErrUnauthorized
 		}
-		if run.Status != domain.RunDone || run.CancelRequested || run.Request.Goal != domain.GoalValidated {
+		if !canReadValidatedResult(run) {
 			return domain.ErrConflict
 		}
 		plan, err := tx.ReadPlan(ctx, id, run.PlanRevision)
@@ -112,4 +112,20 @@ func validatedResultStep(run domain.Run, plan domain.Plan, steps []domain.Step) 
 		return empty, domain.ErrUnsupported
 	}
 	return last, nil
+}
+
+// A synced Run exposes its local result while waiting for a separate remote
+// action. The result is not a terminal outcome or an integration assertion.
+func canReadValidatedResult(run domain.Run) bool {
+	if run.CancelRequested {
+		return false
+	}
+	switch run.Request.Goal {
+	case domain.GoalValidated:
+		return run.Status == domain.RunDone
+	case domain.GoalSynced:
+		return run.Status == domain.RunActive || run.Status == domain.RunWaiting || run.Status == domain.RunDone
+	default:
+		return false
+	}
 }

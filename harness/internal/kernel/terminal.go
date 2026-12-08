@@ -5,6 +5,7 @@ import (
 	"context"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/domain"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/ports"
+	"reflect"
 )
 
 func (s *Service) RegisterEvidence(ctx context.Context, ref domain.ArtifactRef) error {
@@ -15,6 +16,7 @@ func (s *Service) RegisterEvidence(ctx context.Context, ref domain.ArtifactRef) 
 }
 
 type terminalSnapshot struct {
+	sync       *domain.SyncRecord
 	inputs     []domain.ArtifactRef
 	run        domain.Run
 	status     domain.RunStatus
@@ -83,23 +85,35 @@ func terminalState(ctx context.Context, tx ports.StateTx, id domain.RunID) (term
 		}
 		x.candidates = append(x.candidates, candidate)
 	}
-	switch r.Request.Goal {
+	err = x.resolveGoal(ctx, tx)
+	return x, err
+}
+
+func (x *terminalSnapshot) resolveGoal(ctx context.Context, tx ports.StateTx) error {
+	switch x.run.Request.Goal {
 	case domain.GoalValidated:
 		// A planning proposal and Gate 0 establish readiness, not delivery of
 		// the requested implementation. Query artifacts use GoalAnswer.
 		if x.candidates[len(x.candidates)-1].Target.Kind != domain.TargetCommit || x.steps[len(x.steps)-1].Spec.Kind == domain.StepPlan {
-			return x, domain.ErrConflict
+			return domain.ErrConflict
 		}
+		x.status = domain.RunDone
+	case domain.GoalSynced:
+		proof, err := syncedGoalProof(ctx, tx, x.run)
+		if err != nil {
+			return err
+		}
+		x.sync = &proof
 		x.status = domain.RunDone
 	case domain.GoalAnswer:
 		if x.candidates[len(x.candidates)-1].Target.Kind != domain.TargetArtifact {
-			return x, domain.ErrConflict
+			return domain.ErrConflict
 		}
 		x.status = domain.RunDone
 	default:
-		return x, domain.ErrUnsupported // Sync/PR/merge require the integration ledger, never a supplied boolean.
+		return domain.ErrUnsupported // PR/merge require their integration ledger, never a supplied boolean.
 	}
-	return x, nil
+	return nil
 }
 func (s *Service) FinishRun(ctx context.Context, id domain.RunID) (domain.Run, error) {
 	r, err := s.store.ReadRun(ctx, id)
@@ -123,7 +137,8 @@ func (s *Service) FinishRun(ctx context.Context, id domain.RunID) (domain.Run, e
 		Outcome   domain.RunStatus     `json:"outcome"`
 		Artifacts []domain.ArtifactRef `json:"artifacts"`
 		Inputs    []domain.ArtifactRef `json:"inputs"`
-	}{snapshot.run, snapshot.status, snapshot.refs, snapshot.inputs})
+		Sync      *domain.SyncRecord   `json:"sync,omitempty"`
+	}{snapshot.run, snapshot.status, snapshot.refs, snapshot.inputs, snapshot.sync})
 	if err != nil {
 		return domain.Run{}, err
 	}
@@ -197,7 +212,7 @@ func (s *Service) FinishRun(ctx context.Context, id domain.RunID) (domain.Run, e
 }
 
 func sameTerminalSnapshot(a, b terminalSnapshot) bool {
-	if a.run.Version != b.run.Version || a.status != b.status || len(a.steps) != len(b.steps) || len(a.attempts) != len(b.attempts) {
+	if !reflect.DeepEqual(a.sync, b.sync) || a.run.Version != b.run.Version || a.status != b.status || len(a.steps) != len(b.steps) || len(a.attempts) != len(b.attempts) {
 		return false
 	}
 	for i, step := range a.steps {

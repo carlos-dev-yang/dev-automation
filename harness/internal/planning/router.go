@@ -18,6 +18,7 @@ type Router struct {
 	protected          map[string][]string
 	quickChanges       bool
 	developmentChanges bool
+	syncedGoal         bool
 }
 
 type RouterOption func(*Router) error
@@ -63,7 +64,7 @@ func (r *Router) selection(run domain.Run) (workflow.Assessment, string, error) 
 		}
 	} else {
 		hint := run.Request.Routing
-		if (!r.quickChanges && !r.developmentChanges) || run.Request.Goal != domain.GoalValidated || hint == nil || !hint.RiskReviewed || a.Intent == "inquiry" {
+		if (!r.quickChanges && !r.developmentChanges) || (run.Request.Goal != domain.GoalValidated && (!r.syncedGoal || run.Request.Goal != domain.GoalSynced)) || hint == nil || !hint.RiskReviewed || a.Intent == "inquiry" {
 			return a, grade, domain.ErrUnsupported
 		}
 		for _, p := range a.Paths {
@@ -131,4 +132,10 @@ func WithQuickWorkflows() RouterOption {
 // approved Blueprint activation and bounded recovery in the common RunDriver.
 func WithDevelopmentWorkflows() RouterOption {
 	return func(r *Router) error { r.developmentChanges = true; return nil }
+}
+
+// WithSyncedGoal is supplied only by a host assembling the durable SyncDriver.
+// It changes the delivery goal, not the workflow's validation requirements.
+func WithSyncedGoal() RouterOption {
+	return func(r *Router) error { r.syncedGoal = true; return nil }
 }

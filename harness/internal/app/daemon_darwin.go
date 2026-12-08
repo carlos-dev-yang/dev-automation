@@ -177,7 +177,7 @@ func openRuntime(ctx context.Context, config RuntimeConfig, logs io.Writer) (res
 		serviceOptions = append(serviceOptions, kernel.WithPRManagement(pr))
 	}
 	service := kernel.New(state, serviceOptions...)
-	router, err := planning.NewRouter(compiler, config.defaultGrade(), planning.WithQuickWorkflows(), planning.WithDevelopmentWorkflows(), planning.WithProtectedPaths(config.ProtectedPaths))
+	router, err := planning.NewRouter(compiler, config.defaultGrade(), planning.WithQuickWorkflows(), planning.WithDevelopmentWorkflows(), planning.WithSyncedGoal(), planning.WithProtectedPaths(config.ProtectedPaths))
 	if err != nil {
 		return nil, err
 	}

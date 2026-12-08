@@ -124,7 +124,7 @@ func (s *Service) readManaged(ctx context.Context, req Request, p Principal) (an
 		return s.kernel.ReadUsage(ctx, req.Read.RunID, p.Actor)
 	}
 	if req.Read.ResourceType == "result" {
-		if result.Run.Request.Goal == domain.GoalValidated {
+		if result.Run.Request.Goal == domain.GoalValidated || result.Run.Request.Goal == domain.GoalSynced {
 			return s.kernel.ReadValidatedResult(ctx, req.Read.RunID, p.Actor)
 		}
 		return s.kernel.ReadAnswer(ctx, req.Read.RunID, p.Actor)

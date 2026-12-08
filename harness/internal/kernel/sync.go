@@ -112,7 +112,7 @@ func (s *Service) prepareSync(ctx context.Context, tx ports.StateTx, id domain.R
 		return result, domain.ErrUnauthorized
 	}
 	ref := "refs/heads/codex/" + string(id)
-	if run.Version != c.ExpectedRunVersion || run.Status != domain.RunDone || run.CancelRequested || ref == remote.Registration.StableRef || ref == project.StableRef {
+	if run.Version != c.ExpectedRunVersion || !canApproveSync(run) || run.CancelRequested || ref == remote.Registration.StableRef || ref == project.StableRef {
 		return result, domain.ErrConflict
 	}
 	candidate, err := tx.ReadCandidate(ctx, accepted.Candidate.StepID)
@@ -166,5 +166,8 @@ func saveSync(ctx context.Context, tx ports.StateTx, e domain.Effect, r domain.S
 	if err := tx.WriteManagedEffect(ctx, e, from); err != nil {
 		return err
 	}
-	return tx.AppendEvent(ctx, domain.Event{RunID: r.RunID, Kind: "sync." + r.Status, EntityID: string(e.ID), Payload: string(raw), CreatedAt: now})
+	if err := tx.AppendEvent(ctx, domain.Event{RunID: r.RunID, Kind: "sync." + r.Status, EntityID: string(e.ID), Payload: string(raw), CreatedAt: now}); err != nil {
+		return err
+	}
+	return advanceSyncedGoal(ctx, tx, r, now)
 }

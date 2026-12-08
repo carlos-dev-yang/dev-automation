@@ -232,6 +232,9 @@ func runAutomaticScenarioWithSetup(t *testing.T, workflow string, managedMCP, in
 		routing.Assessment.SingleSlice = false
 		routing.Assessment.Paths = []string{"a.txt", "b.txt"}
 	}
+	if remoteSync == "goal" {
+		goal = domain.GoalSynced
+	}
 	activate("settings", admin("import-settings", api.AdminRequest{SchemaVersion: "v2", Settings: &settings}))
 	payload, _ := json.Marshal(api.UserGoal{Source: "cli", ExternalKey: "request-1", RepoID: "repo", Text: "explain the source", Payload: "original payload", Goal: goal, Routing: routing})
 	request := api.Request{SchemaVersion: "v2", CommandID: "request-1", ProjectID: "project", Payload: payload}
@@ -250,6 +253,7 @@ func runAutomaticScenarioWithSetup(t *testing.T, workflow string, managedMCP, in
 	if repeated.RunID != receipt.RunID {
 		t.Fatal("duplicate Run")
 	}
+	syncApproved := false
 	for {
 		response, err := client.Control(ctx, "status", api.ControlRequest{SchemaVersion: "v2", RunID: receipt.RunID})
 		if err != nil || response.Error != nil {
@@ -257,6 +261,13 @@ func runAutomaticScenarioWithSetup(t *testing.T, workflow string, managedMCP, in
 		}
 		var status api.RunStatus
 		decodeResult(t, response, &status)
+		if remoteSync == "goal" && status.Run.Status == domain.RunWaiting && status.Run.WaitReason == "sync_approval" {
+			if !syncApproved {
+				approveInitialSync(t, ctx, runtime, client, repo, status.Run)
+				syncApproved = true
+			}
+			continue
+		}
 		// Recovery waits may be visible between durable stop/collect actions.
 		// Completion still must occur within the same finite scenario deadline.
 		if status.Run.Status == domain.RunWaiting && !slices.Contains([]string{"process_unknown", "cleanup_required", "evidence_unavailable"}, status.Run.WaitReason) && (workflow != "dev-feature" || status.Run.WaitReason != "recovery") {
@@ -317,7 +328,7 @@ func runAutomaticScenarioWithSetup(t *testing.T, workflow string, managedMCP, in
 		if integrate {
 			assertLocalIntegrationHTTP(t, ctx, runtime, client, repo, result)
 		}
-		if remoteSync != "" {
+		if remoteSync != "" && remoteSync != "goal" {
 			assertRemoteSyncHTTP(t, ctx, runtime, client, repo, result, remoteSync == "reconcile")
 		}
 		for _, check := range onResult {

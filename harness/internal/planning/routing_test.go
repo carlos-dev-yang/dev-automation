@@ -46,6 +46,28 @@ func TestExplicitQuickRoutingPreservesGradeAndRejectsUnreviewedOrProtectedScope(
 	if err != nil || plan.Workflow != "quick-code" || len(plan.Steps[0].RequiredRoles) != 2 {
 		t.Fatal(plan, err)
 	}
+
+	synced := run
+	synced.Request.Goal = domain.GoalSynced
+	synced.InputHash = synced.Request.Hash()
+	if router.Supports(synced) {
+		t.Fatal("sync admitted without assembled capability")
+	}
+	syncRouter, err := planning.NewRouter(compiler, "standard", planning.WithQuickWorkflows(), planning.WithSyncedGoal())
+	if err != nil {
+		t.Fatal(err)
+	}
+	syncPlan, err := syncRouter.ProposePlan(t.Context(), synced, "run:run", domain.SourceBinding{})
+	if err != nil || syncPlan.Workflow != plan.Workflow || len(syncPlan.Steps[0].RequiredRoles) != 2 {
+		t.Fatal(syncPlan, err)
+	}
+	for _, goal := range []domain.CompletionGoal{domain.GoalPRReady, domain.GoalMerged} {
+		unsupported := synced
+		unsupported.Request.Goal = goal
+		if syncRouter.Supports(unsupported) {
+			t.Fatal("sync capability enabled another goal", goal)
+		}
+	}
 	for _, scenario := range []string{"unknown_risk", "unclear", "protected", "governance", "remote_goal", "missing_grade"} {
 		t.Run(scenario, func(t *testing.T) {
 			r := run

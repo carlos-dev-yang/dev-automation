@@ -1288,3 +1288,13 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - FindCheck/lookup 계약 부재 Red 후 GET-only 복구를 구현했다. GitHub reference 목록의 1000 suite 제한을 먼저 App/name 필터 없는 count로 확인하고, exact App/name/head 범위의 전체 페이지와 unique external ID를 찾은 뒤 상세 check/suite를 재대조한다. count 전후 변화·중복·누락·범위 불일치·상한 소진은 부재로 반환하지 않는다.
 - TLS fixture에서 게시 응답 유실→FindCheck 재확인의 POST 총 1회, 다음 페이지 marker, 완전 빈 결과, 두 marker, 중복 ID, 상세 변경, suite/list 한도, 불완전/null 페이지, provider 실패를 검증했다. 정확히 10페이지×100개 한도도 실제 응답으로 확인했다. 관련 read/publish/find race 1.7초, lint 0 issues.
 - 총 10초/최대 GET 15회이며 같은 count에서의 동시 변경·이력 삭제·원자 snapshot까지 보장하지 않는다. 이 lookup은 unknown의 새 쓰기 승인이 아니고 required-check coverage가 아니다. 이후 action 원장과 acceptance를 조립할 때 이 경계를 유지한다.
+
+
+### P2-SYNC-J: 최초 synced 목표의 한 Run 완료 경로
+
+- `c263cab` hook 최종 exit 0. fa109b1..c263cab 독립 리뷰는 classic 보호/고정 게시/유한 조회의 핵심 계약에 새 결함 없음으로 종료했다. lookup과 protection transport를 최종 인수 성공으로 오인하지 않는 경계는 유지한다.
+- GoalSynced로 실제 접수한 SQL/Efs 시나리오부터 작성했고 AwaitSyncApproval 부재의 컴파일 Red를 확인했다. 계획/검증 이후 같은 Run을 sync_approval로 대기시키고 exact candidate의 별도 승인·기존 effect 발송·관측 성공·terminal 증거 확인을 연결했다. 원문 hash/goal/Run ID가 유지되며 Sync에 추가 Attempt/모델 예산을 사용하지 않는다.
+- Run 취소와 pending Sync 취소를 같은 tx로 기록한다. 전송 중 취소는 실제 원격 효과를 보존하면서 Run을 Cancelled로 완료한다. 응답 유실은 sync_failed에서 유한 재관측만 허용한다. 결과 tx 유실 뒤 재시작 읽기로 복구하고, 원격 성공만으로 유실된 최종 증거/후처리를 통과시키지 않는 시나리오를 확인했다.
+- 라우터는 host가 SyncDriver를 조립할 때만 최초 synced를 허용한다. 미조립 거부와 기존 quick 검증 유지/PR-ready·merged 미지원 테스트를 먼저 작성했다. 실제 daemon에서 unsupported_workflow Red 후 host 조립을 구현했고 HTTP→worker/검증→소유자 승인→임시 bare Git exact OID→동일 Run Done을 통과했다. 기존 사후 validated Sync 경로도 유지한다.
+- 영향 race: integration 12.4초, app 37.3초, planning 1.7초 통과. lint가 조정/종료 함수의 복잡도 초과를 발견해 취소 진행과 goal 판정을 별도 함수로 정리했고 lint 0 issues 재확인했다. I00/I06/I07/사용 안내에 최초 goal과 사후 행동을 구분해 교정했다. 단계 commit hook과 독립 리뷰/주요 phase 전체 검증 결과는 다음 기록에 남긴다.
+- 미구현: 유한 쓰기 재승인, 초기 pr_ready/merged 목표, trusted acceptance/통합 정책, 보호/실제 merge, replay 발행·활성화, P5 채널. 실제 외부 remote/유료 모델/운영 DB 작업은 수행하지 않았다.

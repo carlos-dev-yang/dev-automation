@@ -69,9 +69,11 @@ func (d *RunDriver) Advance(ctx context.Context, id domain.RunID, recovering boo
 	}
 	switch run.Status {
 	case domain.RunStopping:
-		_, err := d.service.FinishRun(ctx, id)
-		return false, err
+		return false, d.advanceStopping(ctx, run, recovering)
 	case domain.RunWaiting:
+		if run.Request.Goal == domain.GoalSynced && (run.WaitReason == "sync_approval" || run.WaitReason == "sync_failed") {
+			return false, d.advanceSyncWait(ctx, run, recovering)
+		}
 		if run.WaitReason == "recovery" {
 			if !d.assembledWorkflow("dev-feature") {
 				return false, domain.ErrUnsupported
@@ -181,6 +183,9 @@ func (d *RunDriver) advancePlan(ctx context.Context, run domain.Run) error {
 	}
 	if plan.Plan.Workflow == "dev-feature" && plan.Plan.Phase == "planning" {
 		return d.advanceDevelopmentPlan(ctx, run)
+	}
+	if run.Request.Goal == domain.GoalSynced {
+		return d.finishSyncedPlan(ctx, run)
 	}
 	_, err = d.service.FinishRun(ctx, run.ID)
 	return err
@@ -297,4 +302,18 @@ func (d *RunDriver) advanceTerminal(ctx context.Context, id domain.RunID, recove
 		return d.drivers.Sync.settled(ctx, id)
 	}
 	return complete, err
+}
+
+func (d *RunDriver) advanceStopping(ctx context.Context, run domain.Run, recovering bool) error {
+	if run.Request.Goal == domain.GoalSynced && d.drivers.Sync != nil {
+		if err := d.drivers.Sync.Advance(ctx, run.ID, recovering); err != nil {
+			return err
+		}
+		settled, err := d.drivers.Sync.settled(ctx, run.ID)
+		if err != nil || !settled {
+			return err
+		}
+	}
+	_, err := d.service.FinishRun(ctx, run.ID)
+	return err
 }

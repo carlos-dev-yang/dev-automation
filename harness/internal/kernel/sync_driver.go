@@ -164,7 +164,7 @@ func (d *SyncDriver) claim(ctx context.Context, e domain.Effect, r domain.SyncRe
 		if err != nil {
 			return err
 		}
-		if run.Status != domain.RunDone || run.CancelRequested || run.Version != r.Command.ExpectedRunVersion || run.PlanRevision != r.PlanRevision || project != r.Project || remote != r.Remote {
+		if !canApproveSync(run) || run.CancelRequested || run.Version != r.Command.ExpectedRunVersion || run.PlanRevision != r.PlanRevision || project != r.Project || remote != r.Remote {
 			r = current
 			r.Status, r.FailureCode = "failed", "approval_stale"
 			return saveSync(ctx, tx, e, r, d.service.now().UTC().UnixMilli())

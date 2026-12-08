@@ -144,6 +144,9 @@ func (s *Service) cancelInTransaction(ctx context.Context, tx ports.StateTx, r d
 	if err := tx.CASRun(ctx, r, r.Version); err != nil {
 		return err
 	}
+	if err := cancelPendingSync(ctx, tx, r.ID, s.now().UTC().UnixMilli()); err != nil {
+		return err
+	}
 	if err := tx.RevokeRunTokens(ctx, r.ID); err != nil {
 		return err
 	}

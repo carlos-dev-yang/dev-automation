@@ -100,7 +100,7 @@ bash scripts/verify-go.sh full
 
 `admin register-sync-remote`는 `sync_remote: {id, project_id, endpoint, stable_ref}`를 project owner/operator 권한으로 불변 등록합니다. Git remote 설정을 수정하거나 전송을 승인하지 않습니다. `run sync`는 완료된 validated Run에 별도 `sync: {command_id, expected_run_version, remote_id, candidate_oid, reason}` 승인을 받아 정확한 후보를 `refs/heads/codex/<run_id>`에 한 번 전송합니다. 등록 stable에는 직접 push하지 않습니다. `run sync_status`는 원장/실제 관측을, `run cancel_sync`는 current `version`으로 발송 전 취소를 제공합니다. worker token은 이 명령들을 사용할 수 없습니다.
 
-Sync는 기존 완료 goal을 바꾸지 않습니다. 첫 전송은 credential-free HTTPS/절대 local endpoint로 한정하며 SSH/자격 공급·보호 브랜치·최초 synced goal은 후속입니다. unknown은 재시작 복구 또는 소유자의 `run observe_sync|observe_integration`으로 읽기 관측하고 자동 재발송하지 않습니다. 재관측 JSON은 `reobserve: {command_id, expected_run_version, reason}`이며 한 명령은 관측 한 번만 허용합니다. 같은 ID 재전송은 기회를 늘리지 않습니다. 상세 계약은 [I07](../docs/harness-v2.4-implementation/07-git-integration.md)입니다.
+완료된 validated Run의 사후 Sync는 기존 goal을 바꾸지 않습니다. 최초 synced 요청은 로컬 검증 후 sync_approval에서 소유자 승인을 기다리고, 정확한 후보의 전송 확인 후 같은 Run을 완료합니다. 첫 전송은 credential-free HTTPS/절대 local endpoint로 한정하며 SSH/자격 공급·보호 브랜치 인수는 후속입니다. unknown은 재시작 복구 또는 소유자의 `run observe_sync|observe_integration`으로 읽기 관측하고 자동 재발송하지 않습니다. 재관측 JSON은 `reobserve: {command_id, expected_run_version, reason}`이며 한 명령은 관측 한 번만 허용합니다. 같은 ID 재전송은 기회를 늘리지 않습니다. 상세 계약은 [I07](../docs/harness-v2.4-implementation/07-git-integration.md)입니다.
 
 알려진 GitHub PR 읽기는 선택적 runtime `pr_provider: {provider: "github", token_env: "HARNESS_GITHUB_TOKEN"}`로 활성화합니다. operator/worker/check 환경 참조와 분리하며 명시한 token 값이 없으면 시작을 거부합니다. `token_env` 생략은 공개 저장소 무인증 읽기입니다. Git push 인증에는 자동 사용하지 않습니다.
 

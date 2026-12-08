@@ -85,11 +85,33 @@ local integration 복구도 영속 승인 record의 Run/effect/owner binding을 
 
 관측 호출 **전** request ID를 consumed ID로 기록하고 observation_active를 세운다. 결과 저장과 함께 active를 해제하며, 진행 중에는 다음 승인을 거부하여 기존 관측 결과 CAS를 무효화하지 않는다. 결과 tx 유실이면 active를 보존하며 기존 singleton 재시작 복구가 실제 상태를 다시 확인한 뒤 해제한다. 소유자 명령만으로 미종료 관측을 덮어쓰지 않는다. 읽기 응답/결과 tx 유실·후처리 오류·일반 polling은 같은 permit을 재사용하지 않는다. 소유 process 회수와 실제 ref 관측은 기존 제한 시간 안에서 처리하며, 확인되지 않은 결과는 unknown으로 남긴다. 완료·실패·취소된 행동을 다시 열거나 executing에 새 권한을 주지 않는다. executing은 기존 singleton 복구의 관측 대상으로 유지한다. 명시적 관측 승인과 새 daemon 수명의 자동 1회 관측은 쓰기 권한을 추가하지 않는다.
 
-첫 단위의 발송 기회는 Run당 1회이며 failed/unknown에 대한 새 command 덮어쓰기·자동 재전송은 제공하지 않는다. 원격 이력만 포함한 경우의 관계 분석, 유한 쓰기 재승인, 최초 접수부터 synced/pr_ready/merged goal, 제공자 credential·PR 정책은 후속 인수다.
+첫 단위의 발송 기회는 Run당 1회이며 failed/unknown에 대한 새 command 덮어쓰기·자동 재전송은 제공하지 않는다. 원격 이력만 포함한 경우의 관계 분석, 유한 쓰기 재승인, 최초 접수부터 pr_ready/merged goal, 제공자 credential·PR 정책은 후속 인수다.
 
 공개 경로는 `admin register-sync-remote`의 `sync_remote`와 `run sync`의 `sync` payload, `run sync_status`, current Run `version`을 받는 `run cancel_sync`다. 공통 API/HTTP 인증을 사용하고 worker token에는 모두 닫는다. CLI는 같은 HTTP control을 사용한다. daemon은 같은 RunDriver/dispatcher에 SyncDriver를 조립한다. 후처리 complete와 Sync unsettled를 따로 계산해 unknown이 매 polling마다 새로운 복구로 취급되지 않게 한다. 실제 daemon/HTTP/SQLite/OS helper→임시 bare Git의 전송 인수는 네트워크 인증이나 서버 보호 인수를 대신하지 않는다.
 
 한도 내 실패 뒤 `Waiting(sync_failed)`로 통일한다. Verdict는 유지하되 새 작업은 멈춘다. 동기화 확인·재시도는 관리 effect로 수행할 수 있다. 오프라인 계속 진행은 첫 구현에서 제공하지 않는다.
+
+### 3.2 최초 synced 목표의 완료 경로
+
+`WithSyncedGoal`은 SyncDriver를 조립한 host만 켠다. 접수부터 `GoalSynced`를 유지하고 같은 Run ID·원문 hash·계획/검증 계약을 사용한다. workflow의 검증 수준을 낮추거나 sync용 모델 Attempt를 만들지 않는다. `pr_ready/merged` capability를 함께 열지 않는다.
+
+```text
+기존 workflow의 최종 후보 검증
+  -> Active → Waiting(sync_approval)
+  -> 소유자가 exact candidate/current Run version/등록 remote 승인
+  -> 기존 git_sync effect 한 번 발송
+  -> 실패·불명: Waiting(sync_failed), 검증 결과 보존
+  -> exact remote tip 관측 성공: Waiting → Active
+  -> 최종 증거 + sync 원장 재대조 → Done + 후처리 intent
+```
+
+승인 대기에는 후처리/새 모델 호출/원격 읽기를 시작하지 않는다. `read result`는 검증된 로컬 후보를 제공하지만 Run 완료나 stable 반영을 뜻하지 않는다. `run sync` 승인 전에는 remote 등록만으로 전송하지 않는다. pending 발송 claim은 당시 Run version·계획·owner·등록값을 확인한다. 승인 replay는 같은 action을 반환하며, 새 승인 payload로 기존 action을 덮어쓰지 않는다.
+
+실패/불명/개별 행동 취소는 `sync_failed`와 action의 구체 failure/status로 구분한다. unknown 재관측은 기존 재시작 또는 명시적인 유한 read permit을 사용한다. 다른 wait나 취소된 Run은 관측 성공으로 다시 활성화하지 않는다. Run 취소 tx에서 미발송 Sync를 함께 cancelled로 저장하고, 이미 발송한 효과의 실제 결과는 보존한다. 불명 실행은 회수/관측이 확인될 때까지 Stopping에 남으며 새 쓰기를 허용하지 않는다.
+
+Done 판정은 final candidate·batch/contract·plan revision·actor·project와 같은 성공 Sync의 정확한 원격 tip/관측 시각을 요구한다. terminal manifest에도 Sync 증거를 기록하고 최종 tx에서 다시 비교한다. 전송 성공 후 증거 저장/검증이 실패해도 성공 효과를 없애거나 재전송하지 않으며, 완료/후처리는 보류한다. 이 증거는 관측 시점의 tip 일치이며 영구적인 원격 tip 유지, 서버 보호, PR/merge 완료를 보장하지 않는다.
+
+완료된 `validated` Run의 사후 Sync는 기존처럼 그 Run의 goal/status를 변경하지 않는다. 최초 `synced` Run만 위 전이를 사용한다. 둘 다 기존 SQLite effects·dispatcher·SyncDriver를 공유하며 별도 큐/worker는 추가하지 않는다. 실제 daemon/HTTP/SQLite/OS 프로세스와 임시 bare Git 인수로 최초 goal 경로를 검증한다. 외부 인증 제공자·실제 원격 보호·유한 쓰기 재승인은 별도 인수다.
 
 ## 4. 보호 브랜치 인수 흐름
 

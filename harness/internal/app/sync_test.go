@@ -165,3 +165,65 @@ func assertExplicitSyncRecovery(t *testing.T, ctx context.Context, client *proto
 	}
 	await("succeeded", cmd.CommandID)
 }
+
+func TestDaemonCompletesInitialSyncedGoalThroughApproval(t *testing.T) {
+	runAutomaticScenario(t, "quick-document", false, false, false, "goal")
+}
+
+func approveInitialSync(t *testing.T, ctx context.Context, runtime *daemonRuntime, client *protocol.Client, repo string, run domain.Run) {
+	t.Helper()
+	if run.Request.Goal != domain.GoalSynced {
+		t.Fatal(run)
+	}
+	if _, err := runtime.store.ReadFinalization(ctx, run.ID); err == nil {
+		t.Fatal("sync wait started cleanup")
+	}
+	response, err := client.Invoke(ctx, "read", api.Request{SchemaVersion: "v2", ProjectID: "project", Read: &api.ReadRequest{ResourceType: "result", RunID: run.ID}})
+	if err != nil || response.Error != nil {
+		t.Fatal(response, err)
+	}
+	var result kernel.ValidatedResult
+	decodeResult(t, response, &result)
+	remote := filepath.Join(t.TempDir(), "synced.git")
+	cmd := exec.CommandContext(ctx, "/usr/bin/git", "init", "--bare", remote)
+	cmd.Dir = repo
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatal(string(out), err)
+	}
+	registration := domain.SyncRemoteRegistration{ID: "initial", ProjectID: "project", Endpoint: remote, StableRef: "refs/heads/main"}
+	registered, err := client.Admin(ctx, "register-sync-remote", api.AdminRequest{SchemaVersion: "v2", SyncRemote: &registration})
+	if err != nil || registered.Error != nil {
+		t.Fatal(registered, err)
+	}
+	command := domain.SyncCommand{CommandID: "initial-push", ExpectedRunVersion: run.Version, RemoteID: "initial", CandidateOID: result.Candidate.Target.Commit.OID, Reason: "approve initial remote goal"}
+	response, err = client.Control(ctx, "sync", api.ControlRequest{SchemaVersion: "v2", RunID: run.ID, Sync: &command})
+	if err != nil || response.Error != nil {
+		t.Fatal(response, err)
+	}
+	for {
+		current, err := runtime.store.ReadRun(ctx, run.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if current.Status == domain.RunDone {
+			if current.Request.Goal != domain.GoalSynced || current.InputHash != run.InputHash {
+				t.Fatal(current)
+			}
+			break
+		}
+		select {
+		case <-ctx.Done():
+			t.Fatal(ctx.Err(), current)
+		case <-time.After(10 * time.Millisecond):
+		}
+	}
+	cmd = exec.CommandContext(ctx, "/usr/bin/git", "--git-dir="+remote, "for-each-ref", "--format=%(refname) %(objectname)")
+	out, err := cmd.CombinedOutput()
+	if err != nil || strings.TrimSpace(string(out)) != "refs/heads/codex/"+string(run.ID)+" "+command.CandidateOID {
+		t.Fatal(string(out), err)
+	}
+	attempts, err := runtime.store.Attempts(ctx, run.ID)
+	if err != nil || len(attempts) != 2 {
+		t.Fatal("sync issued another worker", attempts, err)
+	}
+}

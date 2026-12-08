@@ -16,8 +16,17 @@ import (
 
 func validatedIntegrationRun(t *testing.T) (*sqlite.Store, *evidencefs.Store, *kernel.Service, domain.Run, string) {
 	t.Helper()
+	state, fs, svc, run, oid := verifiedIntegrationRun(t, domain.GoalValidated)
+	done, err := svc.FinishRun(t.Context(), run.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return state, fs, svc, done, oid
+}
+func verifiedIntegrationRun(t *testing.T, goal domain.CompletionGoal) (*sqlite.Store, *evidencefs.Store, *kernel.Service, domain.Run, string) {
+	t.Helper()
 	ctx := context.Background()
-	state, _, run := plannedRun(t)
+	state, _, run := plannedRunForGoal(t, goal, []domain.StepSpec{{Name: "implement", Kind: domain.StepWork, Role: "worker", Mutable: true, WorkspaceID: "w", TimeoutMillis: 1000, RequiredRoles: []string{"a", "b"}}})
 	fs, err := evidencefs.Open(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -73,11 +82,11 @@ func validatedIntegrationRun(t *testing.T) (*sqlite.Store, *evidencefs.Store, *k
 	if _, err := svc.FinishVerification(ctx, batch.ID, target); err != nil {
 		t.Fatal(err)
 	}
-	done, err := svc.FinishRun(ctx, run.ID)
+	run, err = state.ReadRun(ctx, run.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return state, fs, svc, done, oid
+	return state, fs, svc, run, oid
 }
 
 type localIntegrator struct {

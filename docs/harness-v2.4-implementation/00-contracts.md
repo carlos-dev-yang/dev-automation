@@ -33,7 +33,7 @@
 | Cleanup | `pending, running, complete, blocked, warning` | execution 자원 정리 상태; 단계/정책은 resource에 기록 |
 | PostRunFinalization | `pending, running, blocked, complete` | Run terminal 이후 관리 effect 요약. Run 상태 enum에 추가하지 않음 |
 
-Run wait reason은 `decision, approval, budget, skill_review, provider_quota, process_unknown, cleanup_required, evidence_unavailable, sync_failed, unsupported_workflow, integration_required` 중 하나와 구체 detail을 가진다. 재개 명령은 사유가 해소됐는지 확인한다. 상태만 active로 바꾸는 API는 없다.
+Run wait reason은 `decision, approval, budget, skill_review, provider_quota, process_unknown, cleanup_required, evidence_unavailable, sync_approval, sync_failed, unsupported_workflow, integration_required` 중 하나와 구체 detail을 가진다. 재개 명령은 사유가 해소됐는지 확인한다. 상태만 active로 바꾸는 API는 없다.
 
 Attempt는 Step에 속하고 Slice는 선택이다. planning·평가·AI inquiry도 Attempt로 비용을 기록한다. assist의 기계 검사는 사용자 목표 Run을 새로 만들지 않고 별도의 검사 operation과 actor/workspace scope로 추적한다.
 

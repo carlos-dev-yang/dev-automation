@@ -70,7 +70,7 @@ workspace는 변경용 run_worktree와 프로젝트별 재사용 stable_view로 
 
 - 위험 확대나 여러 Slice가 필요하면 같은 Run에 전환 사유를 남긴다. dev-feature가 미구현이면 `Waiting(unsupported_workflow)`다.
 - worker가 필수 검사를 실패하면 한도 내 원인 기반 교정 또는 대기/실패다. 실패를 document workflow로 재분류해 A/B를 없애지 않는다.
-- 목표가 validated면 final Verdict·cleanup 완료 후 Done. synced/pr_ready/merged 요청은 I07이 준비되기 전 capability 부족으로 대기한다. 임의로 목표를 낮추지 않는다.
+- 목표가 validated면 final Verdict·cleanup 완료 후 Done. synced는 I07의 조립된 Sync capability에서 최종 검증 후 승인 대기로 진행한다. pr_ready/merged 요청은 해당 I07 capability가 준비되기 전 부족 상태로 대기한다. 임의로 목표를 낮추지 않는다.
 - completed의 변경 결과는 committed HEAD를 기본으로 받는다. dirty/필수 보고 누락은 I05 §2에 따라 조건 충족 시 자동 마무리 Attempt 최대 1회, 이후 미완료면 decision 대기를 기본으로 한다. 소유/범위 불명·예산 부족·종료 불명은 각각 해당 사유로 먼저 대기하며 exit 0을 PASS로 간주하지 않는다. needs_decision은 종료·보존 뒤 같은 Run의 질문으로 연결한다.
 - provider_quota는 실제 비용을 보존하고 별도 대기한다. 알 수 없는 재개 시각을 추정해 무한 polling하지 않는다.
 - 취소·시간 초과도 같은 lifecycle을 사용한다. ‘경량’이라는 이유로 정리·증거·권한 검사를 생략하지 않는다.
