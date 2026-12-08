@@ -28,7 +28,7 @@
 
 ## 다음 작업
 
-다음: 최소 서버 보호 구조 판정의 독립 리뷰 후 실효 required target·현재 PR/actor/사람 인수 판정을 이어간다. 선언된 head check coverage와 프로젝트 보호 사실 원장은 구현했고 서버 보호·우회 정책 qualification은 후속이다. 실제 병합 사실에 기반한 로컬 잔여물 정리와 protected baseline 보장은 구분한다. 정책 선언·PR 관측/이력·승인 draft 생성·승인 후보 acceptance 게시·불명 결과의 유한 읽기 복구는 구현했다. 최초 synced 목표도 동일 Run의 로컬 검증→별도 승인→실제 임시 bare Git 전송→완료로 인수했다. 실제 merged PR의 지원 가능한 commit/tree/부모 관계 확인과 원격 확인 후 기존 I13 정리는 연결했다. 최초 pr_ready/merged goal, 실제 원격 merge 요청과 유한 쓰기 재승인은 남아 있다.
+다음: 로컬 공통 접수를 사용하는 I10의 채널 binding·inbox/중복 수신 경로를 구현한다. I10의 선행 I04/I06은 연결돼 있어 원격 인수의 미지원 기능과 독립적으로 진행할 수 있다. 이후 실효 required target·현재 PR/actor/사람 인수 판정도 남아 있다. 선언된 head check coverage와 프로젝트 보호 사실 원장은 구현했고 서버 보호·우회 정책 qualification은 후속이다. 실제 병합 사실에 기반한 로컬 잔여물 정리와 protected baseline 보장은 구분한다. 정책 선언·PR 관측/이력·승인 draft 생성·승인 후보 acceptance 게시·불명 결과의 유한 읽기 복구는 구현했다. 최초 synced 목표도 동일 Run의 로컬 검증→별도 승인→실제 임시 bare Git 전송→완료로 인수했다. 실제 merged PR의 지원 가능한 commit/tree/부모 관계 확인과 원격 확인 후 기존 I13 정리는 연결했다. 최초 pr_ready/merged goal, 실제 원격 merge 요청과 유한 쓰기 재승인은 남아 있다.
 
 이후 실제 Replay 수집·발행 승인·발행 수락 후 원래 Run의 새 revision 재개, P5 채널 연결을 이어간다. P4는 조사/원인·사례·비교 계획·승인 개선 후보/실제 validator·상위 비용과 skill_review 대기/원인 교정 후 재개까지 연결했다. planning artifact gate 실패 뒤 자동 새 계획 구성은 아직 지원하지 않아 보존 대기/취소로 남긴다. 운영 DB 이전·유료 provider·실제 원격 변경은 별도 운영 인수다. 기존 공통 접수·실행/예산·managed MCP·후처리·개발 Run을 다시 작성하지 않는다. 마지막 이력과 git 상태를 함께 확인한다.
 
@@ -1427,3 +1427,11 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - 실제 SQL/Efs에서 classic·ruleset·두 계층 조합, hidden/PR-only bypass·관리자 예외·누락 PR·다른 App·loose 검사·creation 예외·force 허용·정책 drift를 확인했다. off/manual은 not_requested이며 Run goal/권한을 만들지 않는다. 새 receipt replay·원장 무변경과 과거 assessment 없는 기록의 비소급 조회를 검증했다.
 - ruleset 단독으로 모든 보장을 확인해도 classic 조회 오류 때문에 막히는 Red를 재현했다. 독립 계층의 source 대조를 분리해 확인된 계층끼리만 보장을 조합하도록 교정했다. classic 실패 사실과 sources_consistent=false는 그대로 남긴다. 미지 추가 규칙은 원문을 유지하고 최소 구조 판정이 전체 인수 충족으로 해석되지 않게 scope를 고정했다.
 - 영향 protection race 12.3초, 공개 authenticated HTTP/strict receipt 및 추가 독립 시나리오 race 9.5초·lint 0 issues 통과. 저장 평가의 버전 의미/역사 보존·서버 규칙 결합·현재 인수와의 구분을 I01/I07/안내에 반영했다. 다음은 정상 hook/고정 범위 리뷰와 실효 required 대상의 인수 경로다. 실제 원격 변경·운영 정책 활성화는 수행하지 않았다.
+
+
+### 원격 확인·정리 연결 및 보호 구조 phase 검증
+
+- `c042ffd` 최소 구조 판정 hook exit 0(integration 30.8초). c72fcd7..c042ffd 독립 리뷰는 witness·독립 계층 결합·정책 drift·버전 평가/역사 보존에 새 핵심 결함 없음으로 종료했다.
+- 고정 HEAD `c042ffd`에서 `bash scripts/verify-go.sh full` exit 0. lint/vet·SQL/exec 우회 차단 반례·staged 범위 fixture·전체 race(app 285.6초/integration 267.1초/planning 100.2초/workspace 127.5초)·build·domain/skillset fuzz·실제 binary smoke 통과. 검증 중 편집하지 않았다. 작은 후속 변경에서 이 검증을 그대로 반복하지 않는다.
+- 설계 대조: 원격 merged 관측은 완료 Run을 재실행하지 않고 실제 검증 후보와 결과 관계가 확인될 때만 같은 후처리를 재개한다. 구조 판정은 요청된 enforced의 최소 서버 보장을 설명하며 개별 PR 인수/원격 쓰기 권한과 분리한다. 단일 kernel/SQLite, 소유 자원·보존 증거·유한 복구, off/manual 경량 경계는 유지된다.
+- 다음은 I10 공통 채널 입구다. 원격 provider의 실효 검사/merge/goal 전체를 완료했다고 표시하지 않고, 이미 구현된 로컬 workflow를 채널에 연결하는 독립 경로부터 진행한다. 최초 채널 단위는 등록 binding에 따른 인증·원문/첨부 보존·중복 메시지의 단일 Run·동일 tx receipt이며 자연어 모델/Telegram 운영은 후속이다. 실제 원격 변경·유료 모델·운영 DB 작업은 수행하지 않았다.
