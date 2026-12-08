@@ -169,6 +169,18 @@ remote tip이 exact OID와 같으면 현재 동기화 확인, 그 OID가 이력�
 
 I07-S1/S4는 임시 bare remote에서 non-fast-forward·head 변경·복구 commit을 재현한다. provider 테스트는 httptest로 응답 유실/재조회·중복 ID·인증 오류를 검사하고 G2-R에서 실제 서버 규칙을 별도 확인한다. 외부 테스트 저장소의 보호 설정을 mock 성공으로 대체하지 않는다.
 
+### 첫 PR 관측 primitive의 경계
+
+첫 PR 제공자는 GitHub.com이며 `ports.PRReader.ReadPR`와 `adapters/github`의 Go 표준 HTTP 구현으로 분리한다. Git transport와 자격 정보를 공유하지 않는다. 요청은 상위 계층에서 등록한 provider/host/숫자 repository ID/owner/name와 알려진 PR 번호이며 임의 endpoint를 받지 않는다. repository ID와 경로 이름·PR 번호를 응답과 대조한다. 저장소 이름 재사용/이동을 자동으로 다른 저장소에 연결하지 않는다.
+
+GitHub의 `merge_commit_sha`는 병합 전 테스트 병합 커밋일 수 있다. `PRObservation`은 test_merge_oid와 resulting_oid를 분리한다. merged=true·closed 상태·실제 merged_at·유효 결과 OID가 함께 있을 때만 merged 관측으로 변환한다. PR closed만으로 병합을 추론하지 않는다. mergeable=null은 unknown이며 true도 충돌 병합 가능성 관측일 뿐 required checks/사람 승인/보호 규칙 충족이 아니다. API만으로 merge/squash/rebase 전략을 추정하지 않는다. 삭제된 head repository의 ID는 미상, fork head의 ID는 별도로 보존한다.
+
+HTTP는 context·총 10초 제한·헤더/본문 크기 제한·응답 close·redirect 거부를 적용하고 한 호출에서 자동 재시도하지 않는다. 401/403/404/429/서버 오류는 안전한 코드와 관측 불가로 반환하며 404를 PR 부재의 증거로 쓰지 않는다. 오류에 token/응답 본문/임의 URL을 포함하지 않는다. 제공자 스키마의 추가 필드는 허용하되 필수 사실 누락·잘못된 값·추가 JSON 문서는 거부한다. API 버전은 2026-03-10으로 고정한다.
+
+이 primitive 자체에는 PR 생성/병합/검사 게시/보호 정책 조회가 없고 Run 완료나 I13 정리 권한을 만들지 않는다. 공통 API의 등록·Run/candidate 연결·관측 이력 저장·제공자 credential 조립은 다음 수직 단위에서 별도로 연결한다. httptest의 실제 TLS/HTTP 관측 검증과 운영 GitHub 인수는 구분한다.
+
+계약 근거: [GitHub PR 조회와 병합 SHA 의미](https://docs.github.com/en/rest/pulls/pulls), [REST API 버전 지정](https://docs.github.com/en/rest/about-the-rest-api/api-versions).
+
 ### 첫 Git 전송 primitive의 경계
 
 `PushCommit`은 정확한 commit OID와 단일 `refs/heads/...` refspec을 사용하며 현재 HEAD·태그·submodule·force/mirror·push option을 암묵적으로 추가하지 않는다. `ObserveRemoteRef`는 object fetch 없이 같은 endpoint의 정확한 ref 하나를 관측한다. 저장한 권한·Run 연결·프로젝트 remote 등록은 상위 커널 책임이다. 이 primitive만으로 공개 Sync API나 완료 goal이 활성화되지 않는다.

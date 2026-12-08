@@ -28,7 +28,7 @@
 
 ## 다음 작업
 
-다음: P4의 실제 Replay 수집·발행 승인·발행 수락 후 원래 Run의 새 revision 재개를 이어간다. 확정 skill 원인의 다음 변경 발급 대기와 원인 판단 교정 후 명시 재개는 연결했다. 개선 후보의 실제 daemon/validator/상위 비용 인수는 완료했다. 이후 P2 원격 sync의 유한 쓰기 재승인·최초 synced/PR/merged goal과 P5 채널 연결을 이어간다. Sync/local integration의 명시적 1회 재관측은 연결했다. 등록 remote·별도 승인/effect·HTTP/daemon 전송 연결은 구현했다. P3 실제 daemon 연결은 단계 커밋/독립 리뷰까지 마쳤다. planning artifact gate 실패 뒤 자동 새 계획 구성은 아직 지원하지 않아 보존 대기/취소로 남긴다. 운영 DB 이전·유료 provider·실제 원격 변경은 별도 운영 인수다. 기존 입력/신뢰 snapshot·ContextAssembler·실행/예산·managed MCP·후처리와 이미 연결한 개발 Run을 다시 작성하지 않는다. 마지막 이력과 git 상태를 함께 확인한다.
+다음: P4 발행의 선행 경계인 P2 PR 관측·Run/candidate 연결·관측 이력 저장을 이어간다. 이후 실제 Replay 수집·발행 승인·발행 수락 후 원래 Run의 새 revision 재개를 진행한다. 확정 skill 원인의 다음 변경 발급 대기와 원인 판단 교정 후 명시 재개는 연결했다. 개선 후보의 실제 daemon/validator/상위 비용 인수는 완료했다. 이후 P2 원격 sync의 유한 쓰기 재승인·최초 synced/PR/merged goal과 P5 채널 연결을 이어간다. Sync/local integration의 명시적 1회 재관측은 연결했다. 등록 remote·별도 승인/effect·HTTP/daemon 전송 연결은 구현했다. P3 실제 daemon 연결은 단계 커밋/독립 리뷰까지 마쳤다. planning artifact gate 실패 뒤 자동 새 계획 구성은 아직 지원하지 않아 보존 대기/취소로 남긴다. 운영 DB 이전·유료 provider·실제 원격 변경은 별도 운영 인수다. 기존 입력/신뢰 snapshot·ContextAssembler·실행/예산·managed MCP·후처리와 이미 연결한 개발 Run을 다시 작성하지 않는다. 마지막 이력과 git 상태를 함께 확인한다.
 
 ### 준비 완료
 
@@ -1195,3 +1195,11 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - 현재 Finding만 보던 Claim에 immutable FindingReview와 기존 검토/재개 event sequence 대조를 추가했다. 확정 검토 tx는 비종료 Run version도 증가시켜 오래된 관리/재개 승인을 무효화한다. 원인 재판정만으로 미승인 중단 경계가 지워지지 않고 명시 재개 event가 해당 이력을 해소한다. 새 큐/원인 상태 테이블은 만들지 않으며 036은 조회 index만 추가한다.
 - 실제 SQL에서 조기 재판정·반복 polling·Attempt/예약 0·검토 receipt 실패 시 Run version/hold rollback·이미 할당된 실행권과의 경합을 확인했다. 기존 API/개선 접수 테스트의 version 전제도 새 확정 경계에 맞췄다. 원래 결과/계획은 변경하지 않는다. 관련 영향 race 7.4초 통과, 재확정 뒤 stale resume 거부와 명시 재개 후 과거 receipt 재전송의 추가 반례 race 2.5초 통과, lint 0 issues.
 - GitHub PR 관측 primitive의 테스트/코드는 별도 미커밋 단위로 작성 중이며 이 교정 커밋에 섞지 않는다. 실제 원격 PR·보호/발행 기능은 아직 열지 않았다.
+
+
+### P2-PR-A: GitHub PR 사실 관측 primitive
+
+- `2e0c65f` 경합 교정 hook 최종 exit 0(integration 25.9초), 독립 재검토 요청. 이후 작업은 원래 P4 발행에 필요한 PR/merge 근거를 먼저 갖추는 순서이며 별도 실행 엔진을 추가하지 않는다.
+- PRReader/관측 DTO가 없는 컴파일 Red 후 Go 표준 HTTP adapter를 구현했다. 첫 제공자는 GitHub.com, API 2026-03-10이며 공식 API의 병합 전 test merge SHA와 실제 merge result 의미를 확인해 I07에 구분했다. 토큰은 host 조립 값이고 임의 endpoint/worker 자격을 받는 공개 옵션을 열지 않았다.
+- 실제 TLS httptest에서 open/test merge·mergeable 미상·closed unmerged·실제 merged·삭제된 head repo·fork ID를 구분한다. repo ID/경로/PR 번호 불일치·필수 필드 누락·불완전 병합·OID 오류를 거부하고, 401/403/404/429/500은 1회 조회 실패로 보존하며 부재/성공으로 꾸미지 않는다. redirect 대상 호출 0·과대/다중 JSON·context 취소·잘못된 target의 HTTP 호출 0을 검증했다.
+- focused race 1.6초 통과. 자체 검토로 HTTP idle 자원 소유·close와 제한 시간을 명확히 했다. 이 primitive만으로 PR 발행/원격 보호/병합 완료/정리를 지원한다고 주장하지 않는다. 다음 단위는 등록 identity와 공통 API의 Run/candidate 관측 이력 연결이다.
