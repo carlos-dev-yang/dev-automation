@@ -42,7 +42,7 @@ ref 반영과 stable_view 갱신은 별개다. 실행 중 조회는 기존 detac
 
 `run integration_status`는 원래 승인, 현재 status, 실제 resulting_oid, observed_oid/at을 반환한다. 전송 전 거절은 failed이며 원격 전송/쓰기 성공을 주장하지 않는다. 실제 호출 뒤 결과/DB 기록이 불명확하면 unknown/executing을 남기고 singleton 복구에서 읽기 전용 관측으로 확인한다. 정확한 candidate tip이 확인될 때만 succeeded다. 다른 tip·base 유지·관측 실패는 unknown 대기이며 Git 쓰기를 반복하지 않는다. 정리가 먼저 완료돼도 미해결 integration을 dispatcher 스캔에서 잃지 않는다. 관측된 unknown을 오류 재시도 루프로 돌리지 않는다.
 
-`run cancel_integration`은 현재 Run version으로 아직 pending인 별도 행동만 취소한다. 발송된 행동을 취소 성공으로 꾸미지 않는다. worker 토큰에는 세 control 모두 허용하지 않는다. 첫 capability는 Run당 한 승인 동작이며 failed/unknown을 다른 command로 덮어 재발송하지 않는다. 추가 유한 재승인/명시 재관측과 처음부터 merged goal 진행은 후속이며 현재 지원으로 표시하지 않는다. local-ff-v1 통합 성공은 같은 tx에서 기존 I13 후처리 재평가를 예약한다. 소유·보존·현재 stable 포함 관계와 branch tip을 다시 확인한 뒤 로컬 Run branch를 제거한다. 원격 merge/squash/rebase의 폐기는 별도 capability이며 로컬 FF 성공으로 그 지원까지 주장하지 않는다.
+`run cancel_integration`은 현재 Run version으로 아직 pending인 별도 행동만 취소한다. 발송된 행동을 취소 성공으로 꾸미지 않는다. worker 토큰에는 세 control 모두 허용하지 않는다. 첫 capability는 Run당 한 승인 동작이며 failed/unknown을 다른 command로 덮어 재발송하지 않는다. 쓰기의 추가 유한 재승인과 처음부터 merged goal 진행은 후속이며 현재 지원으로 표시하지 않는다. 명시적 읽기 재관측은 아래 공통 계약을 따른다. local-ff-v1 통합 성공은 같은 tx에서 기존 I13 후처리 재평가를 예약한다. 소유·보존·현재 stable 포함 관계와 branch tip을 다시 확인한 뒤 로컬 Run branch를 제거한다. 원격 merge/squash/rebase의 폐기는 별도 capability이며 로컬 FF 성공으로 그 지원까지 주장하지 않는다.
 
 ## 3. Sync 상태와 멱등성
 
@@ -73,9 +73,13 @@ pending의 발송 전 final 후보/증거를 재확인하고 소유자 승인과
 
 local integration 복구도 영속 승인 record의 Run/effect/owner binding을 순수 검증한 뒤 회수부터 수행한다. 그 다음 현재 repository identity/ref와 완료 증거를 확인해 succeeded 여부를 판정한다. 증거 유실·저장소 이동 때문에 이미 발송한 소유 process를 남겨 두지 않으며, 회수됐다는 이유로 후보/증거 검증을 생략하지 않는다. 성공 확인 불가는 기존 unknown과 읽은 OID/시각으로 남기고 새 쓰기를 만들지 않는다.
 
-같은 daemon의 후처리 오류가 관리 effect 관측까지 반복시키지 않도록 Sync/local integration 각 driver는 수명별 observation session을 가진다. executing/unknown을 관측하기 **전** 같은 effect payload와 event에 해당 session의 관측 기회를 기록한다. 후속 cleanup 오류나 관측 결과 tx 유실이 있어도 그 driver 수명 안에서는 다시 발급하지 않는다. 이는 조회 예산이며 실행권·별도 큐가 아니다. 재시작으로 새 driver가 조립되면 한 번 더 관측할 수 있다. 별도 명시 재관측 명령 도입 전에는 관측 불명/한도 소진을 성공으로 바꾸지 않는다.
+같은 daemon의 후처리 오류가 관리 effect 관측까지 반복시키지 않도록 Sync/local integration 각 driver는 수명별 observation session을 가진다. executing/unknown을 관측하기 **전** 같은 effect payload와 event에 해당 session의 관측 기회를 기록한다. 후속 cleanup 오류나 관측 결과 tx 유실이 있어도 그 driver 수명 안에서는 다시 발급하지 않는다. 이는 조회 예산이며 실행권·별도 큐가 아니다. 재시작으로 새 driver가 조립되면 한 번 더 관측할 수 있다. 관측 불명/한도 소진을 성공으로 바꾸지 않는다.
 
-첫 단위의 발송 기회는 Run당 1회이며 failed/unknown에 대한 새 command 덮어쓰기·자동 재전송은 제공하지 않는다. 원격 이력만 포함한 경우의 관계 분석, 유한 재승인/명시 재관측, 최초 접수부터 synced/pr_ready/merged goal, 제공자 credential·PR 정책은 후속 인수다.
+소유자는 `run observe_sync` 또는 `run observe_integration`의 `reobserve: {command_id, expected_run_version, reason}`으로 **unknown 행동에 한 번의 추가 관측**을 승인할 수 있다. 같은 Run/effect에 pending permit을 하나만 두며, 기존 write intent·후보·Run version/goal은 바꾸지 않는다. 영속 event receipt와 permit을 같은 tx로 저장한다. 같은 command ID/동일 payload 재전송은 과거 receipt를 반환하고 읽기 기회를 늘리지 않으며, 같은 ID의 변경 payload는 거부한다. 새 command도 이전 permit이 소비된 뒤에만 받는다. worker 토큰·다른 소유자·stale Run version은 승인할 수 없다.
+
+관측 호출 **전** request ID를 consumed ID로 기록한다. 읽기 응답/결과 tx 유실·후처리 오류·일반 polling은 같은 permit을 재사용하지 않는다. 소유 process 회수와 실제 ref 관측은 기존 제한 시간 안에서 처리하며, 확인되지 않은 결과는 unknown으로 남긴다. 완료·실패·취소된 행동을 다시 열거나 executing에 새 권한을 주지 않는다. executing은 기존 singleton 복구의 관측 대상으로 유지한다. 명시적 관측 승인과 새 daemon 수명의 자동 1회 관측은 쓰기 권한을 추가하지 않는다.
+
+첫 단위의 발송 기회는 Run당 1회이며 failed/unknown에 대한 새 command 덮어쓰기·자동 재전송은 제공하지 않는다. 원격 이력만 포함한 경우의 관계 분석, 유한 쓰기 재승인, 최초 접수부터 synced/pr_ready/merged goal, 제공자 credential·PR 정책은 후속 인수다.
 
 공개 경로는 `admin register-sync-remote`의 `sync_remote`와 `run sync`의 `sync` payload, `run sync_status`, current Run `version`을 받는 `run cancel_sync`다. 공통 API/HTTP 인증을 사용하고 worker token에는 모두 닫는다. CLI는 같은 HTTP control을 사용한다. daemon은 같은 RunDriver/dispatcher에 SyncDriver를 조립한다. 후처리 complete와 Sync unsettled를 따로 계산해 unknown이 매 polling마다 새로운 복구로 취급되지 않게 한다. 실제 daemon/HTTP/SQLite/OS helper→임시 bare Git의 전송 인수는 네트워크 인증이나 서버 보호 인수를 대신하지 않는다.
 

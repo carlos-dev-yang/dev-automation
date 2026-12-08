@@ -19,7 +19,7 @@ import (
 )
 
 func TestDaemonDevelopsRepairsAndIntegratesTwoSlicesThroughHTTP(t *testing.T) {
-	runAutomaticScenario(t, "dev-feature", false, true, false, false)
+	runAutomaticScenario(t, "dev-feature", false, true, false, "")
 }
 
 func daemonDevelopmentSettings() domain.WorkflowSettings {

@@ -26,6 +26,7 @@ type StateStore interface {
 	PendingDecision(context.Context, domain.RunID) (domain.Decision, error)
 }
 type StateTx interface {
+	ReadReobservationGrant(context.Context, domain.RunID, string, string) (domain.ReobservationGrant, error)
 	ReadSyncRemote(context.Context, string, string) (domain.SyncRemote, error)
 	InsertSyncRemote(context.Context, domain.SyncRemote) error
 	ReadPreparationBlock(context.Context, domain.RunID, string, string) (domain.PreparationBlock, error)

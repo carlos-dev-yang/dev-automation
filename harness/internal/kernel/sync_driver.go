@@ -23,7 +23,8 @@ func NewSyncDriver(s *Service, git ports.GitSync) *SyncDriver {
 }
 
 // Advance has one dispatch opportunity. Unknown/executing effects are only read
-// during singleton recovery, never automatically replayed by ordinary polling.
+// during singleton recovery or on an explicit read permit. Ordinary polling
+// never grants more reads or repeats a write.
 func (d *SyncDriver) Advance(ctx context.Context, id domain.RunID, recovering bool) error {
 	var r domain.SyncRecord
 	var e domain.Effect
@@ -39,16 +40,13 @@ func (d *SyncDriver) Advance(ctx context.Context, id domain.RunID, recovering bo
 		return err
 	}
 	pending := e.State == "pending"
-	if (pending && recovering) || (!pending && (!recovering || (e.State != "executing" && e.State != "unknown"))) {
+	if !d.shouldAdvance(e, r, recovering) {
 		return nil
 	}
 	if d.git == nil {
 		return domain.ErrUnsupported
 	}
 	if !pending {
-		if r.ObservationSession == d.observationSession {
-			return nil
-		}
 		e, r, err = d.claimObservation(ctx, e, r)
 		if err != nil {
 			return err
@@ -95,6 +93,16 @@ func (d *SyncDriver) Advance(ctx context.Context, id domain.RunID, recovering bo
 	return errors.Join(err, recordErr)
 }
 
+// An explicit permit extends the finite read budget, never the write budget.
+func (d *SyncDriver) shouldAdvance(e domain.Effect, r domain.SyncRecord, recovering bool) bool {
+	if e.State == "pending" {
+		return !recovering
+	}
+	return (e.State == "unknown" || e.State == "executing") &&
+		(recovering || r.ObservationPending()) &&
+		(r.ObservationSession != d.observationSession || r.ObservationPending())
+}
+
 // The durable marker precedes external observation. A later finalization error
 // or failed result transaction must not repeat network work in this lifetime.
 // This is a read budget, not another source of execution authority.
@@ -104,10 +112,11 @@ func (d *SyncDriver) claimObservation(ctx context.Context, e domain.Effect, r do
 		if err != nil {
 			return err
 		}
-		if stored.State != e.State || stored.Payload != e.Payload || current.ObservationSession == d.observationSession {
+		if stored.State != e.State || stored.Payload != e.Payload || (current.ObservationSession == d.observationSession && !current.ObservationPending()) {
 			return domain.ErrConflict
 		}
 		r.ObservationSession = d.observationSession
+		r.ObservationConsumedID = r.ObservationRequestID
 		raw, err := domain.EncodeStrict(r)
 		if err != nil {
 			return err

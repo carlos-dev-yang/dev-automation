@@ -42,6 +42,7 @@ type RunStatus struct {
 	Cleanup         *CleanupView             `json:"cleanup,omitempty"`
 }
 type ControlRequest struct {
+	Reobserve        *domain.ReobserveCommand        `json:"reobserve,omitempty"`
 	Sync             *domain.SyncCommand             `json:"sync,omitempty"`
 	Development      *domain.DevelopmentCommand      `json:"development,omitempty"`
 	LocalIntegration *domain.LocalIntegrationCommand `json:"local_integration,omitempty"`
@@ -153,6 +154,8 @@ func (s *Service) Control(ctx context.Context, action string, req ControlRequest
 		return nil, err
 	}
 	switch action {
+	case "observe_sync", "observe_integration":
+		return s.reobserveControl(ctx, action, req, p)
 	case "sync", "sync_status", "cancel_sync":
 		return s.syncControl(ctx, action, req, p)
 	case "blueprint_review", "approve_blueprint":
@@ -233,6 +236,9 @@ func (s *Service) retryCleanup(ctx context.Context, req ControlRequest, p Princi
 }
 
 func validateControlPayload(action string, req ControlRequest) error {
+	if action != "observe_sync" && action != "observe_integration" && req.Reobserve != nil {
+		return domain.ErrInvalidRequest
+	}
 	if action != "sync" && req.Sync != nil {
 		return domain.ErrInvalidRequest
 	}

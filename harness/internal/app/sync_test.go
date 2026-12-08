@@ -17,9 +17,12 @@ import (
 )
 
 func TestDaemonSyncsOnlyExplicitValidatedCandidate(t *testing.T) {
-	runAutomaticScenario(t, "quick-document", false, false, false, true)
+	runAutomaticScenario(t, "quick-document", false, false, false, "push")
 }
-func assertRemoteSyncHTTP(t *testing.T, ctx context.Context, runtime *daemonRuntime, client *protocol.Client, repo string, result kernel.ValidatedResult) {
+func TestDaemonReobservesSyncOnlyOnExplicitReadPermit(t *testing.T) {
+	runAutomaticScenario(t, "quick-document", false, false, false, "reconcile")
+}
+func assertRemoteSyncHTTP(t *testing.T, ctx context.Context, runtime *daemonRuntime, client *protocol.Client, repo string, result kernel.ValidatedResult, reconcile bool) {
 	t.Helper()
 	git := func(args ...string) string {
 		t.Helper()
@@ -48,11 +51,18 @@ func assertRemoteSyncHTTP(t *testing.T, ctx context.Context, runtime *daemonRunt
 	// Simulate unrelated later work after the verified Run has retired its worktree.
 	later := git("-c", "commit.gpgsign=false", "commit-tree", oid+"^{tree}", "-p", oid, "-m", "unreviewed later commit")
 	git("update-ref", ref, later, oid)
+	if reconcile {
+		// The approved ancestor cannot replace this newer remote ref via ordinary push.
+		git("push", remote, later+":"+ref)
+	}
 	command := domain.SyncCommand{CommandID: "push-approved", ExpectedRunVersion: run.Version, RemoteID: "origin", CandidateOID: oid, Reason: "approve work branch push"}
 	req := api.ControlRequest{SchemaVersion: "v2", RunID: run.ID, Sync: &command}
 	response, err := client.Control(ctx, "sync", req)
 	if err != nil || response.Error != nil {
 		t.Fatal(response, err)
+	}
+	if reconcile {
+		assertExplicitSyncRecovery(t, ctx, client, run, remote, ref, later, oid, git)
 	}
 	for {
 		response, err = client.Control(ctx, "sync_status", api.ControlRequest{SchemaVersion: "v2", RunID: run.ID})
@@ -105,4 +115,53 @@ func assertRemoteSyncHTTP(t *testing.T, ctx context.Context, runtime *daemonRunt
 	if requested != 1 || sent != 1 || completed != 1 || current.Version != run.Version || current.Status != domain.RunDone || current.Request.Goal != domain.GoalValidated {
 		t.Fatal("replay duplicated action or rewrote goal", current, requested, sent, completed)
 	}
+}
+
+// Fixture changes only the disposable bare remote. Production recovery may read
+// that changed fact, but must never resend its original push.
+func assertExplicitSyncRecovery(t *testing.T, ctx context.Context, client *protocol.Client, run domain.Run, remote, ref, later, oid string, git func(...string) string) {
+	t.Helper()
+	await := func(status, consumed string) domain.SyncRecord {
+		t.Helper()
+		for {
+			response, err := client.Control(ctx, "sync_status", api.ControlRequest{SchemaVersion: "v2", RunID: run.ID})
+			if err != nil || response.Error != nil {
+				t.Fatal(response, err)
+			}
+			var r domain.SyncRecord
+			decodeResult(t, response, &r)
+			if r.Status == status && r.ObservationConsumedID == consumed {
+				return r
+			}
+			select {
+			case <-ctx.Done():
+				t.Fatal(ctx.Err(), r)
+			case <-time.After(10 * time.Millisecond):
+			}
+		}
+	}
+	await("unknown", "")
+	cmd := domain.ReobserveCommand{CommandID: "observe-later", ExpectedRunVersion: run.Version, Reason: "inspect remote conflict"}
+	req := api.ControlRequest{SchemaVersion: "v2", RunID: run.ID, Reobserve: &cmd}
+	response, err := client.Control(ctx, "observe_sync", req)
+	if err != nil || response.Error != nil {
+		t.Fatal(response, err)
+	}
+	r := await("unknown", cmd.CommandID)
+	// The consumed permit is persisted before I/O; wait for its observed tip.
+	for r.Observation.OID != later {
+		select {
+		case <-ctx.Done():
+			t.Fatal(ctx.Err(), r)
+		case <-time.After(10 * time.Millisecond):
+		}
+		r = await("unknown", cmd.CommandID)
+	}
+	git("--git-dir="+remote, "update-ref", ref, oid, later)
+	cmd.CommandID = "observe-corrected"
+	response, err = client.Control(ctx, "observe_sync", req)
+	if err != nil || response.Error != nil {
+		t.Fatal(response, err)
+	}
+	await("succeeded", cmd.CommandID)
 }

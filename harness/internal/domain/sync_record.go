@@ -59,21 +59,27 @@ func (c SyncCommand) Validate() error {
 }
 
 type SyncRecord struct {
-	ObservationSession string               `json:"observation_session,omitempty"`
-	EffectID           EffectID             `json:"effect_id"`
-	RunID              RunID                `json:"run_id"`
-	Actor              string               `json:"actor"`
-	Command            SyncCommand          `json:"command"`
-	Remote             SyncRemote           `json:"remote"`
-	Project            Project              `json:"project"`
-	TargetRef          string               `json:"target_ref"`
-	PlanRevision       int64                `json:"plan_revision"`
-	Candidate          Candidate            `json:"candidate"`
-	BatchID            string               `json:"batch_id"`
-	ContractHash       string               `json:"contract_hash"`
-	Status             string               `json:"status"`
-	Observation        RemoteRefObservation `json:"observation"`
-	ObservedAt         int64                `json:"observed_at"`
-	CreatedAt          int64                `json:"created_at"`
-	FailureCode        string               `json:"failure_code,omitempty"`
+	ObservationRequestID  string               `json:"observation_request_id,omitempty"`
+	ObservationConsumedID string               `json:"observation_consumed_id,omitempty"`
+	ObservationSession    string               `json:"observation_session,omitempty"`
+	EffectID              EffectID             `json:"effect_id"`
+	RunID                 RunID                `json:"run_id"`
+	Actor                 string               `json:"actor"`
+	Command               SyncCommand          `json:"command"`
+	Remote                SyncRemote           `json:"remote"`
+	Project               Project              `json:"project"`
+	TargetRef             string               `json:"target_ref"`
+	PlanRevision          int64                `json:"plan_revision"`
+	Candidate             Candidate            `json:"candidate"`
+	BatchID               string               `json:"batch_id"`
+	ContractHash          string               `json:"contract_hash"`
+	Status                string               `json:"status"`
+	Observation           RemoteRefObservation `json:"observation"`
+	ObservedAt            int64                `json:"observed_at"`
+	CreatedAt             int64                `json:"created_at"`
+	FailureCode           string               `json:"failure_code,omitempty"`
+}
+
+func (r SyncRecord) ObservationPending() bool {
+	return r.ObservationRequestID != "" && r.ObservationRequestID != r.ObservationConsumedID
 }

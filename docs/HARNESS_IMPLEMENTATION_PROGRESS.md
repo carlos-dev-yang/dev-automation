@@ -28,7 +28,7 @@
 
 ## 다음 작업
 
-다음: P2 원격 sync의 명시 재관측/유한 재승인, 최초 synced/PR/merged goal과 P4 원인·사례·개선 승인, P5 채널 연결을 구현한다. 등록 remote·별도 승인/effect·HTTP/daemon 전송 연결은 구현했다. P3 실제 daemon 연결은 단계 커밋/독립 리뷰까지 마쳤다. planning artifact gate 실패 뒤 자동 새 계획 구성은 아직 지원하지 않아 보존 대기/취소로 남긴다. 운영 DB 이전·유료 provider·실제 원격 변경은 별도 운영 인수다. 기존 입력/신뢰 snapshot·ContextAssembler·실행/예산·managed MCP·후처리와 이미 연결한 개발 Run을 다시 작성하지 않는다. 마지막 이력과 git 상태를 함께 확인한다.
+다음: P4 원인·사례·개선 승인 원장을 구현하고, P2 원격 sync의 유한 쓰기 재승인·최초 synced/PR/merged goal과 P5 채널 연결을 이어간다. Sync/local integration의 명시적 1회 재관측은 연결했다. 등록 remote·별도 승인/effect·HTTP/daemon 전송 연결은 구현했다. P3 실제 daemon 연결은 단계 커밋/독립 리뷰까지 마쳤다. planning artifact gate 실패 뒤 자동 새 계획 구성은 아직 지원하지 않아 보존 대기/취소로 남긴다. 운영 DB 이전·유료 provider·실제 원격 변경은 별도 운영 인수다. 기존 입력/신뢰 snapshot·ContextAssembler·실행/예산·managed MCP·후처리와 이미 연결한 개발 Run을 다시 작성하지 않는다. 마지막 이력과 git 상태를 함께 확인한다.
 
 ### 준비 완료
 
@@ -1095,3 +1095,12 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - `7d8176e..71a4fbc` 별도 리뷰는 이전 P2 관측 반복 교정을 확인했고 local integration의 회수 순서 P2를 추가 지적했다. 증거 유실이 adapter 호출을 막고, repository identity 오류가 process 회수보다 먼저 반환되는 두 Red를 실제 SQLite/실제 프로세스에서 확인했다.
 - 발송 전 증거/권한 검증은 유지한다. 복구는 영속 Run/effect/owner binding→소유 process 회수→현재 repository/ref 관측→완료 증거/후보 대조 순서다. 증거가 없으면 unknown·관측 OID를 남기며 succeeded로 만들지 않는다. 복원 뒤 새 복구 수명에서는 같은 결과를 수락하고 쓰기는 반복하지 않는다.
 - 영향 Git/기존 Sync 회수 race 7.5초, local integration 상태 race 5.5초, 실제 daemon 로컬 반영 race 14.2초·lint 통과. 위 전체 phase 결과는 고정 commit 근거로 보존하고 이 좁은 교정은 영향 경로만 추가 검증했다. 단계 hook/독립 교정 리뷰 후 다음 단위를 진행한다.
+
+
+### P2 remote-F: 소유자의 유한 재관측 승인
+
+- `5bf54bd` 단계 hook 최종 exit 0(Git 23.7초/integration 35.2초), 독립 리뷰도 process 회수 순서 교정 확인·새 핵심 결함 없음.
+- RequestSyncObservation/RequestLocalObservation 부재 및 공개 DTO 부재 Red→실제 SQLite와 API Green. unknown인 같은 effect에 current Run version/owner/command ID/reason으로 읽기 1회를 승인한다. receipt event와 permit은 원자 저장하며 rollback 때 남지 않는다. 동일 ID 재전송은 과거 receipt, 변경 payload·stale version·worker·타 소유자·미소비 permit 쌓기는 거부한다.
+- 관측 전 request ID 소비를 저장한다. 같은 driver에서 일반 polling·중복 승인·결과 저장 실패는 읽기/쓰기를 늘리지 않는다. 새 명시 명령으로 결과를 해소하더라도 원래 Run goal/version과 발송 횟수는 유지한다. 기존 singleton 복구 1회 예산·소유 process 회수·후처리 경로를 재사용하고 새 큐/테이블은 만들지 않았다.
+- 실제 daemon HTTP→임시 bare 원격의 non-FF 충돌→unknown→명시 관측→fixture의 원격 상태 교정→새 관측→succeeded를 인수했다. production write event는 1회이며 fixture 조작은 임시 remote에만 적용했다. 실제 성공 push 경로도 함께 race 25.0초 통과. 상태/승인/기존 복구 영향 integration race 6.1초·lint 통과. I07/CLI 안내를 현재 동작으로 맞췄다.
+- 이 단위는 추가 쓰기 승인·원격 PR/보호·최초 remote goal 지원이 아니다. 전체 phase 검사는 직전 `71a4fbc` 근거를 유지하고 영향 범위만 추가했다. 단계 hook 이후 P4 Finding/원인 검토부터 이어간다.

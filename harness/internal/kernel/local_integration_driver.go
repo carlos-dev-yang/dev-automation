@@ -42,14 +42,14 @@ func (d *LocalIntegrationDriver) Advance(ctx context.Context, id domain.RunID, r
 	if pending && recovering {
 		return nil
 	}
-	if !pending && (!recovering || (effect.State != "unknown" && effect.State != "executing")) {
+	if !pending && ((!recovering && !record.ObservationPending()) || (effect.State != "unknown" && effect.State != "executing")) {
 		return nil
 	}
 	if d.local == nil {
 		return domain.ErrUnsupported
 	}
 	if !pending {
-		if record.ObservationSession == d.observationSession {
+		if record.ObservationSession == d.observationSession && !record.ObservationPending() {
 			return nil
 		}
 		effect, record, err = d.claimObservation(ctx, effect, record)
@@ -116,10 +116,11 @@ func (d *LocalIntegrationDriver) claimObservation(ctx context.Context, e domain.
 		if err != nil {
 			return err
 		}
-		if stored.State != e.State || stored.Payload != e.Payload || current.ObservationSession == d.observationSession {
+		if stored.State != e.State || stored.Payload != e.Payload || (current.ObservationSession == d.observationSession && !current.ObservationPending()) {
 			return domain.ErrConflict
 		}
 		r.ObservationSession = d.observationSession
+		r.ObservationConsumedID = r.ObservationRequestID
 		raw, err := domain.EncodeStrict(r)
 		if err != nil {
 			return err
