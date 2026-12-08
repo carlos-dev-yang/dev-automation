@@ -234,11 +234,12 @@ func (r *daemonRuntime) configureHandlers(service *kernel.Service, evidence *evi
 			return err
 		}
 		apiOptions = append(apiOptions, api.WithChannelDeliveryDispatcher(delivery))
+		replies, err := channels.NewReplyDriver(service, channel)
+		if err != nil {
+			return err
+		}
+		apiOptions = append(apiOptions, api.WithChannelReplyDispatcher(replies))
 		if r.config.ChannelProvider.NotifyEnabled {
-			replies, err := channels.NewReplyDriver(service, channel)
-			if err != nil {
-				return err
-			}
 			r.notifications, err = channels.NewNotificationDriver(service, delivery, r.config.Operator, r.config.ChannelProvider.AccountID, channels.WithReplyNotifications(service, replies))
 			if err != nil {
 				return err

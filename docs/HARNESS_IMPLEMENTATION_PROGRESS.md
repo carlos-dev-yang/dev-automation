@@ -1652,3 +1652,12 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 설계 대조: 외부 메시지는 같은 공통 접수·제어와 영속 receipt를 사용한다. 채널 반복기는 Run/Attempt 실행권을 만들지 않고 SQLite 커널·단일 daemon 소유권을 유지한다. 원문/메시지 identity를 보존하고 질문 답변은 같은 Run으로 돌아간다. 일반 상태 집계는 중복을 줄이며 질문의 답변 version만 필요한 예외로 유지한다. 거절은 가짜 Run 없이 실제 수신을 참조한다. 모든 발신은 저장된 단일 claim 이후 한 번 호출하고 결과 불명/저장 실패에 재발급하지 않는다. Run 결과와 후처리 상태를 분리 표시하며 미join goroutine이 있으면 provider/DB/OS lock을 먼저 해제하지 않는다. 채널 기능이 모델 호출/골든셋 반복/새 worker 큐를 추가하지 않았다.
 
 남은 경계: 자연어 typed proposal/앞단 추론 비용·운영 중단 및 재개 조회·전체 질문 탐색 UI·live 채널 인수는 미완료다. 특히 reply의 내부 조회/관측은 존재하지만 운영 CLI/HTTP 경로는 다음 단위로 노출해야 한다. 공통 검증 통과를 전체 P5 또는 전체 V2.4 제품 완료로 해석하지 않는다. 원격 보호/최초 PR-ready·merged/실제 merge 승인, P4 실제 replay·승인 발행 등 기존 잔여 범위도 유지한다.
+
+
+### P5-U 거절 발신 운영 API
+
+- 테스트 선작성 Red: ChannelReplyRequest/관리 dispatcher option 부재. Green: 실제 인증 HTTP/SQLite에서 pending 조회→명시 dispatch unknown→재발송/취소/중복 recover 거부, 별도 sending의 unknown/interrupted 복구, pending 취소/이력과 Run 불변을 확인했다.
+- worker/다른 owner, 조회·변경 필드 혼합, 다중 admin payload, 미구성 dispatcher 성공 위장도 거부한다. API는 reply 생성/Begin/임의 관측 제출을 노출하지 않는다.
+- focused race: 기존 delivery API 영향 포함 integration 2.318s, 추가 혼합/미구성 및 실제 daemon composition app 3.056s/integration 2.036s. lint 0 issues. 전체 검증은 고정 ed41602의 근거를 재사용하고 반복하지 않았다.
+- 설계 대조: recover는 sending을 unknown으로 보존하고 같은 claim을 유지한다. pending으로 돌아가는 경로가 없으며 답변/Run/예산/실행 wake에 영향을 주지 않는다. notify_enabled=false여도 명시 operator 발신은 설정된 provider에서만 가능하다.
+- 다음: 발신/수신 loop의 운영 상태와 유한 재개 경계, 제한된 자연어 typed proposal. 원격·P4 등 전체 잔여 범위도 유지한다.

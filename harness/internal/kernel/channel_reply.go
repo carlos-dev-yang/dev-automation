@@ -77,6 +77,40 @@ func (s *Service) saveChannelReply(ctx context.Context, tx ports.StateTx, r *dom
 func (s *Service) ReadChannelReply(ctx context.Context, actor, id string) (domain.ChannelReply, error) {
 	return s.withChannelReply(ctx, actor, id, nil)
 }
+
+func (s *Service) ReadChannelReplyHistory(ctx context.Context, actor, id string) ([]domain.ChannelReply, error) {
+	var result []domain.ChannelReply
+	_, err := s.withChannelReply(ctx, actor, id, func(tx ports.StateTx, _ *domain.ChannelReply) error {
+		var err error
+		result, err = tx.ChannelReplyHistory(ctx, id)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	return result, nil
+}
+
+func (s *Service) RecoverChannelReply(ctx context.Context, actor, id string, version int64) (domain.ChannelReply, error) {
+	return s.withChannelReply(ctx, actor, id, func(tx ports.StateTx, r *domain.ChannelReply) error {
+		if r.Version != version || r.Status != "sending" {
+			return domain.ErrConflict
+		}
+		r.Status = "unknown"
+		r.Observation = &domain.ChannelDeliveryObservation{ClaimID: r.ClaimID, Outcome: "unknown", FailureCode: "interrupted"}
+		return s.saveChannelReply(ctx, tx, r)
+	})
+}
+
+func (s *Service) CancelChannelReply(ctx context.Context, actor, id string, version int64) (domain.ChannelReply, error) {
+	return s.withChannelReply(ctx, actor, id, func(tx ports.StateTx, r *domain.ChannelReply) error {
+		if r.Version != version || r.Status != "pending" {
+			return domain.ErrConflict
+		}
+		r.Status = "cancelled"
+		return s.saveChannelReply(ctx, tx, r)
+	})
+}
 func (s *Service) BeginChannelReply(ctx context.Context, actor, id string, version int64) (domain.ChannelReply, error) {
 	return s.withChannelReply(ctx, actor, id, func(tx ports.StateTx, r *domain.ChannelReply) error {
 		if r.Version != version || r.Status != "pending" {

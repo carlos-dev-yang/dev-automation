@@ -320,7 +320,7 @@ ChannelNotice의 선택적 question은 Question/Options/Recommendation/Impact/Tr
 
 reply 저장 오류는 새 receipt와 최초 cursor 생성도 rollback한다. pending→sending은 현재 binding/owner를 확인한 version CAS와 새 claim의 단일 전송권이다. 발신 관측은 기존 ChannelDeliveryObservation을 사용하고 matching claim만 기록한다. sending/unknown에 대한 관측 저장과 늦은 definitive 확인은 가능하나 재발급은 불가하다. unknown의 반복 관측은 최초 실패를 덮지 않는다. 각 version/history는 같은 tx이며 재시작 후에도 유지한다.
 
-실제 SQLite에서 Run 비생성, 6개 동시 Begin 중 한 권한, DB 재오픈/unknown 비재발급/늦은 sent와 unknown 이력 보존, reply 쓰기 실패의 receipt/cursor rollback, binding 해제 후 Begin 거부, 이후 등록된 과거 거절의 비발송을 검증했다. 현재 이 내부 원장 API는 public/worker endpoint에 노출하지 않는다. provider Send·영속 pending 수거·기존 notify loop 조립은 §27을 따른다.
+실제 SQLite에서 Run 비생성, 6개 동시 Begin 중 한 권한, DB 재오픈/unknown 비재발급/늦은 sent와 unknown 이력 보존, reply 쓰기 실패의 receipt/cursor rollback, binding 해제 후 Begin 거부, 이후 등록된 과거 거절의 비발송을 검증했다. reply의 생성·Begin/관측 기록은 내부 경계다. 운영 조회·복구·취소·명시 dispatch는 §28의 operator API를 따르며 worker에는 노출하지 않는다. provider Send·영속 pending 수거·기존 notify loop 조립은 §27을 따른다.
 
 
 ## 27. 거절 안내의 단일 발신과 기존 notify loop 합류
@@ -332,3 +332,20 @@ Telegram은 Run 알림과 거절 안내 모두 동일 sendPlain을 사용한다.
 CollectChannelReplies는 owner/account의 pending 최대 10개를 수거한다. 현재 binding이 해제되거나 재지정된 pending은 취소하고 Begin이 다시 확인한다. NotificationDriver의 선택적 WithReplyNotifications가 같은 loop에서 Run 알림과 reply를 함께 수거하며, 두 종류의 가장 오래된 후보를 비교해 **합계 최대 한 건/Tick**만 발신한다. 정상 최소 1초 간격·첫 오류/429/unknown 중단·safe failure 로그·동일 join/quarantine 계약을 공유한다. 거절 전용 goroutine이나 추가 scheduler는 없다.
 
 daemon의 notify_enabled가 이 조립을 함께 활성화한다. receive_enabled만 켜면 receipt/reply 원장은 남지만 자동 발송은 하지 않는다. 미등록/transport 거절에는 발신 원장을 만들지 않으며 이전 이력을 소급 생성하지 않는다. 실제 daemon의 명령 수신→거절 receipt/reply→단일 SendReply와 Run 비생성을 검증했다. 실제 SQLite의 두 발신 종류 합산 한도/재조회 비재송/해제 pending 취소/동시 claim/기록 실패를 확인했다. Telegram HTTP 변환은 임시 httptest이며 live 서비스 인수는 아니다.
+
+
+## 28. 거절 발신의 운영 조회·복구·취소
+
+공통 `admin` CLI/HTTP는 `channel_reply: {reply_id, version?}`만 받는다. operator이면서 해당 reply/project owner여야 하며 worker token, 다른 owner, 다른 admin payload와의 혼합은 거부한다.
+
+| 명령 | 입력 | 결과 |
+|---|---|---|
+| read-channel-reply | reply_id | 현재 발신 기록 |
+| channel-reply-history | reply_id | 최초 pending부터 최대 100개 불변 이력 |
+| dispatch-channel-reply | reply_id + 정확한 version | 기존 pending 한 번의 provider 발신 |
+| recover-channel-reply | reply_id + 정확한 version | sending→unknown/interrupted, 같은 claim 보존 |
+| cancel-channel-reply | reply_id + 정확한 version | 아직 권한 미발급인 pending만 cancelled |
+
+조회 명령에 version을 섞거나 변경 명령에 version을 생략하면 invalid request다. recover는 재전송이나 성공 판정이 아니며 결과 불명을 명시한다. 이후 실제 늦은 matching claim 관측은 내부 provider 경로에서 해소할 수 있다. unknown/failed/sent를 pending으로 돌리는 명령은 없다. 안내 취소는 Run 취소가 아니고 dispatcher wake·Run version·예산을 바꾸지 않는다.
+
+channel provider가 구성된 daemon은 notify_enabled 여부와 별개로 명시 reply dispatcher를 조립한다. 미구성 dispatcher는 unsupported다. 새 reply를 임의 내용/목적지로 생성하거나 caller가 Begin/관측 사실을 입력하는 공개 API는 추가하지 않는다. 실제 인증 HTTP에서 unknown 비재발급·중단 claim 복구·pending 취소·이력·권한/필드 혼합 거부·Run 불변을 확인했고, daemon 조립에서 두 종류의 명시 dispatch가 실제 커널에 도달하는 것을 검증했다. 반복기의 중단 상태 조회/재개 자체는 후속 운영 capability다.

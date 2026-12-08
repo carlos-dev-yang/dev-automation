@@ -40,13 +40,18 @@ func TestDaemonChannelCompositionAndFailedStartupRelease(t *testing.T) {
 				if err != nil {
 					t.Fatal("verified channel failed to compose or secret reached worker probe", err)
 				}
-				req := httptest.NewRequest(http.MethodPost, "/v1/admin/dispatch-channel-delivery", strings.NewReader(`{"schema_version":"v2","channel_delivery":{"delivery_id":"missing","version":1}}`))
-				req.Header.Set("Authorization", "Bearer "+os.Getenv(config.TokenEnv))
-				req.Header.Set("Content-Type", "application/json")
-				response := httptest.NewRecorder()
-				runtime.handler.ServeHTTP(response, req)
-				if response.Code != http.StatusNotFound {
-					t.Fatalf("configured dispatch did not reach authority: %d %s", response.Code, response.Body.String())
+				for _, request := range []struct{ action, body string }{
+					{"dispatch-channel-delivery", `{"schema_version":"v2","channel_delivery":{"delivery_id":"missing","version":1}}`},
+					{"dispatch-channel-reply", `{"schema_version":"v2","channel_reply":{"reply_id":"missing","version":1}}`},
+				} {
+					req := httptest.NewRequest(http.MethodPost, "/v1/admin/"+request.action, strings.NewReader(request.body))
+					req.Header.Set("Authorization", "Bearer "+os.Getenv(config.TokenEnv))
+					req.Header.Set("Content-Type", "application/json")
+					response := httptest.NewRecorder()
+					runtime.handler.ServeHTTP(response, req)
+					if response.Code != http.StatusNotFound {
+						t.Fatalf("configured dispatch did not reach authority: %d %s", response.Code, response.Body.String())
+					}
 				}
 				if err := runtime.close(); err != nil {
 					t.Fatal(err)

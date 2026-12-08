@@ -73,6 +73,7 @@ type CatalogEntry struct {
 	Scopes      []string `json:"scopes"`
 }
 type Service struct {
+	channelReply    ports.ChannelReplyDispatcher
 	channelDelivery ports.ChannelDeliveryDispatcher
 	advisoryWait    time.Duration
 	workerEvidence  ports.EvidenceStore
