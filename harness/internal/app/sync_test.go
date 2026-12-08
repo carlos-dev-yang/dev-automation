@@ -170,6 +170,10 @@ func TestDaemonCompletesInitialSyncedGoalThroughApproval(t *testing.T) {
 	runAutomaticScenario(t, "quick-document", false, false, false, "goal")
 }
 
+func TestDaemonDevelopmentCompletesInitialSyncedGoal(t *testing.T) {
+	runAutomaticScenario(t, "dev-feature", false, false, false, "goal")
+}
+
 func approveInitialSync(t *testing.T, ctx context.Context, runtime *daemonRuntime, client *protocol.Client, repo string, run domain.Run) {
 	t.Helper()
 	if run.Request.Goal != domain.GoalSynced {
@@ -194,6 +198,10 @@ func approveInitialSync(t *testing.T, ctx context.Context, runtime *daemonRuntim
 	registered, err := client.Admin(ctx, "register-sync-remote", api.AdminRequest{SchemaVersion: "v2", SyncRemote: &registration})
 	if err != nil || registered.Error != nil {
 		t.Fatal(registered, err)
+	}
+	before, err := runtime.store.Attempts(ctx, run.ID)
+	if err != nil {
+		t.Fatal(err)
 	}
 	command := domain.SyncCommand{CommandID: "initial-push", ExpectedRunVersion: run.Version, RemoteID: "initial", CandidateOID: result.Candidate.Target.Commit.OID, Reason: "approve initial remote goal"}
 	response, err = client.Control(ctx, "sync", api.ControlRequest{SchemaVersion: "v2", RunID: run.ID, Sync: &command})
@@ -223,7 +231,7 @@ func approveInitialSync(t *testing.T, ctx context.Context, runtime *daemonRuntim
 		t.Fatal(string(out), err)
 	}
 	attempts, err := runtime.store.Attempts(ctx, run.ID)
-	if err != nil || len(attempts) != 2 {
+	if err != nil || len(attempts) != len(before) {
 		t.Fatal("sync issued another worker", attempts, err)
 	}
 }

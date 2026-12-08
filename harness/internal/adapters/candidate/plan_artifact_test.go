@@ -11,11 +11,11 @@ import (
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/skillset"
 )
 
-// Bind a trusted test plan input independently of the production quick-only
-// compiler. This tests collection, not dev-feature admission or plan approval.
-func planArtifactFixture(t *testing.T) (*evidencefs.Store, domain.CandidateCapture) {
+// Bind a trusted test plan input independently of automatic workflow routing.
+// This tests collection, not dev-feature admission or plan approval.
+func planArtifactFixture(t *testing.T, goals ...domain.CompletionGoal) (*evidencefs.Store, domain.CandidateCapture) {
 	t.Helper()
-	fs, r := fixture(t, true)
+	fs, r := fixture(t, true, goals...)
 	ctx := context.Background()
 	loaded, err := contextassembly.LoadStored(ctx, fs, r.Input)
 	if err != nil {
@@ -54,9 +54,13 @@ func planArtifactFixture(t *testing.T) (*evidencefs.Store, domain.CandidateCaptu
 	return fs, r
 }
 func TestPlanArtifactFrozenWithoutClaimingBlueprintAcceptance(t *testing.T) {
-	for _, mode := range []string{"clean", "invalid_blueprint_schema", "dirty", "producer_changed_source", "source_moved_during_capture", "wrong_owner", "missing_body", "wrong_format"} {
+	for _, mode := range []string{"clean", "synced", "invalid_blueprint_schema", "dirty", "producer_changed_source", "source_moved_during_capture", "wrong_owner", "missing_body", "wrong_format"} {
 		t.Run(mode, func(t *testing.T) {
-			fs, r := planArtifactFixture(t)
+			goal := domain.GoalValidated
+			if mode == "synced" {
+				goal = domain.GoalSynced
+			}
+			fs, r := planArtifactFixture(t, goal)
 			content := `{"schema_version":"blueprint-v1","goals":["fixture only"]}`
 			if mode == "invalid_blueprint_schema" {
 				content = `{"not_a_blueprint":true}`
@@ -79,7 +83,7 @@ func TestPlanArtifactFrozenWithoutClaimingBlueprintAcceptance(t *testing.T) {
 			}
 			result, err := candidate.New(fs, source, nil).Capture(context.Background(), r)
 			switch mode {
-			case "clean", "invalid_blueprint_schema":
+			case "clean", "synced", "invalid_blueprint_schema":
 				if err != nil || !result.OwnershipKnown || result.Target.Kind != domain.TargetArtifact || !result.Body.Valid() || !result.Manifest.Valid() {
 					t.Fatalf("plan not frozen: %+v %v", result, err)
 				}

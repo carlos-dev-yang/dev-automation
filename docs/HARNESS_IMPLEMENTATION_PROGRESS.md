@@ -1298,3 +1298,11 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - 라우터는 host가 SyncDriver를 조립할 때만 최초 synced를 허용한다. 미조립 거부와 기존 quick 검증 유지/PR-ready·merged 미지원 테스트를 먼저 작성했다. 실제 daemon에서 unsupported_workflow Red 후 host 조립을 구현했고 HTTP→worker/검증→소유자 승인→임시 bare Git exact OID→동일 Run Done을 통과했다. 기존 사후 validated Sync 경로도 유지한다.
 - 영향 race: integration 12.4초, app 37.3초, planning 1.7초 통과. lint가 조정/종료 함수의 복잡도 초과를 발견해 취소 진행과 goal 판정을 별도 함수로 정리했고 lint 0 issues 재확인했다. I00/I06/I07/사용 안내에 최초 goal과 사후 행동을 구분해 교정했다. 단계 commit hook과 독립 리뷰/주요 phase 전체 검증 결과는 다음 기록에 남긴다.
 - 미구현: 유한 쓰기 재승인, 초기 pr_ready/merged 목표, trusted acceptance/통합 정책, 보호/실제 merge, replay 발행·활성화, P5 채널. 실제 외부 remote/유료 모델/운영 DB 작업은 수행하지 않았다.
+
+
+### 최초 synced phase 검증과 개발 계획 수집 교정
+
+- `b01bce6` commit hook exit 0(app 237.7초, integration 141.6초, planning 97.9초). 이어서 동일 고정 HEAD에서 `bash scripts/verify-go.sh full` exit 0: lint/vet·금지 의존/exec 반례·검사 범위 fixture·전체 race(app 252.8초, integration 222.7초, planning 95.0초)·build·domain/skillset fuzz·실제 binary smoke 통과. 전체 검증 중 편집하지 않았다.
+- c263cab..b01bce6 독립 리뷰 P2를 수용했다. router가 최초 synced의 dev-feature를 허용하지만 candidate.capturePlan이 GoalValidated만 허용하여 첫 계획 수집에서 멈추는 공백이다. 기존 quick 경로 검증만으로는 이 확장 경로를 인수할 수 없었다.
+- 최초 요청/저장 입력부터 GoalSynced인 계획 artifact 시나리오에서 `unsupported_workflow` Red를 확인했다. 수집에서 GoalValidated/GoalSynced를 함께 허용하며 소유권·고정 계획·원문/증거·dirty/source 검증은 그대로 둔다. 전체 production GoalValidated 분기를 찾아 개선 Run의 validated 전용 정책과 달리 일반 개발 전달 목표를 제한하는 곳이 이 수집 경계였음을 대조했다.
+- 실제 daemon/HTTP/SQLite/OS helper/임시 bare Git으로 dev-feature의 Frame→Blueprint→Gate 0→Slices→full/A-B→sync 승인→같은 Run Done을 검증했다. 승인 직전/이후 Attempt 수 일치로 Sync가 모델 작업을 추가하지 않음도 확인했다. 영향 race candidate 5.2초, app 31.1초, lint 0 issues. 기존 전체 검증은 반복하지 않고 교정의 정상 hook 및 독립 재검토를 진행한다.

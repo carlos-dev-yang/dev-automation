@@ -50,7 +50,7 @@ func (s *observedSource) Inspect(_ context.Context, r domain.Resource) (gitadapt
 func (s *observedSource) ChangedPaths(context.Context, string, string, string) ([]string, error) {
 	return s.changed, nil
 }
-func fixture(t *testing.T, code bool) (*evidencefs.Store, domain.CandidateCapture) {
+func fixture(t *testing.T, code bool, requestedGoals ...domain.CompletionGoal) (*evidencefs.Store, domain.CandidateCapture) {
 	t.Helper()
 	ctx := context.Background()
 	store, err := evidencefs.Open(t.TempDir())
@@ -90,6 +90,9 @@ func fixture(t *testing.T, code bool) (*evidencefs.Store, domain.CandidateCaptur
 		assessment = workflow.Assessment{Intent: "code", RequirementsClear: true, SingleSlice: true, Paths: []string{"allowed.go"}}
 		goal = domain.GoalValidated
 		wid = "run:run"
+	}
+	if len(requestedGoals) > 0 {
+		goal = requestedGoals[0]
 	}
 	request := domain.IntakeRequest{Actor: "owner", ProjectID: "p", RepoID: "r", Text: "request", Source: "cli", ExternalKey: "one", Goal: goal}
 	run := domain.Run{ID: "run", Request: request, InputHash: request.Hash(), Status: domain.RunPlanning, PlanRevision: 1, TrustSources: []domain.TrustSourceRef{{Kind: "settings", Scope: "global", Generation: 1, Snapshot: save(t, store, settings)}, {Kind: "skills", Scope: "global", Generation: 1, Snapshot: skillSource}}}

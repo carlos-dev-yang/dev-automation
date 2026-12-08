@@ -93,7 +93,7 @@ local integration 복구도 영속 승인 record의 Run/effect/owner binding을 
 
 ### 3.2 최초 synced 목표의 완료 경로
 
-`WithSyncedGoal`은 SyncDriver를 조립한 host만 켠다. 접수부터 `GoalSynced`를 유지하고 같은 Run ID·원문 hash·계획/검증 계약을 사용한다. workflow의 검증 수준을 낮추거나 sync용 모델 Attempt를 만들지 않는다. `pr_ready/merged` capability를 함께 열지 않는다.
+`WithSyncedGoal`은 SyncDriver를 조립한 host만 켠다. 접수부터 `GoalSynced`를 유지하고 같은 Run ID·원문 hash·계획/검증 계약을 사용한다. workflow의 검증 수준을 낮추거나 sync용 모델 Attempt를 만들지 않는다. dev-feature의 Frame/Blueprint 계획 artifact 수집도 동일 목표를 허용하고 기존 source/증거 검사를 유지하며, Gate 0를 최종 전달로 오인하지 않는다. `pr_ready/merged` capability를 함께 열지 않는다.
 
 ```text
 기존 workflow의 최종 후보 검증
