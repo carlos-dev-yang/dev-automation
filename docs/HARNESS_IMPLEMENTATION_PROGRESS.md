@@ -19,7 +19,7 @@
 | P1 / I01~I05·I13 fake | 진행 | 실제 SQLite 접수/claim/CAS·예산·재시작·결정·증거·후처리 |
 | P2 / I03~I07·I13 | 부분 구현 | 프로세스/워크트리/스킬/CLI·HTTP·MCP·실제 provider/머지 capability별 검증 |
 | P3 / I08 | 로컬 daemon 연결·G3 핵심 시나리오 인수 | 실제 Git/SQLite/OS helper의 두 Slice→실패 교정→최종 A/B→로컬 통합/정리; 실제 외부 모델 운영·계획 gate 실패 재계획은 후속 |
-| P4 / I09 | 조사/제안·정제 사례·고정 비교 계획·승인 후보 계획 연결 | 실제 SQLite·HTTP의 제보/검토·다대다 제안·정제 Case·선택/반복 계획, 정리 완료 뒤 실행 출처 복원·순수 기대값 비교·개선 접수/계획/상위 예산; 후보 실제 daemon 인수·Replay 실행·승인 발행은 후속 |
+| P4 / I09 | 조사/제안·정제 사례·고정 비교 계획·승인 후보 계획 연결 | 실제 SQLite·HTTP의 제보/검토·다대다 제안·정제 Case·선택/반복 계획, 정리 완료 뒤 실행 출처 복원·순수 기대값 비교·개선 접수/계획/상위 예산; 후보 실제 daemon·validator·A/B·상위 정산 인수; Replay 실행·승인 발행은 후속 |
 | P5 / I10 | 미착수 | 동일 접수·질문·결과의 채널 연결 |
 
 ## 검증·설계 교정·리뷰 이력
@@ -28,7 +28,7 @@
 
 ## 다음 작업
 
-다음: 개선 후보 접수·계획 연결을 실제 daemon/validator/상위 비용 시나리오로 인수하고, P4의 실제 Replay 수집·발행 승인·원래 Run 대기/재개를 이어간다. 이후 P2 원격 sync의 유한 쓰기 재승인·최초 synced/PR/merged goal과 P5 채널 연결을 이어간다. Sync/local integration의 명시적 1회 재관측은 연결했다. 등록 remote·별도 승인/effect·HTTP/daemon 전송 연결은 구현했다. P3 실제 daemon 연결은 단계 커밋/독립 리뷰까지 마쳤다. planning artifact gate 실패 뒤 자동 새 계획 구성은 아직 지원하지 않아 보존 대기/취소로 남긴다. 운영 DB 이전·유료 provider·실제 원격 변경은 별도 운영 인수다. 기존 입력/신뢰 snapshot·ContextAssembler·실행/예산·managed MCP·후처리와 이미 연결한 개발 Run을 다시 작성하지 않는다. 마지막 이력과 git 상태를 함께 확인한다.
+다음: P4의 실제 Replay 수집·발행 승인·원래 Run 대기/재개를 이어간다. 개선 후보의 실제 daemon/validator/상위 비용 인수는 완료했다. 이후 P2 원격 sync의 유한 쓰기 재승인·최초 synced/PR/merged goal과 P5 채널 연결을 이어간다. Sync/local integration의 명시적 1회 재관측은 연결했다. 등록 remote·별도 승인/effect·HTTP/daemon 전송 연결은 구현했다. P3 실제 daemon 연결은 단계 커밋/독립 리뷰까지 마쳤다. planning artifact gate 실패 뒤 자동 새 계획 구성은 아직 지원하지 않아 보존 대기/취소로 남긴다. 운영 DB 이전·유료 provider·실제 원격 변경은 별도 운영 인수다. 기존 입력/신뢰 snapshot·ContextAssembler·실행/예산·managed MCP·후처리와 이미 연결한 개발 Run을 다시 작성하지 않는다. 마지막 이력과 git 상태를 함께 확인한다.
 
 ### 준비 완료
 
@@ -1169,3 +1169,12 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - 작은 skill은 quick-code, control은 dev-feature라는 실행 규모 분리를 I09에 구체화했다. 필수 ops-skill-evolution·실제 validator 호출 정의가 빠지거나 optional이면 계획 거부, runtime protected 경로·범위 교체도 거부한다. 저장된 승인/범위/예산이 계획 복원·Step contract까지 유지되고 control 후보는 변경 전 계획 gate부터 시작함을 검증했다.
 - 셀프 검토에서 승인 snapshot을 저장해도 worker 프롬프트에는 가설/개정 이유가 전달되지 않는 Red를 추가했다. 기존 progress/acceptance summary에 같은 승인 Proposal을 넣는 Green으로 교정하고 전역 template 호환성을 불필요하게 바꾸지 않았다. 일반 local FF는 개선 후보에 unsupported로 차단해 발행/official PR 경계를 유지했다. 작업 branch sync는 기존 명시 승인 범위다.
 - 영향 개선/Child/Evolution/기존 routing race integration 6.5초/planning 2.2초; 공개 DTO·budget helper 교정 후 개선 race 1.9초/1.8초, control 계획 1.6초, lint 0 issues. lint 복잡도 기준을 낮추지 않고 공통 budget/snapshot 검증 함수를 분리했다. 후속: 실제 daemon의 후보 변경·validator·A/B·상위 비용·로컬 반영 거부 인수, 실제 Replay/발행/활성화·D-07 원래 Run 대기/재개. 이 단위를 전체 P4 완료로 표시하지 않는다.
+
+
+### P4-F: 개선 후보의 실제 daemon·validator·A/B 인수
+
+- `f065ff8` 단계 hook 최종 exit 0(app 205.5초/integration 137.4초/planning 96.9초). 별도 리뷰는 승인/정확한 범위/스킬·검사/양쪽 예산·일반 FF 차단 유지 확인, 새 핵심 결함 없음.
+- 실제 daemon 시나리오를 먼저 작성하고 setup API 부재 Red를 확인했다. 기존 helper와 공통 daemon fixture를 확장해 임시 Git 저장소에 실제 validate-skills.mjs·작성 가이드와 합성 official 스킬을 커밋한다. 공식 ops-skill-evolution을 import/activate한 뒤 HTTP 제보→검토→제안→승인 child→공통 실행으로 연결했다. 유료 모델 대신 기존 별도 OS helper를 사용하며 생산 코드에 fixture 분기는 없다.
+- 실제 공식 스킬의 role metadata가 director라는 점을 놓친 writer 설정이 unsupported_workflow로 거부됐다. 스킬 필터를 완화하지 않고 개정 역할을 director, 독립 평가자는 별도 역할/스킬로 교정했다. I09/CLI 안내에 이 실제 설정 조건을 명시했다. validator evidence가 평문 stdout이 아니라 저장된 구조화 capture라는 테스트 전제도 실제 계약에 맞췄다.
+- 실제 Node validator stdout/exit 증거와 후보 OID를 가진 check 1개→독립 평가자 2명→validated를 race 24.5초로 인수했다. work/evaluate 총 3회·모든 Attempt 회수·parent와 child의 3회 정산/예약 0·child 제안 상한 4·stable 파일 불변·활성 source snapshot 불변·integrate_local unsupported·미병합 결과 보존 대기까지 확인했다. 단순 PASS fixture 반환으로 validator를 대체하지 않았다.
+- 이 단위는 기존 제품 조립의 인수와 실제 설정 안내 교정이며 새로운 runtime을 추가하지 않았다. 전체 phase 검사 근거는 db281e2를 유지하고 변경한 app helper의 단계 검사만 수행한다. 실제 모델의 행동 품질·Replay capability·발행/활성화·원래 Run의 교정 대기/재개는 후속이다.

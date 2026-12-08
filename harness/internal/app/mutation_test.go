@@ -34,12 +34,22 @@ func runMutationProvider(t *testing.T, prompt []byte, value func(string) string)
 	}
 	var policy domain.RolePolicy
 	line("Role policy: ", &policy)
+	file, content := "source.txt", "changed source answer\n"
+	if bytes.Contains(prompt, []byte("skill-candidate-fixture")) {
+		file, content = "skills/example/SKILL.md", improvementSkillAfter
+		if !bytes.Contains(prompt, []byte("clarify bounded work")) {
+			t.Fatal("approved proposal missing")
+		}
+		if _, err := os.ReadFile(filepath.Join(value("-C"), "SKILL_AUTHORING_GUIDE.md")); err != nil {
+			t.Fatal(err)
+		}
+	}
 	var report any
 	if policy.Mode == "work" {
 		if value("-s") != "workspace-write" {
 			t.Fatal("worker mode")
 		}
-		if err := os.WriteFile(filepath.Join(value("-C"), "source.txt"), []byte("changed source answer\n"), 0600); err != nil {
+		if err := os.WriteFile(filepath.Join(value("-C"), file), []byte(content), 0600); err != nil {
 			t.Fatal(err)
 		}
 		if helper := os.Getenv("HARNESS_ADVISORY_HELPER"); helper != "" {
@@ -50,7 +60,7 @@ func runMutationProvider(t *testing.T, prompt []byte, value func(string) string)
 				t.Fatal("advisory MCP", string(out), err)
 			}
 		}
-		for _, args := range [][]string{{"add", "source.txt"}, {"-c", "user.name=Fixture", "-c", "user.email=fixture@invalid", "-c", "commit.gpgsign=false", "commit", "-m", "update source"}} {
+		for _, args := range [][]string{{"add", file}, {"-c", "user.name=Fixture", "-c", "user.email=fixture@invalid", "-c", "commit.gpgsign=false", "commit", "-m", "update source"}} {
 			cmd := exec.Command("/usr/bin/git", args...)
 			cmd.Dir = value("-C")
 			if out, err := cmd.CombinedOutput(); err != nil {
@@ -62,8 +72,8 @@ func runMutationProvider(t *testing.T, prompt []byte, value func(string) string)
 		if policy.Mode != "evaluate" || value("-s") != "read-only" {
 			t.Fatal("evaluator mode")
 		}
-		data, err := os.ReadFile(filepath.Join(value("-C"), "source.txt"))
-		if err != nil || string(data) != "changed source answer\n" {
+		data, err := os.ReadFile(filepath.Join(value("-C"), file))
+		if err != nil || string(data) != content {
 			t.Fatal("wrong candidate", err)
 		}
 		var target domain.Target

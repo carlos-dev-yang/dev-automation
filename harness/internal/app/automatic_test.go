@@ -88,6 +88,10 @@ func TestDaemonManagedAdvisoryCheckKeepsFormalValidationAndCleansCapture(t *test
 }
 func runAutomaticScenario(t *testing.T, workflow string, managedMCP, integrate, advisory bool, remoteSync string, onResult ...func(context.Context, *daemonRuntime, *protocol.Client, kernel.ValidatedResult)) {
 	t.Helper()
+	runAutomaticScenarioWithSetup(t, workflow, managedMCP, integrate, advisory, remoteSync, nil, onResult...)
+}
+func runAutomaticScenarioWithSetup(t *testing.T, workflow string, managedMCP, integrate, advisory bool, remoteSync string, setup func(*RuntimeConfig, string), onResult ...func(context.Context, *daemonRuntime, *protocol.Client, kernel.ValidatedResult)) {
+	t.Helper()
 	config := daemonFixture(t)
 	config.DefaultGrade = "lean"
 	config.Provider.ManagedMCP = managedMCP || advisory
@@ -147,6 +151,9 @@ func runAutomaticScenario(t *testing.T, workflow string, managedMCP, integrate, 
 		if output, err := command.CombinedOutput(); err != nil {
 			t.Fatal(string(output), err)
 		}
+	}
+	if setup != nil {
+		setup(&config, repo)
 	}
 	runtime, err := openRuntime(context.Background(), config, io.Discard)
 	if err != nil {
