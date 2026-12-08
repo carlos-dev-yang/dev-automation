@@ -26,6 +26,9 @@ func (c *Compiler) loadPlan(ctx context.Context, run domain.Run, plan domain.Pla
 	if err := c.read(ctx, plan.Snapshot, &p); err != nil {
 		return p, settings, err
 	}
+	if err := validateImprovementSnapshot(run, p); err != nil {
+		return p, settings, err
+	}
 	if p.Source != nil && (!p.Source.Valid() || p.Source.ProjectID != run.Request.ProjectID || p.Source.RepoID != run.Request.RepoID) {
 		return p, settings, domain.ErrConflict
 	}
@@ -37,6 +40,10 @@ func (c *Compiler) loadPlan(ctx context.Context, run domain.Run, plan domain.Pla
 		return p, settings, domain.ErrInvalidRequest
 	}
 	settings, _, err = c.settings(ctx, p.Sources, run.Request.ProjectID, p.Workflow, p.Grade)
+	if err != nil {
+		return p, settings, err
+	}
+	settings, err = improvementSettings(run, settings)
 	if err != nil {
 		return p, settings, err
 	}
@@ -82,6 +89,7 @@ func (c *Compiler) loadContract(ctx context.Context, p planSnapshot, w domain.Wo
 		checks = []domain.CheckSpec{}
 	}
 	expected := domain.ExecutionContract{Recovery: p.Recovery, ReviewDeferred: step.ReviewDeferred, Development: p.Development, Source: p.Source.Clone(), DeclaredPaths: unit.Paths, SchemaVersion: "v2", RunID: p.RunID, PlanRevision: p.PlanRevision, Workflow: p.Workflow, WorkflowVersion: p.Version, Grade: p.Grade, Input: p.Input, Sources: p.Sources, Requirements: step.Requirements, Checks: checks}
+	expected.Improvement = p.Improvement
 	for _, role := range w.Roles {
 		if role.Role != step.Role && !slices.Contains(step.RequiredRoles, role.Role) {
 			continue

@@ -60,7 +60,7 @@ Finding과 Proposal은 다대다다. 하나의 ERROR가 여러 원인일 수 있
 
 여기서 ‘범위 제한’은 첫 로컬 버전의 사후 수락 경계다. 실제 도구 쓰기를 전부 차단한다는 뜻은 아니다. `harness/` 변경이 섞이면 그 결과를 이 workflow로 발행하지 않는다. 별도 control-change가 필요하다.
 
-D-07의 스킬 결함(Type S)이 확정됐다면 승인된 교정 이전에 원래 작업 코드를 먼저 고쳐 재시도하지 않는다. 하위 개선 Run 비용은 원래 목표에 귀속하며 상위 한도를 우회하지 않는다. I02의 명시 `budget_parent`와 공통 예약/정산 경로를 사용해야 하며 자동 개선 실행의 승인/접수 연결은 후속 구현이다.
+D-07의 스킬 결함(Type S)이 확정됐다면 승인된 교정 이전에 원래 작업 코드를 먼저 고쳐 재시도하지 않는다. 하위 개선 Run 비용은 원래 목표에 귀속하며 상위 한도를 우회하지 않는다. I02의 명시 `budget_parent`와 아래 승인된 개선 접수 경로를 사용한다. 원인 확정에 따른 원래 Run의 자동 대기/재개 연결은 아직 후속 구현이다.
 
 ## 6. control-change workflow
 
@@ -149,6 +149,22 @@ Go의 `domain.CompareReplay`는 I/O 없는 비교 함수다. `ReplaySpec`은 최
 품질 `quality`와 비용 `budget_status`(within/exceeded/unknown)를 분리한다. 모든 반복의 호출·모델 실행시간 합을 계산하며 정수 overflow로 한도를 우회하지 않는다. 미관측 금액은 0이 아니고 서로 다른 통화를 합산하지 않는다. 금액 한도를 명시했는데 비용을 모르면 unknown이다. 금액 한도가 없으면 유한 호출/시간 기준을 적용하고 금액 미관측은 그대로 표시한다. 허용된 비용 증가로 품질이 좋아지는 결과를 자동 기각하지 않으며, 비교 PASS만으로 발행하지 않는다.
 
 이 단위는 비교 계획/계산이며 실제 Replay 실행을 제공하지 않는다. `prepare-replay`는 계속 unsupported다. 기존 CLI의 sandbox 요청만으로 모든 provider의 도구·MCP·외부 효과가 차단됐다고 간주하지 않는다. 후속 연결은 검증된 외부 효과 대체 capability, 기존 커널과 I02 상위 예산을 통한 실행·취소/정리와 수집자를 제공해야 한다. 일반 개발 workflow에 새 격리 의무를 추가하지 않는다.
+
+## 승인된 개선 후보 Run 접수
+
+공통 `submit`의 `improvement: {proposal_id, reason}`는 후보 작업의 명시 승인이다. 같은 요청에 `budget_parent`와 정확한 파일명 목록을 가진 `routing`을 제공한다. 공개 요청은 제안 본문·확정 원인·승인 snapshot을 직접 주입할 수 없다. 인증된 operator이면서 대상 프로젝트와 제안 출처 프로젝트의 owner여야 한다. 중앙 스킬 저장소와 원래 개발 프로젝트가 달라도 같은 owner이면 지원한다.
+
+접수 tx에서 저장된 Proposal과 연결된 Finding의 현재 version을 확인한다. 이번 개정 경로는 모든 Finding이 `confirmed`여야 하며 skill 제안은 원인이 `skill`로 확정된 경우에만 지원한다. 아직 가설인 제안의 조사 자체를 금지하지는 않지만 이 보호 경로 개정 권한으로 사용하지 않는다. 최소 하나의 Finding source Run이 `budget_parent.run_id`와 같아야 한다. unrelated Run의 예산을 빌리는 요청은 거부한다. 원인 원장의 검토 여부를 확인하는 단계이며 증거 파일의 현재 완전성이나 인과관계를 자동 증명하는 단계는 아니다.
+
+Proposal의 경로는 허용 범위 prefix이고 `routing.assessment.paths`는 실제 변경할 정확한 파일명이다. `skills/example` 승인이 `skills/example-other`로 확장되지 않는다. skill은 `skills/` 내부만, control은 명시 범위의 하네스/정책 후보 작업이다. runtime-owned protected path는 개선 승인으로 해제되지 않는다. 권한 JSON은 접수 데이터와 별도인 `runs.improvement_json`에 고정하며 `improvement_proposal_id` FK와 대조한다(034 migration). 부모 승인 version/event·개선 승인 event·자식 intake를 같은 tx로 저장한다. 실패하면 모두 rollback한다. 동일 접수의 재전송은 당시 Run을 반환하고 근거의 이후 변경이 과거 receipt를 다시 승인하거나 수정하지 않는다. 새 접수에는 최신 근거가 필요하다.
+
+실행 엔진은 추가하지 않는다. 작은 skill 후보는 `quick-code`, 여러 Slice가 필요한 skill 후보와 control 후보는 `dev-feature`를 사용한다. 이는 개선 유형과 실행 규모를 분리하는 구현 결정이다. 규범 스킬을 비규범 `quick-document`로 낮추지 않는다. compiler와 저장 계획 복원 모두 승인된 assessment·Proposal snapshot·실효 예산을 대조하며, 실제 worker/평가 입력에도 같은 Proposal을 전달한다. dev-feature의 계획·복구 revision은 기존 고정 계약과 비용 원장을 재사용한다.
+
+skill 후보의 변경 역할은 `ops-skill-evolution`을 필수 bundle에 포함해야 한다. quick의 최종 Step 또는 dev-feature의 final Step에는 required `skill-validation` check가 필요하다. 등록 command `skills.validate`와 args `["scripts/validate-skills.mjs"]`를 승인 settings에 기록하고 실제 Node 실행 파일을 호스트 check command에 등록한다. command 이름 자체가 validator의 진위를 보증하는 것은 아니며 호스트 등록은 기존 신뢰 경계다. 누락·optional·다른 인자는 지원하지 않는다. CheckRunner의 실제 결과와 후보 OID가 기존 검증 주기에 연결되며 실행하지 않은 검사를 PASS로 대체하지 않는다. Node→Go 교체는 AGENTS/ADR/동등성 확인과 함께 별도 수행한다.
+
+호출 한도는 승인 settings와 Proposal.MaxCalls 중 작은 값이며 최종 게이트 reserve를 없애서 맞추지 않는다. SetPlan과 추가 grant도 해당 제안 상한을 넘을 수 없다. 원래 목표의 공통 비용 상한이 추가로 적용된다. 제안 상한은 이 후보 Run의 한도이며 여러 후보·재생의 총량은 상위 Run 원장이 제한한다. 더 큰 개정 계약은 새 제안과 명시 승인으로 만든다.
+
+이 Run의 `validated`는 후보 검증이며 발행 완료가 아니다. 일반 `integrate_local`은 모든 개선 Run에서 unsupported로 막아 official 개정의 PR·사람 검토 또는 control publication을 우회하지 못하게 한다. 명시 `sync`는 기존 `codex/<run_id>` 작업 branch만 전송하며 stable 반영/발행/활성화로 취급하지 않는다. 미병합 worktree/branch는 기존 후처리의 보존 규칙을 따른다. 실제 관련 Case 재생 수집·publication·발행 후 활성화·D-07 원래 Run 자동 대기/재개는 별도 미완료 경계다. 후보 작업 접수를 P4 전체 완료로 표시하지 않는다.
 
 ## 8. 구현 Slice·인수
 

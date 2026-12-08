@@ -55,6 +55,7 @@ type boundStep struct {
 	Bundles  []roleBundle       `json:"bundles"`
 }
 type planSnapshot struct {
+	Improvement                *domain.ImprovementAuthorization  `json:"improvement,omitempty"`
 	Recovery                   *domain.DevelopmentRecoverySource `json:"recovery,omitempty"`
 	Development                *domain.DevelopmentSource         `json:"development,omitempty"`
 	Phase                      string                            `json:"phase,omitempty"`
@@ -144,6 +145,9 @@ func (c *Compiler) CompileFromSource(ctx context.Context, run domain.Run, a work
 	return c.compile(ctx, run, a, grade, workspace, &source)
 }
 func (c *Compiler) compile(ctx context.Context, run domain.Run, a workflow.Assessment, grade string, workspace domain.WorkspaceID, pinned *domain.SourceBinding) (domain.Plan, error) {
+	if err := improvementAssessment(run, a); err != nil {
+		return domain.Plan{}, err
+	}
 	id, err := workflow.Select(a)
 	if err != nil {
 		return domain.Plan{}, err
@@ -158,6 +162,10 @@ func (c *Compiler) compile(ctx context.Context, run domain.Run, a workflow.Asses
 	if err != nil {
 		return domain.Plan{}, err
 	}
+	settings, err = improvementSettings(run, settings)
+	if err != nil {
+		return domain.Plan{}, err
+	}
 	input, err := c.save(ctx, run.Request)
 	if err != nil {
 		return domain.Plan{}, err
@@ -167,6 +175,7 @@ func (c *Compiler) compile(ctx context.Context, run domain.Run, a workflow.Asses
 		return domain.Plan{}, err
 	}
 	p := planSnapshot{ModelTimeBudgetMillis: timeBudget.Limit, ModelTimeGateReserveMillis: timeBudget.GateReserve, Source: pinned.Clone(), SchemaVersion: "v2", RunID: run.ID, PlanRevision: run.PlanRevision, Workflow: id, Version: settings.Version, Grade: grade, BudgetCalls: settings.BudgetCalls, GateReserve: settings.GateReserve, Assessment: a, Input: input, Sources: run.TrustSources}
+	p.Improvement = run.Improvement
 	catalog, err := skillset.LoadSnapshot(ctx, c.store, skills)
 	if err != nil {
 		return domain.Plan{}, err
@@ -211,6 +220,7 @@ func stepSpec(step domain.WorkflowStep, roles []domain.RolePolicy, workspace dom
 func (c *Compiler) bindStep(ctx context.Context, run domain.Run, w domain.WorkflowSettings, step domain.WorkflowStep, paths []string, workspace domain.WorkspaceID, input, source domain.ArtifactRef, catalog *skillset.Catalog, pinned *domain.SourceBinding, development *domain.DevelopmentSource, recovery *domain.DevelopmentRecoverySource) (boundStep, error) {
 	bound := boundStep{Spec: stepSpec(step, w.Roles, workspace), Bundles: []roleBundle{}}
 	contract := domain.ExecutionContract{Recovery: recovery, ReviewDeferred: step.ReviewDeferred, Development: development, Source: pinned.Clone(), DeclaredPaths: slices.Clone(paths), SchemaVersion: "v2", RunID: run.ID, PlanRevision: run.PlanRevision, Workflow: w.Name, WorkflowVersion: w.Version, Grade: w.Grade, Input: input, Sources: run.TrustSources, Requirements: step.Requirements, Checks: step.Checks}
+	contract.Improvement = run.Improvement
 	if contract.Checks == nil {
 		contract.Checks = []domain.CheckSpec{}
 	}

@@ -11,20 +11,24 @@ type Attachment struct {
 	Hash string `json:"hash"`
 }
 type IntakeRequest struct {
-	BudgetParent *BudgetParent   `json:"budget_parent,omitempty"`
-	Routing      *RoutingRequest `json:"routing,omitempty"`
-	Actor        string          `json:"actor"`
-	Source       string          `json:"source"`
-	ExternalKey  string          `json:"external_key"`
-	ProjectID    string          `json:"project_id"`
-	RepoID       string          `json:"repo_id"`
-	Text         string          `json:"text"`
-	Payload      string          `json:"payload"`
-	Attachments  []Attachment    `json:"attachments"`
-	Goal         CompletionGoal  `json:"goal"`
+	Improvement  *ImprovementRequest `json:"improvement,omitempty"`
+	BudgetParent *BudgetParent       `json:"budget_parent,omitempty"`
+	Routing      *RoutingRequest     `json:"routing,omitempty"`
+	Actor        string              `json:"actor"`
+	Source       string              `json:"source"`
+	ExternalKey  string              `json:"external_key"`
+	ProjectID    string              `json:"project_id"`
+	RepoID       string              `json:"repo_id"`
+	Text         string              `json:"text"`
+	Payload      string              `json:"payload"`
+	Attachments  []Attachment        `json:"attachments"`
+	Goal         CompletionGoal      `json:"goal"`
 }
 
 func (r IntakeRequest) Validate() error {
+	if r.Improvement != nil && (!r.Improvement.Valid() || r.BudgetParent == nil) {
+		return ErrInvalidRequest
+	}
 	if r.BudgetParent != nil && !r.BudgetParent.Valid() {
 		return ErrInvalidRequest
 	}
@@ -52,17 +56,18 @@ func (r IntakeRequest) Hash() string {
 }
 
 type Run struct {
-	ParentRunID     RunID            `json:"parent_run_id,omitempty"`
-	TrustSources    []TrustSourceRef `json:"trust_sources"`
-	ID              RunID            `json:"id"`
-	Request         IntakeRequest    `json:"request"`
-	InputHash       string           `json:"input_hash"`
-	Status          RunStatus        `json:"status"`
-	Version         int64            `json:"version"`
-	PlanRevision    int64            `json:"plan_revision"`
-	WaitReason      string           `json:"wait_reason"`
-	CancelRequested bool             `json:"cancel_requested"`
-	CreatedAt       int64            `json:"created_at"`
+	Improvement     *ImprovementAuthorization `json:"improvement,omitempty"`
+	ParentRunID     RunID                     `json:"parent_run_id,omitempty"`
+	TrustSources    []TrustSourceRef          `json:"trust_sources"`
+	ID              RunID                     `json:"id"`
+	Request         IntakeRequest             `json:"request"`
+	InputHash       string                    `json:"input_hash"`
+	Status          RunStatus                 `json:"status"`
+	Version         int64                     `json:"version"`
+	PlanRevision    int64                     `json:"plan_revision"`
+	WaitReason      string                    `json:"wait_reason"`
+	CancelRequested bool                      `json:"cancel_requested"`
+	CreatedAt       int64                     `json:"created_at"`
 }
 type Event struct {
 	Sequence  int64  `json:"sequence"`

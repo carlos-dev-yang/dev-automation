@@ -67,10 +67,13 @@ func (r *Router) selection(run domain.Run) (workflow.Assessment, string, error) 
 			return a, grade, domain.ErrUnsupported
 		}
 		for _, p := range a.Paths {
-			if governedPath(p) || r.protectedPath(run.Request.ProjectID, p) {
+			if (governedPath(p) && run.Improvement == nil) || r.protectedPath(run.Request.ProjectID, p) {
 				return a, grade, domain.ErrUnsupported
 			}
 		}
+	}
+	if err := improvementAssessment(run, a); err != nil {
+		return a, grade, err
 	}
 	id, err := workflow.Select(a)
 	if (id == "dev-feature" && !r.developmentChanges) || ((id == "quick-code" || id == "quick-document") && !r.quickChanges) {

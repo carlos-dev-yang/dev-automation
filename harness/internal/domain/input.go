@@ -39,6 +39,7 @@ func (p RolePolicy) validFields() bool {
 // ExecutionContract is the immutable policy referenced by an ExecutionPlan, not
 // a second mutable routing authority. Grade is a preset; each role is explicit.
 type ExecutionContract struct {
+	Improvement     *ImprovementAuthorization  `json:"improvement,omitempty"`
 	Recovery        *DevelopmentRecoverySource `json:"recovery,omitempty"`
 	ReviewDeferred  bool                       `json:"review_deferred,omitempty"`
 	Development     *DevelopmentSource         `json:"development,omitempty"`
@@ -58,6 +59,9 @@ type ExecutionContract struct {
 }
 
 func (c ExecutionContract) Validate() error {
+	if c.Improvement != nil && c.Improvement.Proposal.Command.Validate() != nil {
+		return ErrInvalidRequest
+	}
 	if !c.validDeferredReview() {
 		return ErrInvalidRequest
 	}

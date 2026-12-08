@@ -44,6 +44,18 @@ func (s *Service) RequestLocalIntegration(ctx context.Context, id domain.RunID, 
 	if err := c.Validate(); err != nil {
 		return result, err
 	}
+	run, err := s.store.ReadRun(ctx, id)
+	if err != nil {
+		return result, err
+	}
+	if actor == "" || run.Request.Actor != actor {
+		return result, domain.ErrUnauthorized
+	}
+	// Improvement acceptance is not publication. In particular, an official
+	// skill amendment must not skip its PR/human review through local FF.
+	if run.Improvement != nil {
+		return result, domain.ErrUnsupported
+	}
 	prior, err := s.ReadLocalIntegration(ctx, id, actor)
 	if err == nil {
 		if prior.Command != c {

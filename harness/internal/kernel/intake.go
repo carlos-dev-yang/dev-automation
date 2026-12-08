@@ -53,6 +53,11 @@ func (s *Service) Submit(ctx context.Context, req domain.IntakeRequest) (domain.
 	if err := req.Validate(); err != nil {
 		return domain.Run{}, err
 	}
+	if req.Improvement != nil {
+		if err := s.AuthorizeOperator(req.Actor); err != nil {
+			return domain.Run{}, err
+		}
+	}
 	id, err := newID()
 	if err != nil {
 		return domain.Run{}, err
@@ -81,6 +86,9 @@ func (s *Service) Submit(ctx context.Context, req domain.IntakeRequest) (domain.
 		if !errors.Is(err, domain.ErrNotFound) {
 			return err
 		}
+		if err := s.admitImprovement(ctx, tx, &run); err != nil {
+			return err
+		}
 		if err := admitBudgetParent(ctx, tx, run); err != nil {
 			return err
 		}
@@ -90,6 +98,15 @@ func (s *Service) Submit(ctx context.Context, req domain.IntakeRequest) (domain.
 		}
 		if err := tx.InsertRun(ctx, run); err != nil {
 			return err
+		}
+		if run.Improvement != nil {
+			raw, err := domain.EncodeStrict(run.Improvement)
+			if err != nil {
+				return err
+			}
+			if err := tx.AppendEvent(ctx, domain.Event{RunID: run.ID, Kind: "improvement.approved", EntityID: run.Improvement.Proposal.ID, Payload: string(raw), CreatedAt: run.CreatedAt}); err != nil {
+				return err
+			}
 		}
 		if err := tx.AppendEvent(ctx, domain.Event{RunID: run.ID, Kind: "run.accepted", EntityID: string(run.ID), Payload: "{}", CreatedAt: run.CreatedAt}); err != nil {
 			return err

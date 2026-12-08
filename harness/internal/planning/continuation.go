@@ -7,18 +7,19 @@ import (
 )
 
 type continuation struct {
-	DevelopmentTask  *developmentTask        `json:"development_task,omitempty"`
-	PlanningTask     *planningTask           `json:"planning_task,omitempty"`
-	PlanningContext  *domain.PlanningContext `json:"planning_context,omitempty"`
-	PlanningBody     string                  `json:"planning_body,omitempty"`
-	AcceptedProgress *domain.Candidate       `json:"accepted_progress,omitempty"`
-	PreviousAttempt  domain.AttemptID        `json:"previous_attempt"`
-	PreviousReport   string                  `json:"previous_report"`
-	ProgressRef      string                  `json:"progress_ref"`
-	DecisionID       string                  `json:"decision_id"`
-	Decision         *domain.DecisionDetails `json:"decision,omitempty"`
-	Answer           string                  `json:"answer"`
-	Verification     *verificationSummary    `json:"verification,omitempty"`
+	Improvement      *domain.ImprovementAuthorization `json:"improvement,omitempty"`
+	DevelopmentTask  *developmentTask                 `json:"development_task,omitempty"`
+	PlanningTask     *planningTask                    `json:"planning_task,omitempty"`
+	PlanningContext  *domain.PlanningContext          `json:"planning_context,omitempty"`
+	PlanningBody     string                           `json:"planning_body,omitempty"`
+	AcceptedProgress *domain.Candidate                `json:"accepted_progress,omitempty"`
+	PreviousAttempt  domain.AttemptID                 `json:"previous_attempt"`
+	PreviousReport   string                           `json:"previous_report"`
+	ProgressRef      string                           `json:"progress_ref"`
+	DecisionID       string                           `json:"decision_id"`
+	Decision         *domain.DecisionDetails          `json:"decision,omitempty"`
+	Answer           string                           `json:"answer"`
+	Verification     *verificationSummary             `json:"verification,omitempty"`
 }
 
 type verificationSummary struct {
@@ -38,8 +39,9 @@ func (c *Compiler) continuation(ctx context.Context, scope domain.InputScope) (*
 	if err != nil {
 		return nil, err
 	}
+	summary.Improvement = scope.Run.Improvement
 	if scope.Purpose == "work" {
-		if scope.Progress == nil && scope.PlanningContext == nil && summary.PlanningTask == nil && summary.DevelopmentTask == nil {
+		if scope.Progress == nil && scope.PlanningContext == nil && summary.PlanningTask == nil && summary.DevelopmentTask == nil && summary.Improvement == nil {
 			return nil, nil
 		}
 		return c.saveContinuation(ctx, summary, "progress")

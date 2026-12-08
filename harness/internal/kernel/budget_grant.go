@@ -53,6 +53,9 @@ func (s *Service) GrantRunBudget(ctx context.Context, id domain.RunID, actor str
 		if calls.Limit > math.MaxInt64-c.AdditionalCalls || modelTime.Limit > math.MaxInt64-c.AdditionalModelTimeMillis {
 			return domain.ErrInvalidRequest
 		}
+		if err := r.CheckImprovementBudget(calls.Limit + c.AdditionalCalls); err != nil {
+			return err
+		}
 		result = domain.BudgetGrantRecord{RunID: id, Command: c, Actor: actor, PlanRevision: r.PlanRevision, Version: r.Version + 1, CallsBefore: calls, ModelTimeBefore: modelTime, CallsLimit: calls.Limit + c.AdditionalCalls, ModelTimeLimit: modelTime.Limit + c.AdditionalModelTimeMillis, CreatedAt: s.now().UTC().UnixMilli()}
 		calls.Limit = result.CallsLimit
 		modelTime.Limit = result.ModelTimeLimit

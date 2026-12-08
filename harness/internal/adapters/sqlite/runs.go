@@ -6,19 +6,25 @@ import (
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/domain"
 )
 
-const runColumns = `r.id,r.status,r.version,r.plan_revision,r.wait_reason,r.cancel_requested,r.created_at,i.input_hash,i.request_json,r.trust_sources_json,coalesce(r.parent_run_id,'')`
+const runColumns = `r.id,r.status,r.version,r.plan_revision,r.wait_reason,r.cancel_requested,r.created_at,i.input_hash,i.request_json,r.trust_sources_json,coalesce(r.parent_run_id,''),r.improvement_json,coalesce(r.improvement_proposal_id,'')`
 const runJoin = ` FROM runs r JOIN intakes i ON i.run_id=r.id`
 
 func scanRun(row *sql.Row) (domain.Run, error) {
 	var r domain.Run
-	var raw, sources string
-	if err := row.Scan(&r.ID, &r.Status, &r.Version, &r.PlanRevision, &r.WaitReason, &r.CancelRequested, &r.CreatedAt, &r.InputHash, &raw, &sources, &r.ParentRunID); err != nil {
+	var raw, sources, improvement, proposalID string
+	if err := row.Scan(&r.ID, &r.Status, &r.Version, &r.PlanRevision, &r.WaitReason, &r.CancelRequested, &r.CreatedAt, &r.InputHash, &raw, &sources, &r.ParentRunID, &improvement, &proposalID); err != nil {
 		return r, mapError(err)
 	}
 	if err := domain.DecodeStrict([]byte(raw), &r.Request); err != nil {
 		return r, err
 	}
 	if !parentMatchesIntake(r) {
+		return domain.Run{}, domain.ErrConflict
+	}
+	if err := domain.DecodeStrict([]byte(improvement), &r.Improvement); err != nil {
+		return r, err
+	}
+	if !r.ValidImprovement() || (r.Improvement == nil && proposalID != "") || (r.Improvement != nil && r.Improvement.Proposal.ID != proposalID) {
 		return domain.Run{}, domain.ErrConflict
 	}
 	if err := domain.DecodeStrict([]byte(sources), &r.TrustSources); err != nil {
@@ -36,7 +42,7 @@ func (t *transaction) FindIntake(ctx context.Context, scope, key string) (domain
 	return scanRun(t.tx.QueryRowContext(ctx, "SELECT "+runColumns+runJoin+" WHERE i.scope=? AND i.external_key=?", scope, key))
 }
 func (t *transaction) InsertRun(ctx context.Context, r domain.Run) error {
-	if !parentMatchesIntake(r) {
+	if !parentMatchesIntake(r) || !r.ValidImprovement() {
 		return domain.ErrConflict
 	}
 	raw, err := domain.EncodeStrict(r.Request)
@@ -47,7 +53,15 @@ func (t *transaction) InsertRun(ctx context.Context, r domain.Run) error {
 	if err != nil {
 		return err
 	}
-	_, err = t.tx.ExecContext(ctx, `INSERT INTO runs(id,status,version,plan_revision,wait_reason,cancel_requested,created_at,trust_sources_json,parent_run_id) VALUES(?,?,?,?,?,?,?,?,NULLIF(?,''))`, r.ID, r.Status, r.Version, r.PlanRevision, r.WaitReason, r.CancelRequested, r.CreatedAt, string(sources), r.ParentRunID)
+	improvement, err := domain.EncodeStrict(r.Improvement)
+	if err != nil {
+		return err
+	}
+	var proposalID string
+	if r.Improvement != nil {
+		proposalID = r.Improvement.Proposal.ID
+	}
+	_, err = t.tx.ExecContext(ctx, `INSERT INTO runs(id,status,version,plan_revision,wait_reason,cancel_requested,created_at,trust_sources_json,parent_run_id,improvement_json,improvement_proposal_id) VALUES(?,?,?,?,?,?,?,?,NULLIF(?,''),?,NULLIF(?,''))`, r.ID, r.Status, r.Version, r.PlanRevision, r.WaitReason, r.CancelRequested, r.CreatedAt, string(sources), r.ParentRunID, string(improvement), proposalID)
 	if err != nil {
 		return mapError(err)
 	}
