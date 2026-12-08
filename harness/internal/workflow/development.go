@@ -138,8 +138,8 @@ func validateBlueprintSlice(s domain.BlueprintSlice, paths []string, requirement
 			return blueprintError("condition evidence: " + s.ID)
 		}
 		for _, id := range condition.Checks {
-			if !slices.Contains(s.FastChecks, id) {
-				return blueprintError("condition outside fast checks: " + s.ID)
+			if !slices.Contains(s.FastChecks, id) || !checks[id].Required {
+				return blueprintError("condition requires a mandatory fast check: " + s.ID)
 			}
 		}
 		conditions[condition.VRID] = true
@@ -172,7 +172,7 @@ func blueprintCheckpoints(b domain.Blueprint, layout BlueprintLayout, checks map
 		endpoints[s.CheckpointAfter] = s.ID
 	}
 	for _, g := range b.CheckpointGroups {
-		if !blueprintID(g.ID) || groups[g.ID] || !blueprintSet(g.SliceIDs, true) || !blueprintSet(g.RecoveryScope, true) || !blueprintCheckRefs(g.Checks, checks, true) {
+		if !blueprintID(g.ID) || groups[g.ID] || !blueprintSet(g.SliceIDs, true) || !blueprintSet(g.RecoveryScope, true) || !blueprintCheckRefs(g.Checks, checks, true) || !hasRequiredBlueprintCheck(g.Checks, checks) {
 			return blueprintError("checkpoint definition")
 		}
 		last := ""
@@ -216,4 +216,13 @@ func blueprintBoundary(b domain.Blueprint, boundary BlueprintBoundary) error {
 		return blueprintError("approved paths")
 	}
 	return nil
+}
+
+func hasRequiredBlueprintCheck(ids []string, checks map[string]domain.CheckSpec) bool {
+	for _, id := range ids {
+		if checks[id].Required {
+			return true
+		}
+	}
+	return false
 }

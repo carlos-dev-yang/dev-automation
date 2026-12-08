@@ -87,3 +87,23 @@ func TestDevelopmentExpansionKeepsFastLocalScopeAndRequiredFinalReview(t *testin
 		t.Fatal("different approved check catalogs silently mixed")
 	}
 }
+
+func TestDevelopmentExpansionRejectsOptionalCompletionEvidence(t *testing.T) {
+	for _, index := range []int{0, 1} {
+		b, boundary := developmentBlueprint()
+		boundary.Checks[index].Required = false
+		w := expansionSettings(boundary)
+		units, err := workflow.ExpandDevelopment(b, boundary, w)
+		if err == nil {
+			for _, unit := range units {
+				for _, check := range unit.Step.Checks {
+					if !check.Required {
+						verdict, complete := (domain.EvaluationBatch{Checks: unit.Step.Checks, CheckResults: []domain.CheckResult{{ID: check.ID, Verdict: domain.Fail}}}).CheckOutcome()
+						t.Fatalf("optional completion check generated: %s, failed check became %s complete=%v", unit.Step.Name, verdict.Result, complete)
+					}
+				}
+			}
+			t.Fatal("optional completion contract generated")
+		}
+	}
+}

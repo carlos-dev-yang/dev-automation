@@ -51,10 +51,12 @@ func TestBlueprintKeepsStableSliceOrderAndLocalFailureBoundary(t *testing.T) {
 
 func TestBlueprintRejectsInvalidCoverageAuthorityAndUnboundedRecovery(t *testing.T) {
 	cases := map[string]func(*domain.Blueprint, *workflow.BlueprintBoundary){
-		"cycle":              func(b *domain.Blueprint, _ *workflow.BlueprintBoundary) { b.Slices[0].DependsOn = []string{"c"} },
-		"missing dependency": func(b *domain.Blueprint, _ *workflow.BlueprintBoundary) { b.Slices[1].DependsOn = []string{"missing"} },
-		"duplicate ID":       func(b *domain.Blueprint, _ *workflow.BlueprintBoundary) { b.Slices[1].ID = "a" },
-		"missing VR":         func(b *domain.Blueprint, _ *workflow.BlueprintBoundary) { b.Slices[0].VRIDs = []string{"unknown"} },
+		"optional condition evidence":  func(_ *domain.Blueprint, boundary *workflow.BlueprintBoundary) { boundary.Checks[0].Required = false },
+		"optional checkpoint evidence": func(_ *domain.Blueprint, boundary *workflow.BlueprintBoundary) { boundary.Checks[1].Required = false },
+		"cycle":                        func(b *domain.Blueprint, _ *workflow.BlueprintBoundary) { b.Slices[0].DependsOn = []string{"c"} },
+		"missing dependency":           func(b *domain.Blueprint, _ *workflow.BlueprintBoundary) { b.Slices[1].DependsOn = []string{"missing"} },
+		"duplicate ID":                 func(b *domain.Blueprint, _ *workflow.BlueprintBoundary) { b.Slices[1].ID = "a" },
+		"missing VR":                   func(b *domain.Blueprint, _ *workflow.BlueprintBoundary) { b.Slices[0].VRIDs = []string{"unknown"} },
 		"uncovered VR": func(b *domain.Blueprint, _ *workflow.BlueprintBoundary) {
 			b.AcceptanceRequirements = append(b.AcceptanceRequirements, domain.BlueprintRequirement{ID: "VR-5", Expectation: "required outcome", EvidenceKind: "review"})
 			b.FinalReviewScope = append(b.FinalReviewScope, "VR-5")
@@ -114,5 +116,18 @@ func TestBlueprintReviewConditionsDoNotForcePerSliceFullChecks(t *testing.T) {
 	forged := append(slices.Clone(raw[:len(raw)-1]), []byte(`,"approved":true}`)...)
 	if _, _, err := workflow.ParseBlueprint(forged, boundary); err == nil {
 		t.Fatal("planner supplied approval field")
+	}
+}
+
+func TestBlueprintKeepsOptionalDiagnosticsOutsideCompletionConditions(t *testing.T) {
+	b, boundary := developmentBlueprint()
+	diagnostic := boundary.Checks[0]
+	diagnostic.ID = "diagnostic"
+	diagnostic.Required = false
+	boundary.Checks = append(boundary.Checks, diagnostic)
+	b.Slices[0].FastChecks = append(b.Slices[0].FastChecks, "diagnostic")
+	b.CheckpointGroups[0].Checks = append(b.CheckpointGroups[0].Checks, "diagnostic")
+	if _, err := workflow.ValidateBlueprint(b, boundary); err != nil {
+		t.Fatal("optional diagnostic was mistaken for completion evidence", err)
 	}
 }

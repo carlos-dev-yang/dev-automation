@@ -65,9 +65,11 @@ Gate 0는 중복 ID, 누락 VR, 순환 의존, 없는 검사, 권한 밖 경로,
 
 첫 DTO는 `domain.Blueprint`(`schema_version=blueprint-v1`)이며 `workflow.ParseBlueprint`가 1 MiB strict JSON과 승인된 `BlueprintBoundary`를 받는다. Boundary의 Run/revision·literal 변경 경로·CheckSpec·복구 횟수 상한은 하네스가 기존 승인 계약에서 공급한다. planner가 Blueprint 안에 승인값이나 임의 executable/args를 추가해 권한을 만들 수 없다. 초기에는 별도 외부 Operation 선언을 받지 않으며 이후 capability가 준비되면 계약을 명시적으로 확장한다.
 
-VR의 `evidence_kind`는 처음에 `check | review`로 구분한다. Slice의 `done_conditions`는 `{vr_id, expectation, checks: [승인된 검사 ID]}`다. check 기반 조건은 해당 Slice의 fast 검사 참조를 필수로 갖는다. review 기반 조건은 구체적인 기대 결과를 남기고 최종 역할별 coverage에서 확인하며, 해당 Slice에 불필요한 기계 검사/full을 억지로 붙이지 않는다. 빈 기대 결과·없는 VR·검사 참조는 거부한다. 문장이 충분히 구체적인지, 검사 내용이 실제 기대 결과를 증명하는지까지 문자열 길이나 키워드 규칙으로 PASS라고 판단하지 않는다. 이 부분은 Gate 0의 필요한 AI 점검·청사진 승인과 후속 실제 증거 평가가 담당한다.
+VR의 `evidence_kind`는 처음에 `check | review`로 구분한다. Slice의 `done_conditions`는 `{vr_id, expectation, checks: [승인된 검사 ID]}`다. check 기반 조건은 해당 Slice의 fast 검사 참조를 필수로 갖는다. 모든 done_conditions.checks 참조는 카탈로그의 `Required=true` 검사여야 한다. 선택 검사는 fast/영역 목록에 진단 목적으로 추가할 수 있지만 완료 조건의 증거로 쓰지 않는다. 각 checkpoint 검사 목록에는 최소 한 필수 검사가 있어야 한다. review 기반 조건은 구체적인 기대 결과를 남기고 최종 역할별 coverage에서 확인하며, 해당 Slice에 불필요한 기계 검사/full을 억지로 붙이지 않는다. 빈 기대 결과·없는 VR·검사 참조는 거부한다. 문장이 충분히 구체적인지, 검사 내용이 실제 기대 결과를 증명하는지까지 문자열 길이나 키워드 규칙으로 PASS라고 판단하지 않는다. 이 부분은 Gate 0의 필요한 AI 점검·청사진 승인과 후속 실제 증거 평가가 담당한다.
 
 기계 검사는 최대 128 Slice/256 VR·검사 참조에서 실행한다. 저장 배열 순서가 달라져도 ready Slice ID의 사전 순서로 같은 직렬 위상 순서를 만든다. checkpoint의 `checkpoint_after`는 그룹 구성 Slice가 모두 끝난 마지막 위치에 있어야 한다. recovery_scope는 해당 그룹 안의 Slice ID 집합이며 실제 복구 명령이나 파일 덮어쓰기 권한이 아니다. 명시 의존의 전이 closure만 `AffectedSlices`로 계산한다. 같은 파일을 수정했다는 이유로 관련 없는 Slice를 자동 무효화하지 않으며, 복구 시 그 진전 보존과 최종 통합 검증은 여전히 필요하다.
+
+`harness.blueprint` native 정의는 이 필수 증거 규칙을 포함한 version 2/새 definition hash를 사용한다. 같은 version/hash로 판정 의미를 바꾸지 않는다. 이전 version 1 정의를 새 규칙으로 암묵 재실행하지 않으며 미지원 정의는 새 effect 발급 전에 거부한다. 아직 dev-feature 운영 활성화 전이므로 이번 변경은 운영 DB/진행 Run을 이전하지 않는다.
 
 이 순수 검사 결과는 실행 순서를 나타내는 layout이며 **Gate 0 최종 PASS·청사진 승인·새 Plan 활성화가 아니다**. 첫 구현은 이 계약/기계 검사와 국소 영향 계산까지다. Frame/Blueprint 생성 Attempt, artifact gate, 승인 후 Plan 연결, progress/checkpoint 원장과 실제 recovery는 이어지는 구현 단위에서 같은 커널에 연결한다.
 

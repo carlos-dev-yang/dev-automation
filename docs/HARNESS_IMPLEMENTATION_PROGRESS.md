@@ -18,7 +18,7 @@
 | P0 / I00 | 기본 계약·리뷰 교정 완료, DTO/포트는 소비 단위에서 확장 | 전이·후보/증거·취소 우선·goal·검증 fan-in 순수 계약 |
 | P1 / I01~I05·I13 fake | 진행 | 실제 SQLite 접수/claim/CAS·예산·재시작·결정·증거·후처리 |
 | P2 / I03~I07·I13 | 부분 구현 | 프로세스/워크트리/스킬/CLI·HTTP·MCP·실제 provider/머지 capability별 검증 |
-| P3 / I08 | 기반 계약·후보/검증 연결, production 실행 미연결 | Frame/Blueprint 기계 검증·artifact 후보/gate·인정 진전 delta·계획 본문 인계 |
+| P3 / I08 | 기반 계약·후보/검증 연결, production 실행 미연결 | Frame/Blueprint·Gate0 입력·계획/실행 compiler·인정 진전 delta, 승인/활성화 후속 |
 | P4 / I09 | 미착수 | 원인·사례·승인 발행/활성화 |
 | P5 / I10 | 미착수 | 동일 접수·질문·결과의 채널 연결 |
 
@@ -28,7 +28,7 @@
 
 ## 다음 작업
 
-다음: P3 artifact 생산/기계 검사·Blueprint 승인·Slice 실행을 연결한다. Blueprint 순수 계약, artifact gate 관측, 동일 revision 인정 진전 기반 Slice delta가 준비됐다. 로컬 통합/branch 폐기·managed advisory check는 연결됐다. P2 원격 sync/PR/최초 merged goal·추가 복구 제어 및 P4~P5는 후속이다. 구현된 입력/신뢰 snapshot·ContextAssembler·기본 실행·예산·제보·보존/정리를 다시 작성하지 않는다. 마지막 이력과 git 상태를 함께 확인한다.
+다음: P3 Blueprint 승인 원장·누적 예산 보존형 실행 revision 활성화·Slice 실행을 연결한다. Frame/Blueprint native 계약·Gate0 공통 검증 입력·계획/실행 compiler·동일 revision 인정 진전 delta가 준비됐다. review-only 구조 인수와 gate 실패/국소 회복도 후속이다. 로컬 통합/branch 폐기·managed advisory check는 연결됐다. P2 원격 sync/PR/최초 merged goal·추가 복구 제어 및 P4~P5는 후속이다. 구현된 입력/신뢰 snapshot·ContextAssembler·기본 실행·예산·제보·보존/정리를 다시 작성하지 않는다. 마지막 이력과 git 상태를 함께 확인한다.
 
 ### 준비 완료
 
@@ -856,3 +856,11 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - 실제 evidencefs/ContextAssembler에서 두 Slice의 각 경로·low effort·해당 done condition만 전달하며 최종 A/B에는 전체 VR의 의미를 전달함을 확인한다. 처음 입력에서는 조건 본문이 누락되는 Red가 있었고 development_task를 연결해 교정했다. final 역할 제거·이전 revision 혼용·다른 출처 revision·본문 유실 시 계약/입력 복원을 거부한다. 계약마다 전체 청사진을 AI에게 반복 전달하지 않는다.
 - 초기 SetPlan으로 execution proposal을 등록하면 통과하는 실제 SQLite 반례를 Red 재현했다. 해당 초기 경로는 명시 unsupported이며 Run/예산에 변화가 없다. 후속 승인 활성화가 실제 Gate0/owner 또는 within_scope 정책과 현재 누적 비용을 검증하도록 I08 경계를 명시했다.
 - 영향 planning/domain/contextassembly/workflow race 및 핵심 integration·lint·단계 hook으로 검증한다. 아직 승인 원장/활성화 tx·review-only 구조 인수·gate 실패 복구·daemon dev-feature dispatch는 연결 전이다. 현재 compiler 테스트는 고정 합성 Gate0 출처를 사용하며 실제 승인 완료나 개발 Run 인수를 주장하지 않는다.
+
+
+### P3 실행 계약 독립 리뷰: 선택 검사로 완료 조건 우회
+
+- `686e2b1..4c88db4` 독립 리뷰 P2 수용. 선택 fast 검사가 done condition의 유일한 증거인 제안을 확장하면 그 검사 FAIL도 Slice PASS가 되는 반례를 직접 Red 재현했다. 최종 A/B가 있어도 중간 진전 인정 기준이 비어 있으므로 교정한다.
+- done_conditions.checks의 모든 참조는 필수 검사여야 하며, checkpoint에는 최소 한 필수 검사를 요구한다. optional 진단은 fast/checkpoint 목록에 추가할 수 있고 완료 조건으로 간주하지 않는다. 순수 parser·확장 반례와 optional 진단 유지 시나리오 Green.
+- native Blueprint 의미가 바뀌므로 version 2와 definition hash를 함께 변경했다. 구 정의를 같은 ID/hash의 새 의미로 재해석하지 않는다. 기존 미지원 정의의 발급 전 거부 경로를 유지하며 dev-feature 운영 활성화/DB 이전은 하지 않았다.
+- workflow/domain race, 관련 planning/integration race·lint 통과. 추가 전체 재검증 없이 단계 hook과 독립 교정 확인을 수행한다. 승인/활성화 작업은 이 교정 후 계속한다.
