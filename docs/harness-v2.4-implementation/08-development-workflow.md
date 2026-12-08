@@ -147,7 +147,9 @@ executed_through는 현재 실패 위치와 부모의 실행 이력 중 더 뒤�
 
 소유자는 HTTP `/v1/run/retry_recovery` 또는 CLI `run retry_recovery`에 `{schema_version:"v2", run_id, version}`을 전달해 현재 차단된 준비를 다시 큐에 넣는다. 소유자·현재 버전·실제 같은 실패/점유·실행 종료를 tx 안에서 재확인하고 actor/version/batch 감사 event와 wait_reason 변경을 함께 저장한다. stale/중복 명령은 conflict로 반환하므로 상태를 다시 조회한다. worker 토큰, answer payload, 일반 decision 대기, 취소 상태는 이 명령으로 재개할 수 없다. 재시도는 실패 수락/원래 Blueprint 변경/복구 회수·call/time 예산 증가가 아니다. 실제 준비/활성화가 다시 증거·HEAD·정책·누적 한도를 검사하며 여전히 문제가 있으면 decision으로 다시 중단한다. 복구 한도 소진은 call 예산 추가나 이 명령으로 해제하지 않는다.
 
-이 서비스/전송 경계와 실제 RunDriver/daemon 조립은 별도 인수 대상이다. 지금 연결되지 않은 capability를 성공 응답으로 대신하지 않는다.
+공통 RunDriver는 명시적인 development 조립과 개발 planner/자동 복구/관측/검증 port가 있을 때만 이 workflow를 실행한다. ready gate는 worker Claim 없이 BeginVerification으로 진행한다. planning 전체 인수는 Run 완료가 아니라 원래 승인 정책의 owner 대기 또는 within_scope 활성화로 연결한다. execution commit 검증 실패는 recovery 준비로, recovery 대기는 준비 소비로 연결하고 기존 decision/approval 대기는 자동 재해석하지 않는다. 미조립 workflow도 기존 실행 관측/회수와 취소는 유지한다.
+
+이 coordinator 서비스와 실제 daemon 조립은 별도 인수 대상이다. 활성화 준비의 오류 중단/재시도, 복구 발급 시 한도 대기, native plan 검사/실제 compiler부터 종료까지의 통합 인수가 남아 있는 동안 production admission은 열지 않는다. 지금 연결되지 않은 capability를 성공 응답으로 대신하지 않는다.
 
 ## 6. 커버리지와 A/B
 

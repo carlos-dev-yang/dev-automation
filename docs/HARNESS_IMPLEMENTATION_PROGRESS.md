@@ -1019,3 +1019,10 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - HTTP/CLI 공통 `retry_recovery`는 owner·현재 Run version·동일 실제 실패/점유·종료를 확인해 준비만 다시 요청한다. actor/version/batch event와 wait_reason 변경은 같은 tx다. 기존 복구 횟수/call/time/Blueprint를 변경하지 않으며 stale/중복·worker·다른 actor·answer payload·취소는 거부한다. I08에 재시도 계약을 명시했다.
 - 실제 HTTP/SQLite/evidencefs에서 재구성 후 차단 조회→복원 뒤 명시 재시도→활성화, 한도 오류 재중단과 최신 사유 갱신, 취소 후 재시도 거부, Attempt/비용 불변을 확인했다. compiler/HEAD는 port fixture이며 실제 daemon 자동 접수와 구분한다. 영향 integration race(4.1초), protocol race(1.4초), lint 통과. Control 복잡도는 전용 helper로 낮추고 기준을 유지했다.
 - 단계 hook/독립 리뷰 후 다음은 RunDriver의 독립 gate/계획 승인/자동 복구 분기와 실제 daemon 조립 인수다. dev-feature production admission은 아직 닫혀 있다.
+
+### P3-AA: 개발 workflow 공통 coordinator 분기
+
+- `2a4f528..2103adc` 독립 리뷰: timeout P2 교정 확인·신규 핵심 결함 없음. RunDrivers development 조립 옵션 부재 Red→Green으로 동일 실행 루프의 계획/독립 gate/복구 분기를 연결했다. 별도 큐·락·executor를 만들지 않는다.
+- 실제 SQLite/evidencefs에서 accepted planning→owner 승인 대기/within_scope 새 revision, 재시작 승인 대기 불변, Slice PASS→ready final gate 검증(새 worker/비용 없음), failed Slice/독립 gate→recovery→한도 decision 중단과 이후 polling 무반복을 확인했다. 명시 조립 없이는 기존 unsupported 거부를 유지하고 기존 unsupported 실행의 관측/취소 회귀를 통과했다.
+- 영향 coordinator race(5.3초), 복구/기존 budget·unsupported 회귀 race(8.9초), lint 통과. compiler/executor/HEAD는 port fixture이고 production daemon admission은 아직 닫혀 있다. native 검사 조립·활성화 준비 오류 중단/명시 재시도·복구 발급 한도 대기·실제 compiler→다중 Slice→최종 평가의 통합 인수가 다음이다.
+- I08에 실행 흐름과 남은 admission 조건을 기록했다. 단계 hook/독립 리뷰를 진행하고 주요 연결 완료 시 전체 phase 검증을 수행한다.

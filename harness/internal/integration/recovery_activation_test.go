@@ -101,7 +101,12 @@ func failedDevelopmentGate(t *testing.T, at ...string) (*sqlite.Store, *kernel.S
 			t.Fatal(err)
 		}
 	}
-	if slices.Contains(at, "queued") {
+	if slices.Contains(at, "driver_queued") {
+		coordinatorService := testService(state, kernel.WithEvidence(fs), kernel.WithDevelopmentPlanner(developmentPlanner{fs: fs, t: t, mode: "within_scope"}), kernel.WithDevelopmentRecovery(&automaticRecoveryPlannerFixture{}, &targetInspection{}))
+		if _, err := developmentCoordinator(coordinatorService).Advance(ctx, run.ID, false); err != nil {
+			t.Fatal(err)
+		}
+	} else if slices.Contains(at, "queued") {
 		if err := svc.QueueDevelopmentRecovery(ctx, ids[0]); err != nil {
 			t.Fatal(err)
 		}

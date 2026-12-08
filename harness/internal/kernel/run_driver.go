@@ -9,6 +9,8 @@ import (
 
 // RunDrivers provides the existing lifecycle drivers used by the coordinator.
 type RunDrivers struct {
+	// Development is enabled only by a host assembling native plan checks and recovery.
+	Development  bool
 	Integration  *LocalIntegrationDriver
 	Planning     *PlanningDriver
 	Verification *VerificationDriver
@@ -68,6 +70,12 @@ func (d *RunDriver) Advance(ctx context.Context, id domain.RunID, recovering boo
 		_, err := d.service.FinishRun(ctx, id)
 		return false, err
 	case domain.RunWaiting:
+		if run.WaitReason == "recovery" {
+			if !d.assembledWorkflow("dev-feature") {
+				return false, domain.ErrUnsupported
+			}
+			return false, d.service.AdvanceDevelopmentRecovery(ctx, id)
+		}
 		return false, nil
 	case domain.RunPlanning:
 		if d.drivers.Planning == nil {
@@ -142,7 +150,7 @@ func (d *RunDriver) advancePlan(ctx context.Context, run domain.Run) error {
 		case domain.StepPending:
 			return d.service.AdvancePlan(ctx, run.ID)
 		case domain.StepReady:
-			_, err := d.service.Claim(ctx, step.ID)
+			err := d.beginStep(ctx, step)
 			if reason := planningWaitReason(err); reason != "" {
 				return d.service.suspendAllocation(ctx, run, step, reason, planningWaitCode(err), err)
 			}
@@ -159,12 +167,18 @@ func (d *RunDriver) advancePlan(ctx context.Context, run domain.Run) error {
 			}
 			return err
 		case domain.StepRejected, domain.StepErrored:
+			if plan.Plan.Workflow == "dev-feature" && plan.Plan.Phase == "execution" {
+				return d.service.QueueDevelopmentRecovery(ctx, step.ID)
+			}
 			return d.service.WaitForVerificationDecision(ctx, step.ID)
 		case domain.StepRunning:
 			return nil
 		default:
 			return domain.ErrUnsupported
 		}
+	}
+	if plan.Plan.Workflow == "dev-feature" && plan.Plan.Phase == "planning" {
+		return d.advanceDevelopmentPlan(ctx, run)
 	}
 	_, err = d.service.FinishRun(ctx, run.ID)
 	return err
@@ -201,6 +215,10 @@ func (d *RunDriver) requireSupportedPlan(ctx context.Context, run domain.Run) er
 }
 
 func (d *RunDriver) assembledWorkflow(name string) bool {
+	if name == "dev-feature" {
+		_, automatic := d.service.recovery.(ports.AutomaticRecoveryPlanner)
+		return d.drivers.Development && d.drivers.Verification != nil && d.service.development != nil && automatic && d.service.recoveryInspector != nil
+	}
 	return name == "inquiry" || (d.drivers.Verification != nil && (name == "quick-code" || name == "quick-document"))
 }
 
