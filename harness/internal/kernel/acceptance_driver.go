@@ -130,7 +130,9 @@ func acceptancePRMatches(r domain.AcceptancePublication, o domain.PRObservation)
 func acceptancePublicationMatches(r domain.AcceptancePublication, result domain.RemoteCheckPublishResult) bool {
 	o := result.Observation
 	p := r.PublishRequest()
-	return o != nil && o.Valid() && result.CheckID == o.ID && o.Repository == p.Repository && o.AppID == p.AppID && o.Name == p.Name && o.HeadOID == p.HeadOID && o.ExternalID == p.ExternalID && o.Status == "completed" && o.Conclusion == "success" && o.SuiteStatus == "completed" && o.SuiteConclusion == "success"
+	// Suite completion excludes a pending re-request. Its aggregate conclusion
+	// can include optional checks and is not the approved check's conclusion.
+	return o != nil && o.Valid() && result.CheckID == o.ID && o.Repository == p.Repository && o.AppID == p.AppID && o.Name == p.Name && o.HeadOID == p.HeadOID && o.ExternalID == p.ExternalID && o.Status == "completed" && o.Conclusion == "success" && o.SuiteStatus == "completed"
 }
 func (d *AcceptanceDriver) claim(ctx context.Context, e domain.Effect, r domain.AcceptancePublication) (domain.Effect, domain.AcceptancePublication, error) {
 	err := d.service.store.Transact(ctx, func(tx ports.StateTx) error {

@@ -1,6 +1,6 @@
 # 하네스 V2.4 구현
 
-V1 제거 후 V2.4를 Go로 구현 중입니다. SQLite 커널·실제 로컬 CLI·공통 실행권·증거/검증·worktree 보존/후처리·고정 stable 조회와 inquiry dispatcher를 시나리오 테스트로 연결했습니다. 공개 CLI는 스킬 preview와 인증된 HTTP API client/MCP proxy를 제공합니다. macOS `serve`와 조회의 자동 계획·실행·답변 전달을 연결했고 변경 workflow의 dispatcher·원격 인수는 아직 조립 중이며 운영 가능한 전체 시스템 완료를 뜻하지 않습니다. 상세 완료 근거와 남은 작업은 [진행 기록](../docs/HARNESS_IMPLEMENTATION_PROGRESS.md)에 있습니다.
+V1 제거 후 V2.4를 Go로 구현 중입니다. SQLite 커널·공통 실행권·실제 로컬 CLI·증거/검증·고정 stable 조회·Run worktree와 보존/후처리를 연결했습니다. macOS daemon의 inquiry와 quick/development workflow는 계획·Slice·검증·유한 복구·로컬 통합/정리 시나리오를 통과했습니다. 검증 후보의 승인 Sync, PR 연결/승인 draft 생성, acceptance 게시와 선언 검사 관측까지 구현했습니다. 서버 보호 qualification·최초 PR-ready/merged 목표·실제 원격 병합·채널 연결은 진행 전이므로 운영 가능한 전체 시스템 완료를 뜻하지 않습니다. 상세 완료 근거와 남은 작업은 [진행 기록](../docs/HARNESS_IMPLEMENTATION_PROGRESS.md)에 있습니다.
 
 ## 현재 CLI
 
@@ -32,7 +32,7 @@ git show 03e7be3:harness/internal/runner/runner.go
 git show 03e7be3:harness/internal/core/engine_test.go
 ```
 
-## 제거와 보존
+## V1 제거 시점의 보존 기록
 
 | 구분 | 내용 |
 |---|---|
@@ -84,7 +84,7 @@ bash scripts/verify-go.sh full
 
 `guide/read/check/submit/report --endpoint <loopback URL> --request <JSON>`와 `mcp --endpoint <loopback URL>`는 같은 HTTP API를 사용하며 로컬 SQLite를 열지 않습니다. `run status|cancel|answer`는 별도 사용자 제어 경로이며 worker 환경에서는 거부됩니다. macOS의 `serve --config FILE`은 OS singleton·SQLite·실제 adapter·시작 복구·HTTP/dispatcher·종료 회수를 조립합니다. 임시 runtime에서 인증 요청과 시작 실패/종료 시 잠금 반환을 검증했습니다.
 
-현재 managed 사용자 API는 원문을 보존하는 submit, read(resource_type=run), status/cancel/answer를 연결했습니다. worker bundle/check/submit 및 feedback은 후속 연결 대상이며 미지원 응답을 성공으로 해석하지 않습니다. 요청은 1 MiB, 응답 wrapper는 최대 4 MiB이며 JSON 중복·키 alias·깊이 제한은 동일하게 적용합니다. redirect에 인증을 재전달하지 않습니다.
+managed API는 원문을 보존하는 사용자 submit·Run 조회/제어, 현재 Attempt 권한의 worker bundle/check/submit과 report 제보를 연결했습니다. 사용자 승인과 worker 실행 제출은 같은 권한으로 취급하지 않으며, 미지원 응답을 성공으로 해석하지 않습니다. 요청은 1 MiB, 응답 wrapper는 최대 4 MiB이며 JSON 중복·키 alias·깊이 제한은 동일하게 적용합니다. redirect에 인증을 재전달하지 않습니다.
 
 ### macOS daemon 시작과 제한
 
@@ -92,7 +92,7 @@ bash scripts/verify-go.sh full
 
 시작 시 미완료 실행을 회수하고 HTTP/dispatcher를 엽니다. 종료 신호는 새 발급을 중단하고 실행을 회수하며, 사용자 취소 의도를 만들지 않습니다. 기한 내 종료/증거를 확인하지 못하면 DB에 기존 의도와 상태를 남겨 다음 시작에 복구합니다. 스킬 preview는 이 daemon을 요구하지 않습니다.
 
-프로젝트 등록과 skills/settings 활성화 후 goal=answer 요청은 자동 조회 경로로 진행합니다. 다른 goal의 자동 계획은 아직 미지원으로 대기하며 조회로 목표를 낮추지 않습니다. 일반 운영 전환·기존 DB 이전은 별도 작업입니다. 초기 macOS 외 `serve`는 명시 미지원입니다.
+프로젝트 등록과 skills/settings 활성화 후 goal=answer 요청은 자동 조회 경로로 진행합니다. 지원하는 변경 workflow는 validated와 synced 목표를 계획·실행하며 synced는 로컬 검증 후 별도 전송 승인을 기다립니다. pr_ready/merged 자동 완료는 아직 지원하지 않으며 조회나 validated로 목표를 낮추지 않습니다. 일반 운영 전환·기존 DB 이전은 별도 작업입니다. 초기 macOS 외 `serve`는 명시 미지원입니다.
 
 ### 운영자 bootstrap
 
@@ -106,7 +106,7 @@ bash scripts/verify-go.sh full
 
 `admin register-pr-repository`의 `pr_repository`에는 `{project_id, remote_id, repository: {provider: "github", host: "github.com", id: "숫자 repository ID", owner, name}}`를 넣습니다. 기존 SyncRemote의 GitHub HTTPS endpoint와 일치해야 합니다. 등록은 PR 생성/병합 승인이 아닙니다. `run observe_pr`는 `pr_observe: {command_id, expected_run_version, remote_id, number, reason}`으로 기존 PR을 검증 후보에 연결하거나 후속 사실을 관측합니다. 첫 연결은 정확한 candidate/head repo/work branch/base target을 확인합니다. `run pr_history`는 선택적 `pr_history: {after_sequence}`로 저장 이력을 최대 100개씩 읽습니다. 공통 외피는 `schema_version: "v2", run_id`입니다. 같은 성공 명령은 재조회 없이 기존 receipt를 반환합니다.
 
-관측의 `head_matches_candidate`/`base_matches_target`는 해당 값의 일치 여부이며 보호 정책·통합 검사 PASS가 아닙니다. PR closed·test merge SHA를 actual merge로 바꾸지 않고, 늦은 병합 OID도 원래 Run 완료 결과와 별도 보존합니다. 검사 게시/보호 규칙·병합 실행/원격 병합 뒤 자동 정리는 아직 미지원입니다.
+관측의 `head_matches_candidate`/`base_matches_target`는 해당 값의 일치 여부이며 보호 정책·통합 검사 PASS가 아닙니다. PR closed·test merge SHA를 actual merge로 바꾸지 않고, 늦은 병합 OID도 원래 Run 완료 결과와 별도 보존합니다. 승인된 acceptance 게시와 선언 검사 집합 관측은 아래 계약을 따릅니다. 현재 서버 보호의 종합 판정·병합 실행·원격 병합 뒤 자동 정리는 아직 미지원입니다.
 
 `run create_pr`는 `pr_create: {command_id, expected_run_version, remote_id, candidate_oid, title, body, reason}`으로 검증 완료 후보의 draft PR 생성만 승인합니다. 원격 작업 branch가 이미 해당 OID를 가리켜야 하며 자동 push를 추가하지 않습니다. `run pr_creation_status`로 상태를 읽고 발송 전에는 `run cancel_pr_creation`과 현재 `version`으로 취소합니다. 불명 결과는 재발송 없이 재시작 복구 또는 `run observe_pr_creation`의 단발 `reobserve` 승인으로 조회합니다. 같은 명령 재전송은 실행/조회 횟수를 늘리지 않습니다. 생성 성공은 보호 정책이나 merge/정리 승인이 아닙니다. 이 경로는 선택적 GitHub provider에 연결되며 실제 운영 PR 인수는 별도입니다.
 

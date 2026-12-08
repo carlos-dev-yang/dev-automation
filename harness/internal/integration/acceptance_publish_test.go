@@ -25,6 +25,7 @@ type acceptanceProvider struct {
 	published     domain.RemoteCheckPublishRequest
 	observed      *domain.RemoteCheckObservation
 	beforePublish func()
+	afterPublish  func(*domain.RemoteCheckObservation)
 }
 
 func (p *acceptanceProvider) PublishCheck(_ context.Context, r domain.RemoteCheckPublishRequest) (domain.RemoteCheckPublishResult, error) {
@@ -35,6 +36,9 @@ func (p *acceptanceProvider) PublishCheck(_ context.Context, r domain.RemoteChec
 	}
 	now := time.Now().UnixMilli()
 	p.observed = &domain.RemoteCheckObservation{Repository: r.Repository, ID: 81, SuiteID: 82, AppID: r.AppID, Name: r.Name, HeadOID: r.HeadOID, ExternalID: r.ExternalID, Status: "completed", Conclusion: r.Conclusion, CompletedAt: now, SuiteStatus: "completed", SuiteConclusion: "success", SuiteUpdatedAt: now, ObservedAt: now, ProviderVersion: "fixture"}
+	if p.afterPublish != nil {
+		p.afterPublish(p.observed)
+	}
 	if p.lose {
 		return domain.RemoteCheckPublishResult{}, errors.New("response lost")
 	}
@@ -346,5 +350,60 @@ func TestAcceptancePublicationLostObservationSaveConsumesReadPermit(t *testing.T
 	current, err = svc.ReadAcceptancePublication(ctx, run.ID, "owner")
 	if err != nil || current.Status != "succeeded" || current.ObservationActive || provider.writes != 1 || provider.reads != 2 {
 		t.Fatal(current, err, provider)
+	}
+}
+
+func TestAcceptanceOptionalSuiteFailureDoesNotHideApprovedPublication(t *testing.T) {
+	for _, pending := range []bool{false, true} {
+		name := "completed_suite"
+		if pending {
+			name = "rerequest_then_completed_suite"
+		}
+		t.Run(name, func(t *testing.T) {
+			state, fs, svc, provider, _, run, command := acceptanceFixture(t)
+			ctx := t.Context()
+			provider.afterPublish = func(o *domain.RemoteCheckObservation) {
+				o.AppSlug = "fixture-acceptance"
+				o.SuiteConclusion = "failure"
+				if pending {
+					o.SuiteStatus, o.SuiteConclusion = "queued", ""
+				}
+			}
+			if _, err := svc.RequestAcceptancePublication(ctx, run.ID, "owner", command); err != nil {
+				t.Fatal(err)
+			}
+			driver := kernel.NewAcceptanceDriver(svc)
+			if err := driver.Advance(ctx, run.ID, false); err != nil {
+				t.Fatal(err)
+			}
+			if pending {
+				record, err := svc.ReadAcceptancePublication(ctx, run.ID, "owner")
+				if err != nil || record.Status != "unknown" || provider.writes != 1 {
+					t.Fatal(record, err)
+				}
+				provider.observed.SuiteStatus, provider.observed.SuiteConclusion = "completed", "failure"
+				if _, err := svc.RequestAcceptanceObservation(ctx, run.ID, "owner", domain.ReobserveCommand{CommandID: "completed-suite", ExpectedRunVersion: run.Version, Reason: "observe completed suite without republishing"}); err != nil {
+					t.Fatal(err)
+				}
+				if err := driver.Advance(ctx, run.ID, false); err != nil {
+					t.Fatal(err)
+				}
+			}
+			record, err := svc.ReadAcceptancePublication(ctx, run.ID, "owner")
+			if err != nil || record.Status != "succeeded" || record.Result.Observation == nil || record.Result.Observation.SuiteConclusion != "failure" || provider.writes != 1 {
+				t.Fatal(record, err)
+			}
+			if pending && provider.reads != 1 || !pending && provider.reads != 0 {
+				t.Fatal("unexpected recovery reads", provider.reads)
+			}
+			reader := &coverageReader{checks: map[string]*domain.RemoteCheckObservation{"harness/acceptance": provider.observed}}
+			svc = testService(state, kernel.WithEvidence(fs), kernel.WithPRReader(provider), kernel.WithCheckCoverageReader(reader))
+			request := domain.CheckCoverageCommand(command)
+			request.CommandID = "own-acceptance-coverage"
+			receipt, err := svc.ObserveRequiredChecks(ctx, run.ID, "owner", request)
+			if err != nil || !receipt.RequirementsSatisfied || receipt.AcceptanceCheckID != record.Result.CheckID || receipt.AcceptanceExternalID != provider.published.ExternalID || provider.writes != 1 {
+				t.Fatal(receipt, err)
+			}
+		})
 	}
 }

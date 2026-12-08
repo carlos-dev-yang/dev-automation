@@ -1367,3 +1367,9 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - `5e81914` 선언 검사 집합 hook exit 0(app 265.1초/integration 147.6초/planning 98.7초). 모듈 루트 README 변경이 Go 패키지 미소속 파일 fallback에 걸려 매번 전체 회귀를 선택하는 원인을 확인했다.
 - 루트 Markdown/패키지 내부 Markdown fixture/루트 Go 패키지가 있는 Markdown/미소속 설정 파일을 함께 추가했다. 루트 문서만 변경한 기대 빈 범위가 `./...`로 나오는 Red 후, 소유 Go 패키지가 없는 모듈 직하 Markdown만 테스트 실행 범위에서 제외했다. package-owned 파일과 알 수 없는 설정·삭제 fallback은 유지한다.
 - 범위 fixture·실제 hook rename-out 반례 및 shell 문법 검사 Green. 전체 컴파일·린트·명시 영향 시나리오·주요 phase 전체 검증을 줄이지 않는다. 별도 리뷰의 acceptance suite 집계 실패 지적은 다음 교정 단위에서 처리한다.
+
+### P2-CHECK-L 독립 리뷰: acceptance의 숨은 suite 성공 조건 교정
+
+- `0330dbe` 검사 범위 교정 hook exit 0(기존 전체 Go 결과 캐시 재사용). 0b64fe2..5e81914 읽기 전용 리뷰 P2를 수용했다. coverage가 개별 필수 검사를 판정해도 acceptance 게시가 suite 전체 success를 요구해 선택적 검사 실패를 숨은 필수 조건으로 만들었다.
+- 실제 SQL/Efs에서 completed/failure suite 안의 acceptance success가 unknown으로 남는 Red를 확인했다. 즉시 게시 확인과 queued suite→완료 후 명시 관측의 두 경로를 추가했다. exact repository/head/App/name/ID/marker·개별 check success·suite completed는 유지하며 집계 conclusion만 성공 조건에서 분리했다. coverage의 own acceptance ID/marker 연결과 쓰기 총 1회도 확인했다.
+- 영향 acceptance/coverage race 9.9초·lint 0 issues. 미완료 suite는 여전히 unknown이고 자동 POST/재관측 루프를 만들지 않는다. I07 계약과 README의 오래된 미구현 표기를 함께 교정했다. 서버 required set·보호 qualification·원격 merge 인수는 여전히 후속이다.

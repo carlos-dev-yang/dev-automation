@@ -174,7 +174,7 @@ Integration의 실제 resulting_oid/merge 관계를 확인한 뒤 terminal 전�
 
 `pending → executing` 기록 이후 POST는 한 번이다. 저장 실패는 외부 호출을 허용하지 않는다. 응답/결과 저장 유실은 unknown/executing이며 알려진 check ID 또는 고유 external ID의 bounded 조회로만 복구한다. 같은 driver 생애 또는 `run observe_acceptance`의 명시적 reobserve 명령당 조회 한 번을 먼저 영속 소비하므로 결과 저장 실패·polling이 호출을 반복하지 않는다. `run acceptance_status`는 기록 조회, `run cancel_acceptance`는 현재 version으로 pending만 취소한다. 원래 Run/goal/Attempt/모델 비용을 변경하지 않고 별도 queue 없이 기존 dispatcher가 후처리 완료 Run도 발견한다.
 
-**succeeded는 해당 고정 후보 게시가 확인됐다는 역사적 사실이다.** exact repository/head/App/name/external ID와 check·suite 성공을 대조한다. 이것은 현재 required-check 전체 충족·보호 설정 qualification·PR-ready·merge 또는 로컬 branch 폐기 권한이 아니다. 관측과 외부 POST는 원자적이지 않으므로 후속 인수는 현재 PR/base/정책을 다시 확인해야 한다. 새 정책/새 base에도 과거 게시를 현재 PASS로 재사용하지 않는다. 첫 구현의 Run당 쓰기 기회는 한 번이며 failed/unknown을 새 command로 덮어 발송하지 않는다. 유한 쓰기 재승인은 후속이다.
+**succeeded는 해당 고정 후보 게시가 확인됐다는 역사적 사실이다.** exact repository/head/App/name/external ID와 개별 check의 completed/success, suite의 completed 상태를 대조한다. suite 집계 결론에는 선택적 검사 실패도 포함될 수 있어 전체 success를 추가 필수 조건으로 삼지 않는다. 미완료 suite는 재요청 중일 수 있으므로 미확정으로 유지하고, 완료 뒤 기존 ID/marker의 읽기 관측만으로 게시를 확정할 수 있다. 이것은 현재 required-check 전체 충족·보호 설정 qualification·PR-ready·merge 또는 로컬 branch 폐기 권한이 아니다. 관측과 외부 POST는 원자적이지 않으므로 후속 인수는 현재 PR/base/정책을 다시 확인해야 한다. 새 정책/새 base에도 과거 게시를 현재 PASS로 재사용하지 않는다. 첫 구현의 Run당 쓰기 기회는 한 번이며 failed/unknown을 새 command로 덮어 발송하지 않는다. 유한 쓰기 재승인은 후속이다.
 
 ## 6. 기준 브랜치 전진과 SHA 변경
 
