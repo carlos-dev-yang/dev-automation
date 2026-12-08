@@ -37,6 +37,8 @@ import (
 )
 
 type daemonRuntime struct {
+	reception        *channels.ReceptionDriver
+	receptionJoined  <-chan struct{}
 	integration      *kernel.LocalIntegrationDriver
 	executor         *localexec.Executor
 	httpJoined       <-chan struct{}
@@ -66,9 +68,12 @@ func (r *daemonRuntime) close() error {
 	if r.endLifetime != nil {
 		r.endLifetime()
 	}
-	if r.httpJoined != nil {
+	for _, joined := range []<-chan struct{}{r.receptionJoined, r.httpJoined} {
+		if joined == nil {
+			continue
+		}
 		select {
-		case <-r.httpJoined:
+		case <-joined:
 		default:
 			quarantinedRuntimes.Store(r, struct{}{})
 			return domain.ErrConflict
@@ -204,6 +209,9 @@ func openRuntimeWithChannelFactory(ctx context.Context, config RuntimeConfig, lo
 	driver := kernel.NewRunDriver(service, kernel.RunDrivers{Acceptance: kernel.NewAcceptanceDriver(service), PRCreation: kernel.NewPRCreationDriver(service), Development: true, Sync: kernel.NewSyncDriver(service, git), Integration: r.integration, Verification: kernel.NewVerificationDriver(service, r.checks, collector), Planning: kernel.NewPlanningDriver(service, router, spaces), Execution: r.execution, Candidate: kernel.NewCandidateDriver(service, collector), Finalization: r.finalization, Workspace: kernel.NewWorkspaceDriver(service, spaces), StableView: kernel.NewStableViewDriver(service, spaces)})
 	r.dispatcher, err = kernel.NewDispatcher(state, kernel.DispatchConfig{PollInterval: time.Duration(config.PollMillis) * time.Millisecond, Concurrency: config.ManagementConcurrency, PageSize: 100, OnError: r.report}, driver.Advance)
 	if err != nil {
+		return nil, err
+	}
+	if err := r.configureReception(service, channel); err != nil {
 		return nil, err
 	}
 	if err := r.configureHandlers(service, evidence, channel, auth, logs); err != nil {
@@ -388,6 +396,7 @@ func (r *daemonRuntime) serve(ctx context.Context, ready func(string)) (outErr e
 	defer cancel()
 	go func() { served <- server.Serve(listener) }()
 	go func() { dispatched <- r.dispatcher.Run(work) }()
+	r.startReception(work)
 	if ready != nil {
 		ready(listener.Addr().String())
 	}
@@ -419,6 +428,9 @@ func (r *daemonRuntime) serve(ctx context.Context, ready func(string)) (outErr e
 	if shutdownErr != nil {
 		shutdownErr = errors.Join(shutdownErr, server.Close())
 	}
+	// Preserve the existing Run/HTTP drain budget before waiting on an optional
+	// receiver. close still refuses to release ownership until both have joined.
+	receptionErr := r.joinReception(drain)
 	cancelDrain()
 	if !serverDone {
 		serveErr = <-served
@@ -429,5 +441,5 @@ func (r *daemonRuntime) serve(ctx context.Context, ready func(string)) (outErr e
 	if errors.Is(dispatchErr, context.Canceled) {
 		dispatchErr = nil
 	}
-	return errors.Join(serveErr, dispatchErr, drainErr, shutdownErr)
+	return errors.Join(serveErr, dispatchErr, drainErr, shutdownErr, receptionErr)
 }

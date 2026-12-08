@@ -54,6 +54,14 @@ func TestChannelConfigIsOptionalAndRejectsCredentialSharing(t *testing.T) {
 type channelProviderFixture struct {
 	verified, closed bool
 	verifyError      error
+	receive          func(context.Context, int64) ([]domain.ChannelUpdate, error)
+}
+
+func (p *channelProviderFixture) Receive(ctx context.Context, offset int64) ([]domain.ChannelUpdate, error) {
+	if p.receive == nil {
+		return nil, errors.New("unexpected receive during startup")
+	}
+	return p.receive(ctx, offset)
 }
 
 func (p *channelProviderFixture) Verify(ctx context.Context) error {

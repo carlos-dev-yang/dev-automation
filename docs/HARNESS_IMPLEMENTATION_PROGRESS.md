@@ -20,7 +20,7 @@
 | P2 / I03~I07·I13 | 부분 구현 | 프로세스/워크트리/스킬/CLI·HTTP·MCP·실제 provider/머지 capability별 검증 |
 | P3 / I08 | 로컬 daemon 연결·G3 핵심 시나리오 인수 | 실제 Git/SQLite/OS helper의 두 Slice→실패 교정→최종 A/B→로컬 통합/정리; 실제 외부 모델 운영·계획 gate 실패 재계획은 후속 |
 | P4 / I09 | 조사/제안·정제 사례·고정 비교 계획·승인 후보 계획 연결 | 실제 SQLite·HTTP의 제보/검토·다대다 제안·정제 Case·선택/반복 계획, 정리 완료 뒤 실행 출처 복원·순수 기대값 비교·개선 접수/계획/상위 예산; 후보 실제 daemon·validator·A/B·상위 정산 인수; Replay 실행·승인 발행은 후속 |
-| P5 / I10 | binding·공통 접수/제어·제한된 이벤트 구독 | 버전 연결/해제·원문/첨부/외부 메시지 보존·단일 Run/receipt tx·HTTP 관리 경로. 같은 Run 답변/취소·메시지 kind 공유·owner 이벤트 page/SSE/daemon drain·발신 claim/관측 원장. 실제 Telegram HTTP adapter·명시 dispatch·선택적 daemon 조립. 자동 수집/수신·운영 인수는 후속 |
+| P5 / I10 | binding·공통 접수/제어·제한된 이벤트 구독 | 버전 연결/해제·원문/첨부/외부 메시지 보존·단일 Run/receipt tx·HTTP 관리 경로. 같은 Run 답변/취소·메시지 kind 공유·owner 이벤트 page/SSE/daemon drain·발신 claim/관측 원장. 실제 Telegram HTTP adapter·명시 dispatch·선택적 daemon 조립. 명시 수신 driver·유한 backoff·선택적 daemon 수신. 자동 알림/자연어·운영 인수는 후속 |
 
 ## 검증·설계 교정·리뷰 이력
 
@@ -1569,3 +1569,12 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - 실제 Telegram HTTP에서 401/409/429/500의 안전한 정책만 추출하고, rate limit의 지시가 기본 backoff보다 길면 존중하며 30초 초과는 자동 수신을 멈춘다. description/token/원문 비노출과 caller 취소 보존을 확인했다. write delivery 재시도와는 완전히 별개다.
 - 주입한 대기 함수로 성공 이후만 실패 횟수 초기화·정확한 1/2초·rate limit·유한 호출 수를 관찰하고 실제 timer backoff 중 취소도 확인했다. channels race 1.4초·Telegram race 2.4초·lint 0 issues·diff check 통과. I10 §20에 메모리 네트워크 한도와 영속 Run/receipt 권한을 구분했다.
 - 다음: 정상 hook/독립 리뷰 후 선택적 daemon 수신 설정·수신 상태/재개 시각·종료 join을 연결한다. 반복기는 아직 운영에 자동 활성화하지 않았다.
+
+
+### P5-N: 선택적 daemon 수신·중단 관측·종료 join
+
+- `ee492e3` 유한 수신 반복 hook exit 0(Telegram 1.2초/channels/domain 0.1초). 915a5ec..ee492e3 독립 리뷰는 유한 backoff·429 지시·취소·Run/발신 권한 분리에 새 핵심 결함 없음으로 종료했다.
+- receive_enabled/receptionJoined 부재 Red 후 명시 설정에만 수신 driver를 조립했다. 검증된 bot과 같은 common service/dispatcher를 사용하며 시작 준비 후 한 goroutine을 운영한다. 기본 false에서는 polling하지 않는다. 수신 중단은 사유/대기 시간의 안전한 로그를 남기고 HTTP/기존 Run은 유지한다.
+- 실제 daemon에서 첫 update의 영속 receipt 후 다음 offset 사용, 기본 비활성, 수신 중단 뒤 HTTP 응답, 요청 취소와 receiver/provider/singleton 정리를 검증했다. 취소를 무시하는 receiver는 유한 drain 실패를 반환하고 provider/DB/OS lock을 유지하다 실제 join 후에만 해제했다.
+- 셀프 검토에서 선택적 receiver join이 기존 Run/HTTP drain 예산을 먼저 소비하지 않도록 순서를 조정했다. 집중 race app 5.6초, 순서 조정 후 수신/SSE 영향 race 4.4초·lint 0 issues·diff check 통과. mock endpoint를 운영 옵션으로 열거나 live token을 쓰지 않았다.
+- I10 §15~21/CLI 안내를 현재 구조에 맞췄다. 중단 재개는 현재 daemon 재시작이며 로그의 retry_after를 따라야 한다. 영속 rate-limit 재개 scheduler/상태 UI·자연어 분류·자동 알림/거절 안내가 완료됐다는 보장은 하지 않는다. 다음은 고정 범위 독립 리뷰와 자동 이벤트 알림의 결정론적 집계/중복 제한이다.

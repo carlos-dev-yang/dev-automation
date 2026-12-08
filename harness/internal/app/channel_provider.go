@@ -15,9 +15,10 @@ import (
 )
 
 type ChannelProviderConfig struct {
-	Provider  string `json:"provider"`
-	AccountID string `json:"account_id"`
-	TokenEnv  string `json:"token_env"`
+	ReceiveEnabled bool   `json:"receive_enabled,omitempty"`
+	Provider       string `json:"provider"`
+	AccountID      string `json:"account_id"`
+	TokenEnv       string `json:"token_env"`
 }
 
 func (c RuntimeConfig) validateChannelProvider() error {
@@ -49,6 +50,7 @@ func (c RuntimeConfig) channelExcludedEnvNames() []string {
 
 type channelProvider interface {
 	ports.ChannelSender
+	ports.ChannelReceiver
 	io.Closer
 	Verify(context.Context) error
 }

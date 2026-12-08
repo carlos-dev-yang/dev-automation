@@ -193,7 +193,7 @@ runtime `channel_provider: {provider: "telegram", account_id: "123", token_env: 
 
 설정에는 토큰 값 대신 환경변수 이름만 둔다. operator·PR provider·worker·check 명령과 같은 이름을 쓰는 설정을 거부하고, 시작 시 다른 환경변수 이름에 같은 채널 토큰을 넣은 경우도 거부한다. 선택된 worker/check 환경 외의 호스트 환경 전체를 전달하지 않는다. 자격 증명이 없으면 시작을 거부한다. 이 경계는 전달 방지이며 같은 OS 사용자에 대한 강제 secret sandbox를 주장하지 않는다.
 
-singleton 획득 뒤, worker probe/DB 실행 접수 전에 최대 10초의 getMe 확인을 수행한다. 실패하면 HTTP 수신을 열지 않고 provider와 이미 획득한 자원을 닫는다. 확인된 sender만 기존 DeliveryDriver와 공통 API에 연결한다. 뒤 단계 시작 실패나 정상 종료 때도 provider를 정리하며 singleton은 기존 daemon 수명 계약에 따라 해제한다. 채널 설정은 dispatch capability만 연결하며 새로운 Run 큐나 자동 수신·자동 발송 승인이 아니다.
+singleton 획득 뒤, worker probe/DB 실행 접수 전에 최대 10초의 getMe 확인을 수행한다. 실패하면 HTTP 수신을 열지 않고 provider와 이미 획득한 자원을 닫는다. 확인된 sender만 기존 DeliveryDriver와 공통 API에 연결한다. 뒤 단계 시작 실패나 정상 종료 때도 provider를 정리하며 singleton은 기존 daemon 수명 계약에 따라 해제한다. 기본 채널 설정은 dispatch capability를 연결한다. 수신 반복은 §21의 receive_enabled 명시 설정이 필요하며 새로운 Run 큐나 자동 발송 승인은 만들지 않는다.
 
 Go 조립 함수의 private factory는 테스트에서만 포트 fixture를 주입하고 운영에서는 고정 Telegram 생성자를 사용한다. 실제 HTTP 어댑터 사실 검증은 §13, 실제 SQLite 발신 권한은 §14의 근거를 재사용한다. 이번에는 실제 daemon 조립/HTTP dispatch의 커널 도달·worker probe 환경 차단·identity 실패/뒤 단계 실패 후 자원 해제를 검증했다. live 채널과 getUpdates/offset·자동 알림은 후속이다.
 
@@ -206,7 +206,7 @@ Go 조립 함수의 private factory는 테스트에서만 포트 fixture를 주�
 
 거절 가능한 개별 update는 Envelope 없이 사유와 원문을 보존한다. 이 반환값은 영속 거절 receipt나 실행 접수 성공 자체가 아니다. 중복/역전/offset 이전 sequence, JSON 모호성, 불완전·과대 응답, HTTP/API 실패는 batch 전체 오류이며 부분 결과나 새 offset을 반환하지 않는다. 이 경우 마지막 확정 cursor를 유지하고 상위 gateway가 유한 backoff/조치 대기를 관리해야 한다. 상한 초과 항목을 임의로 skip하는 기본값은 없다.
 
-getUpdates에 더 큰 offset을 전달하면 provider가 앞 update를 확인 처리하므로 **receipt 저장 전에 offset을 증가시키지 않는다**. 이 어댑터는 cursor 저장·처리 완료·binding ACL·Run 접수를 소유하지 않고, 아직 daemon polling loop에 연결하지 않았다. durable batch/거절 receipt와 기존 공통 접수 연결이 선행해야 한다. 일주일 무수신 이후 update ID가 임의 값으로 바뀔 수 있으므로 향후 cursor 복구는 장기 idle의 보수적 offset 0 재조회와 영속 중복 판정을 포함해야 한다. 서버의 보존 기간을 넘어선 메시지 복구를 보장하지 않는다. [Telegram getUpdates/Update](https://core.telegram.org/bots/api#getupdates), [Message identity](https://core.telegram.org/bots/api#message).
+getUpdates에 더 큰 offset을 전달하면 provider가 앞 update를 확인 처리하므로 **receipt 저장 전에 offset을 증가시키지 않는다**. 이 어댑터는 cursor 저장·처리 완료·binding ACL·Run 접수를 소유하지 않는다. §17~19의 durable receipt/공통 접수와 §21의 선택적 daemon 수신이 이 경계를 연결한다. 일주일 무수신 이후 update ID가 임의 값으로 바뀔 수 있으므로 향후 cursor 복구는 장기 idle의 보수적 offset 0 재조회와 영속 중복 판정을 포함해야 한다. 서버의 보존 기간을 넘어선 메시지 복구를 보장하지 않는다. [Telegram getUpdates/Update](https://core.telegram.org/bots/api#getupdates), [Message identity](https://core.telegram.org/bots/api#message).
 
 
 ## 17. 수신 receipt와 cursor 확인 경계
@@ -221,7 +221,7 @@ AdvanceChannelCursor는 기대 cursor 전체와 version·요청 offset을 확인
 
 첫 ReadChannelCursor는 미생성일 때 version 0/offset 0의 빈 관측만 반환하며 DB를 만들지 않는다. 첫 receipt가 version 1을 만들므로 driver는 접수/receipt 처리 뒤 cursor를 다시 읽고 실제 poll에 쓴 offset과 대조해야 한다. 정상 구간의 임의 offset reset은 conflict다. 마지막 확정으로부터 7일 이상 지나면 PollOffset은 0으로 unconfirmed backlog를 보수적으로 조회하고, 전체 batch receipt를 확인한 뒤에만 낮아진 새 ID의 offset도 저장한다. 빈 응답은 idle 시각을 갱신하지 않는다.
 
-실제 SQLite에서 core 접수 전 accepted 금지, binding 해제 후 기존 사실만 복구, 부분 receipt·원문 변조·외부 owner 거부, 동시 CAS, 재오픈, 실제 control receipt 연결, receipt/cursor 저장 실패, 장기 idle의 낮은 ID 복구를 확인했다. 자동 loop·backoff·명령 분류·운영 인수는 아직 후속이다.
+실제 SQLite에서 core 접수 전 accepted 금지, binding 해제 후 기존 사실만 복구, 부분 receipt·원문 변조·외부 owner 거부, 동시 CAS, 재오픈, 실제 control receipt 연결, receipt/cursor 저장 실패, 장기 idle의 낮은 ID 복구를 확인했다. 명시 명령/loop/backoff/선택적 daemon 조립은 §18~21에 연결했다. 자연어 분류·운영 인수는 후속이다.
 
 
 ## 18. 명시 명령과 실행 없는 거절
@@ -243,7 +243,7 @@ RejectUnadmittedChannelUpdate는 caller가 거절 사유를 지정하는 API가 
 
 일반 I/O·증거/receipt 오류, 변조·미해소 conflict, capability 실패는 전체 Poll 실패다. 이미 일부 Run 접수는 성공했을 수 있으므로 다음 수신은 먼저 기존 사실을 복구하며 새 Run으로 대체하지 않는다. 수신 receipt 저장이 접수보다 늦더라도 공통 외부 메시지 key가 동일 Run을 유지한다. 처리 후 cursor를 재조회하고 **실제로 poll에 썼던 offset과 원래 전체 batch**를 AdvanceChannelCursor에 전달한다. 모든 receipt가 확인되고 CAS가 저장돼야 결과의 cursor를 반환한다. 빈 batch는 새 cursor를 생성하지 않는다.
 
-실제 SQLite/포트 fixture로 접수 성공 직후 receipt 저장 실패→재오픈→같은 Run/원문 복구, 미지원 update와 정상 request의 전체 확인, stale 취소 거절 뒤 정확한 취소의 stopping, 잘못된 질문 거절 뒤 같은 Run 답변/Attempt 비증가, 동시 Poll 비중첩, 잘못된 batch의 부분 저장 금지를 확인했다. Telegram HTTP 경계는 §16의 실제 httptest 근거를 재사용한다. 아직 daemon 반복 수신·실패 backoff·수신 활성화 설정·자동 알림/거절 안내는 연결하지 않았다.
+실제 SQLite/포트 fixture로 접수 성공 직후 receipt 저장 실패→재오픈→같은 Run/원문 복구, 미지원 update와 정상 request의 전체 확인, stale 취소 거절 뒤 정확한 취소의 stopping, 잘못된 질문 거절 뒤 같은 Run 답변/Attempt 비증가, 동시 Poll 비중첩, 잘못된 batch의 부분 저장 금지를 확인했다. Telegram HTTP 경계는 §16의 실제 httptest 근거를 재사용한다. daemon 반복 수신·실패 backoff·수신 활성화 설정은 §20~21에 연결한다. 자동 알림/거절 안내는 후속이다.
 
 
 ## 20. 수신 반복의 유한 오류 처리
@@ -252,6 +252,17 @@ ReceptionDriver.Run은 전체 Poll 성공 이후에만 연속 실패 횟수를 �
 
 Telegram의 명시 401/403은 authentication_failed, 409는 poll_conflict, 400은 invalid_request로 분류해 즉시 수신을 멈춘다. 임의 webhook 삭제나 다른 consumer 강제 종료는 하지 않는다. 일치하는 429의 retry_after는 ChannelPollFailure에 보존하고, 30초 이하면 기본 backoff보다 짧게 기다리지 않는다. 더 긴 대기 요구는 자동으로 짧게 잘라 재호출하지 않고 수신 중단/운영자 조치로 남긴다. provider description·원문·URL·토큰은 이 오류에 포함하지 않는다. malformed local batch/무권한도 바로 중단하고, 네트워크/일시 응답 실패는 유한한 재시도 대상이다.
 
-취소는 Receive·backoff·성공 간격 모두에서 작동하며 다음 poll을 시작하지 않는다. 정책 테스트는 주입한 대기 함수로 실제 재시도 순서/간격/횟수를 검증하고, 취소 테스트는 실제 timer를 사용했다. Telegram 오류 정책은 실제 httptest의 HTTP/API code와 retry_after로 검증했다. 이 반복기는 아직 daemon에 자동 연결되지 않았다.
+취소는 Receive·backoff·성공 간격 모두에서 작동하며 다음 poll을 시작하지 않는다. 정책 테스트는 주입한 대기 함수로 실제 재시도 순서/간격/횟수를 검증하고, 취소 테스트는 실제 timer를 사용했다. Telegram 오류 정책은 실제 httptest의 HTTP/API code와 retry_after로 검증했다. 이 반복기는 §21의 선택적 설정을 통해 daemon에 연결한다.
 
-이 카운터는 한 receiver 실행 수명의 네트워크 오류 한도다. Run 예산/재작업 횟수와 별개이며 그 값을 초기화하지 않는다. 향후 운영자가 수신을 재시작해도 영속 receipt/cursor/unknown 발신권은 유지해야 한다. 긴 rate limit의 운영 재개 시각·수신 상태 표시와 daemon join/활성화는 다음 조립 단위에서 다룬다.
+이 카운터는 한 receiver 실행 수명의 네트워크 오류 한도다. Run 예산/재작업 횟수와 별개이며 그 값을 초기화하지 않는다. 향후 운영자가 수신을 재시작해도 영속 receipt/cursor/unknown 발신권은 유지해야 한다. 긴 rate limit과 수신 중단은 §21의 운영 로그로 확인하며 daemon join/활성화도 그 절을 따른다. 자동 재개·상태 조회 UI는 후속이다.
+
+
+## 21. 선택적 daemon 반복 수신과 종료 소유권
+
+`channel_provider.receive_enabled: true`를 명시한 경우에만, 봇 identity 확인과 기존 커널/dispatcher 구성이 끝난 뒤 ReceptionDriver를 조립한다. 기본 false에서는 발신 capability만 유지하고 getUpdates를 호출하지 않는다. HTTP/MCP·dispatcher 준비 뒤 daemon 수명 context로 수신 goroutine 하나를 시작한다. 채널 원문은 §19의 동일 common admission/control 경로만 사용하며 별도 작업 큐는 없다.
+
+수신 중단은 daemon 종료나 기존 Run 취소가 아니다. 유한 실패 정책이 끝나면 goroutine을 종료하고 `channel reception suspended`를 account_id·안전한 code·retry_after_seconds와 함께 운영 로그에 남긴다. HTTP/CLI/MCP는 계속 동작한다. 실제 provider description/원문/token은 로그에 쓰지 않는다. 현재 재개는 운영자의 daemon 재시작으로만 가능하다. 로그 시각과 retry_after_seconds를 확인한 뒤 재시작해야 하며, 긴 대기의 재개 시각을 재부팅 너머로 집행하는 영속 scheduler나 상태 UI가 구현됐다고 보장하지 않는다.
+
+daemon 종료 시 수신 context를 취소한다. 기존 Run 관리·HTTP drain을 먼저 진행한 뒤 같은 제한 시간 내 receiver join을 기다려, 선택적 수신이 작업 정리 예산을 먼저 독점하지 않게 한다. 정상 join 전에는 provider·SQLite·singleton을 닫지 않는다. receiver가 취소를 무시하면 종료 실패와 기존 quarantine 경로를 유지하고 새 daemon의 동시 소유를 막는다. 실제 receiver 종료를 확인한 뒤에만 close를 다시 진행할 수 있다. 메모리 poll guard는 이 singleton/영속 권한을 대체하지 않는다.
+
+실제 daemon/SQLite/HTTP fixture에서 수신 기본 비활성, 영속 rejection 후 다음 poll의 정확한 offset, 취소와 provider 정리, 영구 실패 시 수신만 중단/HTTP 지속, 중단 로그와 secret 비노출을 검증했다. 취소를 무시하는 receiver 반례에서는 유한 drain 실패·DB/provider/OS lock 유지·join 후 해제를 확인했다. 기존 SSE drain도 영향 검사했다. 이 조립 검증의 Receiver는 포트 fixture이고 Telegram 네트워크 변환은 앞 절의 실제 임시 HTTP 근거다. live Telegram·유료 모델과 자동 결과 알림·거절 응답은 아직 인수하지 않았다.
