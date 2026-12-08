@@ -1634,3 +1634,21 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - 거절과 Run 상태 알림은 동일 NotificationDriver/notify_enabled/1초 간격·합계 최대한send/Tick·첫오류중단·join/quarantine을 공유한다. 별도 goroutine/실행큐/AI 비용은 없다. 6개 동시 dispatch 중 하나만 send, 결과 기록 실패도 재발급 없음.
 - 독립 리뷰 0e45afc..b58a492: 새 핵심 결함 없음. reply/receipt/cursor 원자 저장과 source·binding·claim·unknown 보존을 확인했다.
 - 다음: 이 고정 커밋의 독립 리뷰와 한 차례 phase 전체 검증. 이후 자연어 typed proposal·운영 중단/재개 조회 및 미지원 원격/P4 capability. 전체 구현 완료가 아니다.
+
+
+### P5 명시 채널 연결 묶음의 전체 검증과 설계 대조
+
+고정 기준 `ed41602`에서 `bash scripts/verify-go.sh full` exit 0. 실행 중 코드/문서를 수정하지 않았다. 이전 전체 기준 `27a939c` 이후 수신 loop·daemon 조립·알림 projection·현재 질문·거절 발신까지 공통 저장/수명 변경이 누적돼 한 번 전체 검증했다. 이후 작은 단위에서 이 검증을 반복하지 않는다.
+
+| 근거 | 결과 |
+|---|---|
+| 23개 스킬/frontmatter·링크 | 통과. 기존 humanizer 길이 advisory만 유지 |
+| lint/vet·SQL/직접 exec 우회 반례·실제 hook scope fixture | 통과, 기준 완화/훅 우회 없음 |
+| 전체 race | app 296.505s, integration 291.569s, planning 95.193s, workspace 126.999s, checkrunner 80.161s, git 74.833s, sqlite 8.959s, telegram 2.341s 등 전체 통과 |
+| build·fuzz | 통과. domain/skillset 각각 2초 fuzz 완료 |
+| 실제 binary smoke | guide/read preview 경계 통과; managed daemon은 app 시나리오의 별도 근거 |
+| 독립 리뷰 b58a492..ed41602 | 새 핵심 결함 없음. 읽기 전용 정적 리뷰; 테스트 재실행 없음 |
+
+설계 대조: 외부 메시지는 같은 공통 접수·제어와 영속 receipt를 사용한다. 채널 반복기는 Run/Attempt 실행권을 만들지 않고 SQLite 커널·단일 daemon 소유권을 유지한다. 원문/메시지 identity를 보존하고 질문 답변은 같은 Run으로 돌아간다. 일반 상태 집계는 중복을 줄이며 질문의 답변 version만 필요한 예외로 유지한다. 거절은 가짜 Run 없이 실제 수신을 참조한다. 모든 발신은 저장된 단일 claim 이후 한 번 호출하고 결과 불명/저장 실패에 재발급하지 않는다. Run 결과와 후처리 상태를 분리 표시하며 미join goroutine이 있으면 provider/DB/OS lock을 먼저 해제하지 않는다. 채널 기능이 모델 호출/골든셋 반복/새 worker 큐를 추가하지 않았다.
+
+남은 경계: 자연어 typed proposal/앞단 추론 비용·운영 중단 및 재개 조회·전체 질문 탐색 UI·live 채널 인수는 미완료다. 특히 reply의 내부 조회/관측은 존재하지만 운영 CLI/HTTP 경로는 다음 단위로 노출해야 한다. 공통 검증 통과를 전체 P5 또는 전체 V2.4 제품 완료로 해석하지 않는다. 원격 보호/최초 PR-ready·merged/실제 merge 승인, P4 실제 replay·승인 발행 등 기존 잔여 범위도 유지한다.
