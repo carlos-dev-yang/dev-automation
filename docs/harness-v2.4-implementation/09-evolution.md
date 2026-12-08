@@ -60,7 +60,7 @@ Finding과 Proposal은 다대다다. 하나의 ERROR가 여러 원인일 수 있
 
 여기서 ‘범위 제한’은 첫 로컬 버전의 사후 수락 경계다. 실제 도구 쓰기를 전부 차단한다는 뜻은 아니다. `harness/` 변경이 섞이면 그 결과를 이 workflow로 발행하지 않는다. 별도 control-change가 필요하다.
 
-D-07의 스킬 결함(Type S)이 확정됐다면 승인된 교정 이전에 원래 작업 코드를 먼저 고쳐 재시도하지 않는다. 하위 개선 Run 비용은 원래 목표에 귀속하며 상위 한도를 우회하지 않는다. I02의 명시 `budget_parent`와 아래 승인된 개선 접수 경로를 사용한다. 원인 확정에 따른 원래 Run의 자동 대기/재개 연결은 아직 후속 구현이다.
+D-07의 스킬 결함(Type S)이 확정됐다면 승인된 교정 이전에 원래 작업 코드를 먼저 고쳐 재시도하지 않는다. 하위 개선 Run 비용은 원래 목표에 귀속하며 상위 한도를 우회하지 않는다. I02의 명시 `budget_parent`와 아래 승인된 개선 접수 경로를 사용한다. 원래 Run의 다음 변경 발급은 아래 skill_review 경계에서 대기한다. 승인된 발행·새 plan revision을 받아들이는 재개 경로는 아직 후속 구현이다.
 
 ## 6. control-change workflow
 
@@ -154,7 +154,7 @@ Go의 `domain.CompareReplay`는 I/O 없는 비교 함수다. `ReplaySpec`은 최
 
 공통 `submit`의 `improvement: {proposal_id, reason}`는 후보 작업의 명시 승인이다. 같은 요청에 `budget_parent`와 정확한 파일명 목록을 가진 `routing`을 제공한다. 공개 요청은 제안 본문·확정 원인·승인 snapshot을 직접 주입할 수 없다. 인증된 operator이면서 대상 프로젝트와 제안 출처 프로젝트의 owner여야 한다. 중앙 스킬 저장소와 원래 개발 프로젝트가 달라도 같은 owner이면 지원한다.
 
-접수 tx에서 저장된 Proposal과 연결된 Finding의 현재 version을 확인한다. 이번 개정 경로는 모든 Finding이 `confirmed`여야 하며 skill 제안은 원인이 `skill`로 확정된 경우에만 지원한다. 아직 가설인 제안의 조사 자체를 금지하지는 않지만 이 보호 경로 개정 권한으로 사용하지 않는다. 최소 하나의 Finding source Run이 `budget_parent.run_id`와 같아야 한다. unrelated Run의 예산을 빌리는 요청은 거부한다. 원인 원장의 검토 여부를 확인하는 단계이며 증거 파일의 현재 완전성이나 인과관계를 자동 증명하는 단계는 아니다.
+접수 tx에서 저장된 Proposal과 연결된 Finding의 현재 version을 확인한다. 이번 개정 경로는 모든 Finding이 `confirmed`여야 하며 skill 제안은 원인이 `skill`로 확정된 경우에만 지원한다. 아직 가설인 제안의 조사 자체를 금지하지는 않지만 이 보호 경로 개정 권한으로 사용하지 않는다. 최소 하나의 Finding source Run이 `budget_parent.run_id` 자체이거나 그 root의 직접 child여야 한다. 교정 child에서 다시 발견된 결함도 원래 root 아래의 새 sibling으로 접수해 같은 총량을 쓴다. 새로운 예산 tree를 만들지 않으며 unrelated Run의 예산을 빌리는 요청은 거부한다. 원인 원장의 검토 여부를 확인하는 단계이며 증거 파일의 현재 완전성이나 인과관계를 자동 증명하는 단계는 아니다.
 
 Proposal의 경로는 허용 범위 prefix이고 `routing.assessment.paths`는 실제 변경할 정확한 파일명이다. `skills/example` 승인이 `skills/example-other`로 확장되지 않는다. skill은 `skills/` 내부만, control은 명시 범위의 하네스/정책 후보 작업이다. runtime-owned protected path는 개선 승인으로 해제되지 않는다. 권한 JSON은 접수 데이터와 별도인 `runs.improvement_json`에 고정하며 `improvement_proposal_id` FK와 대조한다(034 migration). 부모 승인 version/event·개선 승인 event·자식 intake를 같은 tx로 저장한다. 실패하면 모두 rollback한다. 동일 접수의 재전송은 당시 Run을 반환하고 근거의 이후 변경이 과거 receipt를 다시 승인하거나 수정하지 않는다. 새 접수에는 최신 근거가 필요하다.
 
@@ -164,7 +164,19 @@ skill 후보의 변경 역할은 `ops-skill-evolution`을 필수 bundle에 포�
 
 호출 한도는 승인 settings와 Proposal.MaxCalls 중 작은 값이며 최종 게이트 reserve를 없애서 맞추지 않는다. SetPlan과 추가 grant도 해당 제안 상한을 넘을 수 없다. 원래 목표의 공통 비용 상한이 추가로 적용된다. 제안 상한은 이 후보 Run의 한도이며 여러 후보·재생의 총량은 상위 Run 원장이 제한한다. 더 큰 개정 계약은 새 제안과 명시 승인으로 만든다.
 
-이 Run의 `validated`는 후보 검증이며 발행 완료가 아니다. 일반 `integrate_local`은 모든 개선 Run에서 unsupported로 막아 official 개정의 PR·사람 검토 또는 control publication을 우회하지 못하게 한다. 명시 `sync`는 기존 `codex/<run_id>` 작업 branch만 전송하며 stable 반영/발행/활성화로 취급하지 않는다. 미병합 worktree/branch는 기존 후처리의 보존 규칙을 따른다. 실제 관련 Case 재생 수집·publication·발행 후 활성화·D-07 원래 Run 자동 대기/재개는 별도 미완료 경계다. 후보 작업 접수를 P4 전체 완료로 표시하지 않는다.
+이 Run의 `validated`는 후보 검증이며 발행 완료가 아니다. 일반 `integrate_local`은 모든 개선 Run에서 unsupported로 막아 official 개정의 PR·사람 검토 또는 control publication을 우회하지 못하게 한다. 명시 `sync`는 기존 `codex/<run_id>` 작업 branch만 전송하며 stable 반영/발행/활성화로 취급하지 않는다. 미병합 worktree/branch는 기존 후처리의 보존 규칙을 따른다. 실제 관련 Case 재생 수집·publication·발행 후 활성화·D-07 발행 수락/새 revision 재개는 별도 미완료 경계다. 후보 작업 접수를 P4 전체 완료로 표시하지 않는다.
+
+## 확정 스킬 결함의 실행 대기
+
+Finding을 `confirmed/skill`로 바꾸는 검토는 원래 Run이 실행을 회수한 경계에서 적용한다. 원래 Run이 terminal이면 과거 원인 검토를 허용한다. 아직 실행 중이면 모든 Attempt가 종료/회수되고 불명·진행 중 관리 effect가 없어야 한다. 할당됐지만 아직 시작하지 않은 Attempt도 실행권이므로 이 조건에 포함한다. 해당 조건과 Finding 검토를 같은 tx에서 확인한다. 진행 중 가설 기록은 허용하며 원인 확정만 conflict로 남긴다. 이미 진행 중인 작업을 소급해 미실행으로 기록하거나 임의로 강제 종료하지 않는다.
+
+공통 mutable Claim은 입력 준비와 실제 발급 tx 모두에서 원래 Run의 현재 `confirmed/skill` Finding 존재를 확인한다. 원인 확정이 먼저면 새 실행권·예약·start effect를 만들지 않는다. 발급이 먼저면 위 원인 확정 경계가 거부한다. coordinator는 기존 `skill_review` 대기 상태와 allocation event를 사용하며 반복 polling으로 비용을 쓰지 않는다. read-only 조회/평가·이미 발생한 실행의 회수·별도 승인된 교정 child는 막지 않는다. 교정에 필요한 모델 호출은 여전히 상위 예산을 쓴다.
+
+035 migration은 Finding JSON의 source Run/status/cause에 조회 index만 추가한다. 두 번째 mutable 원인 상태나 실행 큐를 만들지 않는다. 현재의 모든 확정 skill Finding 중 하나라도 남아 있으면 대기한다. status의 `skill_review`는 현재 원인 레코드 하나를 보여주고 나머지는 기존 Finding 조회로 확인한다.
+
+원인 재검토로 skill 확정이 해제돼도 자동 재개하지 않는다. owner는 최신 Run version으로 `run resume_skill_review`를 명시한다. 모든 확정 skill 원인이 사라졌는지, 회수 완료·현재 revision의 다음 mutable ready Step·보존 workspace를 같은 tx에서 확인하고 기존 Run/계획/예산을 유지한 채 재개한다. worker/타 owner·오래된 version은 거부하며, 원인이 남아 있으면 `skill_review_required`(HTTP 409)다. budget grant, 후보 PASS 또는 활성 source 변경만으로 이 대기를 해제하지 않는다.
+
+이 재개는 **원인 판단 교정**을 처리한다. 원인이 실제 skill 결함인 경우에는 이를 지워 우회하지 말고 후속 Publication/검증된 새 revision 수락 경로를 사용해야 한다. 해당 발행 수락 경로는 아직 미구현이므로 현재는 원인을 유지한 대기/취소와 승인된 교정 후보 작업을 지원한다. 교정 완료를 자동 추정하거나 새 스킬을 진행 중 Run에 몰래 주입하지 않는다.
 
 ## 8. 구현 Slice·인수
 

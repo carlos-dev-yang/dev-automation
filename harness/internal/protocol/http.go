@@ -124,7 +124,7 @@ func (h *Handler) invoke(ctx context.Context, path string, body []byte, p api.Pr
 	}
 	if strings.HasPrefix(path, "/v1/run/") {
 		action := strings.TrimPrefix(path, "/v1/run/")
-		if !slices.Contains([]string{"status", "cancel", "answer", "sync", "sync_status", "cancel_sync", "observe_sync", "observe_integration", "grant_budget", "resume_budget", "retry_cleanup", "retry_recovery", "integrate_local", "integration_status", "cancel_integration", "blueprint_review", "approve_blueprint"}, action) {
+		if !slices.Contains([]string{"status", "cancel", "answer", "sync", "sync_status", "cancel_sync", "observe_sync", "observe_integration", "grant_budget", "resume_budget", "resume_skill_review", "retry_cleanup", "retry_recovery", "integrate_local", "integration_status", "cancel_integration", "blueprint_review", "approve_blueprint"}, action) {
 			return nil, "", domain.ErrNotFound
 		}
 		var req api.ControlRequest
@@ -153,7 +153,7 @@ func statusFor(code string) int {
 		return http.StatusBadRequest
 	case "not_found":
 		return http.StatusNotFound
-	case "conflict", "budget_exhausted":
+	case "conflict", "budget_exhausted", "skill_review_required":
 		return http.StatusConflict
 	case "unsupported", "bundle_budget_exceeded":
 		return http.StatusUnprocessableEntity

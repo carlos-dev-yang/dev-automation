@@ -7,6 +7,7 @@ import (
 )
 
 type RunInspection struct {
+	SkillReview     *domain.EvolutionFinding
 	ActivationBlock *domain.PreparationBlock
 	RecoveryBlock   *domain.PreparationBlock
 	GateFailure     *domain.GateFailure
@@ -27,6 +28,10 @@ func (s *Service) InspectRun(ctx context.Context, id domain.RunID, actor string)
 		return result, domain.ErrUnauthorized
 	}
 	result.Run = run
+	result.SkillReview, err = s.pendingSkillReview(ctx, run)
+	if err != nil {
+		return RunInspection{}, err
+	}
 	result.GateFailure, err = s.pendingGateFailure(ctx, run)
 	if err != nil {
 		return RunInspection{}, err

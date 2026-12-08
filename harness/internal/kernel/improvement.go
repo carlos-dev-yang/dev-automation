@@ -38,11 +38,32 @@ func (s *Service) admitImprovement(ctx context.Context, tx ports.StateTx, run *d
 		if finding.Version != version.Version || finding.Status != "confirmed" || (p.Command.Kind == "skill" && finding.ConfirmedCause != "skill") {
 			return domain.ErrConflict
 		}
-		related = related || finding.Source.RunID == run.ParentRunID
+		funded, err := findingSharesBudgetRoot(ctx, tx, finding, run.ParentRunID)
+		if err != nil {
+			return err
+		}
+		related = related || funded
 	}
 	if !related {
 		return domain.ErrInvalidRequest
 	}
 	run.Improvement = &approval
 	return nil
+}
+
+func findingSharesBudgetRoot(ctx context.Context, tx ports.StateTx, f domain.EvolutionFinding, root domain.RunID) (bool, error) {
+	if f.Source.RunID == "" {
+		return false, nil
+	}
+	if f.Source.RunID == root {
+		return true, nil
+	}
+	source, err := tx.ReadRun(ctx, f.Source.RunID)
+	if err != nil {
+		return false, err
+	}
+	if source.Request.Actor != f.Owner || source.Request.ProjectID != f.ProjectID {
+		return false, domain.ErrUnauthorized
+	}
+	return source.ParentRunID == root, nil
 }

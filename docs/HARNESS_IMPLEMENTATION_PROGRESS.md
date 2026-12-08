@@ -28,7 +28,7 @@
 
 ## 다음 작업
 
-다음: P4의 실제 Replay 수집·발행 승인·원래 Run 대기/재개를 이어간다. 개선 후보의 실제 daemon/validator/상위 비용 인수는 완료했다. 이후 P2 원격 sync의 유한 쓰기 재승인·최초 synced/PR/merged goal과 P5 채널 연결을 이어간다. Sync/local integration의 명시적 1회 재관측은 연결했다. 등록 remote·별도 승인/effect·HTTP/daemon 전송 연결은 구현했다. P3 실제 daemon 연결은 단계 커밋/독립 리뷰까지 마쳤다. planning artifact gate 실패 뒤 자동 새 계획 구성은 아직 지원하지 않아 보존 대기/취소로 남긴다. 운영 DB 이전·유료 provider·실제 원격 변경은 별도 운영 인수다. 기존 입력/신뢰 snapshot·ContextAssembler·실행/예산·managed MCP·후처리와 이미 연결한 개발 Run을 다시 작성하지 않는다. 마지막 이력과 git 상태를 함께 확인한다.
+다음: P4의 실제 Replay 수집·발행 승인·발행 수락 후 원래 Run의 새 revision 재개를 이어간다. 확정 skill 원인의 다음 변경 발급 대기와 원인 판단 교정 후 명시 재개는 연결했다. 개선 후보의 실제 daemon/validator/상위 비용 인수는 완료했다. 이후 P2 원격 sync의 유한 쓰기 재승인·최초 synced/PR/merged goal과 P5 채널 연결을 이어간다. Sync/local integration의 명시적 1회 재관측은 연결했다. 등록 remote·별도 승인/effect·HTTP/daemon 전송 연결은 구현했다. P3 실제 daemon 연결은 단계 커밋/독립 리뷰까지 마쳤다. planning artifact gate 실패 뒤 자동 새 계획 구성은 아직 지원하지 않아 보존 대기/취소로 남긴다. 운영 DB 이전·유료 provider·실제 원격 변경은 별도 운영 인수다. 기존 입력/신뢰 snapshot·ContextAssembler·실행/예산·managed MCP·후처리와 이미 연결한 개발 Run을 다시 작성하지 않는다. 마지막 이력과 git 상태를 함께 확인한다.
 
 ### 준비 완료
 
@@ -1178,3 +1178,12 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - 실제 공식 스킬의 role metadata가 director라는 점을 놓친 writer 설정이 unsupported_workflow로 거부됐다. 스킬 필터를 완화하지 않고 개정 역할을 director, 독립 평가자는 별도 역할/스킬로 교정했다. I09/CLI 안내에 이 실제 설정 조건을 명시했다. validator evidence가 평문 stdout이 아니라 저장된 구조화 capture라는 테스트 전제도 실제 계약에 맞췄다.
 - 실제 Node validator stdout/exit 증거와 후보 OID를 가진 check 1개→독립 평가자 2명→validated를 race 24.5초로 인수했다. work/evaluate 총 3회·모든 Attempt 회수·parent와 child의 3회 정산/예약 0·child 제안 상한 4·stable 파일 불변·활성 source snapshot 불변·integrate_local unsupported·미병합 결과 보존 대기까지 확인했다. 단순 PASS fixture 반환으로 validator를 대체하지 않았다.
 - 이 단위는 기존 제품 조립의 인수와 실제 설정 안내 교정이며 새로운 runtime을 추가하지 않았다. 전체 phase 검사 근거는 db281e2를 유지하고 변경한 app helper의 단계 검사만 수행한다. 실제 모델의 행동 품질·Replay capability·발행/활성화·원래 Run의 교정 대기/재개는 후속이다.
+
+
+### P4-G: 확정 스킬 결함의 변경 발급 대기와 원인 재검토
+
+- `b593801` 단계 hook 최종 exit 0(app 141.2초). 별도 리뷰는 실제 validator capture·정산·활성 snapshot/FF 경계·미병합 보존 확인, 새 핵심 결함 없음.
+- 오류/API 부재 Red→실제 SQL/기존 coordinator Green. 원인 확정이 먼저면 mutable Claim의 입력 준비/실제 발급 양 tx에서 차단하고 skill_review로 대기한다. 반대로 실행권이 이미 발급됐으면 모든 실행/관리 회수 전 confirmed/skill 검토를 거부하고 원장/receipt를 바꾸지 않는다. 가설 검토·과거 terminal Run 검토·읽기/평가·회수는 기존 경로다. 동일 DB 직렬화 경계로 기존 실행을 임의 취소하거나 시작 사실을 지우지 않았다.
+- 대기 반복에 Attempt/예약/비용이 생기지 않고 원인 판단 교정 후에도 자동 재개하지 않음을 확인했다. owner/current version의 resume_skill_review만 원인 해소·quiescence·다음 ready Step·workspace를 확인해 복원한다. HTTP 공개 상태에 현재 Finding을 표시하고, 처음 internal_error로 떨어진 알려진 대기 원인을 skill_review_required/409로 연결했다. worker/타 owner·미해소 원인을 거부했다.
+- 셀프 검토에서 교정 child의 후속 결함을 원래 root 예산으로 접수할 수 없는 Red를 추가했다. source가 같은 root 또는 직접 child인지 확인해 새 sibling으로 접수하는 Green으로 교정했다. 비용 tree를 늘리지 않고 원래 목표 상한과 명시 승인을 유지한다. 035는 현재 Finding JSON의 source/status/cause 조회 index이며 별도 실행 상태 원장을 만들지 않았다.
+- 영향 원인/개선/Child/claim/budget race 8.8초, lint 0 issues. I09에 원인 확정 시점·명시 재개·교정 발행 수락 미구현 경계를 구분했다. 실제 skill 결함을 지워 재개하는 우회를 권하지 않는다. 다음은 실제 Replay/Publication/발행 수락 revision 연결이다.

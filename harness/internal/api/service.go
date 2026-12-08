@@ -191,6 +191,8 @@ func ErrorResponse(commandID string, err error) Response {
 		fault = &Fault{Code: "evidence_unavailable", Message: "requested fixed content is unavailable"}
 	case errors.Is(err, domain.ErrBudgetExhausted):
 		fault = &Fault{Code: "budget_exhausted", Message: "remaining execution budget is insufficient"}
+	case errors.Is(err, domain.ErrSkillReviewRequired):
+		fault = &Fault{Code: "skill_review_required", Message: "a confirmed skill defect must be resolved before source work resumes"}
 	case errors.Is(err, domain.ErrConflict):
 		fault = &Fault{Code: "conflict", Message: "current state conflicts with this request"}
 	case errors.Is(err, skillset.ErrBundleBudget):

@@ -18,6 +18,10 @@ func scanEvolutionFinding(row scanner) (domain.EvolutionFinding, error) {
 func (t *transaction) ReadEvolutionFinding(ctx context.Context, id string) (domain.EvolutionFinding, error) {
 	return scanEvolutionFinding(t.tx.QueryRowContext(ctx, "SELECT record_json FROM findings WHERE id=?", id))
 }
+
+func (t *transaction) BlockingSkillFinding(ctx context.Context, run domain.RunID) (domain.EvolutionFinding, error) {
+	return scanEvolutionFinding(t.tx.QueryRowContext(ctx, `SELECT record_json FROM findings WHERE json_extract(record_json,'$.source.run_id')=? AND json_extract(record_json,'$.status')='confirmed' AND json_extract(record_json,'$.confirmed_cause')='skill' ORDER BY id LIMIT 1`, run))
+}
 func (t *transaction) FindEvolutionFinding(ctx context.Context, kind, id string) (domain.EvolutionFinding, error) {
 	return scanEvolutionFinding(t.tx.QueryRowContext(ctx, "SELECT record_json FROM findings WHERE source_kind=? AND source_id=?", kind, id))
 }

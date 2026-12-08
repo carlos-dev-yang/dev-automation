@@ -69,6 +69,9 @@ func (s *Service) ReviewFinding(ctx context.Context, actor, id string, c domain.
 			result = *prior
 			return nil
 		}
+		if err := skillReviewBoundary(ctx, tx, f, c); err != nil {
+			return err
+		}
 		for _, ref := range c.Evidence {
 			if err := tx.PutArtifact(ctx, ref); err != nil {
 				return err

@@ -36,6 +36,7 @@ type CleanupView struct {
 	CompletedAt    int64  `json:"completed_at"`
 }
 type RunStatus struct {
+	SkillReview     *domain.EvolutionFinding `json:"skill_review,omitempty"`
 	ActivationBlock *domain.PreparationBlock `json:"activation_block,omitempty"`
 	RecoveryBlock   *domain.PreparationBlock `json:"recovery_block,omitempty"`
 	GateFailure     *domain.GateFailure      `json:"gate_failure,omitempty"`
@@ -134,6 +135,7 @@ func (s *Service) status(ctx context.Context, id domain.RunID, actor string) (Ru
 		return RunStatus{}, err
 	}
 	result := RunStatus{Run: inspected.Run, GateFailure: inspected.GateFailure, RecoveryBlock: inspected.RecoveryBlock, ActivationBlock: inspected.ActivationBlock}
+	result.SkillReview = inspected.SkillReview
 	if d := inspected.Decision; d != nil {
 		result.Decision = &DecisionView{d.ID, d.Details, d.ProgressRef}
 	}
@@ -172,6 +174,8 @@ func (s *Service) Control(ctx context.Context, action string, req ControlRequest
 		return s.grantBudget(ctx, req, p)
 	case "resume_budget":
 		return s.resumeBudget(ctx, req, p)
+	case "resume_skill_review":
+		return s.resumeSkillReview(ctx, req, p)
 	case "status":
 		if req.DecisionID != "" || req.Answer != "" || req.Version != 0 {
 			return nil, domain.ErrInvalidRequest
@@ -218,6 +222,18 @@ func (s *Service) resumeBudget(ctx context.Context, req ControlRequest, p Princi
 		return nil, domain.ErrInvalidRequest
 	}
 	result, err := s.kernel.ResumeBudgetRun(ctx, req.RunID, p.Actor, req.Version)
+	if err != nil {
+		return nil, err
+	}
+	s.signal()
+	return result, nil
+}
+
+func (s *Service) resumeSkillReview(ctx context.Context, req ControlRequest, p Principal) (any, error) {
+	if req.DecisionID != "" || req.Answer != "" || req.Version <= 0 {
+		return nil, domain.ErrInvalidRequest
+	}
+	result, err := s.kernel.ResumeSkillReviewRun(ctx, req.RunID, p.Actor, req.Version)
 	if err != nil {
 		return nil, err
 	}

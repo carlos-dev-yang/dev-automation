@@ -36,6 +36,7 @@ type StateTx interface {
 	RelatedCasePage(context.Context, string, string, string) (domain.CasePage, error)
 	FindEvolutionFinding(context.Context, string, string) (domain.EvolutionFinding, error)
 	ReadEvolutionFinding(context.Context, string) (domain.EvolutionFinding, error)
+	BlockingSkillFinding(context.Context, domain.RunID) (domain.EvolutionFinding, error)
 	InsertEvolutionFinding(context.Context, domain.EvolutionFinding) error
 	CASEvolutionFinding(context.Context, domain.EvolutionFinding, int64) error
 	ReadFindingReview(context.Context, string, string) (domain.FindingReview, error)

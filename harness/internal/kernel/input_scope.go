@@ -79,7 +79,16 @@ func claimInputScope(ctx context.Context, tx ports.StateTx, id domain.StepID) (d
 	if step.Spec.Kind == domain.StepGate {
 		return domain.InputScope{}, domain.ErrUnsupported
 	}
-	return inputScope(ctx, tx, step, step.Spec.Role, step.NextPurpose)
+	scope, err := inputScope(ctx, tx, step, step.Spec.Role, step.NextPurpose)
+	if err != nil {
+		return scope, err
+	}
+	if step.Spec.Mutable {
+		if err := requireSkillReviewClear(ctx, tx, scope.Run); err != nil {
+			return domain.InputScope{}, err
+		}
+	}
+	return scope, nil
 }
 func evaluatorInputScope(ctx context.Context, tx ports.StateTx, id, role string) (domain.InputScope, error) {
 	batch, step, err := activeBatch(ctx, tx, id)

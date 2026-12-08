@@ -153,6 +153,39 @@ func TestImprovementIntakeBindsReviewedProposalScopeAndOriginalBudgetAtomically(
 	if len(attempts) != 0 {
 		t.Fatal("intake allocated execution", attempts)
 	}
+	// A further defect in a child still charges the original root. It must not
+	// create a new budget tree or become impossible merely because it is follow-up work.
+	nestedFeedback, err := svc.ReportFeedback(ctx, "owner", "central", "child-defect", domain.FeedbackBody{RunID: child.ID, Category: "skill", Summary: "another confirmed ambiguity", ClaimedEvidenceRefs: []string{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	nestedFinding, err := evolve.PromoteFeedback(ctx, "owner", nestedFeedback.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	nestedReview := domain.FindingReviewCommand{CommandID: "child-review", ExpectedVersion: nestedFinding.Version, Disposition: "confirmed", Cause: "skill", Hypotheses: []domain.CauseHypothesis{{Cause: "skill", Reason: "child reproduction"}}, Evidence: []domain.ArtifactRef{proof}, Severity: domain.Medium, AffectedScope: []string{"skills/example"}, Reason: "follow-up still belongs to original objective"}
+	nestedDecision, err := evolve.ReviewFinding(ctx, "owner", nestedFinding.ID, nestedReview)
+	if err != nil {
+		t.Fatal(err)
+	}
+	nestedCommand := proposal.Command
+	nestedCommand.CommandID, nestedCommand.Findings = "follow-up-proposal", []domain.FindingVersion{{ID: nestedFinding.ID, Version: nestedDecision.Result.Version}}
+	nestedProposal, err := evolve.Propose(ctx, "owner", "central", nestedCommand)
+	if err != nil {
+		t.Fatal(err)
+	}
+	followup := req
+	followup.ExternalKey = "follow-up-child"
+	followup.Improvement = &domain.ImprovementRequest{ProposalID: nestedProposal.ID, Reason: "bounded root-funded follow-up"}
+	root, err := state.ReadRun(ctx, parent.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	followup.BudgetParent = &domain.BudgetParent{RunID: root.ID, ExpectedVersion: root.Version, Reason: "same original budget"}
+	second, err := svc.Submit(ctx, followup)
+	if err != nil || second.ParentRunID != parent.ID {
+		t.Fatal("follow-up escaped or could not use original root budget", second, err)
+	}
 	// Public intake exposes the intent, never an authoritative proposal snapshot.
 	body = api.UserGoal{Improvement: req.Improvement, BudgetParent: req.BudgetParent, Routing: req.Routing, Source: req.Source, ExternalKey: req.ExternalKey, RepoID: req.RepoID, Text: req.Text, Goal: req.Goal}
 	raw, err = domain.EncodeStrict(body)
