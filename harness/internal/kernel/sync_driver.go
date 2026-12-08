@@ -63,6 +63,9 @@ func (d *SyncDriver) Advance(ctx context.Context, id domain.RunID, recovering bo
 		if err != nil {
 			return err
 		}
+		if r.Status != "executing" {
+			return nil
+		}
 	}
 	work, cancel := context.WithTimeout(lifecycle.Detach(ctx), 30*time.Second)
 	var observed domain.RemoteRefObservation
@@ -162,7 +165,9 @@ func (d *SyncDriver) claim(ctx context.Context, e domain.Effect, r domain.SyncRe
 			return err
 		}
 		if run.Status != domain.RunDone || run.CancelRequested || run.Version != r.Command.ExpectedRunVersion || run.PlanRevision != r.PlanRevision || project != r.Project || remote != r.Remote {
-			return domain.ErrConflict
+			r = current
+			r.Status, r.FailureCode = "failed", "approval_stale"
+			return saveSync(ctx, tx, e, r, d.service.now().UTC().UnixMilli())
 		}
 		r = current
 		r.Status = "executing"

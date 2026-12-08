@@ -65,6 +65,9 @@ func (d *LocalIntegrationDriver) Advance(ctx context.Context, id domain.RunID, r
 		if err != nil {
 			return err
 		}
+		if record.Status != "executing" {
+			return nil
+		}
 	}
 	work, cancel := context.WithTimeout(lifecycle.Detach(ctx), 30*time.Second)
 	var oid string
@@ -148,14 +151,16 @@ func (d *LocalIntegrationDriver) claim(ctx context.Context, e domain.Effect, r d
 			return err
 		}
 		if run.Status != domain.RunDone || run.CancelRequested || run.Version != r.Command.ExpectedRunVersion || run.PlanRevision != r.PlanRevision {
-			return domain.ErrConflict
+			r = current
+			return d.rejectStaleClaim(ctx, tx, e, &r)
 		}
 		project, err := tx.ReadProject(ctx, r.Project.ID)
 		if err != nil {
 			return err
 		}
 		if project != r.Project {
-			return domain.ErrConflict
+			r = current
+			return d.rejectStaleClaim(ctx, tx, e, &r)
 		}
 		r = current
 		r.Status = "executing"
@@ -170,6 +175,19 @@ func (d *LocalIntegrationDriver) claim(ctx context.Context, e domain.Effect, r d
 		return tx.WriteManagedEffect(ctx, e, "pending")
 	})
 	return e, r, err
+}
+
+func (d *LocalIntegrationDriver) rejectStaleClaim(ctx context.Context, tx ports.StateTx, e domain.Effect, r *domain.LocalIntegration) error {
+	r.Status, r.FailureCode = "failed", "approval_stale"
+	raw, err := domain.EncodeStrict(r)
+	if err != nil {
+		return err
+	}
+	e.State, e.Payload = "failed", string(raw)
+	if err := tx.WriteManagedEffect(ctx, e, "pending"); err != nil {
+		return err
+	}
+	return tx.AppendEvent(ctx, domain.Event{RunID: r.RunID, Kind: "integration.local_failed", EntityID: string(e.ID), Payload: string(raw), CreatedAt: d.service.now().UTC().UnixMilli()})
 }
 func (d *LocalIntegrationDriver) record(ctx context.Context, e domain.Effect, r domain.LocalIntegration, status, oid string) error {
 	return d.service.store.Transact(ctx, func(tx ports.StateTx) error {

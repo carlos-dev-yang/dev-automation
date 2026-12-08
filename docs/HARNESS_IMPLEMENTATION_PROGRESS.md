@@ -1151,3 +1151,11 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - 실제 coordinator의 부모 예산 부족→자식 BudgetWait→자식-only 증액/재개 거부→부모 승인 증액→명시 재개/발급을 인수했다. read budget.parent는 현재 공통 상한을 표시하고 합산 이중 집계를 경고한다. legacy 부모 시간 원장이 없으면 호출/기한 경계를 유지하며 새 시간 보장을 꾸미지 않는다.
 - 부모 취소는 자식 intent/token/stop effect를 같은 tx에서 닫고 불명 예약은 유지한다. 이미 실제 검증 완료된 부모는 결과를 재활성화하지 않고 미완료 자식에 필요한 증액/취소만 처리한다. 셀프 검토의 취소 전 승인 경합 Red→terminal 부모의 실제 child 취소 때 version/event를 갱신하여 오래된 child 접수를 거부했다.
 - 영향 domain/예산·정산·claim·취소·접수 race 10.1초, 관계형 parent/공개 JSON·추가 경합 race 4.4초, lint 0 issues. I01/I02/I09와 CLI 안내를 현재 계약으로 맞췄다. 실제 외부 모델·자동 Replay/coordinator·skill/control 실행 연결 완료로 표시하지 않는다. 다음은 이 공통 비용 출처를 승인된 개선 실행과 재생 수집에 연결하는 단위다.
+
+
+### P2/P4 경계: 오래된 관리 승인이 후처리를 막지 않도록 교정
+
+- `8e2a1e1` 단계 hook 최종 exit 0(app 202.7초/integration 134.6초). 별도 리뷰는 Replay P2 교정을 확인했고, parent version 갱신이 기존 pending sync/local integration의 claim을 영구 conflict로 만드는 P2를 지적했다.
+- 실제 SQLite에서 두 행동 × child 접수/terminal 부모 grant/child 취소의 6개 시나리오가 coordinator 후처리 전에 conflict로 멈추는 Red를 재현했다. pending claim의 승인 version/revision/등록 identity 불일치를 같은 tx의 failed/approval_stale로 전환하고 dispatcher는 후처리를 계속하도록 교정했다.
+- 실행 횟수 0·adapter 쓰기/관측 0·원래 승인 version 유지·관측 시각 0·반복 poll 후 failed/후처리 complete를 검증했다. 해당 fixture는 별도 제거 대상이 없는 종료 Run이며 실제 미통합 결과의 보존 규칙을 완화하지 않는다. 이미 발송된 executing/unknown에는 적용하지 않고 기존 복구/관측을 유지한다.
+- 관련 Sync/local integration/re-observation 영향 race 12.8초, lint 0 issues. I07에 stale 승인과 후처리의 분리·새 쓰기 재승인 미지원 경계를 기록했다. 이 교정 커밋 후 별도 리뷰와 공유 예산 변경 묶음의 phase 검증을 수행한다.

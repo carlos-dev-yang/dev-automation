@@ -40,9 +40,15 @@ ref 반영과 stable_view 갱신은 별개다. 실행 중 조회는 기존 detac
 
 기존 effects의 `local_integrate:<run>`이 승인·후보·project identity·plan revision·batch/contract·관측 원장이다. 단일 kernel/dispatcher가 pending→executing을 claim한 뒤 실제 Git 동작을 한다. 최종 후보와 gate evidence를 다시 확인하고, Git adapter는 동일 repository/common dir·직접 ref·fast-forward 관계·다른 worktree에서 사용 중인지 검사한 뒤 expected-old CAS를 적용한다. 검증 이후 작업 branch에 추가 commit이 있어도 승인 OID만 반영한다. stable_view와 사용자 checkout은 이동하지 않는다. 같은 호스트에서 외부 프로그램이 동시에 checkout/config를 변경하는 것까지 OS 격리로 막는 보장은 아니다.
 
-`run integration_status`는 원래 승인, 현재 status, 실제 resulting_oid, observed_oid/at을 반환한다. 전송 전 거절은 failed이며 원격 전송/쓰기 성공을 주장하지 않는다. 실제 호출 뒤 결과/DB 기록이 불명확하면 unknown/executing을 남기고 singleton 복구에서 읽기 전용 관측으로 확인한다. 정확한 candidate tip이 확인될 때만 succeeded다. 다른 tip·base 유지·관측 실패는 unknown 대기이며 Git 쓰기를 반복하지 않는다. 정리가 먼저 완료돼도 미해결 integration을 dispatcher 스캔에서 잃지 않는다. 관측된 unknown을 오류 재시도 루프로 돌리지 않는다.
+`run integration_status`는 원래 승인, 현재 status, failure_code, 실제 resulting_oid, observed_oid/at을 반환한다. 전송 전 거절은 failed이며 원격 전송/쓰기 성공을 주장하지 않는다. 실제 호출 뒤 결과/DB 기록이 불명확하면 unknown/executing을 남기고 singleton 복구에서 읽기 전용 관측으로 확인한다. 정확한 candidate tip이 확인될 때만 succeeded다. 다른 tip·base 유지·관측 실패는 unknown 대기이며 Git 쓰기를 반복하지 않는다. 정리가 먼저 완료돼도 미해결 integration을 dispatcher 스캔에서 잃지 않는다. 관측된 unknown을 오류 재시도 루프로 돌리지 않는다.
 
 `run cancel_integration`은 현재 Run version으로 아직 pending인 별도 행동만 취소한다. 발송된 행동을 취소 성공으로 꾸미지 않는다. worker 토큰에는 세 control 모두 허용하지 않는다. 첫 capability는 Run당 한 승인 동작이며 failed/unknown을 다른 command로 덮어 재발송하지 않는다. 쓰기의 추가 유한 재승인과 처음부터 merged goal 진행은 후속이며 현재 지원으로 표시하지 않는다. 명시적 읽기 재관측은 아래 공통 계약을 따른다. local-ff-v1 통합 성공은 같은 tx에서 기존 I13 후처리 재평가를 예약한다. 소유·보존·현재 stable 포함 관계와 branch tip을 다시 확인한 뒤 로컬 Run branch를 제거한다. 원격 merge/squash/rebase의 폐기는 별도 capability이며 로컬 FF 성공으로 그 지원까지 주장하지 않는다.
+
+### 발송 전 승인 version 변경
+
+부모로 자식을 접수하거나 후속 작업 예산을 증액/취소하면 완료된 원래 Run의 관리 version도 바뀔 수 있다. sync/local integration의 pending claim은 현재 Run version·revision·등록 identity와 원래 승인을 대조한다. 불일치는 같은 tx에서 **failed / approval_stale**로 기록한다. 실행 횟수는 0이며 실제 관측 시각/OID를 만들어 내지 않는다. 기존 승인 payload/version을 최신 값으로 자동 갱신하지 않는다.
+
+이 확정된 발송 전 실패는 dispatcher 오류로 반복 반환하지 않고 기존 후처리로 진행한다. 후처리의 보존/실제 통합 확인 조건은 그대로여서 미통합 결과를 임의 폐기하지 않는다. 이미 executing/unknown인 행동은 이 규칙으로 미발송 처리하지 않으며 기존 소유 process 회수·관측 경로를 따른다. 같은 승인을 재전송해도 새 쓰기 기회는 없고 유한 쓰기 재승인은 여전히 후속 capability다.
 
 ## 3. Sync 상태와 멱등성
 
