@@ -1,0 +1,112 @@
+package telegram
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"strconv"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/carlos-dev-yang/dev-automation/harness/internal/domain"
+)
+
+// Send consumes the caller's durable claim once. This adapter has no memory-based
+// deduplication: after an interrupted call the journal must be recovered, not sent again.
+func (c *Client) Send(ctx context.Context, delivery domain.ChannelDelivery) (domain.ChannelDeliveryObservation, error) {
+	identity := delivery.Binding.Command.Identity
+	if !delivery.Valid() || delivery.Status != "sending" || identity.Channel != "telegram" || identity.AccountID != c.accountID || !telegramID(identity.ConversationID, true) || !telegramID(identity.ExternalActorID, false) {
+		return domain.ChannelDeliveryObservation{}, domain.ErrInvalidRequest
+	}
+	result := domain.ChannelDeliveryObservation{ClaimID: delivery.ClaimID}
+	if !c.verified.Load() {
+		result.Outcome, result.FailureCode = "not_sent", "not_configured"
+		return result, nil
+	}
+	if ctx.Err() != nil {
+		result.Outcome, result.FailureCode = "not_sent", "cancelled_before_dispatch"
+		return result, nil
+	}
+	text, err := renderNotice(delivery.Notice)
+	if err != nil {
+		return result, err
+	}
+	payload := struct {
+		ChatID             string `json:"chat_id"`
+		Text               string `json:"text"`
+		ProtectContent     bool   `json:"protect_content"`
+		LinkPreviewOptions struct {
+			IsDisabled bool `json:"is_disabled"`
+		} `json:"link_preview_options"`
+	}{ChatID: identity.ConversationID, Text: text, ProtectContent: true}
+	payload.LinkPreviewOptions.IsDisabled = true
+	raw, err := json.Marshal(payload)
+	if err != nil {
+		return result, err
+	}
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	response := c.call(ctx, "sendMessage", raw)
+	result.Outcome, result.FailureCode = "unknown", "invalid_response"
+	if response.failure != "" {
+		result.FailureCode = response.failure
+		return result, nil
+	}
+	if !*response.envelope.OK {
+		if response.status == response.envelope.ErrorCode {
+			switch response.status {
+			case http.StatusTooManyRequests:
+				if response.envelope.Parameters.RetryAfter >= 0 {
+					result.Outcome, result.FailureCode, result.RetryAfterSeconds = "not_sent", "rate_limited", response.envelope.Parameters.RetryAfter
+				}
+			case http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound:
+				result.Outcome, result.FailureCode = "not_sent", "provider_rejected"
+			}
+		}
+		return result, nil
+	}
+	if response.status != http.StatusOK {
+		return result, nil
+	}
+	var message struct {
+		ID   int64  `json:"message_id"`
+		Text string `json:"text"`
+		From struct {
+			ID    int64 `json:"id"`
+			IsBot bool  `json:"is_bot"`
+		} `json:"from"`
+		Chat struct {
+			ID   int64  `json:"id"`
+			Type string `json:"type"`
+		} `json:"chat"`
+	}
+	if decodeProvider(response.envelope.Result, &message) != nil || message.ID <= 0 || !message.From.IsBot || strconv.FormatInt(message.From.ID, 10) != c.accountID || strconv.FormatInt(message.Chat.ID, 10) != identity.ConversationID || message.Text != text || (message.Chat.Type != "private" && message.Chat.Type != "group" && message.Chat.Type != "supergroup") {
+		return result, nil
+	}
+	result.Outcome, result.FailureCode, result.ExternalMessageID = "sent", "", strconv.FormatInt(message.ID, 10)
+	return result, nil
+}
+
+func renderNotice(n domain.ChannelNotice) (string, error) {
+	if !n.Valid() {
+		return "", domain.ErrInvalidRequest
+	}
+	status := map[domain.RunStatus]string{domain.RunIntake: "접수됨", domain.RunPlanning: "계획 중", domain.RunActive: "실행 중", domain.RunWaiting: "결정 또는 조치 필요", domain.RunStopping: "종료 확인 중", domain.RunFailed: "실패", domain.RunCancelled: "취소 완료"}[n.RunStatus]
+	if n.RunStatus == domain.RunDone {
+		status = map[domain.CompletionGoal]string{domain.GoalAnswer: "답변 완료", domain.GoalValidated: "검증 완료", domain.GoalSynced: "동기화 완료", domain.GoalPRReady: "PR 준비 완료", domain.GoalMerged: "병합 완료"}[n.Goal]
+	}
+	lines := []string{"작업 상태 알림", "작업: " + string(n.Event.RunID), "기록된 상태: " + status}
+	if n.FinalizationStatus != "" {
+		lines = append(lines, "정리: "+map[string]string{"pending": "대기 중", "running": "진행 중", "blocked": "조치 필요", "complete": "완료"}[n.FinalizationStatus])
+	}
+	if n.DecisionID != "" {
+		lines = append(lines, "질문: "+n.DecisionID+" · "+map[string]string{"open": "답변 대기", "answered": "답변 접수됨"}[n.DecisionStatus])
+	}
+	lines = append(lines, "현재 상태와 필요한 행동은 최신 작업 상태에서 확인하세요.")
+	text := strings.Join(lines, "\n")
+	if !utf8.ValidString(text) || utf8.RuneCountInString(text) > 4096 {
+		return "", domain.ErrInvalidRequest
+	}
+	return text, nil
+}

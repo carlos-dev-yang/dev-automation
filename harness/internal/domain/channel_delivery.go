@@ -29,6 +29,7 @@ func (n ChannelNotice) Valid() bool {
 }
 
 type ChannelDeliveryObservation struct {
+	RetryAfterSeconds int64  `json:"retry_after_seconds,omitempty"`
 	ClaimID           string `json:"claim_id"`
 	Outcome           string `json:"outcome"`
 	ExternalMessageID string `json:"external_message_id,omitempty"`
@@ -36,14 +37,14 @@ type ChannelDeliveryObservation struct {
 }
 
 func (o ChannelDeliveryObservation) Valid() bool {
-	if !channelComponent(o.ClaimID) {
+	if !channelComponent(o.ClaimID) || o.RetryAfterSeconds < 0 || (o.RetryAfterSeconds != 0 && (o.Outcome != "not_sent" || o.FailureCode != "rate_limited")) {
 		return false
 	}
 	switch o.Outcome {
 	case "sent":
 		return channelComponent(o.ExternalMessageID) && o.FailureCode == ""
 	case "not_sent":
-		return o.ExternalMessageID == "" && slices.Contains([]string{"not_configured", "provider_rejected", "rate_limited"}, o.FailureCode)
+		return o.ExternalMessageID == "" && slices.Contains([]string{"not_configured", "provider_rejected", "rate_limited", "cancelled_before_dispatch"}, o.FailureCode)
 	case "unknown":
 		return o.ExternalMessageID == "" && slices.Contains([]string{"transport_error", "invalid_response", "interrupted"}, o.FailureCode)
 	default:

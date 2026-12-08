@@ -1479,3 +1479,12 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - 실제 DB 재오픈 뒤 sending을 unknown으로 보존하며 같은 delivery에는 재발송권을 주지 않는다. 동일 claim의 늦은 확실한 외부 receipt만 해소하고 pending/sending/unknown/sent 전 버전을 보존한다. 저장 실패 뒤 pending 또는 sending 유지, claim 위조/이미 확인된 receipt 충돌, binding 해제/다른 프로젝트 재지정 거부와 원래 프로젝트 복원 revision 기록을 검증했다.
 - 공개 DTO 부재 Red 후 operator 전용 prepare/read/begin/record/recover/cancel을 HTTP/CLI 공통 관리 API로 연결했다. worker·혼합 payload를 거부하고 notification cancel이 Run cancel이 아님을 검증했다. 채널 출처 없는 Run·다른 Run event·단순 내부 receipt에는 알림을 만들지 않는다. 실제 provider Send를 성공 stub으로 대신하지 않으며 이 단계는 journal API다.
 - 영향 race integration 2.5초/sqlite migration 1.8초·lint 0 issues 통과. 추가 취소/잘못된 출처 시나리오를 포함한 focused race 2.9초도 통과했다. I01/I10에 준비 당시 snapshot·전송권 유실·unknown/history·후속 자동 수집/renderer/provider/명시 재승인 범위를 명시했다. 다음은 정상 hook·고정 범위 독립 리뷰와 실제 채널 adapter/유한 delivery driver다.
+
+
+### P5-F: Telegram identity/단일 발송 어댑터
+
+- `e31fe74` 발신 원장 hook exit 0(integration 32.4초). b1a8466..e31fe74 읽기 전용 리뷰는 source/목적지 고정·단일 claim·unknown/역사·binding 해제 뒤 사실 기록에 새 핵심 결함 없음으로 종료했다.
+- Client/생성자 부재 Red 후 Go 표준 HTTP의 bot identity 확인과 sending claim의 단일 Send를 구현했다. live token/외부 API는 호출하지 않았고 endpoint 고정·secret 비노출·10초/64 KiB/redirect 및 body replay 제한을 적용했다. 원장의 frozen notice만 상태 포인터로 렌더링하며 결과 완료와 후처리·stopping을 구분한다.
+- 실제 httptest에서 getMe 일치 후 정확한 bot/chat/text/message ID 확인, 사전 미인증/잘못된 계정/사전 취소 거부, 명시 403/429 거절과 timeout/5xx/깨진 응답/크기 초과/외부 목적지 응답/redirect의 unknown 경계를 검증했다. 429 retry_after는 사실로 보존하되 자동 재발송은 없다. 발송 이후 취소를 not_sent로 바꾸지 않는다.
+- 오류 envelope에 성공 result가 섞인 반례가 not_sent로 처리되는 추가 Red를 확인하고 성공/오류/result의 일관성을 검사하도록 교정했다. 잘못된 bot 테스트의 Content-Type을 명시해 실제 ID 불일치 분기를 검증했다. lint의 토큰 문자 검증 표현 지적을 교정했으며 adapter race 2.3초·원장 영향 race 2.8초·lint 0 issues 통과.
+- I10 §13에 driver/daemon/수신·offset 미연결과 실제 운영 미검증을 명시했다. 다음은 정상 hook·독립 리뷰, kernel claim/관측과 실제 adapter를 잇는 유한 driver다. 같은 raw Send를 재호출해도 안전하다는 보장을 하지 않는다.

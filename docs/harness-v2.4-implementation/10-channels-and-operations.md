@@ -155,10 +155,21 @@ prepare는 수신한 channel goal의 원래 identity에서 목적지를 구한�
 
 notice는 event 포인터와 **준비 당시** Run status/version/goal/wait reason, 취소 요청 여부, 후처리 상태, 해당 질문 ID/status만 보존한다. 원문 질문/답변·본문·첨부·payload·로그·credential은 복제하지 않는다. source message·목적지 binding snapshot·notice hash는 생성 후 고정이며 재전송으로 새 상태 문구로 바꾸지 않는다. 메시지 renderer는 이를 과거 알림 근거로 표시하고, 현재 행동/답변 version은 별도 status 조회로 확인한다. 아직 renderer가 없으므로 이 기록을 바로 사용자 답변으로 출력하지 않는다.
 
-전송권은 DB에 먼저 기록한다. begin 응답을 잃었거나 DB를 재오픈했더라도 sending/unknown에는 새 claim을 주지 않는다. gateway는 같은 claim을 두 번 Send하지 않으며, Send 후 기록 실패가 나면 **관측 기록만** 재전송한다. record의 outcome은 `sent`(external_message_id 필수), `not_sent`(not_configured/provider_rejected/rate_limited 중 확인된 사유), `unknown`(transport_error/invalid_response/interrupted)이다. 임의 provider 오류 문자열은 받지 않는다. not_sent도 첫 구현에서는 failed로 종료하고 자동 재발송하지 않는다. unknown을 not_sent로 추정하거나 실패 횟수를 초기화하지 않는다. 명시적인 추가 발송 승인·backoff는 별도 후속 capability다.
+전송권은 DB에 먼저 기록한다. begin 응답을 잃었거나 DB를 재오픈했더라도 sending/unknown에는 새 claim을 주지 않는다. gateway는 같은 claim을 두 번 Send하지 않으며, Send 후 기록 실패가 나면 **관측 기록만** 재전송한다. record의 outcome은 `sent`(external_message_id 필수), `not_sent`(not_configured/provider_rejected/rate_limited/cancelled_before_dispatch 중 확인된 사유), `unknown`(transport_error/invalid_response/interrupted)이다. 임의 provider 오류 문자열은 받지 않는다. not_sent도 첫 구현에서는 failed로 종료하고 자동 재발송하지 않는다. unknown을 not_sent로 추정하거나 실패 횟수를 초기화하지 않는다. 명시적인 추가 발송 승인·backoff는 별도 후속 capability다.
 
 동일 claim/관측 replay는 같은 기록을 반환한다. unknown 뒤 같은 claim의 늦은 확실한 응답은 sent/failed로 해소할 수 있지만 새로운 발송권은 아니다. 다른 claim이나 이미 확정한 성공과 충돌하는 외부 메시지 ID는 거부한다. 첫 unknown은 반복 불명 응답으로 덮지 않는다. 모든 버전은 history에 남아 unknown→실제 확인의 이유와 이전 상태를 보존한다. 이 API는 신뢰 gateway의 provider 사실을 저장하며 외부 전송 성공을 독립적으로 증명하는 검증기가 아니다.
 
 prepare/begin은 최신 binding이 enabled이고 원래 identity/owner/project를 유지하는지 확인한다. 해제·다른 프로젝트 재지정은 신규 전송권을 차단한다. 같은 원래 프로젝트로 복원한 경우 현재 승인 revision을 claim에 기록한다. 이미 발급된 전송권/진행 중 네트워크 호출을 binding 변경만으로 즉시 회수했다고 주장하지 않는다. 실제 결과 기록과 역사 읽기는 binding 해제 뒤에도 owner에게 허용한다.
 
 043은 Run/event/source message/binding FK, `(run_id,event_sequence)` 유일성과 immutable content hash, version CAS, 같은 tx의 history를 적용한다. 발신 기록 저장 실패는 전송권/성공 응답을 반환하지 않는다. 실제 DB의 동시 6개 prepare/begin·재오픈·unknown 비재발급·늦은 동일 claim 확인·충돌/저장 실패·해제/재지정·알림만 취소, 공개 HTTP의 worker/혼합 payload 거부를 검증했다. provider exactly-once를 보장하지 않으며 특히 사용자가 향후 불명 발송을 다시 승인하면 중복 가능성을 알려야 한다.
+
+
+## 13. Telegram bot 확인과 단일 메시지 어댑터
+
+`internal/adapters/telegram`은 Go 표준 HTTP로 `getMe`와 `sendMessage`를 구현한다. 운영 endpoint는 HTTPS api.telegram.org로 고정하고 token은 생성 시 주입하며 로그·worker 입력·결과 DTO에 넣지 않는다. account ID와 token의 bot ID 형식, 실제 getMe의 bot ID/is_bot을 대조한 뒤에만 Send를 연다. 다른 계정/비수치 chat·actor, 잘못된 claim 상태는 호출 전에 거부한다. endpoint 교체는 같은 package의 httptest fixture에서만 사용하며 공개 운영 옵션이 아니다.
+
+Send는 이미 발급된 sending claim을 받아 준비된 notice를 plain text로 렌더링한다. 기록 당시 상태임을 표시하고 Run goal별 완료와 후처리 상태를 나누며 stopping을 취소 완료로 말하지 않는다. provider metadata나 내부 wait code·원문을 문구로 내보내지 않는다. HTML/Markdown parse mode, paid broadcast, 임의 reply/목적지 재지정은 사용하지 않는다. 메시지 길이를 제한하고 link preview를 끄며 content 보호를 요청한다. 현재 형식은 상태 포인터이며 질문 본문·답변 본문 전달/명령 UI는 후속이다.
+
+HTTP 요청/응답은 10초 context와 64 KiB body 상한으로 제한한다. redirect와 쓰기 요청의 자동 body replay를 허용하지 않고 provider 추가 필드는 수용하되 필수 사실·추가 JSON 문서·서로 모순되는 success/error/result를 검증한다. 성공에는 양수 message ID, 같은 bot/대화방과 정확한 전송 text가 필요하다. API의 명시적인 400/401/403/404 거절이나 일치하는 429는 not_sent로 분류한다. 429의 retry_after는 retry_after_seconds에 보존하며 이 값 자체가 재발송 승인이나 sleep 명령은 아니다. 결과 불명·시간 초과·5xx·잘못되거나 모순된 응답은 unknown이며 쓰기를 반복하지 않는다. 이미 취소된 context는 HTTP 전에 cancelled_before_dispatch로 기록한다. URL을 포함한 네트워크 오류나 provider description은 밖으로 전달하지 않는다.
+
+이 어댑터 자체에는 영속 중복 방지나 Run 실행권이 없다. 호출자는 BeginChannelDelivery를 성공한 한 번만 Send하고 기록 실패 때는 관측만 재전송해야 한다. daemon 설정/driver에 아직 자동으로 조립하지 않았으며, 이 단계에서 live Telegram·실제 token·getUpdates/offset은 사용하지 않았다. 임시 실제 HTTP로 계정 불일치·성공·429·명시 거절·모순된 응답·크기 초과·다른 목적지 응답·timeout·redirect 차단·사전 취소를 확인했다. [Telegram getMe](https://core.telegram.org/bots/api#getme), [sendMessage](https://core.telegram.org/bots/api#sendmessage), [ResponseParameters](https://core.telegram.org/bots/api#responseparameters)를 경계 정의의 근거로 사용한다.
