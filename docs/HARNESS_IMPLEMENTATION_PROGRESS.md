@@ -1380,3 +1380,10 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - DTO/port/reader 부재의 컴파일 Red 후 등록 repository/branch에 적용되는 서버 active rules 목록을 구현했다. classic 보호만으로 조직 수준 규칙을 누락하지 않도록 별도 관측으로 유지하며 wildcard/상속 엔진을 만들지 않는다. source/type/ID와 미지의 parameter 원문·정확한 정수 값을 보존한다.
 - 실제 TLS 시나리오로 두 페이지의 repository/organization 규칙과 미지 규칙, 명시 빈 배열, null/중복 페이지/한도/잘못된 출처·parameters/ID 누락/403·404/조회 뒤 repository 변경을 확인했다. 읽기만 수행하며 정상 3GET/최대 12GET·10초이고 full 최종 페이지는 미확인이다. null/오류를 빈 보호로 바꾸지 않는다.
 - focused provider race 1.6초 통과. 테스트의 HTTP magic number 린트 지적을 표준 상수로 교정한 뒤 lint 0 issues. I07에 active_rulesets 범위와 비원자 페이지 관측·branch 존재/actor bypass/전체 qualification 미증명 경계를 기록했다. 다음은 해당 ruleset 상세의 우회 사실과 classic 정책을 결합하는 상위 인수다.
+
+### P2-PROTECTION-C: ruleset 상세의 우회 정보 가시성
+
+- `5494cbd` active 규칙 hook exit 0(provider 0.4초/domain 0.1초). 6297d08..5494cbd 독립 리뷰는 출처·미지 parameter·빈값/불완전 구분에 새 핵심 결함 없음으로 종료했다.
+- DTO/port/상세 reader 부재 컴파일 Red 후 known ID를 includes_parents=true로 읽는 경로를 구현했다. 공식 API의 bypass_actors 숨김을 확인해 nil(미확인)과 명시 []를 구분했다. target/enforcement/조건/규칙 및 미지 actor/mode를 관측 그대로 보존하며 자체 권한 판정은 하지 않는다.
+- 실제 TLS로 조직 상세·숨겨진/빈/존재하는 bypass·DeployKey null ID·미지 actor/mode·disabled 상태·ID/source 변경·rules 누락·잘못된 actor/조건·403·조회 뒤 repository 변경을 확인했다. active 목록의 공통 source/parameter 검증을 공유하고 두 경로 focused race 1.6초 통과. 린트의 조건식 가독성 지적을 switch로 교정해 0 issues로 확인했다.
+- 일반 3GET/총 10초로 제한하고 response URL을 따르지 않는다. 상세 관측만으로 branch 적용/현재 actor 권한/보호 qualification·병합 허가를 만들지 않는다. 다음은 classic+active 목록+상세의 일관된 사실을 정책 요구와 결합하는 인수 계층이다.

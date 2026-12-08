@@ -18,18 +18,27 @@ type BranchRule struct {
 }
 
 func (r BranchRule) Valid(repository PRRepository) bool {
-	if !repository.Valid() || r.RulesetID <= 0 || !validCheckContext(r.Type) || !validCheckContext(r.SourceType) || !validCheckContext(r.Source) {
+	return r.RulesetID > 0 && validCheckContext(r.Type) && validRuleSource(repository, r.SourceType, r.Source) && validRuleParameters(r.Parameters)
+}
+func validRuleSource(repository PRRepository, sourceType, source string) bool {
+	if !repository.Valid() || !validCheckContext(sourceType) || !validCheckContext(source) {
 		return false
 	}
-	if r.SourceType == "Repository" && !strings.EqualFold(r.Source, repository.Owner+"/"+repository.Name) || r.SourceType == "Organization" && !strings.EqualFold(r.Source, repository.Owner) {
-		return false
-	}
-	if len(r.Parameters) == 0 {
+	switch sourceType {
+	case "Repository":
+		return strings.EqualFold(source, repository.Owner+"/"+repository.Name)
+	case "Organization":
+		return strings.EqualFold(source, repository.Owner)
+	default:
 		return true
 	}
-	// Keep exact numeric values and unfamiliar keys; reject ambiguous or oversized
-	// objects rather than silently erasing their requirements.
-	raw := bytes.TrimSpace(r.Parameters)
+}
+func validRuleParameters(raw json.RawMessage) bool {
+	if len(raw) == 0 {
+		return true
+	}
+	// Preserve unknown requirements and exact numbers, but reject ambiguity.
+	raw = bytes.TrimSpace(raw)
 	if len(raw) == 0 || raw[0] != '{' && string(raw) != "null" {
 		return false
 	}

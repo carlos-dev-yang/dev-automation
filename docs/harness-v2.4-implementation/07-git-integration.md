@@ -374,3 +374,11 @@ workflow job의 PR 대상 이벤트는 push/pull_request/pull_request_review/pul
 한 번의 목록 조회는 page 100개/최대 10페이지와 총 10초로 제한한다. 짧은 마지막 페이지로 종료를 확인하며 10번째 full page는 미확인 오류다. null·중복·identity 누락·손상·권한/404·부분 페이지 오류를 빈 규칙으로 바꾸지 않는다. repository ID/이름은 조회 앞뒤에 대조한다. 전체 GET은 일반 3회/최대 12회이며 재시도·쓰기·모델 호출이 없다. 페이지 사이 동시 변경을 원자적으로 관측했다고 주장하지 않는다.
 
 이는 classic protection, ruleset의 bypass actor/현재 호출자 권한, 현재 후보의 검사·승인 충족을 포함하지 않는다. 빈 active 목록도 무보호/병합 허가가 아니다. 후속 qualification에서 두 보호 체계와 우회 관측을 결합해야 하며 이 primitive만으로 enforced·PR-ready·merged 또는 I13 폐기를 활성화하지 않는다. 근거: [GitHub branch 적용 규칙 조회](https://docs.github.com/en/rest/repos/rules#get-rules-for-a-branch).
+
+### ruleset 상세와 우회 사실
+
+`RulesetReader.ReadRuleset`는 등록 repository와 알려진 ruleset ID로 `includes_parents=true` 상세를 읽고, 실제 ID·source·target·enforcement·규칙·조건·bypass actor/mode를 보존한다. 응답에 주어진 self URL을 따라가지 않으며 같은 repository API로 상위 ruleset을 조회한다. repository ID/이름을 앞뒤 대조하며 총 10초/3GET이고 쓰기·재시도는 없다.
+
+`bypass_actors`는 API 호출자에게 ruleset 쓰기 접근이 없으면 숨겨질 수 있다. 누락/null은 미확인으로 유지하고 명시적인 `[]`와 구분한다. Team/Integration 등 actor ID와 DeployKey의 null ID 의미를 보존한다. 알 수 없는 actor type/mode나 규칙은 관측 사실이며, 자동으로 안전하다고 해석하지 않는다. disabled/evaluate도 실제 값으로 남기고 active로 승격하지 않는다. 필수 identity/규칙 배열 누락·손상·403/404는 미확인 오류다.
+
+한 상세를 읽었다는 이유만으로 branch 적용·현재 호출자의 실효 권한·우회 불가를 판정하지 않는다. 후속 인수 계층은 branch 적용 목록의 source/type/ID/규칙과 상세를 대조하고, 변동·숨겨진 bypass·미지원 조건에서는 enforced 판정을 보류한다. classic 보호도 함께 확인해야 한다. 근거: [ruleset 상세 및 bypass 필드 가시성](https://docs.github.com/en/rest/repos/rules#get-a-repository-ruleset).
