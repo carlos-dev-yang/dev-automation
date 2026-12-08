@@ -1264,3 +1264,11 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - `dcab88a`에서 `bash scripts/verify-go.sh full` 최종 exit 0. lint/vet·실제 금지 의존/exec 경계 반례·검사 범위 fixture·전체 race(app 236.4초/integration 223.0초/planning 97.5초)·build·domain/skillset fuzz·실제 binary smoke가 통과했다. 검증 중 코드 변경은 없었다.
 - 설계 대조: 공통 접수/한 Run/기존 effects·dispatcher 유지, 실제 증거에 고정한 행동 승인, 저장 후 발송, 불명 응답의 유한 읽기 복구, Run 결과와 후처리 분리, 서버 사실과 최종 인수 분리를 유지한다. 이번 단계는 원격 보호 enforcement나 원격 merge/폐기·P4 활성화·P5 완료가 아니다. 실제 GitHub credential/원격 작업은 사용하지 않았다.
 - 다음은 I07의 보호 정책 관측과 trusted reporter/현재 검사 집합·후보/통합 대상 대응이다. 이후 실제 replay/승인 발행·최초 synced/pr_ready/merged goal·P5 채널을 이어간다. 같은 전체 검증은 이 단위에 반복하지 않는다.
+
+
+### P2-PR-G: classic 보호 설정의 사실 관측
+
+- phase 검증 기록은 `fa109b1`로 저장했다. 다음 단위는 BranchProtectionReader/DTO 부재의 컴파일 Red 후 Go provider read를 구현했다. 전체 검증을 반복하지 않고 변경 provider 시나리오만 실행했다.
+- 실제 TLS 서버에서 repository ID 앞뒤 대조·slash 포함 branch path·정확한 응답 대상·GET 3회 이하를 확인했다. 설정된 admin/force/deletion·required context/App·review/bypass와 누락 필드를 분리한다. unknown을 false/빈 목록으로 바꾸지 않고 any-app(-1)을 trusted App으로 바꾸지 않는다.
+- ID/branch 변경·잘못된 App/우회 ID·중복 검사·음수 review 수·403/404/429/500을 거부하며 invalid target은 HTTP 호출 0이다. focused race 1.5초, lint 0 issues. I07에 classic-only/비원자 관측 및 ruleset·현재 actor bypass·최종 enforcement 미구현 경계를 명시했다.
+- 실제 원격 보호 변경/검증이나 GitHub 쓰기는 수행하지 않았다. 다음은 실제 required-check 선택/신뢰 reporter와 프로젝트 IntegrationPolicy를 같은 후보/계약에 묶는 인수 경로다.

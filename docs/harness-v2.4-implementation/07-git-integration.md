@@ -260,3 +260,12 @@ local bare remote는 Git 동기화 검증일 뿐 서버 보호 증거가 아니�
 이 개별 ID 관측은 최신 필수 검사 집합을 모두 읽었다는 증명이 아니다. GitHub reference check 목록에는 suite 수 제한이 있으므로 해당 API의 일부 목록을 전체 coverage로 사용하지 않는다. 후속 required-check 선택·동시 갱신/최신성·정책 확인·trusted reporter와 연결하기 전에는 이 primitive로 enforced/pr_ready/merged를 열지 않는다. 두 GET 역시 원자적인 snapshot으로 주장하지 않는다. 실제 GitHub 운영 인수는 별도다.
 
 근거: [check run 조회·재요청](https://docs.github.com/en/rest/checks/runs), [suite 조회](https://docs.github.com/en/rest/checks/suites).
+
+
+### 보호 설정의 관측 범위
+
+첫 `BranchProtectionReader`는 GitHub classic branch protection만 읽는다. `BranchProtectionObservation.scope=classic`이며 rulesets·현재 실행 actor의 우회 권한·최종 baseline 승격을 대신하지 않는다. repository ID/이름 확인→정확한 branch의 protection GET→repository 재확인의 총 10초/최대 GET 3회다. 제공자 URL은 branch identity 대조에만 사용하고 그 URL을 호출하지 않는다. branch에 `/`가 있어도 path parameter로 인코딩한다. 앞뒤 identity 대조도 원자 snapshot 보장은 아니다.
+
+관리자 enforcement·force push/deletion 허용·필수 검사 context/App·review 수/신규 push 승인·우회 users/teams/apps를 관측한다. 누락/null 필드는 알 수 없음으로 보존하며 false나 빈 배열로 채우지 않는다. `app_id=-1`(모든 App 허용)과 특정 양수 App ID·미지정은 별개다. 필요한 항목이 미상인 관측으로 enforcement 통과를 구성하지 않는다. 403/404/429/서버 오류는 읽기 실패이고 보호 없음 또는 baseline off로 자동 바꾸지 않는다.
+
+이 primitive는 protection 수정·PR 병합·후처리 trigger가 없고, 아직 project IntegrationPolicy/required-check coverage/trusted reporter/행동 승인과 조립하지 않았다. 후속 인수는 classic/ruleset 및 실제 우회 정책의 관측 범위를 명시하고 확인되지 않은 정책을 enforced로 열지 않는다. 근거: [branch protection API](https://docs.github.com/en/rest/branches/branch-protection), [보호 브랜치 동작](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches).
