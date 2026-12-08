@@ -26,6 +26,7 @@ type StateStore interface {
 	PendingDecision(context.Context, domain.RunID) (domain.Decision, error)
 }
 type StateTx interface {
+	CheckCoverageState
 	IntegrationPolicyState
 	ReadPRRepository(context.Context, string, string) (domain.PRRepositoryRecord, error)
 	InsertPRRepository(context.Context, domain.PRRepositoryRecord) error

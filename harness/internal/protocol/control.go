@@ -5,5 +5,5 @@ import "slices"
 // Both HTTP peers use the same transport route set; actor and payload authority
 // are still enforced by the common API service.
 func validControlAction(action string) bool {
-	return slices.Contains([]string{"publish_acceptance", "acceptance_status", "cancel_acceptance", "observe_acceptance", "status", "cancel", "answer", "sync", "sync_status", "cancel_sync", "observe_sync", "observe_integration", "observe_pr", "pr_history", "create_pr", "pr_creation_status", "cancel_pr_creation", "observe_pr_creation", "grant_budget", "resume_budget", "resume_skill_review", "retry_cleanup", "retry_recovery", "integrate_local", "integration_status", "cancel_integration", "blueprint_review", "approve_blueprint"}, action)
+	return slices.Contains([]string{"observe_checks", "check_observation", "publish_acceptance", "acceptance_status", "cancel_acceptance", "observe_acceptance", "status", "cancel", "answer", "sync", "sync_status", "cancel_sync", "observe_sync", "observe_integration", "observe_pr", "pr_history", "create_pr", "pr_creation_status", "cancel_pr_creation", "observe_pr_creation", "grant_budget", "resume_budget", "resume_skill_review", "retry_cleanup", "retry_recovery", "integrate_local", "integration_status", "cancel_integration", "blueprint_review", "approve_blueprint"}, action)
 }

@@ -45,6 +45,8 @@ type RunStatus struct {
 	Cleanup         *CleanupView             `json:"cleanup,omitempty"`
 }
 type ControlRequest struct {
+	CheckCoverage    *domain.CheckCoverageCommand     `json:"check_coverage,omitempty"`
+	CheckObservation *domain.CheckObservationQuery    `json:"check_observation,omitempty"`
 	Acceptance       *domain.AcceptancePublishCommand `json:"acceptance,omitempty"`
 	PRCreate         *domain.PRCreateCommand          `json:"pr_create,omitempty"`
 	PRObserve        *domain.PRObserveCommand         `json:"pr_observe,omitempty"`
@@ -153,6 +155,8 @@ func (s *Service) Control(ctx context.Context, action string, req ControlRequest
 		return nil, err
 	}
 	switch action {
+	case "observe_checks", "check_observation":
+		return s.checkCoverageControl(ctx, action, req, p)
 	case "publish_acceptance", "acceptance_status", "cancel_acceptance":
 		return s.acceptanceControl(ctx, action, req, p)
 	case "create_pr", "pr_creation_status", "cancel_pr_creation", "observe_pr", "pr_history":
@@ -253,6 +257,9 @@ func (s *Service) retryCleanup(ctx context.Context, req ControlRequest, p Princi
 }
 
 func validateControlPayload(action string, req ControlRequest) error {
+	if action != "observe_checks" && req.CheckCoverage != nil || action != "check_observation" && req.CheckObservation != nil {
+		return domain.ErrInvalidRequest
+	}
 	if action != "publish_acceptance" && req.Acceptance != nil {
 		return domain.ErrInvalidRequest
 	}

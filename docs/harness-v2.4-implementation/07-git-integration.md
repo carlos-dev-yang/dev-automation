@@ -353,3 +353,13 @@ slug가 `github-actions`이면 suite/head에 연결된 유일 workflow run을 �
 workflow job의 PR 대상 이벤트는 push/pull_request/pull_request_review/pull_request_target/deployment/deployment_status로 한정한다. workflow_dispatch나 직접 GITHUB_TOKEN 게시처럼 현재 attempt의 job 연결을 증명하지 못하면 성공으로 사용하지 않는다. Actions read 권한 부족·최신 실행/attempt 변경·검사 미생성·불완전/한도 초과 목록도 미확인이다. filtered workflow 조회는 1000건 경계에서도 완전성을 추정하지 않는다. fork·merge queue·이전 attempt의 성공 job을 유지하는 부분 재실행의 출처 재사용은 이 첫 capability가 증명하지 않으며, 미지원 상황을 자동 전체 재실행으로 바꾸지 않는다.
 
 이는 로컬 하네스의 final Verdict나 서버의 현재 required-check 전체 만족을 대신하지 않는다. 특히 head와 test-merge 대상 선택, 같은 이름의 commit status, 보호/우회 정책 및 사람 인수 조건은 별도 상위 계약이다. 근거: [required 검사와 최신 workflow suite·대상·이벤트](https://docs.github.com/en/pull-requests/how-tos/merge-and-close-pull-requests/troubleshooting-required-status-checks), [run number/attempt 의미](https://docs.github.com/en/actions/reference/workflows-and-actions/variables), [attempt별 jobs 조회](https://docs.github.com/en/rest/actions/workflow-jobs#list-jobs-for-a-workflow-run-attempt).
+
+### 선언한 필수 head 검사 집합의 명시 관측
+
+`run observe_checks`는 `check_coverage: {command_id, expected_run_version, remote_id, candidate_oid, base_oid, policy_revision, policy_hash, reason}`으로 완료된 validated/synced Run의 검사를 읽는다. owner와 현재 version·final 실제 증거·PRLink·정책을 확인하고, 현재 PR head/base를 앞뒤 대조하며 정책에 선언된 name/App만 조회한다. 원래 Run·goal·Attempt·예산·게시/merge 효과를 변경하지 않는다. 매 Slice나 polling에 자동 연결하지 않는다.
+
+결과 `scope=policy_head_checks`의 entries는 success/missing/pending/unsatisfied/mismatch/unavailable을 구분한다. 저장된 acceptance 게시의 정확한 check ID·external ID와 당시 Run/head/base/정책 대응도 요구하므로 같은 이름의 다른 성공으로 대체하지 않는다. 성공 조건은 필수 check 자체의 completed/success다. GitHub가 허용할 수 있는 neutral/skipped를 로컬 하네스 검증 성공으로 자동 대체하지 않는다. 선택적 job의 실패로 인한 suite aggregate failure는 추가 필수 실패가 아니며, Actions의 현재 attempt job 소속이 확인되면 다른 job이 진행 중이어도 해당 완료된 필수 job을 인정한다. 외부 App의 unfinished suite는 재요청 불명 상태로 남긴다.
+
+`requirements_satisfied`는 **그 시점에 선언한 head 검사 집합**에만 적용된다. 서버가 실제로 요구하는 검사 전체, test-merge 대상/같은 이름의 commit status, branch rules/우회/승인·enforced·PR-ready·merge 수락을 뜻하지 않는다. off/manual의 빈 선언은 빈 집합일 뿐 원격 인수 보장이 아니다. 관측 중 Run version·정책·PR 대상이 바뀌면 실제 관측을 보존하고 basis_current/requirements_satisfied를 false로 저장한다. 이를 과거 성공 덮어쓰기나 자동 재조회로 해결하지 않는다.
+
+관측 receipt와 `checks.observed` event는 같은 tx다. `run check_observation`의 `check_observation: {command_id}`로 당시 기록을 읽으며, 저장된 동일 명령 replay는 외부 호출 없이 receipt를 반환한다. 변경 payload의 같은 명령 ID는 충돌이다. 원격 수집은 총 30초이며 각 provider 조회의 한도도 적용한다. 외부 쓰기/모델 호출/자동 재시도는 없다. 읽기 요청 자체에 별도 queue/effect를 추가하지 않으므로 최초 동시 요청이나 저장 실패 후 사용자의 명시 재요청은 읽기를 반복할 수 있다. 저장 실패에는 성공 receipt를 반환하지 않고, 과거 receipt를 다시 읽는 행위는 새 인수 자격을 발급하지 않는다.

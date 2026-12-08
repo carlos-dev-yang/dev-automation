@@ -211,3 +211,5 @@ Intake 중복은 UNIQUE(scope,key) 충돌 뒤 기존 hash·actor를 읽어 비�
 ### 프로젝트 통합 정책 선언 이력
 
 038 migration의 `integration_policies`는 PK(project_id,remote_id,revision), UNIQUE(project_id,remote_id,command_id), PRRepository FK를 가진다. record_json은 대상 snapshot·정책 정의·승인 명령·owner·content hash·created_at의 원본이다. 현재 revision을 tx 안에서 확인하고 SQL INSERT도 expected_revision과 MAX(revision)을 대조해 중복/건너뛰기 교체를 거부한다. revision 0 조회는 최신 선언이며 과거 revision은 덮어쓰지 않는다. DB 재시작 후에도 과거 receipt 재전송은 재활성화를 일으키지 않는다. 이력은 서버 보호 관측/Run action approval/최종 인수 기록을 대신하지 않는다.
+
+039 migration의 `check_coverage_observations`는 Run FK와 UNIQUE(run_id,command_id), 증가 sequence를 가진 불변 관측 receipt다. record_json에 policy/PRLink snapshot·PR 앞뒤 사실·검사별 실제 출처/상태·acceptance marker·당시 basis 유효 여부를 보존한다. receipt와 checks.observed event를 원자 기록하며 저장 실패에는 receipt를 반환하지 않는다. 현재 조회나 merge authority를 캐시하는 테이블이 아니고 새로운 읽기 작업 큐를 만들지 않는다. 명시 command_id의 과거 조회만 제공하며 재전송은 저장된 당시 사실을 반환한다.

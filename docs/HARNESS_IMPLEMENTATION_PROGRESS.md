@@ -1353,3 +1353,11 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - 실제 TLS로 stable suite count와 all/latest가 옛 성공만 반환할 때 새 workflow를 놓치는 Red를 재현했다. check/suite의 App slug 관측을 추가하고 current 선택은 source 미확인을 거부한다. Actions는 exact suite/head→유일 workflow run→해당 workflow/head 최신 run_number→현재 attempt 전용 jobs의 실제 check URL/이름/상태→앞뒤 run/최신 실행 확인을 요구한다. 외부 App은 기존 경로를 유지한다.
 - 현재 job, 새 workflow에 check 미생성, 이전 attempt job, 비대상 이벤트, 조회 중 attempt/새 실행 변화, Actions 권한 부재, workflow 1000건 한도, job 누락을 검증했다. 공식 jobs 예시에는 per-job run_attempt가 없어, 이를 필수로 가정한 구현이 정상 응답을 거부하는 Red도 확인했다. attempt 전용 endpoint를 근거로 삼되 응답에 상충 값이 있으면 거부하도록 교정했다.
 - 영향 provider/domain race 2.2/1.2초 통과. 린트의 job 파서 복잡도 초과는 소속 검증 함수를 분리해 0 issues로 교정했다. Actions 전체 관측은 동일 10초·최대 70 GET(보통 16)이며 재시도/쓰기/AI 호출이 없다. 원자성·부분 재실행의 이전 job 재사용·fork/merge queue·현재 전체 coverage/보호 인수는 주장하지 않으며 미확인을 자동 재실행으로 바꾸지 않는다. I07에 이 한계와 공식 출처를 통합했다.
+
+### P2-CHECK-L: 선언 검사 집합 관측과 불변 receipt
+
+- `0b64fe2` Actions 출처 hook exit 0(provider 0.4초/domain 0.1초). 50027e5..0b64fe2 독립 리뷰는 S2 미생성 공백 차단·현재 attempt job 연결·앞뒤 실행 대조를 확인했고 새 핵심 결함 없음으로 종료했다. 부분 재실행/fork/merge queue와 전체 인수는 미지원으로 유지한다.
+- 서비스/DTO 부재 컴파일 Red 후 실제 SQL/Efs의 정책 필수 검사 조회를 구현했다. 기존 final 후보·PRLink·policy/hash와 요청 head/base에 고정하고 acceptance의 실제 승인 게시 ID/marker도 대조한다. missing→pending→success의 새 관측 이력, 동일 명령 replay 호출 0, 다른 acceptance 성공 거부, 정책 변경 중 실제 관측 보존과 stale 결과를 확인했다.
+- 039 receipt와 event를 같은 tx에 저장한다. event 저장 실패 반례에서 insert rollback/성공 receipt 없음과 사용자의 명시 읽기 재요청을 검증했다. 읽기에 별도 큐/자동 재시도를 추가하지 않았고 수집 30초/각 provider 한도·Run/모델 비용·goal 유지 경계를 기록했다. 저장 전 동시 요청/저장 실패 후 명시 요청의 읽기 중복 가능성도 숨기지 않았다.
+- 공개 DTO 부재 Red 후 공통 HTTP/CLI observe_checks/check_observation 및 daemon reader 조립을 연결했다. 실제 authenticated HTTP의 worker/혼합 payload 거부와 저장 receipt 조회·외부 쓰기 0을 확인했다. reports는 policy_head_checks scope이며 서버의 effective required set·test-merge/동명 status·보호 qualification/PR-ready/merge 권한이 아니다.
+- 선택적 job의 실패를 필수 check 실패로 확대하지 않는다. 현재 attempt job 소속이 확인돼도 suite의 선택적 job 실행 때문에 막히는 Red를 재현하고, 소속 증명된 Actions job 자체 상태를 사용하도록 교정했다. 출처 없는 Actions 성공은 여전히 unavailable이다. 영향 coverage/acceptance race 8.9초·lint 0 issues 통과. I01/I07/사용 안내에 범위·이력·불명·경량 조회 경계를 맞췄다.
