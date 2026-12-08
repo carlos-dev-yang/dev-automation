@@ -12,6 +12,7 @@ import (
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/contextassembly"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/domain"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/planning"
+	"github.com/carlos-dev-yang/dev-automation/harness/internal/workflow"
 )
 
 func checkRecoveryProposal(t *testing.T, c *planning.Compiler, store *evidencefs.Store, run domain.Run, parent domain.Plan, ref domain.ArtifactRef, root string) {
@@ -22,7 +23,7 @@ func checkRecoveryProposal(t *testing.T, c *planning.Compiler, store *evidencefs
 	failed := domain.GateFailure{RunID: run.ID, StepID: "final-step", StepName: "final", PlanRevision: run.PlanRevision, BatchID: "failed-final", BatchVersion: 3, Candidate: domain.Candidate{StepID: "final-step", AttemptID: "last-worker", PlanRevision: run.PlanRevision, Generation: 1, Target: target, Manifest: ref, Report: ref}, Result: domain.EvaluationResult{Result: domain.Fail, Reasons: []string{"full check failed"}}, Checks: []domain.CheckResult{{ID: "full", Target: target, DefinitionHash: parent.Steps[len(parent.Steps)-1].Checks[0].DefinitionHash, Verdict: domain.Fail, Output: ref}}}
 	publicReport := save(t, store, domain.Report{SchemaVersion: "v2", Role: "a", Target: target, ContractHash: parent.ContractHash, Result: domain.Fail, Coverage: domain.Coverage{Reviewed: []string{"VR-a"}, Unreviewed: []string{}}, Findings: []domain.Finding{{Severity: domain.Critical, Message: "stop timed-out calls before retry"}}, EvidenceRefs: []string{ref.ID}})
 	failed.Reports = []domain.ArtifactRef{publicReport}
-	source := domain.DevelopmentRecoverySource{ParentSnapshot: parent.Snapshot, ParentRevision: run.PlanRevision, Sequence: 1, OriginStep: "final", Failure: failed}
+	source := domain.DevelopmentRecoverySource{ParentSnapshot: parent.Snapshot, ParentRevision: run.PlanRevision, Sequence: 1, OriginStep: "final", ExecutedThrough: "final", Failure: failed}
 	original := run
 	recovery, err := c.CompileRecovery(ctx, run, parent, source)
 	if err != nil {
@@ -65,6 +66,7 @@ func checkRecoveryProposal(t *testing.T, c *planning.Compiler, store *evidencefs
 		"source changed":    func(s *domain.DevelopmentRecoverySource) { s.Failure.SourceChanged = true },
 		"different parent":  func(s *domain.DevelopmentRecoverySource) { s.ParentSnapshot = ref },
 		"different origin":  func(s *domain.DevelopmentRecoverySource) { s.OriginStep = "slice:a" },
+		"false frontier":    func(s *domain.DevelopmentRecoverySource) { s.ExecutedThrough = "slice:a" },
 		"budget reset":      func(s *domain.DevelopmentRecoverySource) { s.Sequence = 0 },
 		"foreign candidate": func(s *domain.DevelopmentRecoverySource) { s.Failure.Candidate.PlanRevision-- },
 	} {
@@ -111,5 +113,59 @@ func checkRecoveryProposal(t *testing.T, c *planning.Compiler, store *evidencefs
 		if err := os.WriteFile(path, data, 0600); err != nil {
 			t.Fatal(err)
 		}
+	}
+}
+
+func TestRepeatedRecoveryCompilerRetainsParentExecutionFrontier(t *testing.T) {
+	ctx := context.Background()
+	_, store, run, capability, _ := fixture(t)
+	run.Request.Goal = domain.GoalValidated
+	run.InputHash = run.Request.Hash()
+	run.TrustSources[0].Snapshot = save(t, store, domain.SettingsSnapshot{SchemaVersion: "v2", Kind: "settings", Scope: "global", Workflows: []domain.WorkflowSettings{developmentSettings()}})
+	capability.Efforts = []string{"low", "high"}
+	capability.ReportSchemas = []string{"worker-v2", "plan-v1", "evaluation-v2"}
+	c := planning.New(store, []domain.ExecutorCapability{capability})
+	parent, err := c.Compile(ctx, run, workflow.Assessment{Intent: "code", RequirementsClear: true, Paths: []string{"a.go", "b.go"}}, "standard", "w")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := domain.Blueprint{SchemaVersion: "blueprint-v1", RunID: run.ID, PlanRevision: 1, Goals: []string{"bounded behavior"}, NonGoals: []string{}, FullChecks: []string{"full"}, FinalReviewScope: []string{"VR-a", "VR-b"}, UnresolvedDecisions: []string{}, RecoveryAttempts: 2, CheckpointGroups: []domain.BlueprintCheckpoint{{ID: "area", SliceIDs: []string{"a"}, RecoveryScope: []string{"a"}, Checks: []string{"fast"}}}}
+	for _, id := range []string{"a", "b"} {
+		b.AcceptanceRequirements = append(b.AcceptanceRequirements, domain.BlueprintRequirement{ID: "VR-" + id, Expectation: "observable " + id, EvidenceKind: "check"})
+		b.Slices = append(b.Slices, domain.BlueprintSlice{ID: id, Goal: "implement " + id, Paths: []string{id + ".go"}, DependsOn: []string{}, VRIDs: []string{"VR-" + id}, FastChecks: []string{"fast"}, DoneConditions: []domain.BlueprintCondition{{VRID: "VR-" + id, Expectation: "observable " + id, Checks: []string{"fast"}}}})
+	}
+	b.Slices[0].CheckpointAfter = "area"
+	b.Slices[1].DependsOn = []string{"a"}
+	body := save(t, store, b)
+	frame := save(t, store, domain.Frame{SchemaVersion: "frame-v1", RunID: run.ID, PlanRevision: 1, Goals: b.Goals, AcceptanceCriteria: []string{"observable a and b"}, Constraints: []string{}, UnresolvedDecisions: []string{}})
+	public := func(id string, ref domain.ArtifactRef) domain.PlanningContext {
+		return domain.PlanningContext{Body: ref, Candidate: domain.Candidate{StepID: domain.StepID(id), AttemptID: domain.AttemptID(id + "-producer"), PlanRevision: 1, Generation: 1, Manifest: ref, Report: ref, Target: domain.Target{Kind: domain.TargetArtifact, Artifact: &domain.ArtifactTarget{ID: ref.ID, ContentHash: ref.Hash}}}}
+	}
+	run.Status = domain.RunActive
+	parent, err = c.CompileDevelopment(ctx, run, parent, domain.DevelopmentSource{PlanningSnapshot: parent.Snapshot, Frame: public("frame", frame), Blueprint: public("gate0", body), GateBatchID: "approved", GateBatchVersion: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	run.PlanRevision = 2
+	run.Status, run.WaitReason = domain.RunWaiting, "decision"
+	for i, failedName := range []string{"final", "checkpoint:area"} {
+		failure := domain.GateFailure{RunID: run.ID, StepID: domain.StepID(failedName), StepName: failedName, PlanRevision: run.PlanRevision, BatchID: failedName, BatchVersion: 1, Result: domain.EvaluationResult{Result: domain.Fail}, Checks: []domain.CheckResult{}, Candidate: domain.Candidate{StepID: domain.StepID(failedName), AttemptID: "producer", PlanRevision: run.PlanRevision, Generation: 1, Manifest: body, Report: body, Target: domain.Target{Kind: domain.TargetCommit, Commit: &domain.CommitTarget{RepoID: run.Request.RepoID, OID: "failed"}}}}
+		source := domain.DevelopmentRecoverySource{ParentSnapshot: parent.Snapshot, ParentRevision: run.PlanRevision, Sequence: i + 1, OriginStep: failedName, ExecutedThrough: "final", Failure: failure}
+		next, err := c.CompileRecovery(ctx, run, parent, source)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if i == 1 {
+			if len(next.Steps) != 3 || next.Steps[0].Name != "recovery:checkpoint:area" || next.Steps[1].Name != "checkpoint:area" || next.Steps[2].Name != "final" {
+				t.Fatal("already executed b reissued after checkpoint failure", next.Steps)
+			}
+			bad := source
+			bad.ExecutedThrough = "checkpoint:area"
+			if _, err := c.CompileRecovery(ctx, run, parent, bad); err == nil {
+				t.Fatal("caller discarded parent execution history")
+			}
+		}
+		parent = next
+		run.PlanRevision++
 	}
 }

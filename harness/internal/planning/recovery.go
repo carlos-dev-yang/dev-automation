@@ -8,6 +8,7 @@ import (
 
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/domain"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/skillset"
+	"github.com/carlos-dev-yang/dev-automation/harness/internal/workflow"
 )
 
 // CompileRecovery proposes a new revision. The kernel must separately verify
@@ -55,7 +56,7 @@ func (c *Compiler) CompileRecovery(ctx context.Context, run domain.Run, parent d
 	return plan, plan.Validate()
 }
 
-func (c *Compiler) validateRecoveryParent(ctx context.Context, run domain.Run, p planSnapshot) error {
+func (c *Compiler) validateRecoveryParent(ctx context.Context, run domain.Run, p planSnapshot, b domain.Blueprint, w domain.WorkflowSettings) error {
 	r := p.Recovery
 	if p.BlueprintBoundary == nil || !r.Valid(run.ID, p.PlanRevision, p.BlueprintBoundary.PlanRevision) {
 		return domain.ErrConflict
@@ -94,12 +95,40 @@ func (c *Compiler) validateRecoveryParent(ctx context.Context, run domain.Run, p
 	if r.OriginStep != origin {
 		return domain.ErrConflict
 	}
+	if err := validateRecoveryFrontier(parent, p, b, w); err != nil {
+		return err
+	}
 	for _, step := range p.Steps {
 		if step.Spec.WorkspaceID != parent.Steps[failed].Spec.WorkspaceID {
 			return domain.ErrConflict
 		}
 	}
 	return c.verifyRecoveryEvidence(ctx, r)
+}
+
+func validateRecoveryFrontier(parent, next planSnapshot, b domain.Blueprint, w domain.WorkflowSettings) error {
+	units, err := workflow.ExpandDevelopment(b, *next.BlueprintBoundary, w)
+	if err != nil {
+		return err
+	}
+	index := func(name string) int {
+		return slices.IndexFunc(units, func(u workflow.DevelopmentUnit) bool { return u.Step.Name == name })
+	}
+	frontier := index(next.Recovery.OriginStep)
+	if frontier < 0 {
+		return domain.ErrConflict
+	}
+	if parent.Recovery != nil {
+		previous := index(parent.Recovery.ExecutedThrough)
+		if previous < 0 {
+			return domain.ErrConflict
+		}
+		frontier = max(frontier, previous)
+	}
+	if next.Recovery.ExecutedThrough != units[frontier].Step.Name {
+		return domain.ErrConflict
+	}
+	return nil
 }
 
 func sameRecoveryPolicy(parent, next planSnapshot) bool {

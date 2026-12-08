@@ -930,3 +930,10 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - 최초 Gate0 승인 port가 Recovery 필드를 주입한 실행 Plan을 받아들이는 실제 SQLite 반례를 추가 Red 재현했다. ActivateDevelopment는 Recovery가 있는 제안을 명시 거부하도록 교정했다. 초기 SetPlan 거부와 함께 전용 복구 활성화 경계를 유지한다.
 - 영향 domain/contextassembly/planning 전체 race 및 development/독립 gate/review-only integration race·lint 통과. 단계 hook 수행. 공개 gate_failure에는 종료된 평가 보고서 ref도 추가했으며 비공개 입력은 포함하지 않는다.
 - 아직 DB 복구 승인/이력·누적 repair Attempt 발급·현재 HEAD/dirty 관측·failed baseline delta 수집·실제 후처리 복구 참조 보존은 연결 전이다. sequence만으로 실제 비용 집행을 주장하지 않는다. dev-feature admission도 계속 닫혀 있다. 다음은 candidate의 명시 failed baseline과 복구 활성화/발급 및 결과 보존 연결이다. 공통 계약 변경의 전체 묶음 검증은 해당 연결 후 한 번 수행한다.
+
+### P3 복구 compiler 리뷰 교정: 실행한 후반 Slice 재발급 방지
+
+- `0eff13a..484b072` 독립 리뷰 P2 수용. final 실패→전체 교정→앞쪽 checkpoint 재실패에서 원래 Blueprint의 실패 위치만 사용하면 이미 실행한 후반 Slice를 미래 작업으로 다시 만들 수 있었다. candidate delta 작업은 명명된 stash `p3-recovery-candidate-before-frontier-fix`에 보존하고 먼저 교정한다.
+- executed_through 출처/API 부재 Red→Green. 현재 원래 실패 위치와 부모의 누적 실행 지점 중 뒤쪽을 compiler가 대조하고 순수 확장/복구 입력에 일관되게 전달한다. 초기화·감소/임의 지점은 거부한다. 기존 experiment recovery source에는 없던 필수 의미이므로 이전 제안은 새 출처로 재컴파일하며 운영 DB/활성 실행을 변경하지 않는다.
+- 네 Slice의 b/c 교정·a/d 보존과 c/d 신규 worker 미발급을 확인했다. 실제 production compiler/evidencefs에서도 final→첫 recovery→앞쪽 checkpoint 실패→두 번째 recovery의 계약에 이미 실행한 후반 worker가 다시 나타나지 않고, checkpoint/final만 재검증되는 시나리오를 추가했다. 누적 frontier를 이전 checkpoint로 낮추는 호출은 거부한다.
+- 영향 workflow/planning/integration race·lint 및 단계 hook/독립 교정 확인을 수행한다. 실제 복구 발급/원장/현재 Git 관측은 계속 후속이며 이 순수/컴파일 교정으로 자동 실행을 열지 않는다. 커밋 후 후보 수집 stash를 복원한다.

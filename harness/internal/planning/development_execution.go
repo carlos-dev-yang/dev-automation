@@ -62,7 +62,7 @@ func (c *Compiler) phaseUnits(ctx context.Context, run domain.Run, p planSnapsho
 			return nil, err
 		}
 		if p.Recovery != nil {
-			layout, err := workflow.ExpandDevelopmentRecovery(b, *p.BlueprintBoundary, w, p.Recovery.OriginStep)
+			layout, err := workflow.ExpandDevelopmentRecoveryThrough(b, *p.BlueprintBoundary, w, p.Recovery.OriginStep, p.Recovery.ExecutedThrough)
 			if err != nil {
 				return nil, err
 			}
@@ -113,8 +113,6 @@ func (c *Compiler) executionBlueprint(ctx context.Context, run domain.Run, p pla
 		if p.PlanRevision != parent.PlanRevision+1 {
 			return empty, domain.ErrConflict
 		}
-	} else if err := c.validateRecoveryParent(ctx, run, p); err != nil {
-		return empty, err
 	}
 	for _, step := range p.Steps {
 		if step.Spec.WorkspaceID != parent.Steps[0].Spec.WorkspaceID {
@@ -140,7 +138,15 @@ func (c *Compiler) executionBlueprint(ctx context.Context, run domain.Run, p pla
 		return empty, err
 	}
 	b, _, err := workflow.ParseBlueprint(raw, *p.BlueprintBoundary)
-	return b, err
+	if err != nil {
+		return empty, err
+	}
+	if p.Recovery != nil {
+		if err := c.validateRecoveryParent(ctx, run, p, b, w); err != nil {
+			return empty, err
+		}
+	}
+	return b, nil
 }
 
 func (c *Compiler) DevelopmentApprovalMode(ctx context.Context, run domain.Run, parent domain.Plan) (string, error) {

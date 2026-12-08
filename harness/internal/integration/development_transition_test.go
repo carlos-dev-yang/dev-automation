@@ -217,7 +217,7 @@ func TestDevelopmentActivationRefusesIncompleteEvidenceAndRollsBackPartialRevisi
 			if failure == "recovery_in_initial_approval" {
 				planner.alterPlan = func(plan *domain.Plan) {
 					ref := plan.Snapshot
-					plan.Recovery = &domain.DevelopmentRecoverySource{ParentSnapshot: ref, ParentRevision: 2, Sequence: 1, OriginStep: "final", Failure: domain.GateFailure{RunID: run.ID, StepID: "failed-gate", StepName: "final", PlanRevision: 2, BatchID: "failed-batch", BatchVersion: 1, Candidate: domain.Candidate{StepID: "failed-gate", AttemptID: "producer", PlanRevision: 2, Generation: 1, Manifest: ref, Report: ref, Target: domain.Target{Kind: domain.TargetCommit, Commit: &domain.CommitTarget{RepoID: "r", OID: "failed"}}}, Result: domain.EvaluationResult{Result: domain.Fail}, Checks: []domain.CheckResult{}}}
+					plan.Recovery = &domain.DevelopmentRecoverySource{ParentSnapshot: ref, ParentRevision: 2, Sequence: 1, OriginStep: "final", ExecutedThrough: "final", Failure: domain.GateFailure{RunID: run.ID, StepID: "failed-gate", StepName: "final", PlanRevision: 2, BatchID: "failed-batch", BatchVersion: 1, Candidate: domain.Candidate{StepID: "failed-gate", AttemptID: "producer", PlanRevision: 2, Generation: 1, Manifest: ref, Report: ref, Target: domain.Target{Kind: domain.TargetCommit, Commit: &domain.CommitTarget{RepoID: "r", OID: "failed"}}}, Result: domain.EvaluationResult{Result: domain.Fail}, Checks: []domain.CheckResult{}}}
 					if err := plan.Validate(); err != nil {
 						t.Fatal("fixture must reach activation boundary", err)
 					}

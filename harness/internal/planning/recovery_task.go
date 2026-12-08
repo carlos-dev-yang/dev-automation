@@ -22,7 +22,7 @@ func (c *Compiler) developmentRepairTask(ctx context.Context, scope domain.Input
 	if err != nil {
 		return nil, err
 	}
-	layout, err := workflow.ExpandDevelopmentRecovery(b, *scope.Plan.BlueprintBoundary, w, r.OriginStep)
+	layout, err := workflow.ExpandDevelopmentRecoveryThrough(b, *scope.Plan.BlueprintBoundary, w, r.OriginStep, r.ExecutedThrough)
 	if err != nil {
 		return nil, err
 	}

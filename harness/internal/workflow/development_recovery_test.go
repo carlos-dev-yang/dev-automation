@@ -90,3 +90,26 @@ func TestDevelopmentRecoveryRechecksCompletedCheckpointsWithoutReplayWorkers(t *
 		t.Fatal("zero recovery grant created work", err)
 	}
 }
+
+func TestRepeatedRecoveryKeepsExecutedLaterSlicesWhenEarlierCheckpointFails(t *testing.T) {
+	b, boundary := developmentBlueprint()
+	b.CheckpointGroups[0].RecoveryScope = []string{"b"}
+	w := expansionSettings(boundary)
+	recovery, err := workflow.ExpandDevelopmentRecoveryThrough(b, boundary, w, "checkpoint:area", "final")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(recovery.RepairSlices, []string{"b", "c"}) || !slices.Equal(recovery.PreservedSlices, []string{"a", "d"}) {
+		t.Fatal("lost previously executed suffix", recovery)
+	}
+	names := []string{}
+	for _, unit := range recovery.Units {
+		names = append(names, unit.Step.Name)
+	}
+	if !slices.Equal(names, []string{"recovery:checkpoint:area", "checkpoint:area", "final"}) {
+		t.Fatal("executed suffix reissued as new work", names)
+	}
+	if _, err := workflow.ExpandDevelopmentRecoveryThrough(b, boundary, w, "final", "checkpoint:area"); err == nil {
+		t.Fatal("frontier before failed boundary accepted")
+	}
+}

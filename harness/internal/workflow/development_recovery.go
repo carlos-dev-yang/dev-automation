@@ -11,6 +11,7 @@ import (
 // their provenance, the failed baseline and the cumulative recovery budget.
 type DevelopmentRecovery struct {
 	FailedStep      string
+	ExecutedThrough string
 	Roots           []string
 	AffectedSlices  []string
 	RepairSlices    []string
@@ -20,6 +21,12 @@ type DevelopmentRecovery struct {
 }
 
 func ExpandDevelopmentRecovery(b domain.Blueprint, boundary BlueprintBoundary, settings domain.WorkflowSettings, failedStep string) (DevelopmentRecovery, error) {
+	return ExpandDevelopmentRecoveryThrough(b, boundary, settings, failedStep, failedStep)
+}
+
+// ExpandDevelopmentRecoveryThrough carries the greatest original execution
+// boundary reached by any parent revision. Rechecked gates cannot move it back.
+func ExpandDevelopmentRecoveryThrough(b domain.Blueprint, boundary BlueprintBoundary, settings domain.WorkflowSettings, failedStep, executedThrough string) (DevelopmentRecovery, error) {
 	var result DevelopmentRecovery
 	units, err := ExpandDevelopment(b, boundary, settings)
 	if err != nil {
@@ -27,6 +34,10 @@ func ExpandDevelopmentRecovery(b domain.Blueprint, boundary BlueprintBoundary, s
 	}
 	index := slices.IndexFunc(units, func(u DevelopmentUnit) bool { return u.Step.Name == failedStep })
 	if index < 0 {
+		return result, domain.ErrInvalidRequest
+	}
+	frontier := slices.IndexFunc(units, func(u DevelopmentUnit) bool { return u.Step.Name == executedThrough })
+	if frontier < index {
 		return result, domain.ErrInvalidRequest
 	}
 	if b.RecoveryAttempts == 0 {
@@ -37,10 +48,10 @@ func ExpandDevelopmentRecovery(b domain.Blueprint, boundary BlueprintBoundary, s
 	if err != nil {
 		return result, err
 	}
-	result = DevelopmentRecovery{FailedStep: failedStep, Roots: roots, AffectedSlices: affected, MaxAttempts: b.RecoveryAttempts, RepairSlices: []string{}, PreservedSlices: []string{}}
+	result = DevelopmentRecovery{FailedStep: failedStep, ExecutedThrough: executedThrough, Roots: roots, AffectedSlices: affected, MaxAttempts: b.RecoveryAttempts, RepairSlices: []string{}, PreservedSlices: []string{}}
 	paths, vrs := []string{}, []string{}
 	checks := []domain.CheckSpec{}
-	for _, unit := range units[:index+1] {
+	for _, unit := range units[:frontier+1] {
 		if unit.SliceID == "" {
 			continue
 		}
@@ -67,15 +78,9 @@ func ExpandDevelopmentRecovery(b domain.Blueprint, boundary BlueprintBoundary, s
 	// Recheck completed checkpoints conservatively. This emits no replay workers
 	// and makes no claim that declared dependencies capture every interaction.
 	for i, unit := range units {
-		if i < index {
-			if unit.CheckpointID != "" {
-				result.Units = append(result.Units, unit)
-			}
+		if unit.SliceID != "" && i <= frontier {
 			continue
-		}
-		if i == index && unit.SliceID != "" {
-			continue
-		} // Its contract is in the repair.
+		} // Repair/preserve, never fresh work.
 		result.Units = append(result.Units, unit)
 	}
 	return result, nil

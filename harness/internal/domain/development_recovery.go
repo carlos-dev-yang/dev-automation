@@ -3,15 +3,16 @@ package domain
 // DevelopmentRecoverySource records a failed boundary and its immediate parent.
 // It grants neither an accepted progress baseline nor permission to execute.
 type DevelopmentRecoverySource struct {
-	ParentSnapshot ArtifactRef `json:"parent_snapshot"`
-	ParentRevision int64       `json:"parent_revision"`
-	Sequence       int         `json:"sequence"`
-	OriginStep     string      `json:"origin_step"`
-	Failure        GateFailure `json:"failure"`
+	ParentSnapshot  ArtifactRef `json:"parent_snapshot"`
+	ParentRevision  int64       `json:"parent_revision"`
+	Sequence        int         `json:"sequence"`
+	OriginStep      string      `json:"origin_step"`
+	ExecutedThrough string      `json:"executed_through"`
+	Failure         GateFailure `json:"failure"`
 }
 
 func (s *DevelopmentRecoverySource) Valid(run RunID, revision, planningRevision int64) bool {
-	if s == nil || !s.ParentSnapshot.Valid() || s.ParentRevision <= planningRevision || s.ParentRevision != revision-1 || s.Sequence <= 0 || int64(s.Sequence) > s.ParentRevision-planningRevision || s.OriginStep == "" {
+	if s == nil || !s.ParentSnapshot.Valid() || s.ParentRevision <= planningRevision || s.ParentRevision != revision-1 || s.Sequence <= 0 || int64(s.Sequence) > s.ParentRevision-planningRevision || s.OriginStep == "" || s.ExecutedThrough == "" {
 		return false
 	}
 	f := s.Failure
