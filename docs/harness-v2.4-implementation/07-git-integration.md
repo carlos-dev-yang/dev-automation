@@ -189,6 +189,16 @@ HTTP는 context·총 10초 제한·헤더/본문 크기 제한·응답 close·re
 
 이 primitive는 GET만 수행하고 공개 create 명령이나 자동 재생성 경로를 열지 않는다. 후속 생성 effect의 승인·중복 방지·unknown 복구에서만 사용한다. 실제 TLS httptest로 다음 페이지의 유일 표식·중복·표식 변경·저장소 교체·조회 한도를 인수하며 운영 GitHub 생성 검증을 대신하지 않는다.
 
+### Draft 생성 transport의 경계
+
+`ports.PRDraftCreator.CreateDraft`는 고정된 lookup/후보 OID/title/body를 받는 하위 transport이며 호출자의 action 승인을 대신하지 않는다. 유효한 credential·입력과 bounded FindPR를 먼저 확인한다. 같은 표식/후보의 PR이 이미 있으면 `already_exists`와 관측을 돌려주고 POST하지 않는다. 이는 현재 호출이 만든 PR이라는 증명이나 기존 설명/ready 상태의 승인이 아니다.
+
+없음이 확인되면 단일 Git ref 조회의 정확한 `refs/heads/codex/<run_id>`·commit 타입/OID를 대조하고 title/body와 자동 Run 표식·head/base·draft=true·maintainer_can_modify=false로 한 번 POST한다. 임의 head/ref/원격 endpoint를 입력에서 추가하지 않는다. 전체 preflight+POST는 30초, 개별 HTTP는 기존 제한을 따른다. API 응답의 필수 PR identity·repository·head/base·draft/open 상태·표식을 재확인한다. GitHub 생성 API에는 expected-head CAS가 없으므로 사전 조회와 쓰기를 원자적으로 주장하지 않는다. 외부 ref/저장소 이름 변경은 반환된 실제 identity/후보 대조에서 불일치로 남기며 보호/통합 성공으로 올리지 않는다.
+
+발송 전 거절만 `PRCreateNotSent`다. POST 후 timeout/응답 손상/불완전 identity는 자동 재전송하지 않는다. 유효한 PR identity는 있으나 head 등이 바뀌었으면 관측과 오류를 함께 반환해 상위가 실제 효과를 잃지 않게 한다. HTTP 응답 유실 fixture는 FindPR의 GET만으로 생성된 PR을 재확인하며 POST 횟수는 1로 유지한다. 불명한 과거 호출에 CreateDraft를 다시 호출하는 권한을 이 primitive가 만들지 않는다.
+
+현재 public create 명령/effect 조립은 후속이다. 실제 원격 PR을 생성하거나 해당 알림을 보낸 운영 인수는 수행하지 않았다. 계약 근거: [PR 생성](https://docs.github.com/en/rest/pulls/pulls), [단일 Git ref 조회](https://docs.github.com/en/rest/git/refs).
+
 ### 알려진 PR과 Run의 관측 이력 연결
 
 `admin register-pr-repository`는 `pr_repository: {project_id, remote_id, repository: {provider: "github", host: "github.com", id, owner, name}}`를 operator이자 project owner 권한으로 불변 등록한다. `id`는 GitHub 숫자 repository ID의 문자열이다. 기존 등록 SyncRemote의 HTTPS GitHub endpoint와 owner/name이 일치해야 한다. 이는 운영자가 지정한 관측 identity이며 실제 조회 응답의 ID 대조 전 서버가 확인한 identity나 보호 정책으로 주장하지 않는다. 같은 등록의 재전송은 과거 레코드를 반환하고 다른 ID로 덮어쓰지 않는다.

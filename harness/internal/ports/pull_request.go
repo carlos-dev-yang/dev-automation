@@ -16,3 +16,9 @@ type PRReader interface {
 type PRFinder interface {
 	FindPR(context.Context, domain.PRLookupRequest) (*domain.PRObservation, error)
 }
+
+// PRDraftCreator may perform one POST after bounded preflight. Errors after
+// dispatch require observation; they never authorize another call to CreateDraft.
+type PRDraftCreator interface {
+	CreateDraft(context.Context, domain.PRDraftRequest) (domain.PRCreateResult, error)
+}

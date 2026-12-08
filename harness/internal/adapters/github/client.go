@@ -53,13 +53,23 @@ func (c *Client) ReadPR(ctx context.Context, request domain.PRReadRequest) (doma
 }
 func validRequest(r domain.PRReadRequest) bool { return r.Repository.Valid() && r.Number > 0 }
 func (c *Client) readJSON(ctx context.Context, endpoint string, target any) error {
-	request, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
+	return c.requestJSON(ctx, http.MethodGet, endpoint, nil, http.StatusOK, target)
+}
+func (c *Client) requestJSON(ctx context.Context, method, endpoint string, payload []byte, expectedStatus int, target any) error {
+	var body io.Reader
+	if payload != nil {
+		body = bytes.NewReader(payload)
+	}
+	request, err := http.NewRequestWithContext(ctx, method, endpoint, body)
 	if err != nil {
 		return &domain.PRReadFailure{Code: "invalid_request"}
 	}
 	request.Header.Set("Accept", "application/vnd.github+json")
 	request.Header.Set("X-GitHub-Api-Version", apiVersion)
 	request.Header.Set("User-Agent", "rd-harness")
+	if payload != nil {
+		request.Header.Set("Content-Type", "application/json")
+	}
 	if c.token != "" {
 		request.Header.Set("Authorization", "Bearer "+c.token)
 	}
@@ -71,7 +81,7 @@ func (c *Client) readJSON(ctx context.Context, endpoint string, target any) erro
 		return &domain.PRReadFailure{Code: "unavailable"}
 	}
 	defer response.Body.Close()
-	if response.StatusCode != http.StatusOK {
+	if response.StatusCode != expectedStatus {
 		return responseFailure(response)
 	}
 	data, err := io.ReadAll(io.LimitReader(response.Body, maxResponseBytes+1))

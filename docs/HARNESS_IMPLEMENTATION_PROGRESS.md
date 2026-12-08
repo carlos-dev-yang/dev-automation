@@ -1222,3 +1222,11 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - FindPR/lookup 계약 부재 Red 후 GET 전용 primitive를 추가했다. 현재 provider repository ID/이름 확인→exact head/base/all-state 목록→Run 표식 유일성→상세 응답 재대조로 연결한다. 총 10초/최대 10×100개 제한을 넘어가거나 목록이 불완전하면 없음으로 반환하지 않는다.
 - 실제 TLS 서버에서 부재·유일 표식·closed unmerged·다음 페이지의 표식·두 표식·표식 없는 기존 PR·상세 ID/표식 변화·503·한도 소진·동명 저장소 교체를 검증했다. 모든 경로의 원격 write 호출 0, scoped query와 페이지 상한을 확인했다. 관련 read/find race 1.7초, 린트 0 issues.
 - 이 탐색은 상관관계 확인이며 실제 creation 미발송 증명이나 새 쓰기 승인이 아니다. 다음은 승인된 draft 생성의 POST 전 범위/후보 확인과 응답 유실 처리 primitive, 이후 기존 effect/dispatcher로 연결하는 단위다. 공개 생성/병합/보호 정책은 아직 미지원이다.
+
+
+### P2-PR-D: 고정 후보 draft 생성 transport와 불명 응답
+
+- `e94e24b` 탐색 primitive hook 최종 exit 0. CreateDraft/요청 계약 부재 Red 후 별도 쓰기 포트를 구현했다. 유효 credential/고정 요청→등록 repository/표식 탐색→정확한 remote ref/OID→한 번의 draft POST로 제한한다. 같은 PR이 이미 있으면 별도 already_exists 관측이며 새 쓰기는 없다.
+- TLS httptest에서 요청 title/body/Run 표식/head/base/draft/maintainer 권한을 관찰한다. repo 교체·발송 전 head 변경·표식 없는 PR·탐색 불가·credential 누락은 POST 0, 응답 유실은 POST 1 뒤 GET만으로 재관측, 발송 뒤 head 변화는 실제 PR identity와 오류를 함께 보존했다.
+- 셀프 검토에서 Create 응답의 number=0이 기존 GET converter의 입력 가정을 우회하는 Red를 추가했다. 모든 DTO 변환 후 공통 PRObservation.Valid를 확인하는 Green으로 교정해 불완전 생성 응답을 성공/미발송으로 표시하지 않았다. HTTP/JSON helper는 GET/POST 공통 제한을 재사용하며 POST 자동 재시도는 없다.
+- 관련 provider race 1.7초 통과. 추가 공통 postcondition으로 드러난 함수 복잡도 경계는 중복 repository identity 검사를 공유해 기준을 유지한다. 아직 실제 create 승인 원장/dispatcher/public action은 조립하지 않았으며 실제 원격 쓰기는 수행하지 않았다. 다음은 기존 effect와 같은 소유/유한 관측/취소/승인 stale 처리로 연결하는 수직 단위다.

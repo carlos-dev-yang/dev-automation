@@ -37,8 +37,7 @@ func (p pullRequest) observation(request domain.PRReadRequest, observedAt int64)
 	if p.ID <= 0 || p.Number != request.Number || p.Draft == nil || p.Merged == nil || p.State != "open" && p.State != "closed" || !validBranch(p.Head) || !validBranch(p.Base) || p.Base.Repo == nil {
 		return domain.PRObservation{}, invalid
 	}
-	repo := p.Base.Repo
-	if strconv.FormatInt(repo.ID, 10) != request.Repository.ID || !strings.EqualFold(repo.FullName, request.Repository.Owner+"/"+request.Repository.Name) {
+	if !repositoryMatches(p.Base.Repo, request.Repository) {
 		return domain.PRObservation{}, &domain.PRReadFailure{Code: "identity_mismatch"}
 	}
 	o := domain.PRObservation{Repository: request.Repository, ID: strconv.FormatInt(p.ID, 10), Number: p.Number,
@@ -76,6 +75,9 @@ func (p pullRequest) observation(request domain.PRReadRequest, observedAt int64)
 				o.TestMergeOID = *p.MergeCommitSHA
 			}
 		}
+	}
+	if !o.Valid() {
+		return domain.PRObservation{}, invalid
 	}
 	return o, nil
 }
