@@ -13,7 +13,7 @@ import (
 )
 
 func checkFixture() (map[string]any, map[string]any) {
-	app := map[string]any{"id": 73}
+	app := map[string]any{"id": 73, "slug": "fixture-app"}
 	check := map[string]any{"id": 7, "name": "harness/acceptance", "head_sha": testOID, "status": "completed", "conclusion": "success", "completed_at": "2026-12-08T00:00:00Z", "external_id": "run:approval:contract", "check_suite": map[string]any{"id": 11}, "app": app}
 	suite := map[string]any{"id": 11, "head_sha": testOID, "status": "completed", "conclusion": "success", "updated_at": "2026-12-08T00:00:01Z", "app": app, "repository": map[string]any{"id": 42, "full_name": "fixture/project"}}
 	return check, suite

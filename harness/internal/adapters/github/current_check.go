@@ -44,6 +44,15 @@ func (c *Client) ReadCurrentCheck(ctx context.Context, r domain.CurrentCheckRequ
 		if !selectedCheckMatches(check, o) {
 			return nil, &domain.PRReadFailure{Code: "selection_changed"}
 		}
+		if o.AppSlug == "" {
+			return nil, &domain.PRReadFailure{Code: "check_source_unavailable"}
+		}
+		if o.AppSlug == "github-actions" {
+			o.Workflow, err = c.readActionsOrigin(bounded, o)
+			if err != nil {
+				return nil, err
+			}
+		}
 		observation = &o
 	}
 	if err := c.recheckSelection(bounded, r, all, selected, count); err != nil {
@@ -96,7 +105,7 @@ func currentSelectionCompatible(all, selected map[int64]checkRun) bool {
 }
 
 func selectedCheckMatches(c checkRun, o domain.RemoteCheckObservation) bool {
-	if !o.Valid() || c.ID != o.ID || c.Suite == nil || c.Suite.ID != o.SuiteID || c.App == nil || c.App.ID != o.AppID || c.Name != o.Name || c.HeadSHA != o.HeadOID || c.ExternalID != o.ExternalID || c.Status != o.Status {
+	if !o.Valid() || c.ID != o.ID || c.Suite == nil || c.Suite.ID != o.SuiteID || c.App == nil || c.App.ID != o.AppID || c.App.Slug != o.AppSlug || c.Name != o.Name || c.HeadSHA != o.HeadOID || c.ExternalID != o.ExternalID || c.Status != o.Status {
 		return false
 	}
 	conclusion, completed := "", int64(0)

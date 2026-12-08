@@ -9,7 +9,8 @@ import (
 )
 
 type checkSource struct {
-	ID int64 `json:"id"`
+	ID   int64  `json:"id"`
+	Slug string `json:"slug"`
 }
 type checkRun struct {
 	ID          int64        `json:"id"`
@@ -62,6 +63,12 @@ func (c *Client) readCheckObservation(ctx context.Context, r domain.RemoteCheckR
 		return domain.RemoteCheckObservation{}, &domain.PRReadFailure{Code: "check_identity_mismatch"}
 	}
 	o := domain.RemoteCheckObservation{Repository: r.Repository, ID: check.ID, SuiteID: suite.ID, AppID: check.App.ID, Name: check.Name, HeadOID: check.HeadSHA, ExternalID: check.ExternalID, Status: check.Status, SuiteStatus: suite.Status, ObservedAt: time.Now().UnixMilli(), ProviderVersion: apiVersion}
+	if check.App.Slug != "" && suite.App.Slug != "" {
+		if check.App.Slug != suite.App.Slug {
+			return domain.RemoteCheckObservation{}, &domain.PRReadFailure{Code: "check_identity_mismatch"}
+		}
+		o.AppSlug = check.App.Slug
+	}
 	if check.Conclusion != nil {
 		o.Conclusion = *check.Conclusion
 	}

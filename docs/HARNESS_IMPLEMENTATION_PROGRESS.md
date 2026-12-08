@@ -1346,3 +1346,10 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - CurrentCheck DTO/port/method 부재 컴파일 Red 후, 과거 check ID를 받지 않는 fixed head/name/App 선택 조회를 구현했다. 공식 API의 latest가 완료 시각 기준이라는 계약을 확인해 전체 scoped 실행도 읽고, 선택 밖의 active 재실행을 무시하지 않도록 했다. 모호한 다중 latest는 자체 ID 정렬로 성공을 고르지 않는다.
 - 실제 TLS 테스트에서 과거 실패→성공 재실행, 과거 성공→실패/queued, latest 밖 active, suite 재요청, 빈 결과, 조회 중 새 active/선택·상세 변경·출처/페이지/한도/provider 장애를 확인했다. 입력 오류 호출 0, GET-only이며 일반 10회/최대 28회·10초로 제한한다. 앞뒤 목록 비교는 원자 snapshot 보장이 아니다.
 - 기존 bounded FindCheck 목록 읽기를 공유하고 게시 identity 복구/두 marker/10페이지 한도도 함께 검증했다. provider 전체 race 2.1초, lint 0 issues. I07에 현재 선택과 전체 coverage/보호 qualification의 경계를 추가했으며 공개 인수/goal 성공은 아직 활성화하지 않았다. 다음은 이 관측들을 정책의 required 전체 집합과 PR/base에 결합하는 인수 경로다.
+
+### P2-CHECK-K: Actions 최신 workflow·attempt와 실제 job 연결
+
+- `50027e5` 현재 선택 hook exit 0(provider 0.4초/domain 0.1초). 9107005..50027e5 독립 리뷰는 제한된 조회 계약과 기존 FindCheck에 새 핵심 결함이 없음을 확인했다. 동시에 공식 문서 대조에서 발견한 ‘새 workflow suite가 아직 named check를 만들지 않으면 옛 성공만 보인다’는 후속 인수 전 공백을 확인했다. 전체 coverage에 조립하기 전에 이 경계를 보강했다.
+- 실제 TLS로 stable suite count와 all/latest가 옛 성공만 반환할 때 새 workflow를 놓치는 Red를 재현했다. check/suite의 App slug 관측을 추가하고 current 선택은 source 미확인을 거부한다. Actions는 exact suite/head→유일 workflow run→해당 workflow/head 최신 run_number→현재 attempt 전용 jobs의 실제 check URL/이름/상태→앞뒤 run/최신 실행 확인을 요구한다. 외부 App은 기존 경로를 유지한다.
+- 현재 job, 새 workflow에 check 미생성, 이전 attempt job, 비대상 이벤트, 조회 중 attempt/새 실행 변화, Actions 권한 부재, workflow 1000건 한도, job 누락을 검증했다. 공식 jobs 예시에는 per-job run_attempt가 없어, 이를 필수로 가정한 구현이 정상 응답을 거부하는 Red도 확인했다. attempt 전용 endpoint를 근거로 삼되 응답에 상충 값이 있으면 거부하도록 교정했다.
+- 영향 provider/domain race 2.2/1.2초 통과. 린트의 job 파서 복잡도 초과는 소속 검증 함수를 분리해 0 issues로 교정했다. Actions 전체 관측은 동일 10초·최대 70 GET(보통 16)이며 재시도/쓰기/AI 호출이 없다. 원자성·부분 재실행의 이전 job 재사용·fork/merge queue·현재 전체 coverage/보호 인수는 주장하지 않으며 미확인을 자동 재실행으로 바꾸지 않는다. I07에 이 한계와 공식 출처를 통합했다.

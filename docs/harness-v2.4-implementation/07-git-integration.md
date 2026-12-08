@@ -342,4 +342,14 @@ local bare remote는 Git 동기화 검증일 뿐 서버 보호 증거가 아니�
 
 reference의 1000-suite 제한을 필터 없는 count로 확인하며 각 전체 목록은 최대 10페이지×100개다. 전체 목록·latest 선택·suite count를 앞뒤 비교하고 실제 check/suite 출처를 대조한다. 중복/불완전 페이지·다중 latest·상태/identity 변경·한도 초과·provider 오류는 관측 실패다. 완전한 빈 목록만 nil이며 required 검사 충족이 아니다. 최신 실행 ID나 완료 시각을 자체 정렬로 추정하지 않는다.
 
-총 10초/최대 GET 28회(한 페이지인 일반 경로 10회), 재시도·쓰기·모델 호출은 없다. 기존 FindCheck와 bounded scope 목록 읽기를 공유하되, 게시 복구는 external ID의 역사적 identity를 찾고 현재 선택은 재실행/현재 상태를 확인하는 별도 계약이다. 이 관측도 원자 snapshot·삭제된 이력·조회 뒤 변경을 보장하지 않는다. 모든 required check의 coverage, 현재 PR/base/정책 대응과 서버 보호 qualification은 상위 인수 경로에서 추가로 확인해야 하며 아직 이 primitive만으로 PR-ready/merged를 열지 않는다. 근거: [GitHub reference 검사 선택·필터·suite 제한](https://docs.github.com/en/rest/checks/runs#list-check-runs-for-a-git-reference).
+외부 App의 이름별 관측은 총 10초/최대 GET 28회(한 페이지인 일반 경로 10회)다. Actions는 아래 출처 검증까지 같은 10초 예산에서 수행하며 최대 70회/일반 16회다. 재시도·쓰기·모델 호출은 없다. 기존 FindCheck와 bounded scope 목록 읽기를 공유하되, 게시 복구는 external ID의 역사적 identity를 찾고 현재 선택은 재실행/현재 상태를 확인하는 별도 계약이다. 이 관측도 원자 snapshot·삭제된 이력·조회 뒤 변경을 보장하지 않는다. 모든 required check의 coverage, 현재 PR/base/정책 대응과 서버 보호 qualification은 상위 인수 경로에서 추가로 확인해야 하며 아직 이 primitive만으로 PR-ready/merged를 열지 않는다. 근거: [GitHub reference 검사 선택·필터·suite 제한](https://docs.github.com/en/rest/checks/runs#list-check-runs-for-a-git-reference).
+
+### GitHub Actions의 workflow·attempt 출처
+
+이름별 latest와 suite 개수만으로 required-check 출처를 확정할 수 없다. 같은 workflow의 새 suite가 아직 해당 이름의 check를 만들지 않았다면 이전 suite의 성공만 목록에 남을 수 있다. current 조회는 check/suite의 동일 App ID·slug를 확인하며 slug가 없으면 출처 미확인으로 남긴다. 과거 개별 check 조회/게시 복구는 이 새 필드를 강제하지 않고 당시 관측을 유지한다.
+
+slug가 `github-actions`이면 suite/head에 연결된 유일 workflow run을 찾고, 같은 workflow/head의 실행 목록에서 run_number가 최신인지 확인한다. run ID를 크기순으로 추정하지 않는다. 현재 run_attempt의 전용 jobs endpoint에서 exact check_run_url·job ID·head·이름·상태/결론을 연결하고 run detail 및 최신 실행을 다시 확인한다. job 응답의 run_attempt는 선택 필드이며 없을 때는 attempt 전용 endpoint가 소속 근거다. 명시된 상충 값은 거부한다. workflow/run/attempt/suite/check/job/event/관측 시각을 함께 반환하며 응답 URL을 따라가지 않는다.
+
+workflow job의 PR 대상 이벤트는 push/pull_request/pull_request_review/pull_request_target/deployment/deployment_status로 한정한다. workflow_dispatch나 직접 GITHUB_TOKEN 게시처럼 현재 attempt의 job 연결을 증명하지 못하면 성공으로 사용하지 않는다. Actions read 권한 부족·최신 실행/attempt 변경·검사 미생성·불완전/한도 초과 목록도 미확인이다. filtered workflow 조회는 1000건 경계에서도 완전성을 추정하지 않는다. fork·merge queue·이전 attempt의 성공 job을 유지하는 부분 재실행의 출처 재사용은 이 첫 capability가 증명하지 않으며, 미지원 상황을 자동 전체 재실행으로 바꾸지 않는다.
+
+이는 로컬 하네스의 final Verdict나 서버의 현재 required-check 전체 만족을 대신하지 않는다. 특히 head와 test-merge 대상 선택, 같은 이름의 commit status, 보호/우회 정책 및 사람 인수 조건은 별도 상위 계약이다. 근거: [required 검사와 최신 workflow suite·대상·이벤트](https://docs.github.com/en/pull-requests/how-tos/merge-and-close-pull-requests/troubleshooting-required-status-checks), [run number/attempt 의미](https://docs.github.com/en/actions/reference/workflows-and-actions/variables), [attempt별 jobs 조회](https://docs.github.com/en/rest/actions/workflow-jobs#list-jobs-for-a-workflow-run-attempt).
