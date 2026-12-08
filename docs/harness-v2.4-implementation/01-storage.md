@@ -223,3 +223,10 @@ Intake 중복은 UNIQUE(scope,key) 충돌 뒤 기존 hash·actor를 읽어 비�
 
 
 042는 channel_intakes를 공통 `channel_messages`로 이전한다. 기존 JSON/수신 시각/Run/binding 참조는 유지하고 kind=goal을 부여한다. PK(message_key)는 goal/control 전체에서 공유하며 UNIQUE(run_id)는 제거해 같은 Run의 여러 명령을 허용한다. 제어 receipt에는 명령/원문·binding snapshot·결과 Run version/status를 저장하며 현재 runs의 ID/version/status와 일치할 때만 삽입한다. 종류가 다른 record를 재해석하지 않고 conflict로 반환한다. 답변/취소의 기존 커널 tx와 receipt/event를 함께 commit하며 재시작 migration에서도 과거 goal receipt를 유지한다.
+
+
+### P5 발신 원장 (043)
+
+`channel_deliveries`는 Run/event sequence와 원래 channel goal message 및 binding snapshot을 FK로 연결한다. `(run_id,event_sequence)`는 유일하며 ID도 이 쌍으로 결정한다. 기존 `(run_id,sequence)` events 인덱스를 사용해 실제 해당 이벤트 metadata만 읽고 payload를 복제하지 않는다. source/destination/notice content hash는 생성 후 변경할 수 없으며 현재 version/status/record_json은 CAS한다. `channel_delivery_history`는 `(delivery_id,version)` PK의 전체 이전 기록이며 최초 pending과 이후 각 전이를 같은 tx로 남긴다. unknown을 나중에 실제 receipt로 해소해도 이전 unknown 근거를 삭제하지 않는다.
+
+pending→sending은 단일 전송권이며 lost response/재시작으로 재발급하지 않는다. 상태는 pending/sending/sent/failed/unknown/cancelled이고 아직 발급하지 않은 pending만 취소한다. provider 결과 저장 실패는 전송을 반복하는 근거가 아니다. 실제 provider 호출은 이 tx 밖에서 수행하고 같은 claim의 관측만 회신한다. Run/Attempt/작업 예산 또는 기존 execution queue는 변경하지 않는다. 새 schema를 자동 발송·offset·전체 P5 완료로 해석하지 않으며 상세 동작은 [I10 §12](10-channels-and-operations.md#12-발신-원장과-한-번의-전송권)를 따른다.

@@ -20,7 +20,7 @@
 | P2 / I03~I07·I13 | 부분 구현 | 프로세스/워크트리/스킬/CLI·HTTP·MCP·실제 provider/머지 capability별 검증 |
 | P3 / I08 | 로컬 daemon 연결·G3 핵심 시나리오 인수 | 실제 Git/SQLite/OS helper의 두 Slice→실패 교정→최종 A/B→로컬 통합/정리; 실제 외부 모델 운영·계획 gate 실패 재계획은 후속 |
 | P4 / I09 | 조사/제안·정제 사례·고정 비교 계획·승인 후보 계획 연결 | 실제 SQLite·HTTP의 제보/검토·다대다 제안·정제 Case·선택/반복 계획, 정리 완료 뒤 실행 출처 복원·순수 기대값 비교·개선 접수/계획/상위 예산; 후보 실제 daemon·validator·A/B·상위 정산 인수; Replay 실행·승인 발행은 후속 |
-| P5 / I10 | binding·공통 접수/제어·제한된 이벤트 구독 | 버전 연결/해제·원문/첨부/외부 메시지 보존·단일 Run/receipt tx·HTTP 관리 경로. 같은 Run 답변/취소·메시지 kind 공유·owner 이벤트 page/SSE/daemon drain. delivery/운영 transport는 후속 |
+| P5 / I10 | binding·공통 접수/제어·제한된 이벤트 구독 | 버전 연결/해제·원문/첨부/외부 메시지 보존·단일 Run/receipt tx·HTTP 관리 경로. 같은 Run 답변/취소·메시지 kind 공유·owner 이벤트 page/SSE/daemon drain·발신 claim/관측 원장. 자동 수집/실제 provider·운영 transport는 후속 |
 
 ## 검증·설계 교정·리뷰 이력
 
@@ -1470,3 +1470,12 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - managed 질문 제출과 회수 보고서 경로의 두 핵심 시나리오를 먼저 작성해 decision.opened 누락 Red, 답변/취소 이벤트 저장 실패가 전이를 막지 못하는 Red를 확인했다. 네 질문 생성 경로를 공통 insertDecision+event로 연결하고 run.waiting/attempt.collected/decision.answered/run.cancel_requested를 기존 tx에 추가했다. 상태 전이·예산·실행권 의미는 바꾸지 않았다.
 - 실제 SQL에서 질문/회수/답변/취소 replay에 전이별 event 한 개와 같은 Run·Attempt 하나를 확인했다. 질문 event 실패 뒤 재접수, 회수 event 실패 뒤 Attempt/정산 rollback, 답변·취소 event 실패 뒤 Run/Decision/stop effect rollback을 검증했다. 질문 접수는 회수 완료를 뜻하지 않고 early answer도 기존 Stop/Collect를 우회하지 않는다. 동일 대기 사유의 재시도는 대기 event를 반복하지 않는다.
 - 영향 질문/채널/마무리/검증 실패 race 7.0초, 추가 저장 실패 scenario race 2.5초·lint 0 issues·diff check 통과. I10 §11에 포인터의 의미와 아직 확정되지 않은 상태를 구분했다. 다음은 정상 hook/독립 리뷰, delivery 원장/운영 transport다. 과거 event를 소급 생성하거나 발송 성공을 가정하지 않는다.
+
+
+### P5-E: 발신 원장·단일 claim·불명 결과 보존
+
+- `b1a8466` 전이 이벤트 보강 hook exit 0(integration 32.5초). de4ece9..52e9d48 및 52e9d48..b1a8466 읽기 전용 리뷰 모두 새 핵심 결함 없음으로 종료했다. SSE/daemon 수명, 이벤트/전이 원자성과 early answer 경계 유지가 확인됐다.
+- DTO/서비스 부재 Red 후 043 발신 원장을 구현했다. 원래 channel goal의 binding과 실제 Run event만 목적지/출처로 쓰며 immutable notice/content hash를 보존한다. 동시에 6개 prepare는 한 기록, 6개 begin은 한 claim만 발급한다. 별도 Run/worker/작업 budget/wake는 없다.
+- 실제 DB 재오픈 뒤 sending을 unknown으로 보존하며 같은 delivery에는 재발송권을 주지 않는다. 동일 claim의 늦은 확실한 외부 receipt만 해소하고 pending/sending/unknown/sent 전 버전을 보존한다. 저장 실패 뒤 pending 또는 sending 유지, claim 위조/이미 확인된 receipt 충돌, binding 해제/다른 프로젝트 재지정 거부와 원래 프로젝트 복원 revision 기록을 검증했다.
+- 공개 DTO 부재 Red 후 operator 전용 prepare/read/begin/record/recover/cancel을 HTTP/CLI 공통 관리 API로 연결했다. worker·혼합 payload를 거부하고 notification cancel이 Run cancel이 아님을 검증했다. 채널 출처 없는 Run·다른 Run event·단순 내부 receipt에는 알림을 만들지 않는다. 실제 provider Send를 성공 stub으로 대신하지 않으며 이 단계는 journal API다.
+- 영향 race integration 2.5초/sqlite migration 1.8초·lint 0 issues 통과. 추가 취소/잘못된 출처 시나리오를 포함한 focused race 2.9초도 통과했다. I01/I10에 준비 당시 snapshot·전송권 유실·unknown/history·후속 자동 수집/renderer/provider/명시 재승인 범위를 명시했다. 다음은 정상 hook·고정 범위 독립 리뷰와 실제 채널 adapter/유한 delivery driver다.

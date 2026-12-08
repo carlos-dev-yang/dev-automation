@@ -6,6 +6,12 @@ import (
 )
 
 type ChannelState interface {
+	ReadChannelOrigin(context.Context, domain.RunID) (domain.ChannelIntakeReceipt, error)
+	ReadEventNotice(context.Context, domain.RunID, int64) (domain.EventNotice, error)
+	ReadChannelDelivery(context.Context, string) (domain.ChannelDelivery, error)
+	InsertChannelDelivery(context.Context, domain.ChannelDelivery) error
+	CASChannelDelivery(context.Context, domain.ChannelDelivery, int64) error
+	ChannelDeliveryHistory(context.Context, string, int64) ([]domain.ChannelDelivery, error)
 	ReadChannelControl(context.Context, string) (domain.ChannelControlReceipt, error)
 	InsertChannelControl(context.Context, domain.ChannelControlReceipt) error
 	ReadChannelBinding(context.Context, domain.ChannelIdentity) (domain.ChannelBindingRecord, error)

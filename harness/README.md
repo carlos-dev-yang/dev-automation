@@ -158,3 +158,6 @@ managed API는 원문을 보존하는 사용자 submit·Run 조회/제어, 현�
 
 
 `run events`는 `events: {after_sequence: 0}`와 Run ID를 받아 owner 권한의 100개 metadata page를 반환합니다. `GET /v1/events?run_id=...&after=...`는 같은 Bearer 인증으로 SSE를 제공하며 재연결 시 `Last-Event-ID`를 우선합니다. payload/로그는 전송하지 않고, 연결 종료·데몬 구독 drain은 Run 취소가 아닙니다. 한 연결은 최대 5분이며 마지막 처리 sequence로 다시 연결합니다. [I10 이벤트 계약](../docs/harness-v2.4-implementation/10-channels-and-operations.md#10-제한된-run-이벤트-조회와-sse-재연결)을 참고하세요.
+
+
+알림 발신 원장은 `admin prepare-channel-delivery|read-channel-delivery|begin-channel-delivery|record-channel-delivery|recover-channel-delivery|cancel-channel-delivery`의 `channel_delivery` payload로 관리합니다. 원래 채널 goal과 실제 Run event만 연결하며, 전송권 발급 후 응답 유실/재시작은 unknown으로 보존합니다. 이 관리 경계는 실제 provider Send나 자동 알림을 아직 수행하지 않습니다. 명령별 필드·상태와 후속 범위는 [I10 발신 계약](../docs/harness-v2.4-implementation/10-channels-and-operations.md#12-발신-원장과-한-번의-전송권)에 있습니다.

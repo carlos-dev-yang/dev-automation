@@ -134,3 +134,31 @@ receipt의 `result_status/result_version`은 **명령을 접수한 당시 상태
 질문 생성 helper는 managed 제출, 실제 회수 보고서, 제출 마무리 한도 초과, 검증 실패 질문에 공통 적용한다. worker 원문 질문/답변을 이벤트 payload로 복제하지 않는다. gate/recovery·예산·승인 등은 이미 가진 전용 이벤트를 유지한다. 같은 상태/사유의 회수 재시도에는 `run.waiting`을 다시 쌓지 않으며, 동일 제출/회수/답변/취소 replay에도 각 전이 이벤트가 중복되지 않는다.
 
 이벤트 저장 실패는 질문·답변·회수/정산·취소 효과까지 rollback한다. 외부 전달 실패는 이후 delivery 원장에 남기며 이미 확정된 Run 전이를 되돌리지 않는다. `decision.opened`/`decision.answered` 소비자는 현재 Run version/status와 해당 Decision을 다시 읽어 대상/행동을 안내한다. 답변을 먼저 받고 아직 회수 중이면 그대로 보여 주며, 최종 작업 결과와 후처리 완료는 각각 기존 terminal/finalization을 확인한다. 과거 Run에 없는 이벤트를 현재 시각으로 소급 조작하지 않는다.
+
+
+## 12. 발신 원장과 한 번의 전송권
+
+알림은 Run 작업과 별도인 `channel_deliveries`에 기록한다. 첫 단계는 신뢰 gateway가 호출할 관리 경계이며 **자동 event 수집/cursor·메시지 renderer·실제 provider Send는 아직 연결하지 않는다**. 이 원장만으로 Telegram 전송 완료를 주장하지 않는다. 알림 접수/재시도는 Run·Attempt·예산·실행 wake를 만들지 않는다.
+
+`admin`의 공통 `channel_delivery` payload는 동작별로 다음 필드만 허용한다. operator이자 원래 Run owner만 접근하며 worker token과 다른 동작의 필드를 섞은 요청은 거부한다.
+
+| 명령 | payload | 결과 |
+|---|---|---|
+| `prepare-channel-delivery` | run_id, event_sequence | 기존 채널 goal 원문/연결과 실제 해당 Run 이벤트로 pending 생성 또는 기존 기록 |
+| `read-channel-delivery` | delivery_id | 현재 발신 기록; 과거 성공도 현재 Run 상태를 뜻하지 않음 |
+| `begin-channel-delivery` | delivery_id, version | pending의 CAS 성공 한 건만 sending/claim_id 발급 |
+| `record-channel-delivery` | delivery_id, observation | 같은 claim의 신뢰 provider 관측 저장 |
+| `recover-channel-delivery` | delivery_id, version | 중단된 sending을 unknown으로 보존; 발송하지 않음 |
+| `cancel-channel-delivery` | delivery_id, version | 아직 pending인 알림만 cancelled; Run 취소 아님 |
+
+prepare는 수신한 channel goal의 원래 identity에서 목적지를 구한다. 채널로 시작하지 않은 Run, 다른 Run의 sequence, 단순 내부 진행 event에는 임의 목적지/알림을 만들지 않는다. 최초 정책은 접수·질문·실행 대기·취소 접수·terminal·후처리 complete/blocked·예산/계획/개발 승인/Sync 승인 대기처럼 의미 있는 경계만 허용한다. 모든 Slice/도구 event를 자동 발송하는 정책은 아니다. 반복 blocked event의 coalescing과 자동 수집 cursor는 실제 delivery driver에서 연결해야 한다.
+
+notice는 event 포인터와 **준비 당시** Run status/version/goal/wait reason, 취소 요청 여부, 후처리 상태, 해당 질문 ID/status만 보존한다. 원문 질문/답변·본문·첨부·payload·로그·credential은 복제하지 않는다. source message·목적지 binding snapshot·notice hash는 생성 후 고정이며 재전송으로 새 상태 문구로 바꾸지 않는다. 메시지 renderer는 이를 과거 알림 근거로 표시하고, 현재 행동/답변 version은 별도 status 조회로 확인한다. 아직 renderer가 없으므로 이 기록을 바로 사용자 답변으로 출력하지 않는다.
+
+전송권은 DB에 먼저 기록한다. begin 응답을 잃었거나 DB를 재오픈했더라도 sending/unknown에는 새 claim을 주지 않는다. gateway는 같은 claim을 두 번 Send하지 않으며, Send 후 기록 실패가 나면 **관측 기록만** 재전송한다. record의 outcome은 `sent`(external_message_id 필수), `not_sent`(not_configured/provider_rejected/rate_limited 중 확인된 사유), `unknown`(transport_error/invalid_response/interrupted)이다. 임의 provider 오류 문자열은 받지 않는다. not_sent도 첫 구현에서는 failed로 종료하고 자동 재발송하지 않는다. unknown을 not_sent로 추정하거나 실패 횟수를 초기화하지 않는다. 명시적인 추가 발송 승인·backoff는 별도 후속 capability다.
+
+동일 claim/관측 replay는 같은 기록을 반환한다. unknown 뒤 같은 claim의 늦은 확실한 응답은 sent/failed로 해소할 수 있지만 새로운 발송권은 아니다. 다른 claim이나 이미 확정한 성공과 충돌하는 외부 메시지 ID는 거부한다. 첫 unknown은 반복 불명 응답으로 덮지 않는다. 모든 버전은 history에 남아 unknown→실제 확인의 이유와 이전 상태를 보존한다. 이 API는 신뢰 gateway의 provider 사실을 저장하며 외부 전송 성공을 독립적으로 증명하는 검증기가 아니다.
+
+prepare/begin은 최신 binding이 enabled이고 원래 identity/owner/project를 유지하는지 확인한다. 해제·다른 프로젝트 재지정은 신규 전송권을 차단한다. 같은 원래 프로젝트로 복원한 경우 현재 승인 revision을 claim에 기록한다. 이미 발급된 전송권/진행 중 네트워크 호출을 binding 변경만으로 즉시 회수했다고 주장하지 않는다. 실제 결과 기록과 역사 읽기는 binding 해제 뒤에도 owner에게 허용한다.
+
+043은 Run/event/source message/binding FK, `(run_id,event_sequence)` 유일성과 immutable content hash, version CAS, 같은 tx의 history를 적용한다. 발신 기록 저장 실패는 전송권/성공 응답을 반환하지 않는다. 실제 DB의 동시 6개 prepare/begin·재오픈·unknown 비재발급·늦은 동일 claim 확인·충돌/저장 실패·해제/재지정·알림만 취소, 공개 HTTP의 worker/혼합 payload 거부를 검증했다. provider exactly-once를 보장하지 않으며 특히 사용자가 향후 불명 발송을 다시 승인하면 중복 가능성을 알려야 한다.
