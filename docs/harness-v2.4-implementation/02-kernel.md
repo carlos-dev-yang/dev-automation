@@ -147,7 +147,7 @@ migration023은 호출 budget과 별도의 모델 시간 counter와 Attempt별 �
 
 ### Run 한정 예산 증액
 
-`run grant_budget` / `POST /v1/run/grant_budget`는 소유자의 인증과 `budget_grant.command_id`, `expected_version`, 양수 증액분(`additional_calls`, `additional_model_time_millis`), `reason`을 받는다. Run version CAS, counter 증가, 승인 원장, event를 한 tx에 기록한다. 같은 command와 본문의 재전송은 원래 승인 결과를 반환하고 다른 본문·stale version은 거부한다. 취소/terminal 이후 새 증액은 금지한다.
+`run grant_budget` / `POST /v1/run/grant_budget`는 소유자의 인증과 `budget_grant.command_id`, `expected_version`, 양수 증액분(`additional_calls`, `additional_model_time_millis`), `reason`을 받는다. Run version CAS, counter 증가, 승인 원장, event를 한 tx에 기록한다. 같은 command와 본문의 재전송은 원래 승인 결과를 반환하고 다른 본문·stale version은 거부한다. 취소 이후 새 증액은 금지한다. done/failed인 원래 Run은 명시 승인된 미완료 하위 Run이 있을 때만 후속 비용을 증액할 수 있으며 원래 종료 상태·goal·plan은 바꾸지 않는다. terminal 자식 Run 자체의 증액은 허용하지 않는다.
 
 이 명령은 해당 Run의 유효 상한만 늘린다. spent/reserved/gate reserve, immutable Plan/설정, 대기 이유는 유지한다. `read budget`에서 원래 값과 증액 승인 목록을 확인한다. 증액은 재개 권한이 아니며 별도 재개 명령이 중단 사유·미회수 실행·현재 Step 조건을 확인해야 한다. 기존 모델 시간 원장이 없는 legacy Run에 새 시간 제한을 덧씌우는 것은 미지원이다. 기존 실행의 예약을 만들어 내지 않는다.
 
@@ -160,3 +160,18 @@ migration023은 호출 budget과 별도의 모델 시간 counter와 Attempt별 �
 제출 마무리도 같은 경로를 쓴다. 후보 회수 단계의 별도 호출 예산 사전 대기를 제거하고, 적격 마무리 Step을 ready로 만든 뒤 실제 Claim에서 예산과 재개 predicate를 결정한다. 자동 마무리 최대 1회는 Claim tx에서 그대로 집행한다. 과거 버전에 저장된 일반 budget 대기에 현재 필요량 기록이 없으면 이를 추정해 풀지 않는다.
 
 첫 inquiry Attempt가 아직 발급되지 않아 stable_view 예약이 반환된 경우에도 재개 tx가 공간을 확인한다. 원래 성공한 준비 effect·고정 Source·같은 generation이 유지되고 그 Run/view에 발급된 Attempt가 전혀 없을 때만 반환된 준비 예약을 복원한다. 이는 새 preparation이 아니므로 filesystem marker의 기존 세대를 바꾸지 않는다. 다른 Run의 준비/재사용이 있었다면 전체 재개를 rollback하고 기존 대기 기록을 유지한다. 그 경우 별도 고정 출처 재준비/재계획이 필요하며 현재 재개 API가 최신 stable로 자동 변경하지 않는다.
+
+
+### 원래 목표에 귀속되는 하위 Run 예산
+
+공통 submit의 선택 `budget_parent`는 `{run_id, expected_version, reason}`이다. 인증된 동일 owner가 원래 Run의 최신 version을 대상으로 명시한다. I01의 `runs.parent_run_id` FK/index가 비용 연결의 원본이며 원문 요청에는 승인 version/사유를 보존한다. 읽을 때 둘의 불일치를 거부한다. 접수 tx는 부모 version 갱신·승인 event·자식 Run/intake를 함께 저장한다. 동일 intake 재전송은 원래 자식 ID, 부모를 제거/교체한 재전송은 conflict다. 서로 다른 프로젝트라도 양쪽 owner가 같은지 확인한다.
+
+첫 구현은 원래 Run→하위 Run의 한 단계 연결만 지원한다. 자식을 다시 부모로 삼으면 unsupported이며, 원래 목표에 직접 연결해야 한다. 한 부모에 최대 1000개 접수라는 관리 상한을 두고 취소 조회도 유한하게 한다. 이는 새 실행 예산이 아니다. 자동 Replay/개선 coordinator는 후속 연결에서 이 승인된 비용 출처를 반드시 지정해야 하며, 지금은 명시 submit의 비용 연결만 지원한다. 일반 새 사용자 목표를 기존 Run의 자식으로 추정하지 않는다.
+
+커널은 별도 실행 큐/예산 서비스 없이 기존 work Claim·A/B 발급 tx에서 **자식과 부모의 호출/시간 counter를 모두 예약**한다. 하나라도 부족하면 Attempt·effect·두 예약이 전부 rollback된다. 자식의 상한은 부분 작업의 추가 한도이고 부모 counter는 원래 작업과 모든 자식을 합한 한도다. 두 값을 합산하면 이중 집계가 된다. `read budget.parent`에 부모 counter와 시간 관측 모드를 함께 보여 준다. child-only grant는 부모 한도를 늘리지 않는다.
+
+부모가 아직 진행/대기 중이면 그 gate reserve는 원래 workflow의 마지막 검증용으로 보호한다. 자식 A/B도 이를 소비할 수 없다. 부모 done/failed 뒤에는 더 실행할 원래 gate가 없으므로 남은 reserve를 후속 작업이 쓸 수 있다. 기존 legacy 부모의 시간 원장이 없을 때는 호출 한도/각 Attempt 기한을 유지하며 시간 합산 보장을 만들어 내지 않는다. 새 compiler의 부모는 시간도 함께 제한한다. 정산은 같은 회수 tx에서 양쪽 counter에 한 번만 반영하고, 미관측 usage는 예약 유지·확인된 not_started만 0 반환이다. 실제 초과 시간도 숨기지 않는다.
+
+부모 부족으로 자식이 멈추면 기존 `BudgetWait`를 사용한다. `resume_budget`은 다음 전체 발급량을 자식과 부모 양쪽에 대해 확인한다. 자식 grant만으로 재개할 수 없으며 부모 증액 뒤에도 자식의 명시 재개와 공통 Claim 재검증이 필요하다. 금액/토큰 hard cap을 제공한다고 주장하지 않는다.
+
+부모 `cancel`은 미완료 자식의 cancel intent·token 회수·stop effect도 같은 tx에서 기록한다. Stop/Collect·증거·후처리는 기존 경로가 수행하며 취소만으로 불명 예약을 풀지 않는다. 부모가 이미 done/failed이면 그 결과는 유지하고 자식만 중단한다. 이 경우 실제 자식 취소가 있었을 때 부모 version/event를 갱신하여 취소 전 version으로 준비한 새 child 승인을 거부한다. 중복 취소는 다시 version을 올리지 않는다. 최신 version에 대한 새로운 owner 승인과 취소 전의 오래된 승인을 구분한다.

@@ -65,21 +65,30 @@ func canFundDemand(ctx context.Context, tx ports.StateTx, id domain.RunID, d dom
 	if d.Calls <= 0 || d.ModelTimeMillis <= 0 {
 		return domain.ErrConflict
 	}
-	calls, err := tx.ReadBudget(ctx, id)
+	accounts, err := fundingAccounts(ctx, tx, id, d.Gate, true)
 	if err != nil {
 		return err
 	}
-	if err := calls.Reserve(d.Calls, d.Gate); err != nil {
-		return err
+	for _, account := range accounts {
+		calls, err := tx.ReadBudget(ctx, account.id)
+		if err != nil {
+			return err
+		}
+		if err := calls.Reserve(d.Calls, account.gate); err != nil {
+			return err
+		}
+		timed, err := tx.ReadModelTimeBudget(ctx, account.id)
+		if err != nil {
+			return err
+		}
+		if timed.Limit == 0 {
+			continue
+		}
+		if err := timed.Reserve(d.ModelTimeMillis, account.gate); err != nil {
+			return err
+		}
 	}
-	timed, err := tx.ReadModelTimeBudget(ctx, id)
-	if err != nil {
-		return err
-	}
-	if timed.Limit == 0 {
-		return nil
-	}
-	return timed.Reserve(d.ModelTimeMillis, d.Gate)
+	return nil
 }
 func (s *Service) ResumeBudgetRun(ctx context.Context, id domain.RunID, actor string, version int64) (domain.Run, error) {
 	var result domain.Run

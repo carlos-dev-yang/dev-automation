@@ -10,13 +10,6 @@ import (
 )
 
 func reserveModelTime(ctx context.Context, tx ports.StateTx, id domain.RunID, gate bool, inputs ...domain.ReadyInput) (bool, error) {
-	b, err := tx.ReadModelTimeBudget(ctx, id)
-	if err != nil {
-		return false, err
-	}
-	if b.Limit == 0 {
-		return false, nil
-	} // Legacy plans retain their call/deadline bounds.
 	var amount int64
 	for _, input := range inputs {
 		if input.TimeoutMillis <= 0 || amount > math.MaxInt64-input.TimeoutMillis {
@@ -24,35 +17,101 @@ func reserveModelTime(ctx context.Context, tx ports.StateTx, id domain.RunID, ga
 		}
 		amount += input.TimeoutMillis
 	}
-	if err := b.Reserve(amount, gate); err != nil {
+	accounts, err := fundingAccounts(ctx, tx, id, gate, true)
+	if err != nil {
 		return false, err
 	}
-	return true, tx.WriteModelTimeBudget(ctx, id, b)
+	timed := false
+	for _, account := range accounts {
+		b, err := tx.ReadModelTimeBudget(ctx, account.id)
+		if err != nil {
+			return false, err
+		}
+		if b.Limit == 0 {
+			continue
+		} // Existing legacy roots retain call/deadline bounds.
+		if err := b.Reserve(amount, account.gate); err != nil {
+			return false, err
+		}
+		if err := tx.WriteModelTimeBudget(ctx, account.id, b); err != nil {
+			return false, err
+		}
+		timed = true
+	}
+	return timed, nil
 }
 func settleModelTime(ctx context.Context, tx ports.StateTx, a domain.Attempt) error {
 	if a.ModelTimeReservationMillis == 0 {
 		return nil
 	}
-	b, err := tx.ReadModelTimeBudget(ctx, a.RunID)
-	if err != nil {
-		return err
-	}
 	actual := a.Usage.ElapsedMillis
 	if a.StartOutcome == "not_started" {
 		actual = domain.KnownInt64{Known: true}
 	}
-	if err := b.Settle(a.ModelTimeReservationMillis, actual); err != nil {
+	accounts, err := fundingAccounts(ctx, tx, a.RunID, false, false)
+	if err != nil {
 		return err
 	}
-	return tx.WriteModelTimeBudget(ctx, a.RunID, b)
+	for _, account := range accounts {
+		b, err := tx.ReadModelTimeBudget(ctx, account.id)
+		if err != nil {
+			return err
+		}
+		if b.Limit == 0 {
+			continue
+		}
+		if err := b.Settle(a.ModelTimeReservationMillis, actual); err != nil {
+			return err
+		}
+		if err := tx.WriteModelTimeBudget(ctx, account.id, b); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 type RunBudget struct {
+	Parent          *ParentBudget              `json:"parent,omitempty"`
 	Wait            *domain.BudgetWait         `json:"wait,omitempty"`
 	Grants          []domain.BudgetGrantRecord `json:"grants"`
 	Calls           domain.Budget              `json:"calls"`
 	ModelTimeMillis domain.Budget              `json:"model_time_millis"`
 	ModelTimeMode   string                     `json:"model_time_mode"`
+}
+
+// ParentBudget already includes this child's charges. Do not add both totals.
+type ParentBudget struct {
+	RunID           domain.RunID  `json:"run_id"`
+	Calls           domain.Budget `json:"calls"`
+	ModelTimeMillis domain.Budget `json:"model_time_millis"`
+	ModelTimeMode   string        `json:"model_time_mode"`
+}
+
+func readParentBudget(ctx context.Context, tx ports.StateTx, run domain.Run) (*ParentBudget, error) {
+	if run.ParentRunID == "" {
+		return nil, nil
+	}
+	id := run.ParentRunID
+	parent, err := tx.ReadRun(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	if parent.Request.Actor != run.Request.Actor {
+		return nil, domain.ErrUnauthorized
+	}
+	calls, err := tx.ReadBudget(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	timed, err := tx.ReadModelTimeBudget(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	mode := "reserved_elapsed"
+	if timed.Limit == 0 {
+		mode = "legacy_call_deadline_bound"
+	}
+	return &ParentBudget{RunID: id, Calls: calls, ModelTimeMillis: timed, ModelTimeMode: mode}, nil
 }
 
 func (s *Service) ReadRunBudget(ctx context.Context, id domain.RunID, actor string) (RunBudget, error) {
@@ -64,6 +123,10 @@ func (s *Service) ReadRunBudget(ctx context.Context, id domain.RunID, actor stri
 		}
 		if actor == "" || actor != run.Request.Actor {
 			return domain.ErrUnauthorized
+		}
+		result.Parent, err = readParentBudget(ctx, tx, run)
+		if err != nil {
+			return err
 		}
 		result.Calls, err = tx.ReadBudget(ctx, id)
 		if err != nil {

@@ -58,6 +58,9 @@ func (s *Service) Submit(ctx context.Context, req domain.IntakeRequest) (domain.
 		return domain.Run{}, err
 	}
 	run := domain.Run{ID: domain.RunID(id), Request: req, InputHash: req.Hash(), Status: domain.RunPlanning, Version: 1, PlanRevision: 1, CreatedAt: s.now().UTC().UnixMilli()}
+	if req.BudgetParent != nil {
+		run.ParentRunID = req.BudgetParent.RunID
+	}
 	var result domain.Run
 	err = s.store.Transact(ctx, func(tx ports.StateTx) error {
 		project, err := tx.ReadProject(ctx, req.ProjectID)
@@ -76,6 +79,9 @@ func (s *Service) Submit(ctx context.Context, req domain.IntakeRequest) (domain.
 			return nil
 		}
 		if !errors.Is(err, domain.ErrNotFound) {
+			return err
+		}
+		if err := admitBudgetParent(ctx, tx, run); err != nil {
 			return err
 		}
 		run.TrustSources, err = tx.ActiveSources(ctx, req.ProjectID)

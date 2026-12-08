@@ -28,7 +28,7 @@
 
 ## 다음 작업
 
-다음: P4의 고정 비교 계획을 실제 실행/수집·상위 예산 귀속과 연결하고 개선 실행/승인을 구현한다. 이후 P2 원격 sync의 유한 쓰기 재승인·최초 synced/PR/merged goal과 P5 채널 연결을 이어간다. Sync/local integration의 명시적 1회 재관측은 연결했다. 등록 remote·별도 승인/effect·HTTP/daemon 전송 연결은 구현했다. P3 실제 daemon 연결은 단계 커밋/독립 리뷰까지 마쳤다. planning artifact gate 실패 뒤 자동 새 계획 구성은 아직 지원하지 않아 보존 대기/취소로 남긴다. 운영 DB 이전·유료 provider·실제 원격 변경은 별도 운영 인수다. 기존 입력/신뢰 snapshot·ContextAssembler·실행/예산·managed MCP·후처리와 이미 연결한 개발 Run을 다시 작성하지 않는다. 마지막 이력과 git 상태를 함께 확인한다.
+다음: P4의 고정 비교 계획과 공통 상위 예산을 실제 실행/수집에 연결하고 개선 실행/승인을 구현한다. 이후 P2 원격 sync의 유한 쓰기 재승인·최초 synced/PR/merged goal과 P5 채널 연결을 이어간다. Sync/local integration의 명시적 1회 재관측은 연결했다. 등록 remote·별도 승인/effect·HTTP/daemon 전송 연결은 구현했다. P3 실제 daemon 연결은 단계 커밋/독립 리뷰까지 마쳤다. planning artifact gate 실패 뒤 자동 새 계획 구성은 아직 지원하지 않아 보존 대기/취소로 남긴다. 운영 DB 이전·유료 provider·실제 원격 변경은 별도 운영 인수다. 기존 입력/신뢰 snapshot·ContextAssembler·실행/예산·managed MCP·후처리와 이미 연결한 개발 Run을 다시 작성하지 않는다. 마지막 이력과 git 상태를 함께 확인한다.
 
 ### 준비 완료
 
@@ -1141,3 +1141,13 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - SQLite 서비스/공개 DTO 부재 Red→032 migration 및 같은 owner/operator HTTP·CLI admin에 연결. 명시 선택 Case에서 기대값/hash를 고정하고 최소 하나의 관련 Case와 선택 영향 회귀 사례를 허용한다. version 변경·타 owner·동일 ID 변경·제안 호출 상한 초과·입력 유실을 거부한다. 최종 저장 실패는 계획/Case FK까지 rollback하며 source Run/Attempt/budget/wake 불변을 확인했다. 과거 receipt는 재생 권한으로 간주하지 않는다.
 - 초기 Evolution/Feedback/Admin 영향 race 4.2초; 추가 회귀 선택/입력 유실/overflow와 공개 API race 2.1초/domain 1.3초, lint 0 issues. I09/CLI 안내에 구체 계약과 남은 진위 수집·실행/비용 귀속 경계를 반영했다. `prepare-replay`는 실제 capability 조립 전 계속 unsupported다.
 - 다음: 상위 목표의 비용 한도를 유지하는 개선/Replay 실행 귀속, 지원 환경에서 기존 Run 실행·관측 수집, skill/control 변경·발행 승인. 비교 계획을 실행 완료로 표시하지 않는다. 단계 hook/독립 리뷰를 이어간다.
+
+
+### P4-D: 상위 목표 비용 귀속과 비교 리뷰 교정
+
+- `7b1530c` 단계 hook 최종 exit 0(app 208.0초/integration 133.4초). 별도 리뷰 P2 수용: ERROR/INCONCLUSIVE criterion을 단순 불일치로 세면 baseline 결측이나 candidate 판정 불능이 tolerance에 흡수되어 PASS가 됐다. 양 arm의 재현 Red→해당 비교 상태로 전파하는 Green. ReplaySpec expected는 확정 가능한 PASS/FAIL만 받으며 부정 사례의 기대 FAIL은 유지한다. Case 원장 자체의 과거 판정 불능 기록은 지우지 않는다.
+- parent DTO/API/조회 필드 부재 Red→공통 submit의 명시 BudgetParent와 migration033 parent_run_id FK/index 연결. 같은 owner/원래 Run 최신 version·사유·재전송 hash를 확인하고 parent version/event와 child intake를 원자 저장한다. 연결은 한 단계, 최대 1000개라는 유한 관리 경계이고 자식이 다시 새 budget tree를 만들면 unsupported다. JSON 원문과 관계형 parent 불일치도 읽기/쓰기에 거부한다.
+- 두 자식이 부모의 마지막 여유를 경합하는 실제 SQLite 시나리오에서 하나만 발급한다. Claim·A/B 전체 발급·회수는 양쪽 호출/시간을 같이 예약/정산한다. 부모 gate reserve 보호, 자식 증액만으로 우회 불가, 미관측 시간 예약 유지·not_started 반환·중복 회수 불변·부모 정산 tx 실패 전체 rollback을 확인했다.
+- 실제 coordinator의 부모 예산 부족→자식 BudgetWait→자식-only 증액/재개 거부→부모 승인 증액→명시 재개/발급을 인수했다. read budget.parent는 현재 공통 상한을 표시하고 합산 이중 집계를 경고한다. legacy 부모 시간 원장이 없으면 호출/기한 경계를 유지하며 새 시간 보장을 꾸미지 않는다.
+- 부모 취소는 자식 intent/token/stop effect를 같은 tx에서 닫고 불명 예약은 유지한다. 이미 실제 검증 완료된 부모는 결과를 재활성화하지 않고 미완료 자식에 필요한 증액/취소만 처리한다. 셀프 검토의 취소 전 승인 경합 Red→terminal 부모의 실제 child 취소 때 version/event를 갱신하여 오래된 child 접수를 거부했다.
+- 영향 domain/예산·정산·claim·취소·접수 race 10.1초, 관계형 parent/공개 JSON·추가 경합 race 4.4초, lint 0 issues. I01/I02/I09와 CLI 안내를 현재 계약으로 맞췄다. 실제 외부 모델·자동 Replay/coordinator·skill/control 실행 연결 완료로 표시하지 않는다. 다음은 이 공통 비용 출처를 승인된 개선 실행과 재생 수집에 연결하는 단위다.

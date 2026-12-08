@@ -26,6 +26,7 @@ type StateStore interface {
 	PendingDecision(context.Context, domain.RunID) (domain.Decision, error)
 }
 type StateTx interface {
+	BudgetChildren(context.Context, domain.RunID) ([]domain.RunID, error)
 	FindReplayPlan(context.Context, string, string) (domain.ReplayPlan, error)
 	ReadReplayPlan(context.Context, string) (domain.ReplayPlan, error)
 	InsertReplayPlan(context.Context, domain.ReplayPlan) error

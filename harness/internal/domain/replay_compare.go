@@ -61,13 +61,20 @@ func replaySample(c ReplayCaseSpec, conditions ReplayConditions, o ReplayObserva
 	}
 	seen := map[string]bool{}
 	matched := true
+	status := Pass
 	for _, actual := range o.Results {
 		want, exists := expected[actual.ID]
 		if !exists || seen[actual.ID] || !actual.Verdict.Valid() {
 			return false, Error
 		}
 		seen[actual.ID] = true
+		if actual.Verdict == Error || (actual.Verdict == Inconclusive && status != Error) {
+			status = actual.Verdict
+		}
 		matched = matched && actual.Verdict == want
+	}
+	if status != Pass {
+		return false, status
 	}
 	if len(seen) != len(expected) || o.Conditions == nil || *o.Conditions != conditions || len(o.Evidence) == 0 || len(o.Evidence) > 32 {
 		return false, Inconclusive

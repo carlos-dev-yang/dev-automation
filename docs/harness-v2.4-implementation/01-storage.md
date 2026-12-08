@@ -26,7 +26,7 @@
 | schema_migrations | version PK, checksum, applied_at | P1 |
 | projects / repositories | ID, canonical root/common dir, stable_ref, stable_view_workspace_id, trusted profile reference | P1 |
 | intakes | id, source_scope, external_key, input_hash, raw_text, attachments_json, requester, project_id; UNIQUE(scope,key) | P1 |
-| runs | id, intake_id UNIQUE, status, version, plan_revision, goal, wait_reason, cancel_requested_at, parent_run_id nullable | P1 |
+| runs | id, intake_id UNIQUE, status, version, plan_revision, goal, wait_reason, cancel_requested_at, parent_run_id nullable FK/index | P1, parent 연결은 migration033 |
 | execution_plans | (run_id,revision) PK, phase(planning/execution), schema_version, content_hash, plan_json, contract_hash | P1 |
 | steps | id, run_id, plan_revision, kind(work/plan/gate), status, next_purpose, verification_round, priority, ready_at, next_eligible_at, current_attempt_id, current_evaluation_batch_id, slice_id nullable | P1 |
 | step_dependencies | (step_id,depends_on_step_id) PK | P3; P1은 workflow 순서로 준비 상태 계산 |

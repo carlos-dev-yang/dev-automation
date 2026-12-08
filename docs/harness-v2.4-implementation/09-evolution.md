@@ -60,7 +60,7 @@ Finding과 Proposal은 다대다다. 하나의 ERROR가 여러 원인일 수 있
 
 여기서 ‘범위 제한’은 첫 로컬 버전의 사후 수락 경계다. 실제 도구 쓰기를 전부 차단한다는 뜻은 아니다. `harness/` 변경이 섞이면 그 결과를 이 workflow로 발행하지 않는다. 별도 control-change가 필요하다.
 
-D-07의 스킬 결함(Type S)이 확정됐다면 승인된 교정 이전에 원래 작업 코드를 먼저 고쳐 재시도하지 않는다. 하위 개선 Run 비용은 원래 목표에 귀속하며 상위 한도를 우회하지 않는다.
+D-07의 스킬 결함(Type S)이 확정됐다면 승인된 교정 이전에 원래 작업 코드를 먼저 고쳐 재시도하지 않는다. 하위 개선 Run 비용은 원래 목표에 귀속하며 상위 한도를 우회하지 않는다. I02의 명시 `budget_parent`와 공통 예약/정산 경로를 사용해야 하며 자동 개선 실행의 승인/접수 연결은 후속 구현이다.
 
 ## 6. control-change workflow
 
@@ -142,13 +142,13 @@ source Run/plan/input/base가 없거나 증거를 복원할 수 없는 사례도
 
 Go의 `domain.CompareReplay`는 I/O 없는 비교 함수다. `ReplaySpec`은 최대 16개 사례, 사례/arm당 1~20회, 총 호출 최대 1000회와 양수 시간 한도를 요구한다. 이는 API 폭주/무한 반복 방지를 위한 구현 상한이며 최소 검증량이 아니다. 한 사례·각 arm 1회도 가능하다. 모델 변경 실험의 실제 반복 수는 해당 계획에서 정한다. `minimum_matches`는 candidate의 전체 기대값 일치 최소 횟수, `max_regressions`는 사례별 baseline 일치 횟수보다 감소할 수 있는 최대 횟수다. 개선 사례의 성적으로 다른 회귀 사례의 손상을 상쇄하지 않는다. 이 수치는 통계적 유의성을 자동 보장하지 않는다.
 
-각 arm은 모델/effort/fresh session, adapter/version, workflow/version, policy/skill/template version, 환경 식별을 고정한다. arm 간 의도한 변경은 계획에 그대로 드러난다. 각 실행에서 실제 확인한 조건이 해당 arm과 같아야 하며, 다른 모델/환경이나 실효 설정 미관측을 같은 조건의 반복으로 합치지 않는다. 부정 사례의 기대 FAIL도 그대로 비교한다. 새 평가기의 자기 PASS를 전체 기대 PASS로 해석하지 않는다.
+각 arm은 모델/effort/fresh session, adapter/version, workflow/version, policy/skill/template version, 환경 식별을 고정한다. arm 간 의도한 변경은 계획에 그대로 드러난다. 각 실행에서 실제 확인한 조건이 해당 arm과 같아야 하며, 다른 모델/환경이나 실효 설정 미관측을 같은 조건의 반복으로 합치지 않는다. 기대값은 확정 가능한 PASS/FAIL이며 부정 사례의 기대 FAIL도 그대로 비교한다. 관측 ERROR/INCONCLUSIVE는 불일치 횟수로 세지 않고 비교 상태로 전파해 허용 오차에 흡수되지 않게 한다. Case 원장에 판정 불능 기대값을 기록할 수는 있지만 그 상태로 ReplaySpec을 만들 수 없다. 오류 코드 같은 시험 대상 출력과 평가 자체의 완료 상태를 혼동하지 않는다. 새 평가기의 자기 PASS를 전체 기대 PASS로 해석하지 않는다.
 
 관측은 Case/arm/iteration과 고유 execution ID로 한 번만 계산한다. 누락 반복·누락 coverage·실효 조건 미관측·증거 유실은 INCONCLUSIVE, 중복/미선택 실행·예상 밖 criterion은 ERROR다. 증거 검증 결과는 실제 hash/size 확인을 수행한 수집자가 전달해야 한다. **현재 순수 함수 자체는 execution ID·모델 진술·결과 내용의 진위를 증명하지 않는다.** 공개 worker 제출에서 임의 observation/verified boolean을 받아 통과시키는 API는 없다. 기존 실행 입력·결과·예산 기록에 결합하는 trusted collector가 후속 연결 조건이다.
 
 품질 `quality`와 비용 `budget_status`(within/exceeded/unknown)를 분리한다. 모든 반복의 호출·모델 실행시간 합을 계산하며 정수 overflow로 한도를 우회하지 않는다. 미관측 금액은 0이 아니고 서로 다른 통화를 합산하지 않는다. 금액 한도를 명시했는데 비용을 모르면 unknown이다. 금액 한도가 없으면 유한 호출/시간 기준을 적용하고 금액 미관측은 그대로 표시한다. 허용된 비용 증가로 품질이 좋아지는 결과를 자동 기각하지 않으며, 비교 PASS만으로 발행하지 않는다.
 
-이 단위는 비교 계획/계산이며 실제 Replay 실행을 제공하지 않는다. `prepare-replay`는 계속 unsupported다. 기존 CLI의 sandbox 요청만으로 모든 provider의 도구·MCP·외부 효과가 차단됐다고 간주하지 않는다. 후속 연결은 검증된 외부 효과 대체 capability, 기존 커널을 통한 실행·상위 예산 귀속·취소/정리와 수집자를 제공해야 한다. 일반 개발 workflow에 새 격리 의무를 추가하지 않는다.
+이 단위는 비교 계획/계산이며 실제 Replay 실행을 제공하지 않는다. `prepare-replay`는 계속 unsupported다. 기존 CLI의 sandbox 요청만으로 모든 provider의 도구·MCP·외부 효과가 차단됐다고 간주하지 않는다. 후속 연결은 검증된 외부 효과 대체 capability, 기존 커널과 I02 상위 예산을 통한 실행·취소/정리와 수집자를 제공해야 한다. 일반 개발 workflow에 새 격리 의무를 추가하지 않는다.
 
 ## 8. 구현 Slice·인수
 

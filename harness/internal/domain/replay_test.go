@@ -29,6 +29,29 @@ func TestReplayComparisonPreservesExpectationsAndPerCaseRegression(t *testing.T)
 	}
 }
 
+func TestReplayCannotAbsorbIndeterminateVerdictsIntoTolerance(t *testing.T) {
+	for _, arm := range []string{"baseline", "candidate"} {
+		for _, verdict := range []domain.Verdict{domain.Error, domain.Inconclusive} {
+			t.Run(arm+"/"+string(verdict), func(t *testing.T) {
+				spec, observations, verified := replayFixture()
+				spec.Cases[0].MinimumMatches = 2
+				index := 0
+				if arm == "candidate" {
+					index = 1
+				}
+				observations[index].Results[0].Verdict = verdict
+				if result := domain.CompareReplay(spec, observations, verified); result.Quality != verdict {
+					t.Fatal("indeterminate evaluation absorbed", result)
+				}
+				spec.Cases[0].Expected[0].Verdict = verdict
+				if spec.Validate() == nil {
+					t.Fatal("indeterminate expected value makes failure look complete")
+				}
+			})
+		}
+	}
+}
+
 func TestReplayCannotPoolUnknownConditionsOrIncompleteEvidence(t *testing.T) {
 	for _, mode := range []string{"missing iteration", "unknown conditions", "changed model", "missing criterion", "lost evidence", "unknown elapsed"} {
 		t.Run(mode, func(t *testing.T) {

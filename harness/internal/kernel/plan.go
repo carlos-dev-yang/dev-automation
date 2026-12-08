@@ -88,10 +88,6 @@ func (s *Service) SetPlan(ctx context.Context, id domain.RunID, actor string, ex
 	return result, err
 }
 func (s *Service) Cancel(ctx context.Context, id domain.RunID, actor string) error {
-	effectID, err := newID()
-	if err != nil {
-		return err
-	}
 	return s.store.Transact(ctx, func(tx ports.StateTx) error {
 		r, err := tx.ReadRun(ctx, id)
 		if err != nil {
@@ -100,20 +96,57 @@ func (s *Service) Cancel(ctx context.Context, id domain.RunID, actor string) err
 		if r.Request.Actor != actor {
 			return domain.ErrUnauthorized
 		}
-		if r.CancelRequested || r.Status.Terminal() {
-			return nil
-		}
-		if err := domain.CheckRunTransition(r.Status, domain.RunStopping, domain.TransitionFacts{}); err != nil {
+		children, err := tx.BudgetChildren(ctx, id)
+		if err != nil {
 			return err
 		}
-		r.Status = domain.RunStopping
-		r.CancelRequested = true
-		if err := tx.CASRun(ctx, r, r.Version); err != nil {
+		if len(children) > 1000 {
+			return domain.ErrConflict
+		}
+		if err := s.cancelInTransaction(ctx, tx, r); err != nil {
 			return err
 		}
-		if err := tx.RevokeRunTokens(ctx, id); err != nil {
-			return err
+		cancelledChild := false
+		for _, childID := range children {
+			child, err := tx.ReadRun(ctx, childID)
+			if err != nil {
+				return err
+			}
+			if child.Request.Actor != actor || child.ParentRunID != id {
+				return domain.ErrConflict
+			}
+			cancelledChild = cancelledChild || (!child.Status.Terminal() && !child.CancelRequested)
+			if err := s.cancelInTransaction(ctx, tx, child); err != nil {
+				return err
+			}
 		}
-		return tx.InsertEffect(ctx, domain.Effect{ID: domain.EffectID(effectID), RunID: id, Kind: "stop_run", Key: "stop_run:" + string(id), State: "pending", Payload: "{}", CreatedAt: s.now().UTC().UnixMilli()})
+		if r.Status.Terminal() && cancelledChild {
+			if err := tx.CASRun(ctx, r, r.Version); err != nil {
+				return err
+			}
+			return tx.AppendEvent(ctx, domain.Event{RunID: r.ID, Kind: "budget.children_cancelled", EntityID: string(r.ID), Payload: actor, CreatedAt: s.now().UTC().UnixMilli()})
+		}
+		return nil
 	})
+}
+
+func (s *Service) cancelInTransaction(ctx context.Context, tx ports.StateTx, r domain.Run) error {
+	if r.CancelRequested || r.Status.Terminal() {
+		return nil
+	}
+	if err := domain.CheckRunTransition(r.Status, domain.RunStopping, domain.TransitionFacts{}); err != nil {
+		return err
+	}
+	r.Status, r.CancelRequested = domain.RunStopping, true
+	if err := tx.CASRun(ctx, r, r.Version); err != nil {
+		return err
+	}
+	if err := tx.RevokeRunTokens(ctx, r.ID); err != nil {
+		return err
+	}
+	id, err := newID()
+	if err != nil {
+		return err
+	}
+	return tx.InsertEffect(ctx, domain.Effect{ID: domain.EffectID(id), RunID: r.ID, Kind: "stop_run", Key: "stop_run:" + string(r.ID), State: "pending", Payload: "{}", CreatedAt: s.now().UTC().UnixMilli()})
 }

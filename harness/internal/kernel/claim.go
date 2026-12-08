@@ -114,14 +114,7 @@ func reserveExecution(ctx context.Context, tx ports.StateTx, r domain.Run, step 
 			return 0, domain.ErrConflict
 		}
 	}
-	budget, err := tx.ReadBudget(ctx, r.ID)
-	if err != nil {
-		return 0, err
-	}
-	if err := budget.Reserve(1, false); err != nil {
-		return 0, err
-	}
-	if err := tx.WriteBudget(ctx, r.ID, budget); err != nil {
+	if err := reserveCalls(ctx, tx, r.ID, 1, false); err != nil {
 		return 0, err
 	}
 	if step.Spec.WorkspaceID == "" {

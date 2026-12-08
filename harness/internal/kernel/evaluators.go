@@ -42,14 +42,7 @@ func (s *Service) AllocateEvaluators(ctx context.Context, batchID string) ([]dom
 				return domain.ErrConflict
 			}
 		}
-		budget, err := tx.ReadBudget(ctx, b.RunID)
-		if err != nil {
-			return err
-		}
-		if err := budget.Reserve(int64(len(b.Roles)), true); err != nil {
-			return err
-		}
-		if err := tx.WriteBudget(ctx, b.RunID, budget); err != nil {
+		if err := reserveCalls(ctx, tx, b.RunID, int64(len(b.Roles)), true); err != nil {
 			return err
 		}
 		timed, err := reserveModelTime(ctx, tx, b.RunID, true, inputs...)

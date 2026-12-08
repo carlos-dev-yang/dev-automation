@@ -267,21 +267,7 @@ func (s *Service) RecordCollected(ctx context.Context, id domain.AttemptID, resu
 				return err
 			}
 		}
-		b, err := tx.ReadBudget(ctx, x.run.ID)
-		if err != nil {
-			return err
-		}
-		usage := domain.KnownInt64{}
-		switch x.attempt.StartOutcome {
-		case "started":
-			usage = domain.KnownInt64{Known: true, Value: 1}
-		case "not_started":
-			usage = domain.KnownInt64{Known: true, Value: 0}
-		}
-		if err := b.Settle(1, usage); err != nil {
-			return err
-		}
-		if err := tx.WriteBudget(ctx, x.run.ID, b); err != nil {
+		if err := settleCalls(ctx, tx, x.attempt); err != nil {
 			return err
 		}
 		if err := settleModelTime(ctx, tx, x.attempt); err != nil {

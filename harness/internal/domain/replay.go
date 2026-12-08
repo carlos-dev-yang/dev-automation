@@ -42,7 +42,7 @@ func (c ReplayCaseSpec) Valid() bool {
 	}
 	seen := map[string]bool{}
 	for _, e := range c.Expected {
-		if !validEvolutionText(e.ID, 256) || !validEvolutionText(e.Description, 4096) || !e.Verdict.Valid() || seen[e.ID] {
+		if !validEvolutionText(e.ID, 256) || !validEvolutionText(e.Description, 4096) || (e.Verdict != Pass && e.Verdict != Fail) || seen[e.ID] {
 			return false
 		}
 		seen[e.ID] = true

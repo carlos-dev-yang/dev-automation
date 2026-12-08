@@ -33,8 +33,11 @@ func (s *Service) GrantRunBudget(ctx context.Context, id domain.RunID, actor str
 		if !errors.Is(err, domain.ErrNotFound) {
 			return err
 		}
-		if r.Version != c.ExpectedVersion || r.CancelRequested || (r.Status != domain.RunActive && r.Status != domain.RunWaiting) {
+		if r.Version != c.ExpectedVersion || r.CancelRequested {
 			return domain.ErrConflict
+		}
+		if err := budgetGrantable(ctx, tx, r); err != nil {
+			return err
 		}
 		calls, err := tx.ReadBudget(ctx, id)
 		if err != nil {
@@ -75,4 +78,27 @@ func (s *Service) GrantRunBudget(ctx context.Context, id domain.RunID, actor str
 		return domain.BudgetGrantRecord{}, err
 	}
 	return result, nil
+}
+
+func budgetGrantable(ctx context.Context, tx ports.StateTx, r domain.Run) error {
+	if r.Status == domain.RunActive || r.Status == domain.RunWaiting {
+		return nil
+	}
+	if r.ParentRunID != "" || (r.Status != domain.RunDone && r.Status != domain.RunFailed) {
+		return domain.ErrConflict
+	}
+	ids, err := tx.BudgetChildren(ctx, r.ID)
+	if err != nil {
+		return err
+	}
+	for _, id := range ids {
+		child, err := tx.ReadRun(ctx, id)
+		if err != nil {
+			return err
+		}
+		if !child.Status.Terminal() && !child.CancelRequested {
+			return nil
+		}
+	}
+	return domain.ErrConflict
 }

@@ -6,17 +6,20 @@ import (
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/domain"
 )
 
-const runColumns = `r.id,r.status,r.version,r.plan_revision,r.wait_reason,r.cancel_requested,r.created_at,i.input_hash,i.request_json,r.trust_sources_json`
+const runColumns = `r.id,r.status,r.version,r.plan_revision,r.wait_reason,r.cancel_requested,r.created_at,i.input_hash,i.request_json,r.trust_sources_json,coalesce(r.parent_run_id,'')`
 const runJoin = ` FROM runs r JOIN intakes i ON i.run_id=r.id`
 
 func scanRun(row *sql.Row) (domain.Run, error) {
 	var r domain.Run
 	var raw, sources string
-	if err := row.Scan(&r.ID, &r.Status, &r.Version, &r.PlanRevision, &r.WaitReason, &r.CancelRequested, &r.CreatedAt, &r.InputHash, &raw, &sources); err != nil {
+	if err := row.Scan(&r.ID, &r.Status, &r.Version, &r.PlanRevision, &r.WaitReason, &r.CancelRequested, &r.CreatedAt, &r.InputHash, &raw, &sources, &r.ParentRunID); err != nil {
 		return r, mapError(err)
 	}
 	if err := domain.DecodeStrict([]byte(raw), &r.Request); err != nil {
 		return r, err
+	}
+	if !parentMatchesIntake(r) {
+		return domain.Run{}, domain.ErrConflict
 	}
 	if err := domain.DecodeStrict([]byte(sources), &r.TrustSources); err != nil {
 		return r, err
@@ -33,6 +36,9 @@ func (t *transaction) FindIntake(ctx context.Context, scope, key string) (domain
 	return scanRun(t.tx.QueryRowContext(ctx, "SELECT "+runColumns+runJoin+" WHERE i.scope=? AND i.external_key=?", scope, key))
 }
 func (t *transaction) InsertRun(ctx context.Context, r domain.Run) error {
+	if !parentMatchesIntake(r) {
+		return domain.ErrConflict
+	}
 	raw, err := domain.EncodeStrict(r.Request)
 	if err != nil {
 		return err
@@ -41,12 +47,19 @@ func (t *transaction) InsertRun(ctx context.Context, r domain.Run) error {
 	if err != nil {
 		return err
 	}
-	_, err = t.tx.ExecContext(ctx, `INSERT INTO runs(id,status,version,plan_revision,wait_reason,cancel_requested,created_at,trust_sources_json) VALUES(?,?,?,?,?,?,?,?)`, r.ID, r.Status, r.Version, r.PlanRevision, r.WaitReason, r.CancelRequested, r.CreatedAt, string(sources))
+	_, err = t.tx.ExecContext(ctx, `INSERT INTO runs(id,status,version,plan_revision,wait_reason,cancel_requested,created_at,trust_sources_json,parent_run_id) VALUES(?,?,?,?,?,?,?,?,NULLIF(?,''))`, r.ID, r.Status, r.Version, r.PlanRevision, r.WaitReason, r.CancelRequested, r.CreatedAt, string(sources), r.ParentRunID)
 	if err != nil {
 		return mapError(err)
 	}
 	_, err = t.tx.ExecContext(ctx, `INSERT INTO intakes(run_id,scope,external_key,input_hash,request_json) VALUES(?,?,?,?,?)`, r.ID, r.Request.Scope(), r.Request.ExternalKey, r.InputHash, string(raw))
 	return mapError(err)
+}
+
+func parentMatchesIntake(r domain.Run) bool {
+	if r.Request.BudgetParent == nil {
+		return r.ParentRunID == ""
+	}
+	return r.Request.BudgetParent.Valid() && r.ParentRunID == r.Request.BudgetParent.RunID
 }
 func (t *transaction) CASRun(ctx context.Context, r domain.Run, expected int64) error {
 	result, err := t.tx.ExecContext(ctx, `UPDATE runs SET status=?,version=version+1,plan_revision=?,wait_reason=?,cancel_requested=? WHERE id=? AND version=?`, r.Status, r.PlanRevision, r.WaitReason, r.CancelRequested, r.ID, expected)
