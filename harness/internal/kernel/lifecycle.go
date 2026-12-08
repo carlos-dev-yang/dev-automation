@@ -178,6 +178,7 @@ func blockWorkspace(ctx context.Context, tx ports.StateTx, a domain.Attempt) err
 	return tx.SetWorkspaceReservation(ctx, a.WorkspaceID, a.RunID, a.Generation, "blocked")
 }
 func (s *Service) waitExecution(ctx context.Context, tx ports.StateTx, x executionState, reason string) error {
+	changed := x.run.Status != domain.RunWaiting || x.run.WaitReason != reason
 	if x.run.Status != domain.RunWaiting {
 		if err := domain.CheckRunTransition(x.run.Status, domain.RunWaiting, domain.TransitionFacts{WaitReason: reason}); err != nil {
 			return err
@@ -194,7 +195,13 @@ func (s *Service) waitExecution(ctx context.Context, tx ports.StateTx, x executi
 		}
 	}
 	x.step.Status = domain.StepBlocked
-	return tx.CASStep(ctx, x.step, x.step.Version)
+	if err := tx.CASStep(ctx, x.step, x.step.Version); err != nil {
+		return err
+	}
+	if !changed {
+		return nil
+	}
+	return tx.AppendEvent(ctx, domain.Event{RunID: x.run.ID, Kind: "run.waiting", EntityID: string(x.attempt.ID), Payload: reason, CreatedAt: s.now().UTC().UnixMilli()})
 }
 func (s *Service) RecordStopped(ctx context.Context, id domain.AttemptID) error {
 	return s.store.Transact(ctx, func(tx ports.StateTx) error {
@@ -273,7 +280,10 @@ func (s *Service) RecordCollected(ctx context.Context, id domain.AttemptID, resu
 		if err := settleModelTime(ctx, tx, x.attempt); err != nil {
 			return err
 		}
-		return s.advanceCollected(ctx, tx, x, result.ObservedSubmission)
+		if err := s.advanceCollected(ctx, tx, x, result.ObservedSubmission); err != nil {
+			return err
+		}
+		return tx.AppendEvent(ctx, domain.Event{RunID: x.run.ID, Kind: "attempt.collected", EntityID: string(x.attempt.ID), Payload: "{}", CreatedAt: s.now().UTC().UnixMilli()})
 	})
 }
 func (s *Service) implicitSubmission(ctx context.Context, tx ports.StateTx, x executionState) error {
@@ -346,7 +356,7 @@ func (s *Service) advanceCollected(ctx context.Context, tx ports.StateTx, x exec
 	if x.attempt.BatchID != "" {
 		return nil
 	}
-	if err := recordObservedSubmission(ctx, tx, x, observed); err != nil {
+	if err := s.recordObservedSubmission(ctx, tx, x, observed); err != nil {
 		return err
 	}
 	receipt, err := tx.SubmissionForAttempt(ctx, x.attempt.ID)

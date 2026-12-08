@@ -10,7 +10,7 @@ import (
 // recordObservedSubmission runs in the collection transaction. An earlier
 // authenticated submission receipt is authoritative; a final CLI report cannot
 // replace it. This trusted collector path never grants a model user authority.
-func recordObservedSubmission(ctx context.Context, tx ports.StateTx, x executionState, observed *domain.Submission) error {
+func (s *Service) recordObservedSubmission(ctx context.Context, tx ports.StateTx, x executionState, observed *domain.Submission) error {
 	if observed == nil || x.attempt.BatchID != "" {
 		return nil
 	}
@@ -27,7 +27,7 @@ func recordObservedSubmission(ctx context.Context, tx ports.StateTx, x execution
 		return err
 	}
 	if observed.Kind == "needs_decision" {
-		return tx.InsertDecision(ctx, domain.Decision{ID: "decision:" + string(x.attempt.ID), RunID: x.run.ID, StepID: x.step.ID, AttemptID: x.attempt.ID, PlanRevision: x.run.PlanRevision, Details: *observed.Decision, ProgressRef: observed.ProgressRef, Status: "open"})
+		return s.insertDecision(ctx, tx, domain.Decision{ID: "decision:" + string(x.attempt.ID), RunID: x.run.ID, StepID: x.step.ID, AttemptID: x.attempt.ID, PlanRevision: x.run.PlanRevision, Details: *observed.Decision, ProgressRef: observed.ProgressRef, Status: "open"})
 	}
 	return nil
 }

@@ -48,7 +48,7 @@ func (s *Service) WaitForVerificationDecision(ctx context.Context, stepID domain
 			return err
 		}
 		decision := domain.Decision{VerificationBatchID: b.ID, ID: id, RunID: x.run.ID, StepID: step.ID, AttemptID: x.attempt.ID, PlanRevision: x.run.PlanRevision, Status: "open", ProgressRef: "batch:" + b.ID, Details: domain.DecisionDetails{Question: "검증을 통과하지 못했습니다. 기존 승인 범위 안에서 추가 교정할 범위를 지정해 주세요. 중단하려면 Run 취소를 사용하세요.", Options: []string{}, Impact: "기존 결과와 검증 증거를 보존합니다. 답변은 잔여 예산 내 새 작업을 허용하며 실패한 결과의 수락을 허용하지 않습니다."}}
-		if err := tx.InsertDecision(ctx, decision); err != nil {
+		if err := s.insertDecision(ctx, tx, decision); err != nil {
 			return err
 		}
 		if err := blockWorkspace(ctx, tx, x.attempt); err != nil {

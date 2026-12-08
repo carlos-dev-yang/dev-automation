@@ -63,7 +63,7 @@ func (s *Service) SubmitAttempt(ctx context.Context, c domain.SubmitCommand) (do
 			return err
 		}
 		if c.Submission.Kind == "needs_decision" {
-			if err := tx.InsertDecision(ctx, domain.Decision{ID: did, RunID: x.run.ID, StepID: x.step.ID, AttemptID: x.attempt.ID, PlanRevision: x.run.PlanRevision, Details: *c.Submission.Decision, ProgressRef: c.Submission.ProgressRef, Status: "open"}); err != nil {
+			if err := s.insertDecision(ctx, tx, domain.Decision{ID: did, RunID: x.run.ID, StepID: x.step.ID, AttemptID: x.attempt.ID, PlanRevision: x.run.PlanRevision, Details: *c.Submission.Decision, ProgressRef: c.Submission.ProgressRef, Status: "open"}); err != nil {
 				return err
 			}
 		}
@@ -138,6 +138,9 @@ func (s *Service) answerDecision(ctx context.Context, tx ports.StateTx, id, acto
 		return domain.ErrConflict
 	}
 	if err := tx.AnswerDecision(ctx, id, answer); err != nil {
+		return err
+	}
+	if err := tx.AppendEvent(ctx, domain.Event{RunID: d.RunID, Kind: "decision.answered", EntityID: d.ID, Payload: "{}", CreatedAt: s.now().UTC().UnixMilli()}); err != nil {
 		return err
 	}
 	if x.run.Status != domain.RunWaiting || x.run.WaitReason != "decision" {

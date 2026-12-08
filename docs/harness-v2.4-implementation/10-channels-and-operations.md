@@ -117,3 +117,20 @@ receipt의 `result_status/result_version`은 **명령을 접수한 당시 상태
 연결 종료/최대 수명/구독 중단은 해당 read handler만 종료한다. Run done에서도 후처리 event가 뒤따를 수 있으므로 작업 완료만으로 이력을 잘라내지 않는다. 데몬 drain은 신규 HTTP 입구를 닫은 후 `CloseEventStreams`로 구독만 취소하고 기존 HTTP join·저장소 소유권 반환 절차를 사용한다. 실행 명령/worker의 취소 의미를 변경하지 않는다. 느린 소켓은 write deadline으로 제한하며 더 짧은 데몬 shutdown deadline이 끝나면 기존 강제 연결 종료/미회수 소유권 보호가 적용된다.
 
 실제 SQL의 page 경계·Run 간 sequence 공백·payload 비노출·권한·무변경과 실제 HTTP의 reconnect/new event/구독 종료, 실제 daemon의 열린 구독 drain을 검증했다. SSE는 알림 전달 receipt나 Telegram 발송 성공을 대신하지 않는다. provider delivery·rejected inbox·offset·실서비스 E2E는 후속이다. 형식과 deadline 의미는 [SSE 형식](https://developer.mozilla.org/en-US/docs/Web/API/Server-sent_events/Using_server-sent_events#event_stream_format), [Go ResponseController](https://pkg.go.dev/net/http#ResponseController.SetWriteDeadline)에 따른다.
+
+
+## 11. 실제 전이와 알림 이벤트의 일치
+
+이벤트 transport만으로 중요한 전이가 모두 관측되는 것은 아니다. 기존 질문·회수·일반 취소 경로에 이벤트가 누락돼 있었으므로 상태 변경과 같은 tx에 아래 포인터를 기록한다. 채널만의 상태/질문 생성 경로는 추가하지 않는다.
+
+| event | 확정하는 사실 | 확정하지 않는 것 |
+|---|---|---|
+| `decision.opened` | 해당 Decision ID의 질문이 저장됨 | 프로세스 회수 완료·새 Attempt 발급 가능 |
+| `run.waiting` | 실행의 대기 사유/상태가 바뀜 | 모든 종류의 대기 이벤트를 이 이름으로 통일함 |
+| `attempt.collected` | Attempt 회수·비용 정산·그에 따른 기존 전이를 저장함 | 결과 검증 통과·Run 완료 |
+| `decision.answered` | 사용자 답변이 해당 Decision에 저장됨 | Stop/Collect를 건너뛴 즉시 실행 |
+| `run.cancel_requested` | stopping·token 폐기·stop intent를 저장함 | 모든 프로세스 종료·후처리 완료 |
+
+질문 생성 helper는 managed 제출, 실제 회수 보고서, 제출 마무리 한도 초과, 검증 실패 질문에 공통 적용한다. worker 원문 질문/답변을 이벤트 payload로 복제하지 않는다. gate/recovery·예산·승인 등은 이미 가진 전용 이벤트를 유지한다. 같은 상태/사유의 회수 재시도에는 `run.waiting`을 다시 쌓지 않으며, 동일 제출/회수/답변/취소 replay에도 각 전이 이벤트가 중복되지 않는다.
+
+이벤트 저장 실패는 질문·답변·회수/정산·취소 효과까지 rollback한다. 외부 전달 실패는 이후 delivery 원장에 남기며 이미 확정된 Run 전이를 되돌리지 않는다. `decision.opened`/`decision.answered` 소비자는 현재 Run version/status와 해당 Decision을 다시 읽어 대상/행동을 안내한다. 답변을 먼저 받고 아직 회수 중이면 그대로 보여 주며, 최종 작업 결과와 후처리 완료는 각각 기존 terminal/finalization을 확인한다. 과거 Run에 없는 이벤트를 현재 시각으로 소급 조작하지 않는다.

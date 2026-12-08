@@ -155,5 +155,8 @@ func (s *Service) cancelInTransaction(ctx context.Context, tx ports.StateTx, r d
 	if err != nil {
 		return err
 	}
-	return tx.InsertEffect(ctx, domain.Effect{ID: domain.EffectID(id), RunID: r.ID, Kind: "stop_run", Key: "stop_run:" + string(r.ID), State: "pending", Payload: "{}", CreatedAt: s.now().UTC().UnixMilli()})
+	if err := tx.InsertEffect(ctx, domain.Effect{ID: domain.EffectID(id), RunID: r.ID, Kind: "stop_run", Key: "stop_run:" + string(r.ID), State: "pending", Payload: "{}", CreatedAt: s.now().UTC().UnixMilli()}); err != nil {
+		return err
+	}
+	return tx.AppendEvent(ctx, domain.Event{RunID: r.ID, Kind: "run.cancel_requested", EntityID: string(r.ID), Payload: "{}", CreatedAt: s.now().UTC().UnixMilli()})
 }

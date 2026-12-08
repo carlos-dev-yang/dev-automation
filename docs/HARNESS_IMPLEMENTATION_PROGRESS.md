@@ -1462,3 +1462,11 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - stream 수명 API 부재 Red 후 인증된 GET SSE를 연결했다. 실제 HTTP에서 최초 연결·연결 종료·Last-Event-ID 우선 재연결·이후 DB event 수신·JSON 개행 escape·owner/worker/cursor 오류와 JSON 공통 page를 검증했다. page/1초 polling/15초 heartbeat/5분 수명/5초 write cap이며 별도 큐·무한 버퍼·실행/모델 호출은 없다.
 - 실제 daemon의 열린 구독이 shutdown deadline을 소진하는 Red를 재현했다. 먼저 역사 fixture의 누락 plan_revision을 바로잡았고, 이후 발생한 실제 종료 문제는 stopEventStreams를 신규 HTTP 차단 뒤 호출해 교정했다. 기존 command/worker lifetime을 바꾸지 않으며 HTTP join과 singleton/DB 소유권 반환을 유지한다. 해당 시나리오와 기존 종료/미회수 HTTP 보호 race 4.2초 통과.
 - API 분기 증가를 lint가 차단해 events 제어 helper와 기존 remote payload 검증을 분리했다. 기준을 완화하지 않았다. 이벤트/공개 control 영향 race integration 4.2초/protocol 1.4초, lint 0 issues, diff check 통과. I10에 실제 cursor·metadata·transport/daemon 수명·delivery와의 경계를 반영했다. 다음은 정상 hook·고정 범위 독립 리뷰와 채널 delivery 원장이다. 전체 검증은 c042ffd phase 근거를 유지하며 이 작은 단위에서 반복하지 않았다.
+
+
+### P5-D: 질문·회수·취소 전이의 이벤트 공백 교정
+
+- `52e9d48` 이벤트 구독 hook exit 0(app 192.7초/integration 63.7초). de4ece9..52e9d48 고정 범위를 별도 읽기 전용 채팅에 전달했다. 이벤트 transport 이후 실제 알림을 연결하기 전, 질문 저장/실제 대기·회수/일반 취소 전이에 포인터가 빠진 것을 발견했다.
+- managed 질문 제출과 회수 보고서 경로의 두 핵심 시나리오를 먼저 작성해 decision.opened 누락 Red, 답변/취소 이벤트 저장 실패가 전이를 막지 못하는 Red를 확인했다. 네 질문 생성 경로를 공통 insertDecision+event로 연결하고 run.waiting/attempt.collected/decision.answered/run.cancel_requested를 기존 tx에 추가했다. 상태 전이·예산·실행권 의미는 바꾸지 않았다.
+- 실제 SQL에서 질문/회수/답변/취소 replay에 전이별 event 한 개와 같은 Run·Attempt 하나를 확인했다. 질문 event 실패 뒤 재접수, 회수 event 실패 뒤 Attempt/정산 rollback, 답변·취소 event 실패 뒤 Run/Decision/stop effect rollback을 검증했다. 질문 접수는 회수 완료를 뜻하지 않고 early answer도 기존 Stop/Collect를 우회하지 않는다. 동일 대기 사유의 재시도는 대기 event를 반복하지 않는다.
+- 영향 질문/채널/마무리/검증 실패 race 7.0초, 추가 저장 실패 scenario race 2.5초·lint 0 issues·diff check 통과. I10 §11에 포인터의 의미와 아직 확정되지 않은 상태를 구분했다. 다음은 정상 hook/독립 리뷰, delivery 원장/운영 transport다. 과거 event를 소급 생성하거나 발송 성공을 가정하지 않는다.
