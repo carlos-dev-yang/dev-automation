@@ -37,7 +37,7 @@ func (p recoveryPlannerFixture) CompileRecovery(_ context.Context, _ domain.Run,
 	return plan, nil
 }
 
-func failedDevelopmentGate(t *testing.T) (*sqlite.Store, *kernel.Service, domain.Run, *evidencefs.Store, domain.DevelopmentRecoverySource) {
+func failedDevelopmentGate(t *testing.T, at ...string) (*sqlite.Store, *kernel.Service, domain.Run, *evidencefs.Store, domain.DevelopmentRecoverySource) {
 	t.Helper()
 	ctx := context.Background()
 	state, initial, run, fs, gate := acceptedDevelopmentPlanning(t, "recovery")
@@ -67,7 +67,11 @@ func failedDevelopmentGate(t *testing.T) (*sqlite.Store, *kernel.Service, domain
 	if err := svc.CaptureCandidate(ctx, producer.ID, domain.CandidateObservation{Target: target, Manifest: ref, Report: ref, OwnershipKnown: true}); err != nil {
 		t.Fatal(err)
 	}
-	for stage := 0; stage < 2; stage++ {
+	stages := 2
+	if len(at) > 0 && at[0] == "work" {
+		stages = 1
+	}
+	for stage := 0; stage < stages; stage++ {
 		if stage == 1 {
 			if err := svc.AdvancePlan(ctx, run.ID); err != nil {
 				t.Fatal(err)
@@ -86,7 +90,7 @@ func failedDevelopmentGate(t *testing.T) (*sqlite.Store, *kernel.Service, domain
 			t.Fatal(err)
 		}
 		verdict := domain.Pass
-		if stage == 1 {
+		if stage == stages-1 {
 			verdict = domain.Fail
 		}
 		if err := svc.RecordCheck(ctx, batch.ID, domain.CheckResult{ID: check.ID, Target: target, DefinitionHash: check.DefinitionHash, Verdict: verdict, Output: ref}); err != nil {
@@ -115,7 +119,7 @@ func failedDevelopmentGate(t *testing.T) (*sqlite.Store, *kernel.Service, domain
 	}); err != nil {
 		t.Fatal(err)
 	}
-	source := domain.DevelopmentRecoverySource{ParentSnapshot: parent.Plan.Snapshot, ParentRevision: run.PlanRevision, Sequence: 1, OriginStep: "final", ExecutedThrough: "final", Failure: *view.GateFailure}
+	source := domain.DevelopmentRecoverySource{ParentSnapshot: parent.Plan.Snapshot, ParentRevision: run.PlanRevision, Sequence: 1, OriginStep: view.GateFailure.StepName, ExecutedThrough: view.GateFailure.StepName, Failure: *view.GateFailure}
 	return state, svc, run, fs, source
 }
 
@@ -299,4 +303,42 @@ func (o *lockedRecoveryInspection) ObserveTarget(ctx context.Context, r domain.R
 	o.Lock()
 	defer o.Unlock()
 	return o.targetInspection.ObserveTarget(ctx, r, repo)
+}
+
+func TestCommittedSliceFailureUsesBoundedRecoveryWithoutWorkerDecisionReplay(t *testing.T) {
+	ctx := context.Background()
+	state, _, run, fs, source := failedDevelopmentGate(t, "work")
+	if source.Failure.StepName != "slice:a" || source.OriginStep != "slice:a" {
+		t.Fatal("failed Slice scope lost", source)
+	}
+	view, err := testService(state, kernel.WithEvidence(fs)).InspectRun(ctx, run.ID, "owner")
+	if err != nil || view.Decision != nil || view.GateFailure == nil {
+		t.Fatal("invented manual worker resume for bounded recovery", view, err)
+	}
+	old, err := state.ReadCandidate(ctx, source.Failure.StepID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := state.Transact(ctx, func(tx ports.StateTx) error {
+		step, err := tx.ReadStep(ctx, source.Failure.StepID)
+		if err == nil && step.CurrentAttemptID != old.AttemptID {
+			t.Fatal("lost original Slice producer", step)
+		}
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	svc := testService(state, kernel.WithEvidence(fs), kernel.WithDevelopmentRecovery(recoveryPlannerFixture{t: t, fs: fs}, &targetInspection{target: old.Target}))
+	next, err := svc.ActivateRecovery(ctx, run.ID, run.Version, source)
+	if err != nil || next.Plan.Steps[0].Name != "recovery:slice:a" || next.Revision != run.PlanRevision+1 {
+		t.Fatal("Slice failure could not activate bounded recovery", next, err)
+	}
+	actual, err := state.ReadCandidate(ctx, source.Failure.StepID)
+	if err != nil || !reflect.DeepEqual(actual, old) {
+		t.Fatal("failed candidate rewritten", actual, err)
+	}
+	attempts, err := state.Attempts(ctx, run.ID)
+	if err != nil || len(attempts) != 4 {
+		t.Fatal("recovery activation fabricated work", attempts, err)
+	}
 }

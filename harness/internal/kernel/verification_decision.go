@@ -7,7 +7,8 @@ import (
 )
 
 // WaitForVerificationDecision is an internal coordinator action. Failed work
-// uses its worker decision; a standalone gate retains a separate failed boundary
+// uses its worker decision except dev-feature execution, which uses bounded
+// revision recovery. A standalone gate retains a separate failed boundary
 // without inventing a worker or granting an automatic retry.
 func (s *Service) WaitForVerificationDecision(ctx context.Context, stepID domain.StepID) error {
 	id, err := newID()
@@ -19,7 +20,11 @@ func (s *Service) WaitForVerificationDecision(ctx context.Context, stepID domain
 		if err != nil {
 			return err
 		}
-		if step.Spec.Kind == domain.StepGate {
+		plan, err := tx.ReadPlan(ctx, step.RunID, step.PlanRevision)
+		if err != nil {
+			return err
+		}
+		if step.Spec.Kind == domain.StepGate || developmentWork(step, plan.Plan) {
 			return s.waitForGateRecovery(ctx, tx, step)
 		}
 		x, err := readExecution(ctx, tx, step.CurrentAttemptID)

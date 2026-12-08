@@ -1,6 +1,7 @@
 package domain
 
-// GateFailure describes the persisted failed boundary, not an approval to retry
+// GateFailure describes a failed verification boundary (standalone gate or
+// committed dev-feature work), not an approval to retry
 // or proof that its evidence remains available. Recovery rechecks those facts.
 type GateFailure struct {
 	RunID         RunID            `json:"run_id"`

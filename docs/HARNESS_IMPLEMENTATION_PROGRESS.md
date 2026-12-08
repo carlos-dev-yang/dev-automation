@@ -983,3 +983,11 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - 기존 후처리 scope가 immutable Recovery 부모 체인과 실제 실패 candidate·원래 경계/출처·sequence·소유 세대를 대조하고 부모 accepted mutable 후보/실패 OID를 합친다. 새 큐/락/GC/AI 호출 없이 기존 independent-bare bundle 복원과 제거 순서를 유지한다. ExpectedTip은 마지막 결과이며 과거 실패로 되돌리지 않는다.
 - 실제 Git/SQLite/evidencefs에서 네 object 필수 복원·worktree 제거·bundle 유지, 부모 기록 유실 시 archive 호출 0·자원 present/원본 보존을 확인했다. 기존 삭제/기록 장애 시나리오까지 영향 race(17.9초)·lint 통과. terminal/복구 원장은 테스트 전제이며 실제 전체 개발 workflow 완료를 주장하지 않는다. 테스트의 최초 제거 확인은 최신 resource version을 읽도록 교정했다.
 - 단계 hook 후 다음은 worker 실패/한도 중단과 자동 development coordinator 연결이다. 방금 통과한 전체 검증은 이 작은 후처리 변경에서 반복하지 않는다.
+
+
+### P3-W: committed 개발 Slice 실패의 동일 복구 경계
+
+- 후처리 `585ddb5` 독립 리뷰: 신규 핵심 계약 위반 없음. 실제 승인→첫 work 검사 FAIL 시 기존 일반 worker Decision만 생성하고 복구 실패 view/activation을 제공하지 않는 Red를 확인했다.
+- dev-feature execution의 mutable work 검증 실패를 독립 gate와 같은 bounded revision 대기에 연결했다. 원래 worker CurrentAttemptID/후보와 실패 batch를 보존하고 producer의 Run/revision/세대/종료·회수를 재확인한다. worker를 gate로 바꾸거나 새로운 worker Decision을 위조하지 않는다. quick/계획 작성의 기존 명시적 재개 경로는 유지한다.
+- 실제 SQLite/evidencefs에서 failed Slice→재구성된 상태 조회→recovery:slice:a 새 revision·기존 candidate/4개 Attempt 불변을 확인했다. compiler/HEAD는 기존 port fixture이며 자동 dispatcher 인수와 구분한다. 관련 recovery/gate integration race(10.3초)·일반 quick 명시 교정 회귀(1.7초)·lint 통과, 단계 hook 수행.
+- 다음: 자동 복구 준비와 사람 결정 대기를 구분해 한도/증거/source 오류에서 무한 재시도하지 않는 coordinator, Gate0 승인/실제 dev-feature daemon 연결. 전체 검증은 직전 phase의 결과를 재사용한다.

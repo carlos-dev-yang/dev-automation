@@ -10,12 +10,15 @@ import (
 
 func readGateFailure(ctx context.Context, tx ports.StateTx, run domain.Run, step domain.Step) (domain.GateFailure, error) {
 	var result domain.GateFailure
-	if step.Spec.Kind != domain.StepGate || step.CurrentAttemptID != "" || step.RunID != run.ID || step.PlanRevision != run.PlanRevision || (step.Status != domain.StepRejected && step.Status != domain.StepErrored) {
+	if step.RunID != run.ID || step.PlanRevision != run.PlanRevision || (step.Status != domain.StepRejected && step.Status != domain.StepErrored) {
 		return result, domain.ErrConflict
 	}
 	plan, err := tx.ReadPlan(ctx, run.ID, run.PlanRevision)
 	if err != nil {
 		return result, err
+	}
+	if !validRecoveryFailureKind(step, plan.Plan) {
+		return result, domain.ErrConflict
 	}
 	if step.Ordinal < 0 || step.Ordinal >= len(plan.Plan.Steps) || !reflect.DeepEqual(step.Spec, plan.Plan.Steps[step.Ordinal]) {
 		return result, domain.ErrConflict
@@ -34,7 +37,7 @@ func readGateFailure(ctx context.Context, tx ports.StateTx, run domain.Run, step
 	if !candidate.Target.Valid() || !candidate.Target.Equal(batch.Target) || candidate.Generation != batch.Generation || candidate.PlanRevision != run.PlanRevision {
 		return result, domain.ErrConflict
 	}
-	if err := evaluatorCandidateSource(ctx, tx, step, candidate); err != nil {
+	if err := recoveryFailureProducer(ctx, tx, step, candidate); err != nil {
 		return result, err
 	}
 	if err := batchQuiescent(ctx, tx, batch); err != nil {
@@ -111,8 +114,12 @@ func (s *Service) pendingGateFailure(ctx context.Context, run domain.Run) (*doma
 		if err != nil {
 			return err
 		}
+		plan, err := tx.ReadPlan(ctx, run.ID, run.PlanRevision)
+		if err != nil {
+			return err
+		}
 		for _, step := range steps {
-			if step.Spec.Kind != domain.StepGate || (step.Status != domain.StepRejected && step.Status != domain.StepErrored) {
+			if !validRecoveryFailureKind(step, plan.Plan) || (step.Status != domain.StepRejected && step.Status != domain.StepErrored) {
 				continue
 			}
 			failure, err := readGateFailure(ctx, tx, current, step)
@@ -125,4 +132,30 @@ func (s *Service) pendingGateFailure(ctx context.Context, run domain.Run) (*doma
 		return nil
 	})
 	return result, err
+}
+
+func developmentWork(step domain.Step, plan domain.Plan) bool {
+	return step.Spec.Kind == domain.StepWork && step.Spec.Mutable && plan.Workflow == "dev-feature" && plan.Phase == "execution"
+}
+func validRecoveryFailureKind(step domain.Step, plan domain.Plan) bool {
+	if step.Spec.Kind == domain.StepGate {
+		return step.CurrentAttemptID == ""
+	}
+	return developmentWork(step, plan) && step.CurrentAttemptID != ""
+}
+func recoveryFailureProducer(ctx context.Context, tx ports.StateTx, step domain.Step, candidate domain.Candidate) error {
+	if step.Spec.Kind == domain.StepWork && candidate.Target.Kind != domain.TargetCommit {
+		return domain.ErrConflict
+	}
+	if err := evaluatorCandidateSource(ctx, tx, step, candidate); err != nil {
+		return err
+	}
+	producer, err := tx.ReadAttempt(ctx, candidate.AttemptID)
+	if err != nil {
+		return err
+	}
+	if producer.RunID != step.RunID || producer.PlanRevision != step.PlanRevision || producer.BatchID != "" || producer.Status != domain.AttemptExited || !producer.CleanupComplete || producer.WorkspaceID != step.Spec.WorkspaceID || producer.Generation != candidate.Generation {
+		return domain.ErrConflict
+	}
+	return nil
 }
