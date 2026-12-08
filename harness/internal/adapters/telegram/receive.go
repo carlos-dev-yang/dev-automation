@@ -3,7 +3,6 @@ package telegram
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"math"
 	"net/http"
 	"strconv"
@@ -15,6 +14,9 @@ import (
 // Receive uses only the supplied durable offset. It neither advances a cursor
 // nor admits work. A higher offset acknowledges earlier updates at the provider.
 func (c *Client) Receive(ctx context.Context, offset int64) ([]domain.ChannelUpdate, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	if offset < 0 || offset == math.MaxInt64 {
 		return nil, domain.ErrInvalidRequest
 	}
@@ -33,8 +35,11 @@ func (c *Client) Receive(ctx context.Context, offset int64) ([]domain.ChannelUpd
 		return nil, err
 	}
 	result := c.call(ctx, "getUpdates", body)
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	if result.failure != "" || result.status != http.StatusOK || result.envelope.OK == nil || !*result.envelope.OK {
-		return nil, errors.New("telegram updates unavailable")
+		return nil, receiveFailure(result)
 	}
 	var raw []json.RawMessage
 	if domain.DecodeStrict(result.envelope.Result, &raw) != nil || raw == nil || len(raw) > 20 {
@@ -51,6 +56,27 @@ func (c *Client) Receive(ctx context.Context, offset int64) ([]domain.ChannelUpd
 		previous = update.Sequence
 	}
 	return updates, nil
+}
+
+func receiveFailure(result httpResult) error {
+	if result.failure != "" {
+		return &domain.ChannelPollFailure{Code: result.failure}
+	}
+	failure := &domain.ChannelPollFailure{Code: "provider_unavailable"}
+	if result.envelope.ErrorCode != result.status {
+		return failure
+	}
+	switch result.status {
+	case http.StatusTooManyRequests:
+		failure.Code, failure.RetryAfterSeconds = "rate_limited", result.envelope.Parameters.RetryAfter
+	case http.StatusUnauthorized, http.StatusForbidden:
+		failure.Code = "authentication_failed"
+	case http.StatusConflict:
+		failure.Code = "poll_conflict"
+	case http.StatusBadRequest:
+		failure.Code = "invalid_request"
+	}
+	return failure
 }
 
 type incomingMessage struct {

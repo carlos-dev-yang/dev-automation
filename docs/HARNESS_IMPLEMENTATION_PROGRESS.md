@@ -1560,3 +1560,12 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - 실제 DB에서 core 접수 성공 직후 transport receipt 저장 실패를 주입하고, 재오픈 뒤 동일 Run/원문을 복구한 다음 전체 batch offset만 전진하는 것을 검증했다. stale 취소는 실제 version으로 판정한 거절, 다음 정확한 취소는 stopping, 잘못된 질문은 대상 없음, 정확한 자유 답변은 같은 Run 활성화와 기존 Attempt 한 개를 유지한다.
 - 대상 거절 사유는 kernel의 현재 owner/project/Run/version/Decision/계획·Attempt로 확인하며 일반 읽기 오류를 영속 거절로 바꾸지 않는다. 알려진 정상 요청에 대한 거절 금지 계약을 유지한다. 동시 Poll 거부/foreign·잘못된 batch의 부분 저장 금지도 확인했다.
 - 집중 race integration 3.3초, 추가 답변 경로 2.0초, lint 0 issues·diff check 통과. I10 §18~19를 실제 driver와 후속 운영 범위로 교정했다. 다음은 정상 hook/독립 리뷰 후 optional daemon 수신 설정·유한 backoff·polling 종료/join, 자동 결과 알림이다.
+
+
+### P5-M: 수신 loop의 유한 재시도·중단·취소
+
+- `915a5ec` 수신 driver hook exit 0(integration 33.0초). 6b78956..915a5ec 독립 리뷰는 전체 batch/offset·기존 사실 우선·공통 접수·부분 실패 복구에 새 핵심 결함 없음으로 종료했다.
+- loop/오류 정책 DTO 부재 Red 후 전체 Poll 성공만 연속 실패를 초기화하고, 일반 실패 1/2초 backoff·3회 중단·성공 뒤 250ms 간격을 구현했다. 인증/외부 consumer 충돌/잘못된 요청은 즉시 중단하며 기존 Run은 취소하지 않는다.
+- 실제 Telegram HTTP에서 401/409/429/500의 안전한 정책만 추출하고, rate limit의 지시가 기본 backoff보다 길면 존중하며 30초 초과는 자동 수신을 멈춘다. description/token/원문 비노출과 caller 취소 보존을 확인했다. write delivery 재시도와는 완전히 별개다.
+- 주입한 대기 함수로 성공 이후만 실패 횟수 초기화·정확한 1/2초·rate limit·유한 호출 수를 관찰하고 실제 timer backoff 중 취소도 확인했다. channels race 1.4초·Telegram race 2.4초·lint 0 issues·diff check 통과. I10 §20에 메모리 네트워크 한도와 영속 Run/receipt 권한을 구분했다.
+- 다음: 정상 hook/독립 리뷰 후 선택적 daemon 수신 설정·수신 상태/재개 시각·종료 join을 연결한다. 반복기는 아직 운영에 자동 활성화하지 않았다.

@@ -244,3 +244,14 @@ RejectUnadmittedChannelUpdate는 caller가 거절 사유를 지정하는 API가 
 일반 I/O·증거/receipt 오류, 변조·미해소 conflict, capability 실패는 전체 Poll 실패다. 이미 일부 Run 접수는 성공했을 수 있으므로 다음 수신은 먼저 기존 사실을 복구하며 새 Run으로 대체하지 않는다. 수신 receipt 저장이 접수보다 늦더라도 공통 외부 메시지 key가 동일 Run을 유지한다. 처리 후 cursor를 재조회하고 **실제로 poll에 썼던 offset과 원래 전체 batch**를 AdvanceChannelCursor에 전달한다. 모든 receipt가 확인되고 CAS가 저장돼야 결과의 cursor를 반환한다. 빈 batch는 새 cursor를 생성하지 않는다.
 
 실제 SQLite/포트 fixture로 접수 성공 직후 receipt 저장 실패→재오픈→같은 Run/원문 복구, 미지원 update와 정상 request의 전체 확인, stale 취소 거절 뒤 정확한 취소의 stopping, 잘못된 질문 거절 뒤 같은 Run 답변/Attempt 비증가, 동시 Poll 비중첩, 잘못된 batch의 부분 저장 금지를 확인했다. Telegram HTTP 경계는 §16의 실제 httptest 근거를 재사용한다. 아직 daemon 반복 수신·실패 backoff·수신 활성화 설정·자동 알림/거절 안내는 연결하지 않았다.
+
+
+## 20. 수신 반복의 유한 오류 처리
+
+ReceptionDriver.Run은 전체 Poll 성공 이후에만 연속 실패 횟수를 초기화한다. 즉시 빈 응답도 최소 250 ms를 기다려 hot loop를 막는다. 일반 일시 오류는 1초·2초 backoff 후 세 번째 연속 실패에서 channel_reception_suspended와 원인 오류를 반환한다. 성공 여부가 불명인 batch의 cursor는 기존 receipt/CAS 계약을 그대로 따른다. 알림 Send를 이 loop로 재시도하지 않는다.
+
+Telegram의 명시 401/403은 authentication_failed, 409는 poll_conflict, 400은 invalid_request로 분류해 즉시 수신을 멈춘다. 임의 webhook 삭제나 다른 consumer 강제 종료는 하지 않는다. 일치하는 429의 retry_after는 ChannelPollFailure에 보존하고, 30초 이하면 기본 backoff보다 짧게 기다리지 않는다. 더 긴 대기 요구는 자동으로 짧게 잘라 재호출하지 않고 수신 중단/운영자 조치로 남긴다. provider description·원문·URL·토큰은 이 오류에 포함하지 않는다. malformed local batch/무권한도 바로 중단하고, 네트워크/일시 응답 실패는 유한한 재시도 대상이다.
+
+취소는 Receive·backoff·성공 간격 모두에서 작동하며 다음 poll을 시작하지 않는다. 정책 테스트는 주입한 대기 함수로 실제 재시도 순서/간격/횟수를 검증하고, 취소 테스트는 실제 timer를 사용했다. Telegram 오류 정책은 실제 httptest의 HTTP/API code와 retry_after로 검증했다. 이 반복기는 아직 daemon에 자동 연결되지 않았다.
+
+이 카운터는 한 receiver 실행 수명의 네트워크 오류 한도다. Run 예산/재작업 횟수와 별개이며 그 값을 초기화하지 않는다. 향후 운영자가 수신을 재시작해도 영속 receipt/cursor/unknown 발신권은 유지해야 한다. 긴 rate limit의 운영 재개 시각·수신 상태 표시와 daemon join/활성화는 다음 조립 단위에서 다룬다.

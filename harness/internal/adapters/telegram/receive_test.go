@@ -1,8 +1,11 @@
 package telegram
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"github.com/carlos-dev-yang/dev-automation/harness/internal/domain"
 	"math"
 	"net/http"
 	"strings"
@@ -34,6 +37,38 @@ func receiveClient(t *testing.T, payload string, inspect func(*http.Request)) *C
 		t.Fatal(err)
 	}
 	return c
+}
+
+func TestTelegramReceivePreservesOnlySafeFailurePolicy(t *testing.T) {
+	for _, tc := range []struct {
+		status int
+		retry  int64
+		code   string
+	}{{429, 12, "rate_limited"}, {409, 0, "poll_conflict"}, {401, 0, "authentication_failed"}, {500, 0, "provider_unavailable"}} {
+		c := telegramFixtureClient(t, func(w http.ResponseWriter, r *http.Request) {
+			if strings.HasSuffix(r.URL.Path, "/getMe") {
+				writeBotIdentity(w)
+				return
+			}
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(tc.status)
+			fmt.Fprintf(w, `{"ok":false,"error_code":%d,"description":"private source must not escape","parameters":{"retry_after":%d}}`, tc.status, tc.retry)
+		})
+		if err := c.Verify(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		updates, err := c.Receive(t.Context(), 0)
+		var policy *domain.ChannelPollFailure
+		if len(updates) != 0 || !errors.As(err, &policy) || policy.Code != tc.code || policy.RetryAfterSeconds != tc.retry || strings.Contains(err.Error(), "private source") || strings.Contains(err.Error(), fixtureToken) {
+			t.Fatal(updates, err)
+		}
+	}
+	c := receiveClient(t, `{"ok":true,"result":[]}`, nil)
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if _, err := c.Receive(ctx, 0); !errors.Is(err, context.Canceled) {
+		t.Fatal("caller cancellation lost", err)
+	}
 }
 
 func TestTelegramReceivePreservesSourceAndUsesOnlySuppliedOffset(t *testing.T) {
