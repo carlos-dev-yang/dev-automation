@@ -20,6 +20,7 @@ type CheckCoverageEntry struct {
 // CheckCoverageReceipt covers only declared checks on the requested head.
 // It is not server-required coverage, protection qualification or PR readiness.
 type CheckCoverageReceipt struct {
+	Server                *ServerCheckCoverage    `json:"server,omitempty"`
 	Sequence              int64                   `json:"sequence"`
 	Scope                 string                  `json:"scope"`
 	RunID                 RunID                   `json:"run_id"`
@@ -80,5 +81,20 @@ func (r CheckCoverageReceipt) Satisfied() bool {
 			return false
 		}
 	}
-	return true
+	return r.Scope == "policy_head_checks" && r.Server == nil || r.Scope == "policy_and_server_status_checks" && r.Server != nil && r.Server.Satisfied(r)
+}
+
+func (r CheckCoverageReceipt) Valid() bool {
+	if r.RunID == "" || r.Actor == "" || r.Command.Validate() != nil || !r.Policy.Valid() || r.StartedAt <= 0 || r.CompletedAt < r.StartedAt || r.RequirementsSatisfied != r.Satisfied() {
+		return false
+	}
+	if r.Scope != "policy_head_checks" && r.Scope != "policy_and_server_status_checks" || (r.Server == nil) != (r.Scope == "policy_head_checks") {
+		return false
+	}
+	for _, e := range r.Entries {
+		if e.Status != r.EntryStatus(e) {
+			return false
+		}
+	}
+	return r.Server == nil || r.Server.Valid(r)
 }

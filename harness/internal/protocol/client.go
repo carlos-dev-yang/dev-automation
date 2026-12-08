@@ -50,9 +50,31 @@ func (c *Client) Control(ctx context.Context, action string, request api.Control
 	if !validControlAction(action) {
 		return api.Response{}, domain.ErrUnsupported
 	}
+	if action == "observe_server_checks" {
+		return c.serverChecksCall(ctx, request)
+	}
 	return c.call(ctx, "/v1/run/"+action, request)
 }
+
+// A per-call transport preserves ordinary request deadlines and avoids
+// mutating a shared client while other controls are in flight.
+func (c *Client) serverChecksCall(ctx context.Context, request api.ControlRequest) (api.Response, error) {
+	transport, ok := c.http.Transport.(*http.Transport)
+	if !ok {
+		return api.Response{}, domain.ErrUnsupported
+	}
+	bounded := transport.Clone()
+	bounded.ResponseHeaderTimeout = serverChecksResponseTimeout
+	defer bounded.CloseIdleConnections()
+	client := *c.http
+	client.Transport, client.Timeout = bounded, serverChecksResponseTimeout
+	return c.callUsing(ctx, "/v1/run/observe_server_checks", request, &client)
+}
 func (c *Client) call(ctx context.Context, path string, body any) (result api.Response, outErr error) {
+	return c.callUsing(ctx, path, body, c.http)
+}
+
+func (c *Client) callUsing(ctx context.Context, path string, body any, client *http.Client) (result api.Response, outErr error) {
 	raw, err := json.Marshal(body)
 	if err != nil {
 		return result, err
@@ -66,7 +88,7 @@ func (c *Client) call(ctx context.Context, path string, body any) (result api.Re
 	}
 	request.Header.Set("Authorization", "Bearer "+c.token)
 	request.Header.Set("Content-Type", "application/json")
-	response, err := c.http.Do(request)
+	response, err := client.Do(request)
 	if err != nil {
 		return result, errors.New("daemon request failed")
 	}

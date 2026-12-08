@@ -144,6 +144,8 @@ managed API는 원문을 보존하는 사용자 submit·Run 조회/제어, 현�
 
 `run observe_checks`는 같은 고정 후보·base·정책 필드를 `check_coverage`에 넣어 선언된 head 검사 집합을 명시 조회합니다. `run check_observation`의 `check_observation: {command_id}`는 저장된 당시 receipt를 읽습니다. 누락/진행 중/실패/출처 불명과 조회 중 정책·대상 변경을 구분하며 게시·Run 실행을 반복하지 않습니다. `requirements_satisfied`는 선언한 head 검사에만 해당하고 서버 보호나 PR-ready/merge 완료가 아닙니다. Actions 출처 확인에는 Actions read 권한이 추가로 필요하며 [I07의 현재 지원 범위](../docs/harness-v2.4-implementation/07-git-integration.md)를 따릅니다.
 
+owner/operator는 `run observe_server_checks`에 같은 `check_coverage`를 전달해 enforced 정책의 서버 필수 status-check 목록·실제 head/test-merge 대상·동명 status까지 명시 조회할 수 있습니다. scope는 `policy_and_server_status_checks`이며 기존 `check_observation`으로 읽습니다. 최대 60초 수집/5초 저장이고 해당 HTTP action에만 70초 응답 한도를 사용합니다. 일반 head 조회의 비용은 늘리지 않습니다. 다른 서버 규칙·사람의 merge 승인까지 완료한 판정은 아니며, HEAD acceptance를 test merge 검사로 재사용하지 않습니다. 저장 실패/미지원 출처/대상 변화는 성공이나 자동 재발송으로 바뀌지 않습니다.
+
 ### 보호 설정의 명시 관측
 
 `admin observe-protection`은 `protection_observe: {command_id, project_id, remote_id, policy_revision, policy_hash, reason}`으로 현재 승인 정책과 서버의 classic/active ruleset 사실을 함께 저장합니다. owner/operator 권한과 선택적 `pr_provider`가 필요하며 작업 Run이나 원격 쓰기를 만들지 않습니다. `admin read-protection`은 `protection_observation: {project_id, remote_id, command_id}`로 당시 receipt를 읽습니다.

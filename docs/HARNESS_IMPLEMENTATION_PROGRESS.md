@@ -1678,3 +1678,12 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - 집중 race: protection/inventory와 이전 구조 판정 integration 19.832s, 실제 HTTP github 1.531s; 경량 경로 보강 integration 2.016s. lint 0 issues. 전체 검증은 반복하지 않는다.
 - 설계 교정: 최소 구조 보장과 전체 required_status_checks 목록의 완전성은 서로 다른 판정이다. 독립 ruleset이 최소 보장을 제공해도 미확인 classic 계층의 추가 요구를 없다고 가정하지 않는다. 이 한계를 I07·사용 안내에 명시했다.
 - 다음: PR check target와 목록을 현재 후보 검사 관측/인수 receipt에 결합한다. 다른 규칙·현재 actor/사람 승인·실제 머지 쓰기까지 지원한 것으로 보고하지 않는다.
+
+### P2-CHECK-N: 서버 검사 관측의 공통 원장·공개 경로
+
+- `4abea00..85e51d0` 독립 리뷰에서 새 핵심 결함 없음. 과거 nil/미확인을 부재로 만들지 않고 inventory complete를 모든 규칙 충족으로 해석하지 않는 경계 확인.
+- 테스트 선작성 Red 후 기존 체크 receipt에 server-status-checks-v1 관측을 연결했다. 실제 SQLite에서 선언 밖 검사, 동명 status 실패, 전후 target 변경, test-merge에 HEAD acceptance 재사용 거부, 출처 미지원/계층 미확인, replay·scope 충돌·tampered receipt·저장 rollback·Run 불변을 확인했다.
+- 공개 API Red→Green: 명시 observe_server_checks와 기존 check_observation을 인증 HTTP에 연결하고 worker/mixed payload를 거부했다. 기존 observe_checks는 추가 target 조회를 하지 않는다. daemon의 선택적 PR provider에 같은 capability를 조립했다.
+- 집중 race integration 6.921s, protocol 전체 13.123s, lint 0 issues. 전체 검증을 반복하지 않고 공통 저장/프로토콜의 영향 경로를 검사했다.
+- 설계 결함 교정: kernel 60초 수집보다 HTTP 10초 header/30초 write 한도가 짧았다. 실제 지연 HTTP Red(10초 중단)를 재현하고 해당 action에만 유한 70초 response/client/header를 적용했다. 호출자 취소·일반 action 한도·redirect/credential 경계는 유지한다.
+- 이 관측의 성공은 status-check 범위다. other_rules·현재 actor·사람 merge 승인·실제 병합 쓰기와 최초 PR-ready/merged goal은 아직 후속이다. 다음 qualification에서 이 경계를 우회하거나 이전 receipt를 현재 권한으로 쓰지 않는다.

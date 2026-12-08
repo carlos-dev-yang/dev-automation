@@ -18,5 +18,8 @@ func (s *Service) checkCoverageControl(ctx context.Context, action string, r Con
 	if r.CheckCoverage == nil {
 		return nil, domain.ErrInvalidRequest
 	}
+	if action == "observe_server_checks" {
+		return s.kernel.ObserveServerChecks(ctx, r.RunID, p.Actor, *r.CheckCoverage)
+	}
 	return s.kernel.ObserveRequiredChecks(ctx, r.RunID, p.Actor, *r.CheckCoverage)
 }

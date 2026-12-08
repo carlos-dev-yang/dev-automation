@@ -13,10 +13,13 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/api"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/domain"
 )
+
+const serverChecksResponseTimeout = 70 * time.Second
 
 type Application interface {
 	Invoke(context.Context, string, api.Request, api.Principal) (any, error)
@@ -83,7 +86,18 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		write(w, api.ErrorResponse("", domain.ErrInvalidRequest), status)
 		return
 	}
-	result, commandID, err := h.invoke(r.Context(), r.URL.Path, body, principal)
+	ctx := r.Context()
+	if r.URL.Path == "/v1/run/observe_server_checks" && principal.AttemptToken == "" {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, serverChecksResponseTimeout)
+		defer cancel()
+		deadline, _ := ctx.Deadline()
+		if err := http.NewResponseController(w).SetWriteDeadline(deadline); err != nil {
+			write(w, api.ErrorResponse("", domain.ErrUnsupported), http.StatusNotImplemented)
+			return
+		}
+	}
+	result, commandID, err := h.invoke(ctx, r.URL.Path, body, principal)
 	if err != nil {
 		failure := api.ErrorResponse(commandID, err)
 		write(w, failure, statusFor(failure.Error.Code))

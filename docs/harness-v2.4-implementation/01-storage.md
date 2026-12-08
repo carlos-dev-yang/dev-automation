@@ -214,6 +214,8 @@ Intake 중복은 UNIQUE(scope,key) 충돌 뒤 기존 hash·actor를 읽어 비�
 
 039 migration의 `check_coverage_observations`는 Run FK와 UNIQUE(run_id,command_id), 증가 sequence를 가진 불변 관측 receipt다. record_json에 policy/PRLink snapshot·PR 앞뒤 사실·검사별 실제 출처/상태·acceptance marker·당시 basis 유효 여부를 보존한다. receipt와 checks.observed event를 원자 기록하며 저장 실패에는 receipt를 반환하지 않는다. 현재 조회나 merge authority를 캐시하는 테이블이 아니고 새로운 읽기 작업 큐를 만들지 않는다. 명시 command_id의 과거 조회만 제공하며 재전송은 저장된 당시 사실을 반환한다.
 
+`policy_and_server_status_checks` scope도 같은 원장을 사용한다. 선택적 server 필드의 보호/필수 목록·전후 target·실제 check 관측은 root policy/link에 묶이며, 저장/읽기에서 scope·파생 상태·전체 coverage를 재계산 대조한다. 기존 policy_head_checks에는 server가 없고 과거 기록을 새 scope로 바꾸지 않는다. scope가 다른 같은 명령 ID는 conflict다. JSON 1 MiB를 넘으면 저장하지 않으며 event와 receipt는 동일 tx다. 새 migration이나 별도 실행 원장은 필요하지 않다.
+
 040 migration의 `protection_observations`는 UNIQUE(project_id,remote_id,command_id), PRRepository FK와 증가 sequence를 가진다. 승인 정책 snapshot·owner/명령/사유·classic/active 앞뒤/ruleset 상세·부분 실패·당시 로컬 basis와 출처 대응을 record_json에 보존한다. Run이 필요하지 않은 프로젝트 관측이므로 Run event나 실행 effect를 만들지 않는다. 이 불변 record 자체가 관측 audit receipt이며 저장 실패에는 성공을 반환하지 않는다. write/read의 strict schema와 1 MiB 한도를 맞추고, 과거 receipt를 최신 서버 보호 캐시로 취급하지 않는다. 새 기록의 선택적 baseline_assessment는 수집 당시 정책/사실에 대한 버전 고정 순수 판정이며 같은 tx/JSON에 저장한다. assessment가 있으면 해당 버전의 계산과 대조하고, 과거 필드 없는 기록은 자동 판정/승격하지 않는다. 별도 table/queue는 추가하지 않는다.
 
 

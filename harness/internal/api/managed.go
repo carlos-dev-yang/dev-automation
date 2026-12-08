@@ -158,7 +158,7 @@ func (s *Service) Control(ctx context.Context, action string, req ControlRequest
 	switch action {
 	case "events":
 		return s.runEventsControl(ctx, req, p)
-	case "observe_checks", "check_observation":
+	case "observe_checks", "observe_server_checks", "check_observation":
 		return s.checkCoverageControl(ctx, action, req, p)
 	case "publish_acceptance", "acceptance_status", "cancel_acceptance":
 		return s.acceptanceControl(ctx, action, req, p)
@@ -356,7 +356,7 @@ func (s *Service) validateControl(action string, req ControlRequest, p Principal
 }
 
 func validateRemoteControlPayload(action string, req ControlRequest) error {
-	if action != "observe_checks" && req.CheckCoverage != nil || action != "check_observation" && req.CheckObservation != nil {
+	if action != "observe_checks" && action != "observe_server_checks" && req.CheckCoverage != nil || action != "check_observation" && req.CheckObservation != nil {
 		return domain.ErrInvalidRequest
 	}
 	if action != "publish_acceptance" && req.Acceptance != nil {

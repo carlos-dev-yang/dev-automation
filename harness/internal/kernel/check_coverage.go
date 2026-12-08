@@ -37,13 +37,24 @@ func (s *Service) ReadRequiredCheckObservation(ctx context.Context, id domain.Ru
 // ObserveRequiredChecks records a bounded read of declared head checks. It does
 // not publish, merge, promote a Run or infer the server's effective requirements.
 func (s *Service) ObserveRequiredChecks(ctx context.Context, id domain.RunID, actor string, command domain.CheckCoverageCommand) (domain.CheckCoverageReceipt, error) {
+	return s.observeCheckCoverage(ctx, id, actor, command, false)
+}
+
+func (s *Service) observeCheckCoverage(ctx context.Context, id domain.RunID, actor string, command domain.CheckCoverageCommand, server bool) (domain.CheckCoverageReceipt, error) {
 	var result domain.CheckCoverageReceipt
+	scope := "policy_head_checks"
+	if server {
+		if !s.operators[actor] {
+			return result, domain.ErrUnauthorized
+		}
+		scope = "policy_and_server_status_checks"
+	}
 	if err := command.Validate(); err != nil {
 		return result, err
 	}
 	prior, err := s.ReadRequiredCheckObservation(ctx, id, actor, command.CommandID)
 	if err == nil {
-		if prior.Command != command {
+		if prior.Command != command || prior.Scope != scope {
 			return result, domain.ErrConflict
 		}
 		return prior, nil
@@ -54,6 +65,9 @@ func (s *Service) ObserveRequiredChecks(ctx context.Context, id domain.RunID, ac
 	if s.checkCoverageReader == nil || s.prReader == nil {
 		return result, domain.ErrUnsupported
 	}
+	if server && (s.protectionReader == nil || s.serverCheckTargetReader == nil) {
+		return result, domain.ErrUnsupported
+	}
 	accepted, err := s.ReadValidatedResult(ctx, id, actor)
 	if err != nil {
 		return result, err
@@ -62,16 +76,32 @@ func (s *Service) ObserveRequiredChecks(ctx context.Context, id domain.RunID, ac
 	if err != nil {
 		return domain.CheckCoverageReceipt{}, err
 	}
-	bounded, cancel := context.WithTimeout(ctx, 30*time.Second)
+	result.Scope = scope
+	if server && result.Policy.Command.Definition.RequestedBaselineMode != "enforced" {
+		return domain.CheckCoverageReceipt{}, domain.ErrUnsupported
+	}
+	limit := 30 * time.Second
+	if server {
+		limit = 60 * time.Second
+	}
+	bounded, cancel := context.WithTimeout(ctx, limit)
 	s.collectCheckCoverage(bounded, &result)
+	if server {
+		s.collectServerChecks(bounded, &result)
+	}
 	cancel()
 	result.CompletedAt = s.now().UnixMilli()
+	return s.saveCheckCoverage(ctx, result)
+}
+
+func (s *Service) saveCheckCoverage(ctx context.Context, result domain.CheckCoverageReceipt) (domain.CheckCoverageReceipt, error) {
+	id, actor, command, scope := result.RunID, result.Actor, result.Command, result.Scope
 	save, done := context.WithTimeout(lifecycle.Detach(ctx), 5*time.Second)
 	defer done()
-	err = s.store.Transact(save, func(tx ports.StateTx) error {
+	err := s.store.Transact(save, func(tx ports.StateTx) error {
 		saved, err := tx.ReadCheckCoverage(save, id, command.CommandID)
 		if err == nil {
-			if saved.Actor != actor || saved.Command != command {
+			if saved.Actor != actor || saved.Command != command || saved.Scope != scope {
 				return domain.ErrConflict
 			}
 			result = saved

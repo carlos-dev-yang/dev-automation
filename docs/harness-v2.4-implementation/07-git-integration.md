@@ -450,3 +450,17 @@ classic 응답의 required_status_checks가 명시 null이면 `required_status_c
 required_status_checks 외 ruleset 요구는 `other_rules`에 출처/종류를 남기고 원문은 부모 receipt에서 보존한다. **complete는 이 종류의 status-check 목록만 수집됐다는 뜻**이며 required workflow·review·deployment·merge queue 등 나머지 규칙을 충족했다는 뜻이 아니다. classic의 review 등 다른 사실도 원래 receipt에 남는다. 후속 qualification은 다른 규칙을 명시 지원하거나 unsupported로 남겨야 하고 단순히 무시할 수 없다.
 
 요구/다른 규칙은 각각 최대 1,024개다. 초과하면 incomplete와 원인을 남기고 전체를 확인한 것으로 표시하지 않는다. 저장/읽기에서 v1 결과를 원래 사실과 재계산해 대조하며 공급된 complete 값만 신뢰하지 않는다. 기존 receipt 원장의 같은 tx/크기 제한·명령 replay·owner/operator 경계를 사용한다. 특정 PR의 검사 대상·검사 성공·사람 승인·머지 권한은 여전히 별도로 연결한다.
+
+### 명시 서버 status-check 관측의 커널/API 연결
+
+`run observe_server_checks`는 기존 `check_coverage` 명령 DTO와 `check_observation` 조회를 사용한다. owner이면서 operator인 주체와 설정된 provider, requested mode=enforced가 필요하다. 미구성/다른 mode는 unsupported이며 worker는 사용할 수 없다. `observe_checks`의 가벼운 기존 경로는 head 검사만 수행하고 추가 보호/target 호출을 하지 않는다.
+
+새 receipt scope는 `policy_and_server_status_checks`, `server.version`은 `server-status-checks-v1`이다. 기존 `Entries`는 선언된 head 검사이며 `server`에는 같은 정책에 묶인 보호 사실/전체 required 목록, 검사 전후 target 관측, 서버 요구별 check를 보존한다. 추가 테이블·큐·실행 Attempt를 만들지 않는다. 명령 ID namespace는 기존 검사 관측과 공유하되 다른 scope로 재사용하면 conflict다. 같은 scope/payload replay는 저장된 사실만 반환한다.
+
+서버의 name/App 요구는 중복을 합쳐 최대 32개의 출처 고정 check로 읽는다. any-App/legacy 요구는 동일 이름의 명시 정책 App이 있으면 그 더 좁은 출처로 확인하며, 출처가 없으면 required_source_unsupported다. 이는 commit status만 성공하면 신뢰한 App 검사를 대체한다는 뜻이 아니다. 실제 선택된 OID의 current check/suite/Actions attempt 증명과 동명(case-insensitive) status를 함께 평가한다. 동명 pending/failure/error는 성공 check를 PASS로 만들 수 없다.
+
+target 관측을 검사 전후에 대조한다. head/base/test-merge/선택 대상/관측 status 또는 check 존재가 바뀌면 check_target_changed다. target이 test merge인데 현재 head 게시만 지원하는 acceptance가 요구되면 acceptance_target_unsupported이며, HEAD의 승인 게시를 다른 OID에 복사하거나 성공으로 재사용하지 않는다. unknown/누락/비성공은 새 쓰기나 재시도 루프를 만들지 않는다.
+
+`requirements_satisfied`는 선언 head 검사와 이 서버 status-check 목록의 관측 성공에만 해당한다. 보호 구조 판정, other_rules의 required workflow/review/queue, 사람의 실제 merge 행동 승인, 현재 actor의 규칙 우회 여부는 후속 qualification이다. 이 API는 Run goal/status/version·worker 발급·원격 쓰기 권한을 바꾸지 않는다. 같은 tx에서 최종 로컬 Run/정책/link/project basis를 다시 확인하고 receipt+event를 저장하며, 실패하면 둘 다 rollback한다. 중첩 보호 사실은 수집 snapshot이고 receipt 최상위 basis_current가 저장 직전의 로컬 유효성을 나타낸다. 여러 provider GET을 원자적 서버 판정으로 표현하지 않는다.
+
+외부 수집은 전체 60초, 분리된 저장은 최대 5초다. 명시 action에만 HTTP client/header·서버 response deadline 70초를 적용하고 더 짧은 호출자 취소를 따른다. 기존 일반 요청의 10초 header/30초 client·서버 제한은 유지한다. 실제 11초 응답/짧은 서버 write deadline 시나리오에서 기존 연결이 10초에 끊기는 Red를 재현해 교정했다. payload/receipt는 기존 strict JSON 1 MiB 제한을 유지한다. 큰/느린 조합은 확인 불가나 저장 오류로 나타나며 절반의 receipt를 성공 반환하지 않는다.

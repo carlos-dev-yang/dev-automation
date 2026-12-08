@@ -15,16 +15,22 @@ func (t *transaction) ReadCheckCoverage(ctx context.Context, id domain.RunID, co
 	if err := domain.DecodeStrict([]byte(raw), &r); err != nil {
 		return r, err
 	}
-	if r.RunID != id || r.Command.CommandID != command || r.Scope != "policy_head_checks" || r.Command.Validate() != nil || !r.Policy.Valid() || r.RequirementsSatisfied != r.Satisfied() {
+	if r.RunID != id || r.Command.CommandID != command || !r.Valid() {
 		return r, domain.ErrConflict
 	}
 	r.Sequence = sequence
 	return r, nil
 }
 func (t *transaction) InsertCheckCoverage(ctx context.Context, r domain.CheckCoverageReceipt) (int64, error) {
+	if !r.Valid() {
+		return 0, domain.ErrInvalidRequest
+	}
 	raw, err := domain.EncodeStrict(r)
 	if err != nil {
 		return 0, err
+	}
+	if len(raw) > 1<<20 {
+		return 0, domain.ErrInvalidRequest
 	}
 	result, err := t.tx.ExecContext(ctx, "INSERT INTO check_coverage_observations(run_id,command_id,record_json) VALUES(?,?,?)", r.RunID, r.Command.CommandID, string(raw))
 	if err != nil {
