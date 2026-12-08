@@ -196,3 +196,14 @@ runtime `channel_provider: {provider: "telegram", account_id: "123", token_env: 
 singleton 획득 뒤, worker probe/DB 실행 접수 전에 최대 10초의 getMe 확인을 수행한다. 실패하면 HTTP 수신을 열지 않고 provider와 이미 획득한 자원을 닫는다. 확인된 sender만 기존 DeliveryDriver와 공통 API에 연결한다. 뒤 단계 시작 실패나 정상 종료 때도 provider를 정리하며 singleton은 기존 daemon 수명 계약에 따라 해제한다. 채널 설정은 dispatch capability만 연결하며 새로운 Run 큐나 자동 수신·자동 발송 승인이 아니다.
 
 Go 조립 함수의 private factory는 테스트에서만 포트 fixture를 주입하고 운영에서는 고정 Telegram 생성자를 사용한다. 실제 HTTP 어댑터 사실 검증은 §13, 실제 SQLite 발신 권한은 §14의 근거를 재사용한다. 이번에는 실제 daemon 조립/HTTP dispatch의 커널 도달·worker probe 환경 차단·identity 실패/뒤 단계 실패 후 자원 해제를 검증했다. live 채널과 getUpdates/offset·자동 알림은 후속이다.
+
+
+## 16. Telegram 수신 어댑터와 미지원 입력 보존
+
+`telegram.Client.Receive(ctx, offset)`는 확인된 bot에서만 getUpdates를 한 번 수행한다. 호출자가 전달한 0 이상의 offset만 사용하며 음수 backlog 폐기와 다음 값 overflow는 거부한다. 최대 20개/25초 long poll, 35초 전체 context, 기존 64 KiB HTTP 응답 상한을 적용한다. allowed_updates는 message로 명시하지만 과거 미지원 update도 도착할 수 있다고 본다. webhook 해제·drop_pending_updates·자동 재시도는 하지 않는다.
+
+반환 ChannelUpdate에는 계정·update sequence·첫 관측 시각·정규화한 전체 provider payload가 있다. JSON 키 순서를 정규화하되 원문 text/metadata 값을 보존하며 수신 시각은 replay hash에서 제외한다. 정상 일반 text 메시지만 정확한 실제 from actor·chat ID·message/reply ID의 InboundEnvelope로 변환한다. bot/익명 sender_chat/business 대리 identity는 실행 대상이 아니다. topic은 현재 binding/발신 목적지에 thread 식별이 없으므로 명시 미지원이다. 첨부/복합 content는 전체 payload를 유지한 unsupported_content로 돌려준다. file_unique_id를 검증된 내용 hash로 만들지 않는다. 추후 원문 취득·증거 검증 capability가 연결될 때 해제할 경계다.
+
+거절 가능한 개별 update는 Envelope 없이 사유와 원문을 보존한다. 이 반환값은 영속 거절 receipt나 실행 접수 성공 자체가 아니다. 중복/역전/offset 이전 sequence, JSON 모호성, 불완전·과대 응답, HTTP/API 실패는 batch 전체 오류이며 부분 결과나 새 offset을 반환하지 않는다. 이 경우 마지막 확정 cursor를 유지하고 상위 gateway가 유한 backoff/조치 대기를 관리해야 한다. 상한 초과 항목을 임의로 skip하는 기본값은 없다.
+
+getUpdates에 더 큰 offset을 전달하면 provider가 앞 update를 확인 처리하므로 **receipt 저장 전에 offset을 증가시키지 않는다**. 이 어댑터는 cursor 저장·처리 완료·binding ACL·Run 접수를 소유하지 않고, 아직 daemon polling loop에 연결하지 않았다. durable batch/거절 receipt와 기존 공통 접수 연결이 선행해야 한다. 일주일 무수신 이후 update ID가 임의 값으로 바뀔 수 있으므로 향후 cursor 복구는 장기 idle의 보수적 offset 0 재조회와 영속 중복 판정을 포함해야 한다. 서버의 보존 기간을 넘어선 메시지 복구를 보장하지 않는다. [Telegram getUpdates/Update](https://core.telegram.org/bots/api#getupdates), [Message identity](https://core.telegram.org/bots/api#message).

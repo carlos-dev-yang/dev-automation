@@ -1506,3 +1506,12 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - 실제 daemon 조립 fixture에서 HTTP dispatch가 기존 커널까지 도달하고 worker probe에 채널 secret이 전달되지 않는 것을 검증했다. identity 실패와 이후 worker probe 실패 모두 provider/singleton을 해제하며 정상 종료도 같은 소유 수명을 따른다. adapter HTTP 검증과 driver SQLite 시나리오는 이전 근거를 재사용했다.
 - 시작 함수가 cyclop 31로 차단된 것을 수용해 HTTP/MCP 조립을 별도 함수로 분리했다. 기준을 낮추거나 lint를 제외하지 않았다. 집중 race app 2.5초·lint 0 issues 통과. 테스트 provider fixture와 실제 Telegram 운영을 구분한다.
 - I10 §15/CLI 안내를 보강했다. 자동 poll/offset·발신 coalescing은 아직 미연결이며 다음은 durable 수신과 공통 명령 분류다. 실제 운영 token/외부 API는 호출하지 않았다.
+
+
+### P5-I: 제한된 Telegram 수신·원문/미지원 보존
+
+- `1817d80` 선택적 daemon 조립 hook exit 0(app 177.6초). ff94fe0..1817d80 독립 리뷰는 설정/secret alias·identity 선확인·자원 수명에 새 핵심 결함 없음으로 종료했다.
+- Receive/DTO 부재 Red 후 한 번의 getUpdates를 구현했다. 공급받은 offset 외의 값을 자동 선택하지 않으며 20개·25초 poll·35초 context·64 KiB 응답 상한, 확인된 bot, ordered sequence와 전체 batch 검증을 적용했다. 실제 임시 HTTP에서 replay가 같은 source hash를 유지하고 adapter가 cursor를 앞당기지 않는 것을 확인했다.
+- 원문·대화방/실제 actor·reply를 보존하고 익명 관리자/bot/business·topic·수정 update·미지원 첨부는 실행 envelope 대신 사유와 원문을 반환한다. 본문+첨부 조합이 본문만 접수되는 추가 Red를 확인해 복합 content도 거부하도록 교정했다. 첨부 ID를 내용 hash로 가장하지 않는다.
+- domain race 1.2초·Telegram 실제 HTTP race 2.4초·lint 0 issues·diff check 통과. 해석 실패를 안전한 거절 자료로 분류하는 함수를 분리해 nilerr 규범도 유지했다. I10 §16에 offset의 실제 확인 효과, 장기 idle/random ID, 수신 loop/영속 receipt 미연결을 명시했다.
+- 다음은 원문 batch의 영속화·접수/거절 receipt와 cursor의 일치, 단일 polling 소유권·실패 backoff다. 외부 운영 API/메시지/DB는 사용하지 않았다.
