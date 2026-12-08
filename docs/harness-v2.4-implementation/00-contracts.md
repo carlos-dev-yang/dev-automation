@@ -41,6 +41,8 @@ Step kind는 `work | plan | gate`다. work는 변경 또는 답변 산출물, pl
 
 `evaluation_batch_id`는 기계 검사부터 필요한 평가까지의 **검증 주기**를 식별한다. AI 역할이 없는 주기도 가능하며 필수 check/role 목록은 계약으로 정한다. Step별 round와 고정 대상·검사/역할 진행을 기록한다. 현재 주기의 각 `(batch, action kind, slot, retry ordinal)`은 유일하며 재시작은 새 주기를 만들지 않는다. 실제 교정으로 대상이 바뀌면 이전 주기를 무효화하고 새 round를 연다.
 
+자동 복구 준비는 같은 Run의 `waiting/recovery`로 표시하고 사람 결정 대기인 `waiting/decision`과 구분한다. 전자는 기존 dispatcher가 이어갈 내부 준비 의도이며 새 큐/worker가 아니다. 준비 완료는 비용 보존형 revision 활성화, 한도/증거/source 등 준비 실패는 사유 event와 decision 대기로 한 번 전환한다. 사람 결정 대기를 polling만으로 recovery로 되돌리지 않는다. 취소는 두 대기 모두에서 우선하며 상태/실행권을 복구하지 않는다.
+
 ## 4. 목표와 결과물 계약
 
 ```go

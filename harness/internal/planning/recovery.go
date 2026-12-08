@@ -14,7 +14,7 @@ import (
 // CompileRecovery proposes a new revision. The kernel must separately verify
 // the actual failed boundary, reservations, evidence and cumulative spending.
 func (c *Compiler) CompileRecovery(ctx context.Context, run domain.Run, parent domain.Plan, source domain.DevelopmentRecoverySource) (domain.Plan, error) {
-	if run.Status != domain.RunWaiting || run.WaitReason != "decision" || run.CancelRequested || parent.Phase != "execution" || parent.BlueprintBoundary == nil || source.ParentSnapshot != parent.Snapshot || !source.Valid(run.ID, run.PlanRevision+1, parent.BlueprintBoundary.PlanRevision) {
+	if run.Status != domain.RunWaiting || (run.WaitReason != "decision" && run.WaitReason != "recovery") || run.CancelRequested || parent.Phase != "execution" || parent.BlueprintBoundary == nil || source.ParentSnapshot != parent.Snapshot || !source.Valid(run.ID, run.PlanRevision+1, parent.BlueprintBoundary.PlanRevision) {
 		return domain.Plan{}, domain.ErrConflict
 	}
 	p, w, err := c.loadPlan(ctx, run, parent)
@@ -164,7 +164,7 @@ func (c *Compiler) verifyRecoveryEvidence(ctx context.Context, r *domain.Develop
 // durable history, ownership and budgets during activation.
 func (c *Compiler) RecoverySource(ctx context.Context, run domain.Run, parent domain.Plan, failure domain.GateFailure) (domain.DevelopmentRecoverySource, error) {
 	var source domain.DevelopmentRecoverySource
-	if run.Status != domain.RunWaiting || run.WaitReason != "decision" || run.CancelRequested || parent.Phase != "execution" {
+	if run.Status != domain.RunWaiting || (run.WaitReason != "decision" && run.WaitReason != "recovery") || run.CancelRequested || parent.Phase != "execution" {
 		return source, domain.ErrConflict
 	}
 	p, w, err := c.loadPlan(ctx, run, parent)

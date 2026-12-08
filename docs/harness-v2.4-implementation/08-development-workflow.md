@@ -125,17 +125,25 @@ executed_through는 현재 실패 위치와 부모의 실행 이력 중 더 뒤�
 
 `RecoverySource`는 kernel이 읽은 실패 경계와 고정 부모/원래 Blueprint에서 origin·sequence·executed_through를 결정론적으로 조립한다. 모델 호출·증거 쓰기·Run 변경은 없으며 발급 권한이 아니다. 원래 workflow의 순서 계산을 커널/coordinator에 복제하지 않는다. 설정/청사진 상한을 넘는 다음 sequence는 recovery_limit_exhausted로 구분하고 실제 누적 Attempt 상한은 활성화/claim에서 다시 확인한다.
 
-`CompileRecovery`는 execution phase의 waiting/decision에서 다음 revision의 제안만 작성한다. 원문/신뢰 snapshot·등급·모델/effort·검사·정책 비용은 직접 부모와 원래 승인 계획에 대조한다. 다른 저장소 후보, source_changed, 다른 부모/영역, 초기화한 순서, 상한 초과는 거부한다. 복구 중에도 초기 청사진 승인 `ActivateDevelopment` 경로로 새 계약을 밀어 넣을 수 없다. 해당 경로는 Recovery가 있는 Plan을 명시 거부한다.
+`CompileRecovery`는 execution phase의 waiting/recovery 또는 명시적인 waiting/decision에서 다음 revision의 제안만 작성한다. 원문/신뢰 snapshot·등급·모델/effort·검사·정책 비용은 직접 부모와 원래 승인 계획에 대조한다. 다른 저장소 후보, source_changed, 다른 부모/영역, 초기화한 순서, 상한 초과는 거부한다. 복구 중에도 초기 청사진 승인 `ActivateDevelopment` 경로로 새 계약을 밀어 넣을 수 없다. 해당 경로는 Recovery가 있는 Plan을 명시 거부한다.
 
 복구 입력은 고정 실패 후보를 accepted_progress로 표기하지 않는다. 교정/보존할 Slice의 기대 결과와 공개 실패 check 출력·종료된 평가 보고서를 전달하며 평가자의 비공개 입력/세션을 전달하지 않는다. ContextAssembler는 직접 부모와 실패 증거, 원래 Frame/Blueprint 참조를 복원 시 확인한다. compiler/입력 조립은 실제 DB상의 실패와 예산/소유권 승인이나 현재 Git 상태 확인을 대신하지 않는다.
 
-커널의 내부 coordinator 전용 ActivateRecovery는 현재 waiting/decision Run/version과 실제 gate 실패 batch·candidate·원래 producer·직접 부모 Plan을 대조한다. 원래 활성 execution Plan의 DevelopmentSource와 Gate 0 PASS/인용 증거, 이전 accepted 단계/검증 증거, 종료·회수된 Attempt/effect 및 같은 세대의 소유 worktree를 확인한다. tx 밖에서 compiler 제안과 현재 clean HEAD=실패 후보를 확인하고, tx 안에서 같은 상태·누적 복구 한도·남은 call capacity를 재확인한 뒤 새 Plan/Step·Run revision·event를 함께 저장한다. 기존 cost/time budget을 쓰거나 초기화하지 않으며 Git 변경/새 Attempt도 발급하지 않는다.
+커널의 내부 coordinator 전용 ActivateRecovery는 현재 waiting/recovery 또는 waiting/decision Run/version과 실제 검증 실패 batch·candidate·원래 producer·직접 부모 Plan을 대조한다. 원래 활성 execution Plan의 DevelopmentSource와 Gate 0 PASS/인용 증거, 이전 accepted 단계/검증 증거, 종료·회수된 Attempt/effect 및 같은 세대의 소유 worktree를 확인한다. tx 밖에서 compiler 제안과 현재 clean HEAD=실패 후보를 확인하고, tx 안에서 같은 상태·누적 복구 한도·남은 call capacity를 재확인한 뒤 새 Plan/Step·Run revision·event를 함께 저장한다. 기존 cost/time budget을 쓰거나 초기화하지 않으며 Git 변경/새 Attempt도 발급하지 않는다.
 
 복구 활성화의 멱등 receipt는 기존 (Run, parent_revision+1)의 immutable Plan과 그 Recovery 출처다. 같은 실패/source 재전송·동시 호출은 같은 PlanRecord를 반환하며 새 큐/전용 실행 원장을 만들지 않는다. 재전송이 이후 취소나 더 진행한 Run 상태를 되돌리지 않는다. 실패 판정과 accepted 기록은 원래 revision에 남긴다. 현재 entry는 commit을 대상으로 실패한 독립 gate와 dev-feature execution의 mutable work를 지원한다. Slice/repair의 검증 실패도 기존 worker를 무제한 재개하는 대신 같은 bounded revision 경로로 보존한다. 해당 worker의 CurrentAttemptID/producer는 유지하고 종료·회수·같은 세대 및 후보/계약을 대조한다. 공개 gate_failure는 이 검증 경계를 설명하며 worker를 gate로 바꾸는 뜻이 아니다. quick 작업과 계획 작성의 기존 사용자 Decision 경로는 유지한다. source_changed/dirty·계획 artifact 실패·프로세스 실패·자동 coordinator의 disposition 연결은 별도 처리하며 무조건 복구 work로 재발급하지 않는다. 초기 승인용 ActivateDevelopment와 섞지 않는다.
 
 후보 수집은 Plan의 Recovery와 immutable input contract의 Recovery/원래 DevelopmentSource가 일치하고 같은 Run/저장소/revision/공간 generation인지 먼저 확인한다. 첫 `recovery:<origin>` work는 progress가 없어야 하며 고정 실패 OID→현재 committed HEAD의 delta만 승인 경로와 대조한다. 이후 Slice는 새 revision에서 인수한 progress OID를 사용하며 실패 OID로 되돌아가지 않는다. 현재 HEAD를 임의로 기준점으로 삼지 않고 기존 Git ancestry 검사로 이력 재작성도 거부한다. candidate manifest에는 별도 recovery 출처와 change_base_oid를 남기며 실패 후보를 accepted progress로 바꾸지 않는다. 활성화 시 현재 HEAD/dirty를 관측하며 실제 local executor의 Start에서도 기존 Git 관측을 재사용해 immutable recovery contract와 대조한다. fresh work는 progress가 없으면 고정 실패 후보, 있으면 새 revision의 accepted progress와 clean HEAD가 일치해야 한다. 불일치면 프로세스 호출 전에 not_started/conflict로 거부한다. 명시적인 decision_resume/submission_finalize는 기존 dirty 진행 보존 규칙을 유지하며 질문 전 커밋을 강제하지 않는다. 관측과 프로세스 생성 사이의 외부 사람/도구 변경을 OS 격리로 차단한다고 주장하지 않으며 소유권·사후 후보 검증을 유지한다. 자동 dispatcher와 실패 disposition 연결은 후속 단위다.
 
 같은 파일을 두 Slice가 순차 수정하는 것은 정상일 수 있다. 경로 겹침만으로 실패시키지 않는다. 영향이 불명확하면 뒤쪽 단계와 최종 통합 검증을 재실행한다. 정교한 자동 dependency inference는 보류한다.
+
+### 자동 복구 준비와 사람 결정의 구분
+
+`QueueDevelopmentRecovery`는 실행 phase의 실제 committed 검증 실패를 `waiting/recovery`로 고정하고 event를 남긴다. 반복 호출은 같은 상태를 반환하며 비용/Attempt를 발급하지 않는다. `AdvanceDevelopmentRecovery`는 이 사유만 소비하여 결정론적 RecoverySource 계산→검증된 ActivateRecovery를 수행한다. 프로세스 종료 뒤 daemon이 재시작해도 같은 실패/부모를 사용한다. 원래 decision/approval/budget 대기를 자동 준비로 재해석하지 않는다.
+
+준비의 한도 소진·증거/정책 문제·HEAD/dirty 등 오류는 실패 batch ID와 분류 code를 `development.recovery_blocked` event에 기록하고 같은 tx에서 `waiting/decision`으로 바꾼다. 이후 polling/재시작은 준비를 반복하지 않는다. 호출 context의 종료는 영속 실패로 만들지 않고 다음 복구 시점에 이어간다. 준비 중 취소/다른 명령이 version을 바꿨으면 그 상태를 덮어쓰지 않는다. decision 대기를 다시 자동 준비로 바꾸는 권한은 이 내부 queue API에 없으며 명시적 사용자 제어/조건 재확인을 별도로 제공해야 한다.
+
+이 서비스 경계는 자동 준비의 상태/비용 의미를 구현한 것이다. 실제 RunDriver/daemon 조립, blocked 사유 안내·명시 재시도 전송은 별도 인수 대상이다. 지금 연결되지 않은 capability를 성공 응답으로 대신하지 않는다.
 
 ## 6. 커버리지와 A/B
 

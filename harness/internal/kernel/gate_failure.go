@@ -56,12 +56,12 @@ func gateFailureReports(batch domain.EvaluationBatch) []domain.ArtifactRef {
 	return refs
 }
 
-func (s *Service) waitForGateRecovery(ctx context.Context, tx ports.StateTx, step domain.Step) error {
+func (s *Service) waitForRecoveryBoundary(ctx context.Context, tx ports.StateTx, step domain.Step, reason string) error {
 	run, err := tx.ReadRun(ctx, step.RunID)
 	if err != nil {
 		return err
 	}
-	if run.CancelRequested || (run.Status != domain.RunActive && (run.Status != domain.RunWaiting || run.WaitReason != "decision")) {
+	if run.CancelRequested || (run.Status != domain.RunActive && (run.Status != domain.RunWaiting || run.WaitReason != reason)) {
 		return domain.ErrConflict
 	}
 	failure, err := readGateFailure(ctx, tx, run, step)
@@ -83,10 +83,10 @@ func (s *Service) waitForGateRecovery(ctx context.Context, tx ports.StateTx, ste
 	if run.Status == domain.RunWaiting {
 		return nil
 	}
-	if err := domain.CheckRunTransition(run.Status, domain.RunWaiting, domain.TransitionFacts{WaitReason: "decision"}); err != nil {
+	if err := domain.CheckRunTransition(run.Status, domain.RunWaiting, domain.TransitionFacts{WaitReason: reason}); err != nil {
 		return err
 	}
-	run.Status, run.WaitReason = domain.RunWaiting, "decision"
+	run.Status, run.WaitReason = domain.RunWaiting, reason
 	if err := tx.CASRun(ctx, run, run.Version); err != nil {
 		return err
 	}
@@ -94,11 +94,15 @@ func (s *Service) waitForGateRecovery(ctx context.Context, tx ports.StateTx, ste
 	if err != nil {
 		return err
 	}
-	return tx.AppendEvent(ctx, domain.Event{RunID: run.ID, Kind: "verification.recovery_waiting", EntityID: failure.BatchID, Payload: string(raw), CreatedAt: s.now().UTC().UnixMilli()})
+	kind := "verification.recovery_waiting"
+	if reason == "recovery" {
+		kind = "verification.recovery_queued"
+	}
+	return tx.AppendEvent(ctx, domain.Event{RunID: run.ID, Kind: kind, EntityID: failure.BatchID, Payload: string(raw), CreatedAt: s.now().UTC().UnixMilli()})
 }
 
 func (s *Service) pendingGateFailure(ctx context.Context, run domain.Run) (*domain.GateFailure, error) {
-	if run.Status != domain.RunWaiting || run.WaitReason != "decision" {
+	if run.Status != domain.RunWaiting || (run.WaitReason != "decision" && run.WaitReason != "recovery") {
 		return nil, nil
 	}
 	var result *domain.GateFailure

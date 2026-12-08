@@ -29,6 +29,16 @@ func checkRecoveryProposal(t *testing.T, c *planning.Compiler, store *evidencefs
 	if err != nil || !reflect.DeepEqual(derived, source) {
 		t.Fatal("initial failure source not derived from approved plan", derived, err)
 	}
+	queued := run
+	queued.WaitReason = "recovery"
+	queuedSource, err := c.RecoverySource(ctx, queued, parent, failed)
+	if err != nil || !reflect.DeepEqual(queuedSource, source) {
+		t.Fatal("queued preparation lost source", queuedSource, err)
+	}
+	queuedPlan, err := c.CompileRecovery(ctx, queued, parent, source)
+	if err != nil {
+		t.Fatal(err)
+	}
 	for name, change := range map[string]func(*domain.GateFailure){
 		"source_changed":   func(f *domain.GateFailure) { f.SourceChanged = true },
 		"unknown_step":     func(f *domain.GateFailure) { f.StepName = "missing" },
@@ -44,6 +54,9 @@ func checkRecoveryProposal(t *testing.T, c *planning.Compiler, store *evidencefs
 	recovery, err := c.CompileRecovery(ctx, run, parent, source)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(queuedPlan, recovery) {
+		t.Fatal("wait reason changed compiled contract")
 	}
 	if !reflect.DeepEqual(run, original) || recovery.Recovery == nil || !reflect.DeepEqual(recovery.Development, parent.Development) || recovery.BudgetCalls != parent.BudgetCalls || len(recovery.Steps) != 2 || recovery.Steps[0].Name != "recovery:final" || recovery.Steps[1].Name != "final" {
 		t.Fatal("recovery reset policy or history", recovery)

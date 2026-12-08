@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"reflect"
+	"slices"
 	"sync"
 	"testing"
 
@@ -100,7 +101,11 @@ func failedDevelopmentGate(t *testing.T, at ...string) (*sqlite.Store, *kernel.S
 			t.Fatal(err)
 		}
 	}
-	if err := svc.WaitForVerificationDecision(ctx, ids[0]); err != nil {
+	if slices.Contains(at, "queued") {
+		if err := svc.QueueDevelopmentRecovery(ctx, ids[0]); err != nil {
+			t.Fatal(err)
+		}
+	} else if err := svc.WaitForVerificationDecision(ctx, ids[0]); err != nil {
 		t.Fatal(err)
 	}
 	view, err := svc.InspectRun(ctx, run.ID, "owner")

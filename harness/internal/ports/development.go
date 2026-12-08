@@ -14,3 +14,9 @@ type DevelopmentPlanner interface {
 type DevelopmentRecoveryPlanner interface {
 	CompileRecovery(context.Context, domain.Run, domain.Plan, domain.DevelopmentRecoverySource) (domain.Plan, error)
 }
+
+// AutomaticRecoveryPlanner also derives the fixed lineage for queued preparation.
+type AutomaticRecoveryPlanner interface {
+	DevelopmentRecoveryPlanner
+	RecoverySource(context.Context, domain.Run, domain.Plan, domain.GateFailure) (domain.DevelopmentRecoverySource, error)
+}

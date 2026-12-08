@@ -90,7 +90,7 @@ func CheckRunTransition(from, to RunStatus, f TransitionFacts) error {
 }
 func ValidWaitReason(s string) bool {
 	switch s {
-	case "decision", "approval", "budget", "skill_review", "provider_quota", "process_unknown", "cleanup_required", "evidence_unavailable", "sync_failed", "unsupported_workflow", "integration_required":
+	case "decision", "recovery", "approval", "budget", "skill_review", "provider_quota", "process_unknown", "cleanup_required", "evidence_unavailable", "sync_failed", "unsupported_workflow", "integration_required":
 		return true
 	default:
 		return false

@@ -26,7 +26,7 @@ func readRecoveryState(ctx context.Context, tx ports.StateTx, id domain.RunID, v
 	if err != nil {
 		return x, err
 	}
-	if x.Run.Version != version || x.Run.CancelRequested || x.Run.Status != domain.RunWaiting || x.Run.WaitReason != "decision" || x.Run.PlanRevision != source.ParentRevision {
+	if x.Run.Version != version || x.Run.CancelRequested || x.Run.Status != domain.RunWaiting || (x.Run.WaitReason != "decision" && x.Run.WaitReason != "recovery") || x.Run.PlanRevision != source.ParentRevision {
 		return x, domain.ErrConflict
 	}
 	parent, err := tx.ReadPlan(ctx, id, x.Run.PlanRevision)
