@@ -28,7 +28,7 @@
 
 ## 다음 작업
 
-다음: P3 실제 daemon 연결의 단계 커밋/독립 리뷰를 마무리한 뒤 P2 원격 sync/PR/최초 merged goal과 P4 원인·사례·개선 승인, P5 채널 연결을 구현한다. planning artifact gate 실패 뒤 자동 새 계획 구성은 아직 지원하지 않아 보존 대기/취소로 남긴다. 운영 DB 이전·유료 provider·실제 원격 변경은 별도 운영 인수다. 기존 입력/신뢰 snapshot·ContextAssembler·실행/예산·managed MCP·후처리와 이미 연결한 개발 Run을 다시 작성하지 않는다. 마지막 이력과 git 상태를 함께 확인한다.
+다음: P2 원격 sync의 승인/effect 연결, PR/최초 merged goal과 P4 원인·사례·개선 승인, P5 채널 연결을 구현한다. P3 실제 daemon 연결은 단계 커밋/독립 리뷰까지 마쳤다. planning artifact gate 실패 뒤 자동 새 계획 구성은 아직 지원하지 않아 보존 대기/취소로 남긴다. 운영 DB 이전·유료 provider·실제 원격 변경은 별도 운영 인수다. 기존 입력/신뢰 snapshot·ContextAssembler·실행/예산·managed MCP·후처리와 이미 연결한 개발 Run을 다시 작성하지 않는다. 마지막 이력과 git 상태를 함께 확인한다.
 
 ### 준비 완료
 
@@ -1053,3 +1053,10 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - 동일 시나리오는 HTTP 결과 조회→명시 로컬 FF 인수→Run branch 제거/전체 owned resource 제거까지 통과했다. 8개 실제 helper Attempt(계획2/Gate0 1/work3/최종2)와 process check5개, native 검사의 무프로세스, accepted a/failed b 과거 이력·원래 Run·진전 보존과 재작업 범위, stable 사용자 checkout 불변을 확인했다. 외부 provider 모델 품질/원격 PR은 검증하지 않았다.
 - 첫 일반 실행 28.6초, 추가 최종 gate 출처 검증 포함 race 30.8초, 기존 quick 결과/권한/증거 유실 회귀 race 5.2초, Router/quick 분류 race 2.1초, lint 통과. 테스트의 대기 조건 lint 권고를 적용했으며 검사 기준은 유지했다. 앞선 `0d41531` 전체 phase 검증 근거에 이 새 실제 경로·결과 영향 검사를 추가한다. 변경 패키지 전체 검사는 단계 hook에서 수행한다.
 - I08/진행 요약을 실제 연결 범위로 갱신했다. 계획 gate 실패 뒤 자동 재계획·원격 완료 목표·P4/P5·운영 전환은 여전히 후속이다. 새로운 helper 이름/입력에 따른 production 성공 경로를 만들지 않았다.
+
+### P2 remote-A: 정확한 후보 전송과 읽기 전용 재관측 primitive
+
+- P3 `0d41531..7cade1e` 별도 채팅 리뷰: 핵심 계약 위반 없음. 단계 hook도 최종 exit 0(변경 app 전체 101.1초/planning 41.3초)으로 완료했다.
+- Sync API 부재 Red→실제 임시 bare Git Green. 승인 commit 뒤 unreviewed HEAD/annotated tag가 있어도 정확한 후보/ref 하나만 전송한다. 같은 tip/정상 fast-forward, 분기된 후보 거절과 원격 tip 보존, 실제 push 후 응답 유실→두 번의 읽기 관측에도 write 1회를 확인했다.
+- remote alias/자격 포함 URL/다른 ref 종류/동적 OID/URL rewrite는 전송 전에 거부한다. porcelain/ls-remote의 foreign·중복·forced·deleted·부족한 응답과 접속 실패를 성공/부재로 오인하지 않는다. 기존 process 경계·제한 출력/timeout을 재사용한다.
+- 영향 Git race 4.7초·lint 통과, 단계 hook 수행. I07에 초기 transport의 제한·권한 상위 책임·보통 push의 expected-old CAS 미보장을 명시했다. 공개 Sync/등록 정책/effect/goal/PR은 아직 미연결이며 실제 네트워크 push나 서버 보호 검증을 수행하지 않았다. 다음은 승인된 프로젝트 remote 정책과 같은 effect 원장의 연결이다.

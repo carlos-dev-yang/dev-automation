@@ -141,6 +141,16 @@ remote tip이 exact OID와 같으면 현재 동기화 확인, 그 OID가 이력�
 
 I07-S1/S4는 임시 bare remote에서 non-fast-forward·head 변경·복구 commit을 재현한다. provider 테스트는 httptest로 응답 유실/재조회·중복 ID·인증 오류를 검사하고 G2-R에서 실제 서버 규칙을 별도 확인한다. 외부 테스트 저장소의 보호 설정을 mock 성공으로 대체하지 않는다.
 
+### 첫 Git 전송 primitive의 경계
+
+`PushCommit`은 정확한 commit OID와 단일 `refs/heads/...` refspec을 사용하며 현재 HEAD·태그·submodule·force/mirror·push option을 암묵적으로 추가하지 않는다. `ObserveRemoteRef`는 object fetch 없이 같은 endpoint의 정확한 ref 하나를 관측한다. 저장한 권한·Run 연결·프로젝트 remote 등록은 상위 커널 책임이다. 이 primitive만으로 공개 Sync API나 완료 goal이 활성화되지 않는다.
+
+첫 transport는 자격 정보 없는 HTTPS endpoint와 절대 로컬 경로를 받는다. 요청에서 remote alias/임의 URL을 받아 직접 전달하지 않으며 프로젝트에 등록한 대상만 상위 계층이 공급해야 한다. URL rewrite(`insteadOf`/`pushInsteadOf`)와 ambient `push.pushOption` 설정은 거부한다. HTTPS redirect는 비활성화하고 SSH·인증 자격 공급은 별도 capability로 남긴다. 저장소 설정은 신뢰하는 호스트 입력이며 외부 프로세스의 동시 설정 변조를 막는 OS 격리를 주장하지 않는다.
+
+전송 전 검증 거절만 `SyncNotSent`다. 발송 후 오류는 stdout/exit 정보가 있어도 호출자가 재관측해야 하며 자동 재전송하지 않는다. porcelain의 단일 정상 ref 결과와 직후 exact tip 관측이 모두 일치해야 성공이다. 관측 실패와 ref 부재(exit 2)는 구분한다. 원격이 나중 전진하면 이전 동기화 성공이 현재 tip 검증을 뜻하지 않는다. expected_remote_oid를 추가할 때도 보통 push가 원격 expected-old CAS를 보장한다고 표현하지 않으며, force-with-lease를 암묵적으로 도입하지 않는다.
+
+Git CLI 계약 근거: [push porcelain/명시 refspec](https://git-scm.com/docs/git-push), [ls-remote의 부재/출력 구분](https://git-scm.com/docs/git-ls-remote). 임시 bare 저장소 검증과 실제 인증/서버 보호 인수는 구분한다.
+
 ## 8. 구현 Slice·테스트
 
 | Slice | 구현 | 인수 |
