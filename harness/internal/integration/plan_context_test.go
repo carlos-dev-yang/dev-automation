@@ -11,12 +11,13 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"testing"
 )
 
 func TestAcceptedFrameSuppliesFixedBodyToBlueprintInput(t *testing.T) { acceptedDevelopmentPlanning(t) }
 
-func acceptedDevelopmentPlanning(t *testing.T) (*sqlite.Store, *kernel.Service, domain.Run, *evidencefs.Store, domain.EvaluationBatch) {
+func acceptedDevelopmentPlanning(t *testing.T, options ...string) (*sqlite.Store, *kernel.Service, domain.Run, *evidencefs.Store, domain.EvaluationBatch) {
 	t.Helper()
 	ctx := context.Background()
 	root := t.TempDir()
@@ -46,7 +47,11 @@ func acceptedDevelopmentPlanning(t *testing.T) (*sqlite.Store, *kernel.Service, 
 	body := evidence(t, fs, string(raw))
 	envelope := evidence(t, fs, "frame envelope")
 	ids, _ := state.FindActionCandidates(ctx, 10)
-	producer := finishWorker(t, state, svc, ids[0], false, envelope)
+	outcome := "started"
+	if slices.Contains(options, "unknown_start") {
+		outcome = "unknown"
+	}
+	producer := finishWorkerWithOutcome(t, state, svc, ids[0], false, outcome, envelope)
 	target := domain.Target{Kind: domain.TargetArtifact, Artifact: &domain.ArtifactTarget{ID: body.ID, ContentHash: body.Hash}}
 	if err := svc.CaptureCandidate(ctx, producer.ID, domain.CandidateObservation{Body: body, Target: target, Manifest: envelope, Report: envelope, OwnershipKnown: true}); err != nil {
 		t.Fatal(err)
@@ -160,7 +165,14 @@ func acceptedDevelopmentPlanning(t *testing.T) (*sqlite.Store, *kernel.Service, 
 		t.Fatal("review lost Frame or Blueprint", review)
 	}
 	gate, _ = state.ReadBatch(ctx, gate.ID)
-	collectArtifactReviewer(t, state, svc, fs, gate, envelope)
+	public := envelope
+	if slices.Contains(options, "extra_review_evidence") {
+		public = evidence(t, fs, "separate Gate 0 review evidence")
+		if err := svc.RegisterEvidence(ctx, public); err != nil {
+			t.Fatal(err)
+		}
+	}
+	collectArtifactReviewer(t, state, svc, fs, gate, public)
 	changedFrame := accepted
 	changedFrame.Report = proposal
 	if err := state.Transact(ctx, func(tx ports.StateTx) error { return tx.PutCandidate(ctx, changedFrame) }); err != nil {

@@ -265,3 +265,78 @@ func TestDevelopmentActivationRefusesIncompleteEvidenceAndRollsBackPartialRevisi
 		})
 	}
 }
+
+func TestDevelopmentApprovalRechecksCitedEvidenceAndCollectedUnknownStarts(t *testing.T) {
+	for _, scenario := range []string{"cited_evidence_lost", "unknown_start", "unknown_start_proof_lost"} {
+		t.Run(scenario, func(t *testing.T) {
+			ctx := context.Background()
+			option := "unknown_start"
+			if scenario == "cited_evidence_lost" {
+				option = "extra_review_evidence"
+			}
+			state, svc, run, fs, gate := acceptedDevelopmentPlanning(t, option)
+			run, err := state.ReadRun(ctx, run.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := svc.GrantRunBudget(ctx, run.ID, "owner", domain.BudgetGrantCommand{CommandID: "capacity", ExpectedVersion: run.Version, AdditionalCalls: 5, Reason: "continue accepted blueprint"}); err != nil {
+				t.Fatal(err)
+			}
+			run, err = state.ReadRun(ctx, run.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			command := domain.DevelopmentCommand{CommandID: "activate", ExpectedVersion: run.Version, GateBatchID: gate.ID, GateBatchVersion: gate.Version, Target: gate.Target}
+			var evidenceStore ports.EvidenceStore = fs
+			if scenario == "cited_evidence_lost" {
+				raw, err := fs.Read(ctx, gate.Members[0].Report)
+				if err != nil {
+					t.Fatal(err)
+				}
+				report, err := domain.ParseReport(raw)
+				if err != nil {
+					t.Fatal(err)
+				}
+				evidenceStore = missingDevelopmentEvidence{fs, report.EvidenceRefs[0]}
+			}
+			var inputs ports.ExecutionInputProvider = fixtureInputs{}
+			if scenario == "unknown_start_proof_lost" {
+				inputs = missingDevelopmentInput{}
+			}
+			service := testService(state, kernel.WithEvidence(evidenceStore), kernel.WithExecutionInputs(inputs), kernel.WithDevelopmentPlanner(developmentPlanner{fs: fs, t: t, mode: "within_scope"}))
+			result, err := service.ActivateDevelopment(ctx, run.ID, "", command)
+			if scenario == "unknown_start" {
+				if err != nil || result.Revision != run.PlanRevision+1 {
+					t.Fatal("collected unknown start permanently blocked activation", result, err)
+				}
+				effects, err := state.RunEffects(ctx, run.ID)
+				if err != nil {
+					t.Fatal(err)
+				}
+				found := false
+				for _, effect := range effects {
+					if effect.Kind == "start_attempt" && effect.State == "unknown" {
+						found = true
+					}
+				}
+				if !found {
+					t.Fatal("historical unknown start rewritten")
+				}
+			} else {
+				if err == nil {
+					t.Fatal("lost approval evidence accepted")
+				}
+				current, err := state.ReadRun(ctx, run.ID)
+				if err != nil || current.PlanRevision != run.PlanRevision {
+					t.Fatal("lost evidence activated", current, err)
+				}
+			}
+		})
+	}
+}
+
+type missingDevelopmentInput struct{ fixtureInputs }
+
+func (missingDevelopmentInput) Verify(context.Context, domain.ArtifactRef) error {
+	return domain.ErrEvidenceUnavailable
+}

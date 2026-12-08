@@ -8,12 +8,13 @@ import (
 )
 
 type developmentState struct {
-	Run       domain.Run
-	Parent    domain.Plan
-	Source    domain.DevelopmentSource
-	Gate      domain.EvaluationBatch
-	Workspace domain.Workspace
-	Refs      []domain.ArtifactRef
+	ClosedStarts terminalSnapshot
+	Run          domain.Run
+	Parent       domain.Plan
+	Source       domain.DevelopmentSource
+	Gate         domain.EvaluationBatch
+	Workspace    domain.Workspace
+	Refs         []domain.ArtifactRef
 }
 
 func readDevelopmentState(ctx context.Context, tx ports.StateTx, id domain.RunID) (developmentState, error) {
@@ -73,7 +74,8 @@ func readDevelopmentState(ctx context.Context, tx ports.StateTx, id domain.RunID
 	if err := x.collectSource(ctx, tx, steps[2]); err != nil {
 		return x, err
 	}
-	if err := developmentQuiescent(ctx, tx, id); err != nil {
+	x.ClosedStarts, err = developmentQuiescent(ctx, tx, id)
+	if err != nil {
 		return x, err
 	}
 	return x, nil
@@ -121,24 +123,39 @@ func (x *developmentState) collectSource(ctx context.Context, tx ports.StateTx, 
 	return nil
 }
 
-func developmentQuiescent(ctx context.Context, tx ports.StateTx, id domain.RunID) error {
+func developmentQuiescent(ctx context.Context, tx ports.StateTx, id domain.RunID) (terminalSnapshot, error) {
+	var proof terminalSnapshot
 	attempts, err := tx.Attempts(ctx, id)
 	if err != nil {
-		return err
+		return proof, err
 	}
+	closed := map[domain.AttemptID]domain.Attempt{}
 	for _, a := range attempts {
 		if a.Status != domain.AttemptExited || !a.CleanupComplete {
-			return domain.ErrConflict
+			return proof, domain.ErrConflict
 		}
+		closed[a.ID] = a
 	}
 	effects, err := tx.EffectsForRun(ctx, id)
 	if err != nil {
-		return err
+		return proof, err
 	}
 	for _, effect := range effects {
-		if effect.State == "pending" || effect.State == "executing" || effect.State == "unknown" {
-			return domain.ErrConflict
+		if effect.State == "pending" {
+			return proof, domain.ErrConflict
 		}
+		if effect.State != "executing" && effect.State != "unknown" {
+			continue
+		}
+		a, exists := closed[effect.AttemptID]
+		if effect.Kind != "start_attempt" || !exists || a.RunID != id {
+			return proof, domain.ErrConflict
+		}
+		proof.attempts = append(proof.attempts, a)
 	}
-	return nil
+	// Reuse the terminal/cleanup proof rules, without performing a terminal transition.
+	if err := proof.collectAttemptEvidence(ctx, tx); err != nil {
+		return proof, err
+	}
+	return proof, nil
 }

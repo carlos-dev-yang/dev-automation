@@ -872,3 +872,11 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - 실제 SQLite/evidencefs·native Frame/Blueprint/Gate0 인수 후 within_scope/owner를 구분한다. owner의 무승인 호출·다른 target 거부, 동시 승인 2개→한 receipt, 서비스 재구성 후 동일 receipt, 변경 재전송 거부를 확인했다. 기존 planner 2회+review 1회에서 활성화로 추가 Attempt가 생기지 않는다.
 - 초기 예산에 별도 owner grant를 한 뒤 spent/reserved/granted call·model-time hold를 모두 보존한다. 이전 accepted 단계는 그대로이고 같은 Run의 다음 revision 첫 Step만 ready다. 예산 부족·저장 실패·컴파일 중 취소/Gate 변경·증거 유실·종료 불명 외부 effect는 활성화를 막는다. 실패 시 새 Plan/receipt가 남지 않는 실제 rollback을 확인했다.
 - 실제 활성화 state/DB 검증은 고정 compiler port fixture, 실제 compiler의 출처/입력 검증은 별도 evidencefs 테스트다. 전체 production compiler→daemon/provider 개발 Run 인수는 아직 아니다. 영향 integration/planning race·lint 통과, 단계 hook 수행. 다음: review-only Slice의 구조 인수·gate 실패/국소 회복·owner API/대기·daemon 연결. 운영 DB/원격은 변경하지 않았다.
+
+
+### P3 활성화 리뷰 교정: 인용 증거와 역사적 unknown 시작
+
+- `dd79d12..82fc0c1` 독립 리뷰 P1/P2 모두 수용. review-only 진행 변경은 명명된 stash `p3-review-only-wip-before-activation-review-fix`에 보존하고 이 교정을 먼저 수행한다.
+- 실제 native 계획/Gate0 인수 뒤 별도 인용 증거만 유실되면 활성화가 허용되는 Red를 재현했다. verificationOutcome 재평가로 인용 증거/coverage/판정을 다시 확인하고 저장 시 검증한 batch version/출처를 대조한다. 새 AI 평가 호출은 없다.
+- 첫 planner의 RecordStart(unknown)→실제 종료/회수→Frame/Blueprint/Gate0 PASS 뒤에도 활성화가 conflict인 Red를 재현했다. 동일 Run/Attempt가 종료·회수되고 고정 입력/출력/원본 출력/transcript가 검증된 역사적 시작 effect만 예외로 인정한다. 기존 terminal/cleanup 증거 규칙을 재사용하며 unknown 이력을 바꾸지 않는다. 입력 증거 유실 및 실제 unresolved effect는 계속 차단한다.
+- 관련 integration race·lint 통과, 단계 hook 및 독립 재확인을 수행한다. 원래 review-only 변경은 교정 커밋 후 복원한다. 운영 데이터/원격/daemon admission 변경 없음.

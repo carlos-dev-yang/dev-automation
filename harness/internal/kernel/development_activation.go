@@ -52,10 +52,8 @@ func (s *Service) ActivateDevelopment(ctx context.Context, id domain.RunID, acto
 	if (mode != "owner" && mode != "within_scope") || (mode == "owner" && actor == "") || (mode == "within_scope" && len(snapshot.Gate.Roles) == 0) {
 		return result, domain.ErrUnauthorized
 	}
-	for _, ref := range snapshot.Refs {
-		if err := s.verifyEvidence(ctx, ref); err != nil {
-			return result, err
-		}
+	if err := s.verifyDevelopmentEvidence(ctx, snapshot); err != nil {
+		return result, err
 	}
 	plan, err := s.development.CompileDevelopment(ctx, snapshot.Run, snapshot.Parent, snapshot.Source)
 	if err != nil {
@@ -208,4 +206,21 @@ func (s *Service) activateDevelopmentTx(ctx context.Context, tx ports.StateTx, x
 	}
 	err = tx.AppendEvent(ctx, domain.Event{RunID: next.ID, Kind: "development.activated", EntityID: c.CommandID, Payload: string(raw), CreatedAt: result.CreatedAt})
 	return result, err
+}
+
+func (s *Service) verifyDevelopmentEvidence(ctx context.Context, x developmentState) error {
+	if err := s.verifyEvidence(ctx, x.Refs...); err != nil {
+		return err
+	}
+	if err := s.verifyTerminalEvidence(ctx, x.ClosedStarts); err != nil {
+		return err
+	}
+	outcome, err := s.verificationOutcome(ctx, x.Gate, false)
+	if err != nil {
+		return err
+	}
+	if outcome.Result != domain.Pass {
+		return domain.ErrEvidenceUnavailable
+	}
+	return nil
 }
