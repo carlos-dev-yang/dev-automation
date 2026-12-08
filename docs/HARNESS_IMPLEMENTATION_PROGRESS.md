@@ -1012,3 +1012,10 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - `aad4d96..2a4f528` 독립 리뷰 P2 수용. 살아 있는 호출 context에서 planner가 context.DeadlineExceeded/Canceled를 반환하면 영속 차단 없이 polling마다 재준비하는 반례를 Red 재현했다.
 - 재시작 예외는 전달받은 ctx.Err()로 판정한다. 하위 작업의 자체 timeout/취소는 기존 준비 실패로 저장하며, 실제 호출 취소는 queued 상태를 유지한다. 실제 SQLite/evidencefs와 planner port 시나리오로 하위 오류 뒤 재시작/반복 polling 시 호출1, 호출 취소 뒤 새 context로 정상 활성화를 확인했다.
 - 영향 integration race(7.9초/2.3초), lint 통과. 단계 hook 수행. 명시 재시도/API/자동 RunDriver 연결은 후속이다.
+
+### P3-Z: 복구 차단 안내와 소유자 명시 재시도
+
+- 공개 block DTO 부재 Red→Green. 현재 decision 실패 batch의 최신 차단 event를 `recovery_block`으로 조회한다. 별도 table/큐 없이 좁은 SQLite event 조회를 사용하며 원래 gate_failure 결과를 덮어쓰지 않는다. recovery 준비/새 revision/취소에서는 과거 blocker를 숨긴다.
+- HTTP/CLI 공통 `retry_recovery`는 owner·현재 Run version·동일 실제 실패/점유·종료를 확인해 준비만 다시 요청한다. actor/version/batch event와 wait_reason 변경은 같은 tx다. 기존 복구 횟수/call/time/Blueprint를 변경하지 않으며 stale/중복·worker·다른 actor·answer payload·취소는 거부한다. I08에 재시도 계약을 명시했다.
+- 실제 HTTP/SQLite/evidencefs에서 재구성 후 차단 조회→복원 뒤 명시 재시도→활성화, 한도 오류 재중단과 최신 사유 갱신, 취소 후 재시도 거부, Attempt/비용 불변을 확인했다. compiler/HEAD는 port fixture이며 실제 daemon 자동 접수와 구분한다. 영향 integration race(4.1초), protocol race(1.4초), lint 통과. Control 복잡도는 전용 helper로 낮추고 기준을 유지했다.
+- 단계 hook/독립 리뷰 후 다음은 RunDriver의 독립 gate/계획 승인/자동 복구 분기와 실제 daemon 조립 인수다. dev-feature production admission은 아직 닫혀 있다.

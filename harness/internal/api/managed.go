@@ -34,10 +34,11 @@ type CleanupView struct {
 	CompletedAt    int64  `json:"completed_at"`
 }
 type RunStatus struct {
-	GateFailure *domain.GateFailure `json:"gate_failure,omitempty"`
-	Run         domain.Run          `json:"run"`
-	Decision    *DecisionView       `json:"decision,omitempty"`
-	Cleanup     *CleanupView        `json:"cleanup,omitempty"`
+	RecoveryBlock *domain.RecoveryBlock `json:"recovery_block,omitempty"`
+	GateFailure   *domain.GateFailure   `json:"gate_failure,omitempty"`
+	Run           domain.Run            `json:"run"`
+	Decision      *DecisionView         `json:"decision,omitempty"`
+	Cleanup       *CleanupView          `json:"cleanup,omitempty"`
 }
 type ControlRequest struct {
 	Development      *domain.DevelopmentCommand      `json:"development,omitempty"`
@@ -127,7 +128,7 @@ func (s *Service) status(ctx context.Context, id domain.RunID, actor string) (Ru
 	if err != nil {
 		return RunStatus{}, err
 	}
-	result := RunStatus{Run: inspected.Run, GateFailure: inspected.GateFailure}
+	result := RunStatus{Run: inspected.Run, GateFailure: inspected.GateFailure, RecoveryBlock: inspected.RecoveryBlock}
 	if d := inspected.Decision; d != nil {
 		result.Decision = &DecisionView{d.ID, d.Details, d.ProgressRef}
 	}
@@ -154,6 +155,8 @@ func (s *Service) Control(ctx context.Context, action string, req ControlRequest
 		return s.developmentControl(ctx, action, req, p)
 	case "integrate_local", "integration_status", "cancel_integration":
 		return s.localIntegrationControl(ctx, action, req, p)
+	case "retry_recovery":
+		return s.retryRecovery(ctx, req, p)
 	case "retry_cleanup":
 		return s.retryCleanup(ctx, req, p)
 	case "grant_budget":
@@ -279,4 +282,15 @@ func (s *Service) localIntegrationControl(ctx context.Context, action string, re
 		s.signal()
 	}
 	return result, err
+}
+
+func (s *Service) retryRecovery(ctx context.Context, req ControlRequest, p Principal) (any, error) {
+	if req.Version <= 0 || req.DecisionID != "" || req.Answer != "" {
+		return nil, domain.ErrInvalidRequest
+	}
+	if err := s.kernel.RetryDevelopmentRecovery(ctx, req.RunID, p.Actor, req.Version); err != nil {
+		return nil, err
+	}
+	s.signal()
+	return s.status(ctx, req.RunID, p.Actor)
 }

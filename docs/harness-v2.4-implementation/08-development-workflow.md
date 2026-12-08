@@ -143,7 +143,11 @@ executed_through는 현재 실패 위치와 부모의 실행 이력 중 더 뒤�
 
 준비의 한도 소진·증거/정책 문제·HEAD/dirty 등 오류는 실패 batch ID와 분류 code를 `development.recovery_blocked` event에 기록하고 같은 tx에서 `waiting/decision`으로 바꾼다. 이후 polling/재시작은 준비를 반복하지 않는다. 호출 context의 종료는 영속 실패로 만들지 않고 다음 복구 시점에 이어간다. 준비 중 취소/다른 명령이 version을 바꿨으면 그 상태를 덮어쓰지 않는다. decision 대기를 다시 자동 준비로 바꾸는 권한은 이 내부 queue API에 없으며 명시적 사용자 제어/조건 재확인을 별도로 제공해야 한다.
 
-이 서비스 경계는 자동 준비의 상태/비용 의미를 구현한 것이다. 실제 RunDriver/daemon 조립, blocked 사유 안내·명시 재시도 전송은 별도 인수 대상이다. 지금 연결되지 않은 capability를 성공 응답으로 대신하지 않는다.
+상태 조회의 `recovery_block {batch_id, code}`는 현재 decision 대기의 실패 batch에 연결된 가장 최근 차단 event를 보여 준다. 원래 `gate_failure` 결과와 분리하고 recovery 준비/새 revision/취소 상태에서는 과거 blocker를 현재 오류로 표시하지 않는다. 별도 실패 table이나 상태 캐시는 만들지 않는다.
+
+소유자는 HTTP `/v1/run/retry_recovery` 또는 CLI `run retry_recovery`에 `{schema_version:"v2", run_id, version}`을 전달해 현재 차단된 준비를 다시 큐에 넣는다. 소유자·현재 버전·실제 같은 실패/점유·실행 종료를 tx 안에서 재확인하고 actor/version/batch 감사 event와 wait_reason 변경을 함께 저장한다. stale/중복 명령은 conflict로 반환하므로 상태를 다시 조회한다. worker 토큰, answer payload, 일반 decision 대기, 취소 상태는 이 명령으로 재개할 수 없다. 재시도는 실패 수락/원래 Blueprint 변경/복구 회수·call/time 예산 증가가 아니다. 실제 준비/활성화가 다시 증거·HEAD·정책·누적 한도를 검사하며 여전히 문제가 있으면 decision으로 다시 중단한다. 복구 한도 소진은 call 예산 추가나 이 명령으로 해제하지 않는다.
+
+이 서비스/전송 경계와 실제 RunDriver/daemon 조립은 별도 인수 대상이다. 지금 연결되지 않은 capability를 성공 응답으로 대신하지 않는다.
 
 ## 6. 커버리지와 A/B
 

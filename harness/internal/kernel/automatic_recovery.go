@@ -120,10 +120,7 @@ func (s *Service) blockAutomaticRecovery(ctx context.Context, expected domain.Ru
 		if err := tx.CASRun(ctx, run, expected.Version); err != nil {
 			return err
 		}
-		raw, err := domain.EncodeStrict(struct {
-			BatchID string `json:"batch_id"`
-			Code    string `json:"code"`
-		}{failure.BatchID, code})
+		raw, err := domain.EncodeStrict(domain.RecoveryBlock{BatchID: failure.BatchID, Code: code})
 		if err != nil {
 			return err
 		}
