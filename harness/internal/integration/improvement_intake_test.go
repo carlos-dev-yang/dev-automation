@@ -39,6 +39,10 @@ func TestImprovementIntakeBindsReviewedProposalScopeAndOriginalBudgetAtomically(
 	if err != nil {
 		t.Fatal(err)
 	}
+	parent, err = state.ReadRun(ctx, parent.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
 	proposal, err := evolve.Propose(ctx, "owner", "p", domain.ImprovementProposalCommand{CommandID: "proposal", Findings: []domain.FindingVersion{{ID: finding.ID, Version: decision.Result.Version}}, Kind: "skill", Paths: []string{"skills/example"}, Hypothesis: "clarify the boundary", ExpectedBenefit: "avoid repeated ambiguity", MaxCalls: 5, Reason: "bounded amendment"})
 	if err != nil {
 		t.Fatal(err)

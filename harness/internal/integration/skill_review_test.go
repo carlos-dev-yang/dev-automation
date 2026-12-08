@@ -12,12 +12,14 @@ import (
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/domain"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/evolution"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/kernel"
+	"github.com/carlos-dev-yang/dev-automation/harness/internal/ports"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/protocol"
 )
 
 func TestConfirmedSkillCauseStopsSourceWorkUntilExplicitReviewResume(t *testing.T) {
-	for _, allocatedFirst := range []bool{false, true} {
-		t.Run(map[bool]string{false: "review_before_claim", true: "claim_before_review"}[allocatedFirst], func(t *testing.T) {
+	for _, mode := range []string{"review_before_claim", "claim_before_review", "correct_before_dispatch"} {
+		t.Run(mode, func(t *testing.T) {
+			allocatedFirst := mode == "claim_before_review"
 			ctx := context.Background()
 			state, svc, run := plannedRun(t)
 			fs, err := evidencefs.Open(t.TempDir())
@@ -48,6 +50,25 @@ func TestConfirmedSkillCauseStopsSourceWorkUntilExplicitReviewResume(t *testing.
 				}
 			}
 			command := domain.FindingReviewCommand{CommandID: "confirm", ExpectedVersion: finding.Version, Disposition: "confirmed", Cause: "skill", Hypotheses: []domain.CauseHypothesis{{Cause: "skill", Reason: "reproduction identifies missing instruction"}}, Evidence: []domain.ArtifactRef{evidence(t, fs, "reviewed reproduction")}, Severity: domain.Medium, AffectedScope: []string{"skills/example"}, Reason: "confirm at a safe boundary"}
+			if mode == "review_before_claim" {
+				broken := evolution.New(&rejectFindingReview{StateStore: state}, fs)
+				if _, err := broken.ReviewFinding(ctx, "owner", finding.ID, command); err == nil {
+					t.Fatal("receipt failure acknowledged")
+				}
+				unchanged, err := state.ReadRun(ctx, run.ID)
+				if err != nil || unchanged.Version != run.Version {
+					t.Fatal("failed review changed version", unchanged, err)
+				}
+				if err := state.Transact(ctx, func(tx ports.StateTx) error {
+					pending, err := tx.HasPendingSkillReview(ctx, run.ID)
+					if pending {
+						t.Error("failed review left a hold")
+					}
+					return err
+				}); err != nil {
+					t.Fatal(err)
+				}
+			}
 			reviewed, err := evolve.ReviewFinding(ctx, "owner", finding.ID, command)
 			if allocatedFirst {
 				if !errors.Is(err, domain.ErrConflict) {
@@ -61,6 +82,14 @@ func TestConfirmedSkillCauseStopsSourceWorkUntilExplicitReviewResume(t *testing.
 			}
 			if err != nil {
 				t.Fatal(err)
+			}
+			if mode == "correct_before_dispatch" {
+				correction := command
+				correction.CommandID, correction.ExpectedVersion, correction.Cause = "early-correction", reviewed.Result.Version, "model"
+				correction.Hypotheses = []domain.CauseHypothesis{{Cause: "model", Reason: "rule already existed"}}
+				if _, err := evolve.ReviewFinding(ctx, "owner", finding.ID, correction); err != nil {
+					t.Fatal(err)
+				}
 			}
 			if _, err := svc.Claim(ctx, steps[0]); !errors.Is(err, domain.ErrSkillReviewRequired) {
 				t.Fatal("known skill defect allowed code work", err)
@@ -85,6 +114,38 @@ func TestConfirmedSkillCauseStopsSourceWorkUntilExplicitReviewResume(t *testing.
 			attempts, err := state.Attempts(ctx, run.ID)
 			if err != nil || len(attempts) != 0 {
 				t.Fatal(attempts, err)
+			}
+			if mode == "correct_before_dispatch" {
+				// A new confirmation invalidates an already prepared resume approval.
+				again := command
+				again.CommandID, again.ExpectedVersion = "confirm-again", reviewed.Result.Version+1
+				r, err := evolve.ReviewFinding(ctx, "owner", finding.ID, again)
+				if err != nil {
+					t.Fatal(err)
+				}
+				again.CommandID, again.ExpectedVersion, again.Cause = "correct-again", r.Result.Version, "model"
+				again.Hypotheses = []domain.CauseHypothesis{{Cause: "model", Reason: "reconfirmed explicit instruction"}}
+				if _, err := evolve.ReviewFinding(ctx, "owner", finding.ID, again); err != nil {
+					t.Fatal(err)
+				}
+				if _, err := svc.ResumeSkillReviewRun(ctx, run.ID, "owner", paused.Version); !errors.Is(err, domain.ErrConflict) {
+					t.Fatal("stale resume accepted", err)
+				}
+				latest, err := state.ReadRun(ctx, run.ID)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if _, err := svc.ResumeSkillReviewRun(ctx, run.ID, "owner", latest.Version); err != nil {
+					t.Fatal(err)
+				}
+				// Replaying an immutable review receipt after resume cannot rearm a hold.
+				if _, err := evolve.ReviewFinding(ctx, "owner", finding.ID, command); err != nil {
+					t.Fatal(err)
+				}
+				if _, err := svc.Claim(ctx, steps[0]); err != nil {
+					t.Fatal("explicit resume failed", err)
+				}
+				return
 			}
 			if _, err := svc.ResumeSkillReviewRun(ctx, run.ID, "owner", paused.Version); !errors.Is(err, domain.ErrSkillReviewRequired) {
 				t.Fatal("confirmed cause bypassed", err)

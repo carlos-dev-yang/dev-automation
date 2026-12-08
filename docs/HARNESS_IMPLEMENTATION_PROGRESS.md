@@ -1187,3 +1187,11 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - 대기 반복에 Attempt/예약/비용이 생기지 않고 원인 판단 교정 후에도 자동 재개하지 않음을 확인했다. owner/current version의 resume_skill_review만 원인 해소·quiescence·다음 ready Step·workspace를 확인해 복원한다. HTTP 공개 상태에 현재 Finding을 표시하고, 처음 internal_error로 떨어진 알려진 대기 원인을 skill_review_required/409로 연결했다. worker/타 owner·미해소 원인을 거부했다.
 - 셀프 검토에서 교정 child의 후속 결함을 원래 root 예산으로 접수할 수 없는 Red를 추가했다. source가 같은 root 또는 직접 child인지 확인해 새 sibling으로 접수하는 Green으로 교정했다. 비용 tree를 늘리지 않고 원래 목표 상한과 명시 승인을 유지한다. 035는 현재 Finding JSON의 source/status/cause 조회 index이며 별도 실행 상태 원장을 만들지 않았다.
 - 영향 원인/개선/Child/claim/budget race 8.8초, lint 0 issues. I09에 원인 확정 시점·명시 재개·교정 발행 수락 미구현 경계를 구분했다. 실제 skill 결함을 지워 재개하는 우회를 권하지 않는다. 다음은 실제 Replay/Publication/발행 수락 revision 연결이다.
+
+
+### P4-G 후속: dispatcher 관측 전 원인 재판정 경합 교정
+
+- `ded8ed6` 단계 hook 최종 exit 0(app 195.3초/integration 105.6초). 독립 리뷰의 P2: 확정 skill→dispatcher 대기 저장 전 model 재판정→Claim 발급 순서로 명시 재개를 우회하는 결함을 수용했다. 실제 SQLite 시나리오에서 Claim이 성공하는 Red를 재현했다.
+- 현재 Finding만 보던 Claim에 immutable FindingReview와 기존 검토/재개 event sequence 대조를 추가했다. 확정 검토 tx는 비종료 Run version도 증가시켜 오래된 관리/재개 승인을 무효화한다. 원인 재판정만으로 미승인 중단 경계가 지워지지 않고 명시 재개 event가 해당 이력을 해소한다. 새 큐/원인 상태 테이블은 만들지 않으며 036은 조회 index만 추가한다.
+- 실제 SQL에서 조기 재판정·반복 polling·Attempt/예약 0·검토 receipt 실패 시 Run version/hold rollback·이미 할당된 실행권과의 경합을 확인했다. 기존 API/개선 접수 테스트의 version 전제도 새 확정 경계에 맞췄다. 원래 결과/계획은 변경하지 않는다. 관련 영향 race 7.4초 통과, 재확정 뒤 stale resume 거부와 명시 재개 후 과거 receipt 재전송의 추가 반례 race 2.5초 통과, lint 0 issues.
+- GitHub PR 관측 primitive의 테스트/코드는 별도 미커밋 단위로 작성 중이며 이 교정 커밋에 섞지 않는다. 실제 원격 PR·보호/발행 기능은 아직 열지 않았다.

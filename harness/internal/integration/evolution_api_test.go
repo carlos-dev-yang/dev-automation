@@ -134,7 +134,7 @@ func TestEvolutionHTTPRequiresOwnerReviewInsteadOfWorkerClaims(t *testing.T) {
 		t.Fatal(savedPlan, wakes)
 	}
 	current, _ := state.ReadRun(ctx, run.ID)
-	if current.Version != run.Version {
-		t.Fatal("review changed source Run", current)
+	if current.Version != run.Version+1 || current.Status != run.Status || current.PlanRevision != run.PlanRevision {
+		t.Fatal("skill confirmation must invalidate stale approvals without changing execution outcome", current)
 	}
 }

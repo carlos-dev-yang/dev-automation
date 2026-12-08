@@ -113,3 +113,11 @@ func (t *transaction) InsertImprovementProposal(ctx context.Context, r domain.Im
 	}
 	return nil
 }
+
+// HasPendingSkillReview compares immutable hold/acknowledgment events. Changing
+// the causal diagnosis alone cannot acknowledge the interrupted work boundary.
+func (t *transaction) HasPendingSkillReview(ctx context.Context, run domain.RunID) (bool, error) {
+	var pending bool
+	err := t.tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM events e JOIN finding_reviews f ON f.finding_id=e.payload AND e.entity_id=f.finding_id||':'||f.command_id WHERE e.run_id=? AND e.kind='evolution.finding_reviewed' AND json_extract(f.record_json,'$.command.disposition')='confirmed' AND json_extract(f.record_json,'$.command.cause')='skill' AND e.sequence>COALESCE((SELECT MAX(sequence) FROM events WHERE run_id=? AND kind='skill_review.resumed'),0))`, run, run).Scan(&pending)
+	return pending, mapError(err)
+}

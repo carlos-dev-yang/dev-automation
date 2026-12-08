@@ -106,6 +106,7 @@ type StateTx interface {
 	InsertRun(context.Context, domain.Run) error
 	CASRun(context.Context, domain.Run, int64) error
 	AppendEvent(context.Context, domain.Event) error
+	HasPendingSkillReview(context.Context, domain.RunID) (bool, error)
 	InsertPlan(context.Context, domain.PlanRecord) error
 	ReadPlan(context.Context, domain.RunID, int64) (domain.PlanRecord, error)
 	InsertStep(context.Context, domain.Step) error

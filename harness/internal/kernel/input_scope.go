@@ -84,7 +84,7 @@ func claimInputScope(ctx context.Context, tx ports.StateTx, id domain.StepID) (d
 		return scope, err
 	}
 	if step.Spec.Mutable {
-		if err := requireSkillReviewClear(ctx, tx, scope.Run); err != nil {
+		if err := requireSkillReviewAcknowledged(ctx, tx, scope.Run); err != nil {
 			return domain.InputScope{}, err
 		}
 	}

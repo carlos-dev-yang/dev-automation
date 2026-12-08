@@ -168,13 +168,13 @@ skill 후보의 변경 역할은 `ops-skill-evolution`을 필수 bundle에 포�
 
 ## 확정 스킬 결함의 실행 대기
 
-Finding을 `confirmed/skill`로 바꾸는 검토는 원래 Run이 실행을 회수한 경계에서 적용한다. 원래 Run이 terminal이면 과거 원인 검토를 허용한다. 아직 실행 중이면 모든 Attempt가 종료/회수되고 불명·진행 중 관리 effect가 없어야 한다. 할당됐지만 아직 시작하지 않은 Attempt도 실행권이므로 이 조건에 포함한다. 해당 조건과 Finding 검토를 같은 tx에서 확인한다. 진행 중 가설 기록은 허용하며 원인 확정만 conflict로 남긴다. 이미 진행 중인 작업을 소급해 미실행으로 기록하거나 임의로 강제 종료하지 않는다.
+Finding을 `confirmed/skill`로 바꾸는 검토는 원래 Run이 실행을 회수한 경계에서 적용한다. 원래 Run이 terminal이면 과거 원인 검토를 허용한다. 아직 실행 중이면 모든 Attempt가 종료/회수되고 불명·진행 중 관리 effect가 없어야 한다. 할당됐지만 아직 시작하지 않은 Attempt도 실행권이므로 이 조건에 포함한다. 해당 조건과 Finding 검토를 같은 tx에서 확인한다. 비종료 Run의 skill 확정은 같은 tx에서 Run version을 증가시켜 이전 승인도 무효화한다. 실행 상태나 계획을 임의 변경하지 않는다. 진행 중 가설 기록은 허용하며 원인 확정만 conflict로 남긴다. 이미 진행 중인 작업을 소급해 미실행으로 기록하거나 임의로 강제 종료하지 않는다.
 
-공통 mutable Claim은 입력 준비와 실제 발급 tx 모두에서 원래 Run의 현재 `confirmed/skill` Finding 존재를 확인한다. 원인 확정이 먼저면 새 실행권·예약·start effect를 만들지 않는다. 발급이 먼저면 위 원인 확정 경계가 거부한다. coordinator는 기존 `skill_review` 대기 상태와 allocation event를 사용하며 반복 polling으로 비용을 쓰지 않는다. read-only 조회/평가·이미 발생한 실행의 회수·별도 승인된 교정 child는 막지 않는다. 교정에 필요한 모델 호출은 여전히 상위 예산을 쓴다.
+공통 mutable Claim은 입력 준비와 실제 발급 tx 모두에서 현재 `confirmed/skill` Finding과 **마지막 명시 재개 이후 확정 skill 검토 이력**을 확인한다. 후자는 immutable FindingReview와 기존 evolution.finding_reviewed/skill_review.resumed event sequence로 판정하며 원인 재판정으로 사라지지 않는다. 원인 확정이 먼저면 새 실행권·예약·start effect를 만들지 않는다. 발급이 먼저면 위 원인 확정 경계가 거부한다. coordinator는 기존 `skill_review` 대기 상태와 allocation event를 사용하며 반복 polling으로 비용을 쓰지 않는다. read-only 조회/평가·이미 발생한 실행의 회수·별도 승인된 교정 child는 막지 않는다. 교정에 필요한 모델 호출은 여전히 상위 예산을 쓴다.
 
-035 migration은 Finding JSON의 source Run/status/cause에 조회 index만 추가한다. 두 번째 mutable 원인 상태나 실행 큐를 만들지 않는다. 현재의 모든 확정 skill Finding 중 하나라도 남아 있으면 대기한다. status의 `skill_review`는 현재 원인 레코드 하나를 보여주고 나머지는 기존 Finding 조회로 확인한다.
+035는 Finding JSON의 현재 원인 index, 036은 기존 검토/재개 event 조회 index다. 별도 hold 상태 테이블은 만들지 않고 기존 검토 이력도 같은 기준으로 확인한다. 두 번째 mutable 원인 상태나 실행 큐를 만들지 않는다. 현재의 모든 확정 skill Finding 중 하나라도 남아 있으면 대기한다. status의 `skill_review`는 현재 원인 레코드 하나를 보여주고 나머지는 기존 Finding 조회로 확인한다.
 
-원인 재검토로 skill 확정이 해제돼도 자동 재개하지 않는다. owner는 최신 Run version으로 `run resume_skill_review`를 명시한다. 모든 확정 skill 원인이 사라졌는지, 회수 완료·현재 revision의 다음 mutable ready Step·보존 workspace를 같은 tx에서 확인하고 기존 Run/계획/예산을 유지한 채 재개한다. worker/타 owner·오래된 version은 거부하며, 원인이 남아 있으면 `skill_review_required`(HTTP 409)다. budget grant, 후보 PASS 또는 활성 source 변경만으로 이 대기를 해제하지 않는다.
+원인 재검토로 skill 확정이 해제돼도 자동 재개하지 않는다. dispatcher가 skill_review 상태를 저장하기 전에 원인을 교정한 경우도 동일하다. immutable 검토 이력과 재개 event는 실행 제어의 근거이므로 후처리로 삭제하지 않는다. owner는 최신 Run version으로 `run resume_skill_review`를 명시한다. 모든 확정 skill 원인이 사라졌는지, 회수 완료·현재 revision의 다음 mutable ready Step·보존 workspace를 같은 tx에서 확인하고 기존 Run/계획/예산을 유지한 채 재개한다. worker/타 owner·오래된 version은 거부하며, 원인이 남아 있으면 `skill_review_required`(HTTP 409)다. budget grant, 후보 PASS 또는 활성 source 변경만으로 이 대기를 해제하지 않는다.
 
 이 재개는 **원인 판단 교정**을 처리한다. 원인이 실제 skill 결함인 경우에는 이를 지워 우회하지 말고 후속 Publication/검증된 새 revision 수락 경로를 사용해야 한다. 해당 발행 수락 경로는 아직 미구현이므로 현재는 원인을 유지한 대기/취소와 승인된 교정 후보 작업을 지원한다. 교정 완료를 자동 추정하거나 새 스킬을 진행 중 Run에 몰래 주입하지 않는다.
 

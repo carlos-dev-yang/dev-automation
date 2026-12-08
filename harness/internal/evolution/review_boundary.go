@@ -9,7 +9,7 @@ import (
 
 // Confirmation and allocation serialize on StateTx. A hypothesis may be
 // recorded during work, but a confirmed skill hold starts at a collected boundary.
-func skillReviewBoundary(ctx context.Context, tx ports.StateTx, f domain.EvolutionFinding, c domain.FindingReviewCommand) error {
+func holdSkillReviewAtBoundary(ctx context.Context, tx ports.StateTx, f domain.EvolutionFinding, c domain.FindingReviewCommand) error {
 	if c.Disposition != "confirmed" || c.Cause != "skill" || f.Source.RunID == "" {
 		return nil
 	}
@@ -39,5 +39,7 @@ func skillReviewBoundary(ctx context.Context, tx ports.StateTx, f domain.Evoluti
 	if unsafe {
 		return domain.ErrConflict
 	}
-	return nil
+	// Preserve the need for explicit resume even if the diagnosis is corrected
+	// before the dispatcher observes it. Version changes invalidate stale approvals.
+	return tx.CASRun(ctx, run, run.Version)
 }

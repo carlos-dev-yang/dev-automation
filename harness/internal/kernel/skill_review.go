@@ -22,6 +22,17 @@ func blockingSkillReview(ctx context.Context, tx ports.StateTx, run domain.Run) 
 	return &f, nil
 }
 
+func requireSkillReviewAcknowledged(ctx context.Context, tx ports.StateTx, run domain.Run) error {
+	pending, err := tx.HasPendingSkillReview(ctx, run.ID)
+	if err != nil {
+		return err
+	}
+	if pending {
+		return domain.ErrSkillReviewRequired
+	}
+	return requireSkillReviewClear(ctx, tx, run)
+}
+
 func requireSkillReviewClear(ctx context.Context, tx ports.StateTx, run domain.Run) error {
 	f, err := blockingSkillReview(ctx, tx, run)
 	if err != nil {

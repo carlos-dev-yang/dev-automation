@@ -69,7 +69,7 @@ func (s *Service) ReviewFinding(ctx context.Context, actor, id string, c domain.
 			result = *prior
 			return nil
 		}
-		if err := skillReviewBoundary(ctx, tx, f, c); err != nil {
+		if err := holdSkillReviewAtBoundary(ctx, tx, f, c); err != nil {
 			return err
 		}
 		for _, ref := range c.Evidence {
