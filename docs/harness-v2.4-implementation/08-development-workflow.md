@@ -119,7 +119,7 @@ Slice 사이에 전체 Golden 평가를 반복하지 않는다. 작은 수정마
 
 복구 실행 단위의 순수 확장은 다음 원칙을 따른다. checkpoint 실패는 승인된 recovery_scope와 명시 의존 관계를 사용하고, Slice 실패는 해당 Slice와 의존 결과를 사용한다. final 실패에 좁은 확정 원인이 없으면 전체 Slice를 잠재 영향 범위로 취급한다. 이미 실행한 영향 Slice만 한 교정 work 단위로 묶고, 미래 Slice를 미리 구현시키지 않는다. 이 단위의 경로/VR/fast 검사는 해당 Slice 계약의 합집합이고 구현 역할/effort를 유지한다. 이미 완료된 checkpoint는 보수적으로 재검증하며 새 worker를 만들지 않는다. 실패한 checkpoint와 아직 실행하지 않은 Slice/checkpoint, 필수 final full/A-B를 뒤에 배치한다. 보존 Slice를 다시 구현하는 worker는 추가하지 않는다. 경로를 공유하는 다른 Slice의 의미적 보존은 최종 인수에서 확인하며 경로 전체 복원을 지시하지 않는다.
 
-`Blueprint.recovery_attempts`는 Run 전체에 누적할 복구 work 발급 상한이다. revision을 바꿔도 초기화하지 않는다. 순수 확장은 승인/예산 예약/무효화/Git 실행을 하지 않으며 원장/현재 증거를 대조한 커널 전환만 새 계약을 활성화할 수 있다. 한도가 0인 계획은 자동 복구를 생성하지 않고 대기한다.
+`Blueprint.recovery_attempts`는 Run 전체에 누적할 복구 work 발급 상한이다. revision을 바꿔도 초기화하지 않는다. 실제 Claim에서 상한을 소진하면 coordinator는 `waiting/recovery_limit`과 allocation.suspended 사유를 저장하고 반복 발급을 멈춘다. 이는 추가 call 예산으로 해소되는 budget 대기가 아니다. 원래 청사진 한도 변경 capability가 없는 초기 구현에서는 사용자 취소/새 Run 선택을 남기며, resume_budget/retry_recovery로 우회하지 않는다. 순수 확장은 승인/예산 예약/무효화/Git 실행을 하지 않으며 원장/현재 증거를 대조한 커널 전환만 새 계약을 활성화할 수 있다. 한도가 0인 계획은 자동 복구를 생성하지 않고 대기한다.
 
 발급 경로의 실제 상한은 고정된 원래 Blueprint 본문의 recovery_attempts다. 설정의 MaxRecoveryAttempts나 복구 revision sequence로 대체하지 않는다. Claim은 본문 증거를 읽은 뒤 동일 권한을 재확인하는 tx에서 기존 Run의 전체 Attempt를 세고 새 Attempt/예산 예약과 함께 집행한다. 각 recovery revision 첫 교정 Step의 work·decision_resume·submission_finalize 발급을 모두 포함하며, unknown/not_started도 발급 이력이므로 한도를 되돌리지 않는다. 실제 미시작에 대한 call budget 환급과 복구 발급 횟수는 별개다. 평가자와 이후 일반 Slice 발급은 복구 횟수에서 제외한다. 한도 소진은 recovery_limit_exhausted로 구분하며 일반 예산 추가 승인만으로 이 상한을 올리지 않는다. 자동 coordinator의 한도 대기 연결과 실제 복구 활성화는 별도 완료 근거가 필요하다.
 
@@ -153,7 +153,7 @@ executed_through는 현재 실패 위치와 부모의 실행 이력 중 더 뒤�
 
 공통 RunDriver는 명시적인 development 조립과 개발 planner/자동 복구/관측/검증 port가 있을 때만 이 workflow를 실행한다. ready gate는 worker Claim 없이 BeginVerification으로 진행한다. planning 전체 인수는 Run 완료가 아니라 원래 승인 정책의 owner 대기 또는 within_scope 활성화로 연결한다. execution commit 검증 실패는 recovery 준비로, recovery 대기는 준비 소비로 연결하고 기존 decision/approval 대기는 자동 재해석하지 않는다. 미조립 workflow도 기존 실행 관측/회수와 취소는 유지한다.
 
-이 coordinator 서비스와 실제 daemon 조립은 별도 인수 대상이다. 복구 발급 시 한도 대기, native plan 검사/실제 compiler부터 종료까지의 통합 인수가 남아 있는 동안 production admission은 열지 않는다. 지금 연결되지 않은 capability를 성공 응답으로 대신하지 않는다.
+이 coordinator 서비스와 실제 daemon 조립은 별도 인수 대상이다. native plan 검사/실제 compiler부터 종료까지의 통합 인수가 남아 있는 동안 production admission은 열지 않는다. 지금 연결되지 않은 capability를 성공 응답으로 대신하지 않는다.
 
 ## 6. 커버리지와 A/B
 

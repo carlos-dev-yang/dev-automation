@@ -83,6 +83,9 @@ func TestRecoveryClaimsCountIssuedWorkAcrossRevisionsAndRestarts(t *testing.T) {
 						if err := tx.InsertAttempt(ctx, a); err != nil {
 							return err
 						}
+						if err := tx.WriteAttempt(ctx, a, a.Status); err != nil {
+							return err
+						}
 					}
 				}
 				r.PlanRevision = 3
@@ -151,6 +154,29 @@ func TestRecoveryClaimsCountIssuedWorkAcrossRevisionsAndRestarts(t *testing.T) {
 					return e
 				}); e != nil {
 					t.Fatal(e)
+				}
+
+				if scenario == "same_revision" {
+					service = testService(state, kernel.WithEvidence(fs), kernel.WithDevelopmentPlanner(developmentPlanner{t: t, fs: fs, mode: "within_scope"}), kernel.WithDevelopmentRecovery(&automaticRecoveryPlannerFixture{}, &targetInspection{}))
+					for range 3 {
+						if _, err := developmentCoordinator(service).Advance(ctx, run.ID, true); err != nil {
+							t.Fatal("exhausted repair kept polling Claim", err)
+						}
+					}
+					waiting, err := state.ReadRun(ctx, run.ID)
+					if err != nil || waiting.Status != domain.RunWaiting || waiting.WaitReason != "recovery_limit" {
+						t.Fatal("repair cap not visible as bounded wait", waiting, err)
+					}
+					if _, err := service.ResumeBudgetRun(ctx, run.ID, "owner", waiting.Version); !errors.Is(err, domain.ErrConflict) {
+						t.Fatal("budget resume bypassed repair cap", err)
+					}
+					if err := service.RetryDevelopmentRecovery(ctx, run.ID, "owner", waiting.Version); !errors.Is(err, domain.ErrConflict) {
+						t.Fatal("preparation retry bypassed repair cap", err)
+					}
+					actual, err := state.Attempts(ctx, run.ID)
+					if err != nil || !reflect.DeepEqual(actual, oldAttempts) {
+						t.Fatal("cap wait allocated attempt", actual, err)
+					}
 				}
 			} else {
 				if err != nil || claim.Step.ID != repair.ID || claim.Attempt.PlanRevision != repair.PlanRevision {

@@ -1033,3 +1033,10 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - 같은 Gate 0/Run version/종료 상태를 다시 읽고 activation_blocked event와 waiting/approval을 원자적으로 저장한다. 실제 호출 context 종료/취소 경합은 덮어쓰지 않는다. 상태 조회는 증거 본문 없이 저장된 사유를 읽고, 원래 Gate 0 결과는 보존한다. 공통 PreparationBlock DTO/좁은 event reader로 recovery와 activation의 중복 저장 코드를 합쳤다.
 - 실제 SQLite/evidencefs/API에서 compiler 내부 timeout·실제 call 부족·증거 유실→재구성 polling 3회에도 준비 반복 없음→증거/예산 복원→최신 fixed-target owner 승인→같은 Run 새 revision을 확인했다. stale 승인·과거 blocker 노출·Attempt 발급/비용 초기화를 거부한다. compiler는 port fixture이며 production admission 인수는 후속이다.
 - 영향 integration race(9.6초 및 증거 유실 2.2초), lint 통과. I08에 기본 실패 disposition을 추가했다. 단계 hook 후 복구 Claim 시 한도 중단과 native 검사/daemon 실제 조립을 이어간다.
+
+### P3-AC: 실제 복구 발급 상한의 영속 대기
+
+- coordinator/활성화 `2103adc..4d062c3` 독립 리뷰: 신규 핵심 계약 위반 없음. 실제 Claim의 누적 복구 한도 오류가 active 상태에서 반복되는 Red를 재현했다. coordinator의 기존 allocation 중단에 `recovery_limit` 사유를 연결하고 일반 budget와 구분한다.
+- 종료된 실행/불명 시작의 보존 근거를 확인한 대기는 새 작업을 발급하지 않는다. 기존 상한/Attempt/진전은 유지하며 resume_budget/retry_recovery로 해제하지 않는다. 원래 Blueprint 상한 변경 capability가 없는 동안 취소/새 Run 선택을 남긴다는 제한을 I08에 명시했다.
+- SQLite 회수 fixture에서 InsertAttempt는 발급 필드만 저장하므로 cleanup/start outcome 지정만으로는 실제 종료 기록이 되지 않는 점을 확인했다. 이력 주입 후 WriteAttempt로 종료/not_started 필드도 저장하도록 테스트 전제를 교정했다. 불완전한 종료 기록의 대기를 허용하도록 구현을 완화하지 않았다.
+- 동일/이전 revision·not_started·평가자 구분 Claim 상한과 coordinator 반복 3회 중단/우회 거부, 기존 budget 영향 race(10.8초)·lint 통과. 단계 hook 수행 후 coordinator 연결 묶음 전체 phase 검증을 한 번 진행한다. production dev-feature admission은 계속 후속이다.

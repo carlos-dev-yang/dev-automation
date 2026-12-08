@@ -182,6 +182,8 @@ func (s *Service) suspendUnstarted(ctx context.Context, expected domain.Run, rea
 
 func planningWaitReason(err error) string {
 	switch {
+	case errors.Is(err, domain.ErrRecoveryExhausted):
+		return "recovery_limit"
 	case errors.Is(err, domain.ErrInputBudget), errors.Is(err, domain.ErrBudgetExhausted):
 		return "budget"
 	case errors.Is(err, domain.ErrUnsupported), errors.Is(err, domain.ErrInvalidRequest):
@@ -194,6 +196,9 @@ func planningWaitReason(err error) string {
 }
 
 func planningWaitCode(err error) string {
+	if errors.Is(err, domain.ErrRecoveryExhausted) {
+		return domain.ErrRecoveryExhausted.Error()
+	}
 	if errors.Is(err, domain.ErrInputBudget) {
 		return domain.ErrInputBudget.Error()
 	}

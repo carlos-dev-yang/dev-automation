@@ -2,6 +2,7 @@ package kernel
 
 import (
 	"context"
+	"errors"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/domain"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/ports"
 )
@@ -21,7 +22,7 @@ func (s *Service) suspendAllocation(ctx context.Context, expected domain.Run, st
 		if run.Version != expected.Version || current.Version != step.Version || current.RunID != run.ID || current.PlanRevision != run.PlanRevision || run.CancelRequested || run.Status != domain.RunActive || (current.Status != domain.StepReady && current.Status != domain.StepVerifying) {
 			return domain.ErrConflict
 		}
-		if err := quiescentRun(ctx, tx, run.ID); err != nil {
+		if err := allocationQuiescent(ctx, tx, run.ID, failure); err != nil {
 			return err
 		}
 		if current.CurrentAttemptID != "" {
@@ -53,4 +54,14 @@ func (s *Service) suspendAllocation(ctx context.Context, expected domain.Run, st
 		}
 		return tx.AppendEvent(ctx, domain.Event{RunID: run.ID, Kind: "allocation.suspended", EntityID: string(step.ID), Payload: code, CreatedAt: s.now().UTC().UnixMilli()})
 	})
+}
+
+// A recovery cap wait grants no execution. Closed historical starts can remain
+// in the ledger; they need evidence revalidation only before a new allocation.
+func allocationQuiescent(ctx context.Context, tx ports.StateTx, id domain.RunID, failure error) error {
+	if errors.Is(failure, domain.ErrRecoveryExhausted) {
+		_, err := developmentQuiescent(ctx, tx, id)
+		return err
+	}
+	return quiescentRun(ctx, tx, id)
 }
