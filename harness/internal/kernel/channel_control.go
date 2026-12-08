@@ -34,6 +34,9 @@ func (s *Service) ApplyChannelControl(ctx context.Context, operator string, requ
 		if !errors.Is(err, domain.ErrNotFound) {
 			return err
 		}
+		if err := requireUnrejectedChannelMessage(ctx, tx, request.Envelope.MessageKey()); err != nil {
+			return err
+		}
 		if binding.Revision != request.ExpectedBindingRevision {
 			return domain.ErrConflict
 		}

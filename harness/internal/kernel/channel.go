@@ -104,6 +104,9 @@ func (s *Service) SubmitChannelGoal(ctx context.Context, operator string, reques
 		if !errors.Is(err, domain.ErrNotFound) {
 			return err
 		}
+		if err := requireUnrejectedChannelMessage(ctx, tx, request.Envelope.MessageKey()); err != nil {
+			return err
+		}
 		if binding.Revision != request.ExpectedBindingRevision {
 			return domain.ErrConflict
 		}
@@ -130,4 +133,15 @@ func (s *Service) SubmitChannelGoal(ctx context.Context, operator string, reques
 		return domain.ChannelIntakeReceipt{}, err
 	}
 	return receipt, nil
+}
+
+func requireUnrejectedChannelMessage(ctx context.Context, tx ports.StateTx, key string) error {
+	rejected, err := tx.ChannelMessageRejected(ctx, key)
+	if err != nil {
+		return err
+	}
+	if rejected {
+		return domain.ErrConflict
+	}
+	return nil
 }

@@ -3,6 +3,7 @@ package domain
 import (
 	"encoding/json"
 	"math"
+	"slices"
 )
 
 type ChannelReceptionReceipt struct {
@@ -10,9 +11,17 @@ type ChannelReceptionReceipt struct {
 	UpdateHash  string        `json:"update_hash"`
 	Owner       string        `json:"owner"`
 	Disposition string        `json:"disposition"`
+	Reason      string        `json:"reason,omitempty"`
 	RunID       RunID         `json:"run_id,omitempty"`
 	MessageKey  string        `json:"message_key,omitempty"`
 	RecordedAt  int64         `json:"recorded_at"`
+}
+
+func (r ChannelReceptionReceipt) SourceMessageKey() string {
+	if r.Update.Envelope == nil {
+		return ""
+	}
+	return r.Update.Envelope.MessageKey()
 }
 
 func (r ChannelReceptionReceipt) Valid() bool {
@@ -20,9 +29,11 @@ func (r ChannelReceptionReceipt) Valid() bool {
 		return false
 	}
 	if r.Disposition == "rejected" {
-		return r.Update.Envelope == nil && r.Update.RejectionCode != "" && r.RunID == "" && r.MessageKey == ""
+		transport := r.Update.Envelope == nil && r.Update.RejectionCode != "" && r.Reason == ""
+		command := r.Update.Envelope != nil && slices.Contains([]string{"binding_unavailable", "invalid_command", "command_unavailable"}, r.Reason)
+		return (transport || command) && r.RunID == "" && r.MessageKey == ""
 	}
-	return r.Disposition == "accepted" && r.Update.Envelope != nil && r.RunID != "" && r.MessageKey == r.Update.Envelope.MessageKey()
+	return r.Disposition == "accepted" && r.Reason == "" && r.Update.Envelope != nil && r.RunID != "" && r.MessageKey == r.Update.Envelope.MessageKey()
 }
 
 type ChannelCursor struct {

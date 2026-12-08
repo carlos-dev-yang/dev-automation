@@ -43,6 +43,17 @@ func (s *Service) ReadChannelCursor(ctx context.Context, actor, account string) 
 // RecordChannelReception acknowledges no external update. Accepted observations
 // must resolve to the already persisted common intake/control receipt.
 func (s *Service) RecordChannelReception(ctx context.Context, actor string, update domain.ChannelUpdate) (domain.ChannelReceptionReceipt, error) {
+	return s.recordChannelReception(ctx, actor, update, false)
+}
+
+// RejectUnadmittedChannelUpdate derives a refusal from current binding/grammar.
+// Existing admission facts take precedence; known authorized commands cannot be
+// silently discarded through this method.
+func (s *Service) RejectUnadmittedChannelUpdate(ctx context.Context, actor string, update domain.ChannelUpdate) (domain.ChannelReceptionReceipt, error) {
+	return s.recordChannelReception(ctx, actor, update, true)
+}
+
+func (s *Service) recordChannelReception(ctx context.Context, actor string, update domain.ChannelUpdate, allowReject bool) (domain.ChannelReceptionReceipt, error) {
 	if !update.Valid() {
 		return domain.ChannelReceptionReceipt{}, domain.ErrInvalidRequest
 	}
@@ -68,11 +79,9 @@ func (s *Service) RecordChannelReception(ctx context.Context, actor string, upda
 		}
 		receipt = domain.ChannelReceptionReceipt{Update: update, UpdateHash: update.Hash(), Owner: actor, RecordedAt: s.now().UnixMilli(), Disposition: "rejected"}
 		if update.Envelope != nil {
-			run, err := acceptedChannelMessage(ctx, tx, actor, *update.Envelope)
-			if err != nil {
+			if err := resolveChannelReception(ctx, tx, &receipt, allowReject); err != nil {
 				return err
 			}
-			receipt.Disposition, receipt.RunID, receipt.MessageKey = "accepted", run, update.Envelope.MessageKey()
 		}
 		if cursor.Version == 0 {
 			cursor.Version = 1
@@ -86,6 +95,48 @@ func (s *Service) RecordChannelReception(ctx context.Context, actor string, upda
 		return domain.ChannelReceptionReceipt{}, err
 	}
 	return receipt, nil
+}
+
+func resolveChannelReception(ctx context.Context, tx ports.StateTx, receipt *domain.ChannelReceptionReceipt, allowReject bool) error {
+	e := *receipt.Update.Envelope
+	run, err := acceptedChannelMessage(ctx, tx, receipt.Owner, e)
+	if err == nil {
+		receipt.Disposition, receipt.RunID, receipt.MessageKey = "accepted", run, e.MessageKey()
+		return nil
+	}
+	if !allowReject || !errors.Is(err, domain.ErrNotFound) {
+		return err
+	}
+	reason, err := channelRejectionReason(ctx, tx, receipt.Owner, e)
+	if err != nil {
+		return err
+	}
+	receipt.Reason = reason
+	return nil
+}
+
+func channelRejectionReason(ctx context.Context, tx ports.StateTx, actor string, e domain.InboundEnvelope) (string, error) {
+	binding, err := tx.ReadChannelBinding(ctx, e.Identity)
+	if errors.Is(err, domain.ErrNotFound) {
+		return "binding_unavailable", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	if binding.Owner != actor || !binding.Command.Enabled {
+		return "binding_unavailable", nil
+	}
+	_, err = domain.ParseChannelCommand(e.Text)
+	if errors.Is(err, domain.ErrUnsupported) {
+		return "command_unavailable", nil
+	}
+	if errors.Is(err, domain.ErrInvalidRequest) {
+		return "invalid_command", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	return "", domain.ErrConflict
 }
 
 func acceptedChannelMessage(ctx context.Context, tx ports.StateTx, actor string, envelope domain.InboundEnvelope) (domain.RunID, error) {

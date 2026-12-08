@@ -6,6 +6,7 @@ import (
 )
 
 type ChannelState interface {
+	ChannelMessageRejected(context.Context, string) (bool, error)
 	ReadChannelReception(context.Context, string, int64) (domain.ChannelReceptionReceipt, error)
 	InsertChannelReception(context.Context, domain.ChannelReceptionReceipt) error
 	ReadChannelCursor(context.Context, string) (domain.ChannelCursor, error)

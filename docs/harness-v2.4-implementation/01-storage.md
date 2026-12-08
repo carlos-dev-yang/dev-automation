@@ -235,3 +235,8 @@ pending→sending은 단일 전송권이며 lost response/재시작으로 재발
 ### 044: 채널 수신 완료 기록과 offset
 
 channel_cursors(account_id PK, owner, version, next_offset, last_update_at)와 channel_receptions(account_id/update_sequence PK, owner, update_hash, disposition, run_id/message_key FK, record_json)를 추가한다. accepted는 실제 channel_messages의 같은 message/run 존재를 요구하며 rejected는 두 참조가 NULL이다. cursor 최초 생성과 첫 receipt는 같은 tx다. 후속 cursor CAS는 커널에서 전체 batch의 영속 receipt를 검사한 뒤 실행한다. 원문·수신 시각·source hash를 보존하고 동일 update의 수정은 허용하지 않는다. 기존 041→042 goal migration도 새 schema에서 재검증했다. 상세 수신/장기 idle 경계는 [I10 §17](10-channels-and-operations.md#17-수신-receipt와-cursor-확인-경계).
+
+
+### 045: 거절 원문의 공통 접수 차단
+
+channel_receptions에 source_message_key를 추가하고 rejected 행의 partial index를 둔다. 이 필드는 실제 접수를 뜻하는 message_key FK와 분리해, 아직 Run이 없는 거절의 Envelope identity도 보존한다. 기존 044 accepted는 기존 message_key로 채우고 이전 transport 거절은 Envelope가 없으므로 빈 값이다. 새 행 읽기/쓰기에서 원문의 계산된 MessageKey와 column을 대조한다. 공통 채널 goal/control의 새 접수는 같은 메시지의 영속 거절이 있으면 conflict이며, 기존 성공 receipt 조회는 유지한다. 거절 reason은 JSON의 선택 필드로 추가하고 기존 transport receipt도 계속 읽는다.

@@ -2,8 +2,18 @@ package sqlite
 
 import (
 	"context"
+	"errors"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/domain"
 )
+
+func (t *transaction) ChannelMessageRejected(ctx context.Context, key string) (bool, error) {
+	var exists int
+	err := mapError(t.tx.QueryRowContext(ctx, `SELECT 1 FROM channel_receptions WHERE source_message_key=? AND disposition='rejected' LIMIT 1`, key).Scan(&exists))
+	if errors.Is(err, domain.ErrNotFound) {
+		return false, nil
+	}
+	return err == nil, err
+}
 
 func (t *transaction) ReadChannelCursor(ctx context.Context, account string) (domain.ChannelCursor, error) {
 	c := domain.ChannelCursor{AccountID: account}
@@ -30,15 +40,15 @@ func (t *transaction) CASChannelCursor(ctx context.Context, c domain.ChannelCurs
 
 func (t *transaction) ReadChannelReception(ctx context.Context, account string, sequence int64) (domain.ChannelReceptionReceipt, error) {
 	var r domain.ChannelReceptionReceipt
-	var owner, hash, disposition, run, key, raw string
-	err := t.tx.QueryRowContext(ctx, `SELECT owner,update_hash,disposition,COALESCE(run_id,''),COALESCE(message_key,''),record_json FROM channel_receptions WHERE account_id=? AND update_sequence=?`, account, sequence).Scan(&owner, &hash, &disposition, &run, &key, &raw)
+	var owner, hash, disposition, run, key, source, raw string
+	err := t.tx.QueryRowContext(ctx, `SELECT owner,update_hash,disposition,COALESCE(run_id,''),COALESCE(message_key,''),source_message_key,record_json FROM channel_receptions WHERE account_id=? AND update_sequence=?`, account, sequence).Scan(&owner, &hash, &disposition, &run, &key, &source, &raw)
 	if err != nil {
 		return r, mapError(err)
 	}
 	if err := domain.DecodeStrict([]byte(raw), &r); err != nil {
 		return r, err
 	}
-	if !r.Valid() || r.Update.AccountID != account || r.Update.Sequence != sequence || r.Owner != owner || r.UpdateHash != hash || r.Disposition != disposition || string(r.RunID) != run || r.MessageKey != key {
+	if !r.Valid() || r.Update.AccountID != account || r.Update.Sequence != sequence || r.Owner != owner || r.UpdateHash != hash || r.Disposition != disposition || string(r.RunID) != run || r.MessageKey != key || r.SourceMessageKey() != source {
 		return domain.ChannelReceptionReceipt{}, domain.ErrConflict
 	}
 	return r, nil
@@ -52,6 +62,6 @@ func (t *transaction) InsertChannelReception(ctx context.Context, r domain.Chann
 	if err != nil {
 		return err
 	}
-	result, err := t.tx.ExecContext(ctx, `INSERT INTO channel_receptions(account_id,update_sequence,owner,update_hash,disposition,run_id,message_key,record_json) SELECT ?,?,?,?,?,NULLIF(?,''),NULLIF(?,''),? WHERE EXISTS(SELECT 1 FROM channel_cursors WHERE account_id=? AND owner=?) AND (?='rejected' OR EXISTS(SELECT 1 FROM channel_messages WHERE message_key=? AND run_id=?))`, r.Update.AccountID, r.Update.Sequence, r.Owner, r.UpdateHash, r.Disposition, r.RunID, r.MessageKey, string(raw), r.Update.AccountID, r.Owner, r.Disposition, r.MessageKey, r.RunID)
+	result, err := t.tx.ExecContext(ctx, `INSERT INTO channel_receptions(account_id,update_sequence,owner,update_hash,disposition,run_id,message_key,source_message_key,record_json) SELECT ?,?,?,?,?,NULLIF(?,''),NULLIF(?,''),?,? WHERE EXISTS(SELECT 1 FROM channel_cursors WHERE account_id=? AND owner=?) AND (?='rejected' OR EXISTS(SELECT 1 FROM channel_messages WHERE message_key=? AND run_id=?))`, r.Update.AccountID, r.Update.Sequence, r.Owner, r.UpdateHash, r.Disposition, r.RunID, r.MessageKey, r.SourceMessageKey(), string(raw), r.Update.AccountID, r.Owner, r.Disposition, r.MessageKey, r.RunID)
 	return changed(result, mapError(err))
 }

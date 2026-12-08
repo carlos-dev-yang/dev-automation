@@ -215,10 +215,21 @@ getUpdates에 더 큰 offset을 전달하면 provider가 앞 update를 확인 �
 
 커널 RecordChannelReception은 신뢰 gateway/operator에만 열리는 내부 경계다. runnable Envelope는 기존 channel_messages의 goal 또는 control receipt와 원문·identity·message/reply·첨부가 일치해야 accepted가 된다. caller가 Run ID나 성공 문구를 주어 접수를 만들어내지 못한다. core 접수는 성공했지만 transport 기록 전에 중단되면 기존 실제 receipt를 찾아 복구한다. 그 뒤 binding이 해제되어도 이미 일어난 접수 사실만 기록할 수 있고 새 실행이나 제어는 수행하지 않는다. 다른 원문/actor/계정 소유자와의 충돌은 거부한다.
 
-개별 transport 거절은 §16의 Envelope 없는 원문과 사유로만 기록한다. 아직 일반 text의 미등록 binding·명령 해석 실패를 영속 거절로 바꾸는 기능은 없으므로 이를 성공 접수나 skip으로 처리하면 안 된다. 이 부분은 공통 명령 gateway 단위에서 검증 가능한 사유와 함께 추가한다.
+개별 transport 거절은 §16의 Envelope 없는 원문과 사유로 기록한다. 일반 text의 미등록 binding·명령 해석 실패는 §18의 별도 사유 판정으로 기록하며, 임의 오류를 성공 접수나 skip으로 바꾸지 않는다.
 
 AdvanceChannelCursor는 기대 cursor 전체와 version·요청 offset을 확인하고, **전달된 전체 batch의 모든 update에 같은 hash/owner의 영속 receipt가 있을 때만** 마지막 sequence+1을 CAS 저장한다. 중간 receipt 누락·cursor 쓰기 실패는 offset을 바꾸지 않는다. 6개 동시 확정은 한 번만 성공하고, 빈 batch는 기존 값을 유지한다. driver는 Receive가 반환한 batch를 일부 걸러 넘기지 않는 책임을 갖는다. 이 API는 public/worker 도구에 노출하지 않는다. 신뢰 adapter의 관측을 바꿔 제출하는 내부 버그까지 DB가 외부 사실 없이 증명할 수 있다는 보장은 하지 않는다.
 
 첫 ReadChannelCursor는 미생성일 때 version 0/offset 0의 빈 관측만 반환하며 DB를 만들지 않는다. 첫 receipt가 version 1을 만들므로 driver는 접수/receipt 처리 뒤 cursor를 다시 읽고 실제 poll에 쓴 offset과 대조해야 한다. 정상 구간의 임의 offset reset은 conflict다. 마지막 확정으로부터 7일 이상 지나면 PollOffset은 0으로 unconfirmed backlog를 보수적으로 조회하고, 전체 batch receipt를 확인한 뒤에만 낮아진 새 ID의 offset도 저장한다. 빈 응답은 idle 시각을 갱신하지 않는다.
 
 실제 SQLite에서 core 접수 전 accepted 금지, binding 해제 후 기존 사실만 복구, 부분 receipt·원문 변조·외부 owner 거부, 동시 CAS, 재오픈, 실제 control receipt 연결, receipt/cursor 저장 실패, 장기 idle의 낮은 ID 복구를 확인했다. 자동 loop·backoff·명령 분류·운영 인수는 아직 후속이다.
+
+
+## 18. 명시 명령과 실행 없는 거절
+
+초기 결정론 parser는 `/ask <질문>`, `/cancel <Run ID> <Run version>`, `/answer <Run ID> <Run version> <Decision ID> <자유 답변>`을 제안 값으로 해석한다. version은 양수 canonical 정수이며 누락·초과 인자·추측 대상은 허용하지 않는다. 답변의 내부 줄바꿈/공백과 전체 원문을 보존한다. `/ask@다른봇`, `/approve`, `/new`, 미분류 자연어를 임의의 실행/승인으로 해석하지 않는다. parser는 AI·DB·접수 권한이 없으며 실제 명령 실행과 자연어 typed proposal은 후속 gateway에서 연결한다.
+
+RejectUnadmittedChannelUpdate는 caller가 거절 사유를 지정하는 API가 아니다. 먼저 기존 수신 receipt와 실제 공통 goal/control receipt를 조회한다. 이미 접수한 사실이 있으면 accepted를 반환하며 지금 parser가 모른다는 이유로 이를 거절로 덮지 않는다. 아직 접수되지 않은 Envelope만 현재 binding과 grammar로 검사한다. 미등록/비활성/다른 owner는 binding_unavailable, 인자가 잘못된 지원 명령은 invalid_command, 미지원 명령/미분류 자연어는 command_unavailable로 기록한다. 알려진 명령과 유효 binding이면 이 거절 API는 conflict를 반환하며, 정상 공통 접수를 거치도록 한다. DB 오류나 원문 충돌은 거절 성공으로 둔갑하지 않는다.
+
+거절 원문·이유·첫 receipt는 불변이며 등록 상태가 바뀌어도 재전송을 소급 실행하지 않는다. 045의 source_message_key와 partial index로 Envelope가 있는 거절의 외부 메시지 identity를 보존한다. 공통 SubmitChannelGoal/ApplyChannelControl도 기존 receipt가 없는 새 접수 전에 이 거절을 확인한다. 앞단 gateway만의 replay 검사로 끝내지 않으며 같은 외부 메시지 ID를 이용한 우회를 막는다. 내용을 수정해서 새로 요청하려면 새로운 외부 메시지가 필요하다. 이미 저장된 성공 receipt 재조회는 기존 사실 보존 규칙을 따른다.
+
+운영 polling·사용자 거절 안내는 아직 자동 활성화하지 않았다. 자연어 분류 capability가 없는 초기 parser를 전체 채팅 기능 완료로 표시하지 않는다. 등록 이후 이전 메시지 비재실행, 알려진 요청의 무단 거절 금지, core goal/control 우회 반례, 기존 실제 접수 우선, 저장 실패 시 offset 유지와 실행 event/Run 비생성을 실제 SQLite로 검증했다.

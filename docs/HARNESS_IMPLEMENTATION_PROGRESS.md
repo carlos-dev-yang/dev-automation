@@ -1542,3 +1542,12 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 | 경량성과 공급자 경계 | Go HTTP adapter와 결정론적 렌더링; 채널 metadata에 AI/Golden 반복 없음 | 유료 AI·live Telegram·운영 DB 검증은 미수행 |
 
 전체 제품 구현 완료가 아니다. 초기 pr_ready/merged goal·실효 보호 인수/실제 merge 쓰기·유한 재승인, P4 실제 replay/발행, 채널 자동 수신/명령/알림 및 Go validator 대체는 진행 기록의 후속 범위를 유지한다. full을 통과한 고정 기반 위에서 다음 단위는 다시 집중 검사부터 수행한다.
+
+
+### P5-K: 명시 명령 분류·거절과 공통 접수의 일치
+
+- `ad008de`에 고정 HEAD 27a939c의 전체 검증/설계 대조를 기록했다. 새 단위는 전체 재검증 없이 집중 검사로 시작했다.
+- parser/거절 API 부재 Red 후 ask/cancel/answer의 순수 명시 grammar와 현재 binding·grammar 기반 거절을 구현했다. 무대상 추정·자동 승인·미분류 자연어의 실행은 없고 자유 답변의 내부 whitespace를 보존한다. 실제 core receipt가 있으면 그 사실을 우선하며 저장 오류를 거절 성공으로 감추지 않는다.
+- 추가 반례에서 거절 후 binding 등록을 하고 공통 SubmitChannelGoal을 직접 호출하면 오래된 외부 메시지가 접수되는 Red를 확인했다. 045 source key와 공통 goal/control tx의 확인으로 교정했다. 거절 재전송은 처음 receipt를 유지하며 새 외부 메시지만 새 접수가 가능하다. 앞단 기억에만 의존하던 구멍을 공통 권한 경계에서 닫았다.
+- 실제 SQLite에서 미등록/미지원/잘못된 인자 거절과 Run 비생성, 알려진 정상 명령을 거절로 버리지 않음, 기존 접수 우선, 저장 실패와 cursor 불변, goal/control 직접 우회 거부를 검증했다. 영향 race domain 1.3초·integration 4.3초·기존 channel migration 1.7초·lint 0 issues·diff check 통과.
+- I10 §17~18/I01을 교정했다. parser는 제안 값이고 실제 자동 명령 실행/AI 분류·polling·사용자 거절 안내는 아직 미연결이다. 다음은 고정 범위 독립 리뷰와 공통 접수 포트를 쓰는 gateway 수직 연결이다.
