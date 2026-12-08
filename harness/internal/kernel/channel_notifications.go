@@ -103,7 +103,7 @@ func (s *Service) materializeChannelNotice(ctx context.Context, tx ports.StateTx
 	if err != nil {
 		return "", err
 	}
-	if event.Kind == "decision.opened" && (notice.DecisionStatus != "open" || run.CancelRequested || run.Status == domain.RunDone || run.Status == domain.RunFailed || run.Status == domain.RunCancelled) {
+	if event.Kind == "decision.opened" && notice.Question == nil {
 		return "", nil
 	}
 	head, err := tx.ReadChannelNotificationHead(ctx, run.ID)

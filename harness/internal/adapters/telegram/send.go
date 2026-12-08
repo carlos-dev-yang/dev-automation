@@ -103,12 +103,32 @@ func renderNotice(n domain.ChannelNotice) (string, error) {
 	if n.DecisionID != "" {
 		lines = append(lines, "질문: "+n.DecisionID+" · "+map[string]string{"open": "답변 대기", "answered": "답변 접수됨"}[n.DecisionStatus])
 	}
+	if n.Question != nil {
+		lines = append(lines, questionLines(n)...)
+	}
 	lines = append(lines, "현재 상태와 필요한 행동은 최신 작업 상태에서 확인하세요.")
 	text := strings.Join(lines, "\n")
 	if !utf8.ValidString(text) || utf8.RuneCountInString(text) > 4096 {
 		return "", domain.ErrInvalidRequest
 	}
 	return text, nil
+}
+
+func questionLines(n domain.ChannelNotice) []string {
+	q := n.Question
+	lines := []string{q.Question}
+	for _, option := range q.Options {
+		lines = append(lines, "• "+option)
+	}
+	if q.Recommendation != "" {
+		lines = append(lines, "제안: "+q.Recommendation)
+	}
+	lines = append(lines, "답변 영향: "+q.Impact)
+	if q.Truncated {
+		lines = append(lines, "일부 축약: 전체 질문과 선택지는 최신 작업 상태에서 확인하세요.")
+	}
+	lines = append(lines, "선택지 외의 자유 답변도 가능합니다.", "/answer "+string(n.Event.RunID)+" "+strconv.FormatInt(n.RunVersion, 10)+" "+n.DecisionID+" <자유 답변>", "답변 전 상태가 바뀌면 최신 질문을 확인해 주세요.")
+	return lines
 }
 
 // CheckDelivery verifies local capability before a durable send right is issued.

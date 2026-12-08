@@ -154,7 +154,7 @@ receipt의 `result_status/result_version`은 **명령을 접수한 당시 상태
 
 prepare는 수신한 channel goal의 원래 identity에서 목적지를 구한다. 채널로 시작하지 않은 Run, 다른 Run의 sequence, 단순 내부 진행 event에는 임의 목적지/알림을 만들지 않는다. 최초 정책은 접수·질문·실행 대기·취소 접수·terminal·후처리 complete/blocked·예산/계획/개발 승인/Sync 승인 대기처럼 의미 있는 경계만 허용한다. 모든 Slice/도구 event를 자동 발송하는 정책은 아니다. 반복 blocked event의 coalescing과 자동 수집 cursor는 실제 delivery driver에서 연결해야 한다.
 
-notice는 event 포인터와 **준비 당시** Run status/version/goal/wait reason, 취소 요청 여부, 후처리 상태, 해당 질문 ID/status만 보존한다. 원문 질문/답변·본문·첨부·payload·로그·credential은 복제하지 않는다. source message·목적지 binding snapshot·notice hash는 생성 후 고정이며 재전송으로 새 상태 문구로 바꾸지 않는다. 메시지 renderer는 이를 과거 알림 근거로 표시하고, 현재 행동/답변 version은 별도 status 조회로 확인한다. 이 기록을 작업 답변 본문으로 출력하지 않으며 §13의 renderer도 기록 시점의 상태 포인터만 만든다.
+notice는 event 포인터와 **준비 당시** Run status/version/goal/wait reason, 취소 요청 여부, 후처리 상태, 해당 질문 ID/status만 보존한다. 원문 질문/답변·본문·첨부·payload·로그·credential은 복제하지 않는다. source message·목적지 binding snapshot·notice hash는 생성 후 고정이며 재전송으로 새 상태 문구로 바꾸지 않는다. 메시지 renderer는 이를 과거 알림 근거로 표시하고, 현재 행동/답변 version은 별도 status 조회로 확인한다. 이 기록을 작업 답변 본문으로 출력하지 않는다. §13/§25의 renderer는 기록 시점의 상태와 권한을 확인한 현재 질문의 제한된 preview만 표시한다.
 
 전송권은 DB에 먼저 기록한다. begin 응답을 잃었거나 DB를 재오픈했더라도 sending/unknown에는 새 claim을 주지 않는다. gateway는 같은 claim을 두 번 Send하지 않으며, Send 후 기록 실패가 나면 **관측 기록만** 재전송한다. record의 outcome은 `sent`(external_message_id 필수), `not_sent`(not_configured/provider_rejected/rate_limited/cancelled_before_dispatch 중 확인된 사유), `unknown`(transport_error/invalid_response/interrupted)이다. 임의 provider 오류 문자열은 받지 않는다. not_sent도 첫 구현에서는 failed로 종료하고 자동 재발송하지 않는다. unknown을 not_sent로 추정하거나 실패 횟수를 초기화하지 않는다. 명시적인 추가 발송 승인·backoff는 별도 후속 capability다.
 
@@ -169,7 +169,7 @@ prepare/begin은 최신 binding이 enabled이고 원래 identity/owner/project�
 
 `internal/adapters/telegram`은 Go 표준 HTTP로 `getMe`와 `sendMessage`를 구현한다. 운영 endpoint는 HTTPS api.telegram.org로 고정하고 token은 생성 시 주입하며 로그·worker 입력·결과 DTO에 넣지 않는다. account ID와 token의 bot ID 형식, 실제 getMe의 bot ID/is_bot을 대조한 뒤에만 Send를 연다. 다른 계정/비수치 chat·actor, 잘못된 claim 상태는 호출 전에 거부한다. endpoint 교체는 같은 package의 httptest fixture에서만 사용하며 공개 운영 옵션이 아니다.
 
-Send는 이미 발급된 sending claim을 받아 준비된 notice를 plain text로 렌더링한다. 기록 당시 상태임을 표시하고 Run goal별 완료와 후처리 상태를 나누며 stopping을 취소 완료로 말하지 않는다. provider metadata나 내부 wait code·원문을 문구로 내보내지 않는다. HTML/Markdown parse mode, paid broadcast, 임의 reply/목적지 재지정은 사용하지 않는다. 메시지 길이를 제한하고 link preview를 끄며 content 보호를 요청한다. 현재 형식은 상태 포인터이며 질문 본문·답변 본문 전달/명령 UI는 후속이다.
+Send는 이미 발급된 sending claim을 받아 준비된 notice를 plain text로 렌더링한다. 기록 당시 상태임을 표시하고 Run goal별 완료와 후처리 상태를 나누며 stopping을 취소 완료로 말하지 않는다. provider metadata나 내부 wait code·원문을 문구로 내보내지 않는다. HTML/Markdown parse mode, paid broadcast, 임의 reply/목적지 재지정은 사용하지 않는다. 메시지 길이를 제한하고 link preview를 끄며 content 보호를 요청한다. 현재 질문이 있으면 §25의 제한된 preview와 정확한 자유 답변 명령을 함께 표시한다. 원문 답변을 알림으로 다시 전달하지 않는다.
 
 HTTP 요청/응답은 10초 context와 64 KiB body 상한으로 제한한다. redirect와 쓰기 요청의 자동 body replay를 허용하지 않고 provider 추가 필드는 수용하되 필수 사실·추가 JSON 문서·서로 모순되는 success/error/result를 검증한다. 성공에는 양수 message ID, 같은 bot/대화방과 정확한 전송 text가 필요하다. API의 명시적인 400/401/403/404 거절이나 일치하는 429는 not_sent로 분류한다. 429의 retry_after는 retry_after_seconds에 보존하며 이 값 자체가 재발송 승인이나 sleep 명령은 아니다. 결과 불명·시간 초과·5xx·잘못되거나 모순된 응답은 unknown이며 쓰기를 반복하지 않는다. 이미 취소된 context는 HTTP 전에 cancelled_before_dispatch로 기록한다. URL을 포함한 네트워크 오류나 provider description은 밖으로 전달하지 않는다.
 
@@ -272,7 +272,7 @@ daemon 종료 시 수신 context를 취소한다. 기존 Run 관리·HTTP drain�
 
 MaterializeChannelNotifications는 등록된 operator/account의 이벤트 metadata를 한 번에 100개까지 읽는다. 전역 sequence를 따라가되 해당 owner의 실제 channel origin·account·현재 활성 binding·같은 project가 확인된 Run만 발신 대상으로 삼는다. origin이 없는 CLI Run이나 해제된 연결에는 경로를 추측하지 않는다. 해당하지 않는 이벤트도 cursor는 지나가며, 연결 재활성화가 해제 기간의 알림을 소급 발송하지 않는다. 이 내부 scan API는 worker/public API에 노출하지 않는다.
 
-페이지 안에서는 Run별 마지막 알림 대상 이벤트를 현재 상태 포인터로 집계한다. 원문·이벤트 payload·로그를 가져오지 않는다. 알림의 의미 비교는 Run ID/status/goal/wait reason/cancel/finalization 및 포함된 Decision ID/status를 사용하고, sequence·시각·내부 Run version의 변화만으로 새 알림을 만들지 않는다. 같은 상태의 unknown 발신을 새로운 이벤트로 재시도하지 않는다. 이 단계는 상태 포인터 집계이며, 질문 본문/선택지와 별도 응답 UI를 제공하는 단계는 아니다. 후속 질문 전달은 마지막 일반 상태 이벤트가 미답변 질문을 가리지 않도록 현재 Decision을 별도로 확인해야 한다.
+페이지 안에서는 Run별 마지막 알림 대상 이벤트를 현재 상태 포인터로 집계한다. 원문·이벤트 payload·로그를 가져오지 않는다. 알림의 의미 비교는 Run ID/status/goal/wait reason/cancel/finalization 및 포함된 Decision ID/status를 사용하고, sequence·시각·내부 Run version의 변화만으로 새 알림을 만들지 않는다. 같은 상태의 unknown 발신을 새로운 이벤트로 재시도하지 않는다. 현재 미답변 질문은 §25에 따라 마지막 일반 이벤트와 별도로 조회한다. 질문 preview가 있는 알림에서는 답변 전제인 Run version을 의미 비교에 포함하고, 일반 상태 포인터에서만 내부 version 변화를 제외한다.
 
 046의 account별 cursor와 Run별 head는 기존 channel_deliveries를 참조한다. cursor 전진·새 pending·head 변경·이전 pending 취소는 한 tx다. 이전 head가 아직 pending일 때만 최신 상태로 대체하며 sending/unknown/완료된 관측은 변경하지 않는다. 수동 준비한 같은 Run/event delivery가 이미 있으면 기존 불변 snapshot/상태를 존중하고 전송권을 되살리지 않는다. 저장 실패는 전체 rollback하며 재시작/동시 집계로 두 번째 발신 레코드를 만들지 않는다. cursor의 첫 owner는 신뢰된 daemon 조립의 operator 설정에 의존하며 임의 외부 account 소유 증명 API가 아니다.
 
@@ -287,7 +287,7 @@ NotificationDriver.Tick은 metadata 100개 집계 뒤 DB의 pending을 다시 �
 
 Run loop는 정상 Tick 사이 최소 1초를 기다린다. provider failed/unknown, 결과 저장 실패, DB/소유권/충돌 오류를 자동 retry하지 않고 첫 실패에서 이 발신 loop를 중단한다. 원문 오류를 로그로 내보내지 않고 NotificationFailure의 delivery ID·안전한 code/outcome·retry_after_seconds를 운영 조립에 전달한다. 429도 기록 후 중단하며 다음 메시지로 즉시 진행하지 않는다. 실패한 발신은 운영자가 반복기를 다시 시작해도 재발급하지 않는다. 다른 pending의 재개 전에는 provider가 요구한 대기 시간을 운영자가 지켜야 하며 자동 영속 재개 scheduler는 아직 없다. Run/수신/HTTP 중단은 별개다.
 
-실제 SQLite 재오픈 후 기존 pending의 단일 send, 연결 해제 후 provider 호출 없이 취소, unknown·결과 기록 실패·429의 한 번 발신 후 중단과 명시 재시작의 비재발급을 검증했다. daemon 자동 알림 활성화/join과 사용자 질문 UI는 후속 조립이다.
+실제 SQLite 재오픈 후 기존 pending의 단일 send, 연결 해제 후 provider 호출 없이 취소, unknown·결과 기록 실패·429의 한 번 발신 후 중단과 명시 재시작의 비재발급을 검증했다. daemon 자동 알림 활성화/join은 §24, 질문 preview/답변 안내는 §25를 따른다.
 
 
 ## 24. 선택적 daemon 상태 알림과 종료
@@ -299,3 +299,14 @@ Run loop는 정상 Tick 사이 최소 1초를 기다린다. provider failed/unkn
 종료 시 기존 Run/HTTP drain을 먼저 수행하고, 같은 제한 시간 안에서 reception과 notifications 모두 join한다. 어느 하나라도 남으면 DB/provider/singleton을 닫지 않고 quarantine한다. 이후 실제 join이 확인된 경우에만 close를 재시도할 수 있다. 전송이 늦게 끝나 결과 기록이 수명 종료로 실패하면 기존 sending claim을 남기며 send를 반복하지 않는다.
 
 실제 daemon/SQLite/HTTP fixture에서 기본 비활성, 미발송 상태 알림 한 번 전송, 429 중단/HTTP 지속/안전한 로그, 정상 join을 검증했다. 취소를 무시하는 sender의 반례에서는 제한 시간 종료 실패·provider/OS lock 보존·실제 join 뒤 해제를 확인했다. 수신 수명 시나리오도 영향 검사했다. provider 네트워크 변환은 기존 실제 httptest 근거이며 live 서비스 인수는 아직 수행하지 않았다.
+
+
+## 25. 현재 Decision의 질문 preview와 같은 Run 답변
+
+알림의 event는 실제 상태 전이의 anchor이고, 사용자에게 답변을 요청할 질문은 같은 tx에서 현재 Run plan revision·Step의 current Attempt 또는 current evaluation batch·open Decision을 별도로 확인한다. 과거 질문 이벤트가 현재 질문의 권한은 아니다. 일반 run.waiting이 마지막 이벤트여도 현재 질문을 포함하며, 취소 요청/terminal Run에는 actionable preview를 만들지 않는다. 동시에 여러 open Decision이 있으면 안정적인 ID 순서의 한 건을 표시하고, decision.answered도 집계 이벤트로 포함해 이후 남은 질문 또는 질문 없는 상태로 갱신한다.
+
+ChannelNotice의 선택적 question은 Question/Options/Recommendation/Impact/Truncated다. 본문 600 rune, 선택지 최대 6개×120 rune, 제안 160 rune, 영향 240 rune의 표시용 preview이며 원본 Decision을 수정하지 않는다. plain text/동일 목적지/기존 content 보호 계약을 유지한다. 일부 축약 여부와 원문 질문의 최신 상태 조회 안내를 명시한다. Run ID·현재 version·Decision ID를 넣은 `/answer <Run> <version> <Decision> <자유 답변>`을 표시하고 선택지 외 답변도 허용한다. 과거 메시지를 실제 현재 상태로 간주하지 않으며 늦은 답변은 기존 공통 커널에서 다시 검증한다.
+
+질문 preview가 있는 알림은 Run version도 StateHash에 포함한다. 답변 API의 전제가 바뀌었는데 중복 억제로 오래된 명령만 남는 것을 피한다. 일반 상태 포인터는 기존 version/sequence churn 억제를 유지한다. 답변 이벤트 이후 pending 질문은 새 상태로 대체하고, 이미 발급된 전송권/unknown/외부 메시지는 소급 수정하지 않는다. 오래된 발송 메시지로 권한을 우회할 수 없으며 채널 답변은 같은 Run의 기존 AnswerDecision tx로만 들어간다.
+
+기존 question 필드가 없는 delivery는 그대로 읽고 content hash도 유지한다. 새 table/AI 호출/질문 생성기를 추가하지 않는다. 실제 claim→needs_decision→stop/collect→run.waiting→preview→동일 Run 자유 답변→active 전이와 이전 pending 취소/Attempt 비증가를 검증했다. Telegram 임시 HTTP에서 본문·선택지·영향·정확한 답변 명령·한글 rune 제한/축약 표시·단일 발송 관측을 확인했다. 전체 질문의 채팅 내 탐색 UI, 일반 거절 응답, 자연어 해석은 후속이다.

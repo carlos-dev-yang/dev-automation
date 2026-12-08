@@ -34,9 +34,12 @@ type ChannelNotificationResult struct {
 
 // StateHash ignores internal version/event churn while keeping the Run, user
 // decision, result status, and independent finalization status in the identity.
+// An actionable question retains RunVersion because answering requires it.
 func (n ChannelNotice) StateHash() string {
 	n.Event = EventNotice{RunID: n.Event.RunID}
-	n.RunVersion = 0
+	if n.Question == nil {
+		n.RunVersion = 0
+	}
 	raw, _ := json.Marshal(n)
 	return channelDigest("notice-state-v1", string(raw))
 }

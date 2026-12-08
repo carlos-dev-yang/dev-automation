@@ -6,6 +6,7 @@ import (
 )
 
 type ChannelState interface {
+	CurrentChannelDecision(context.Context, domain.RunID, int64) (domain.Decision, error)
 	PendingChannelNotificationIDs(context.Context, string, string) ([]string, error)
 	EventMetadataPage(context.Context, int64) ([]domain.EventNotice, error)
 	ReadChannelNotificationCursor(context.Context, string) (domain.ChannelNotificationCursor, error)

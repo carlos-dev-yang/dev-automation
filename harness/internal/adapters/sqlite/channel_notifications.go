@@ -5,6 +5,15 @@ import (
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/domain"
 )
 
+func (t *transaction) CurrentChannelDecision(ctx context.Context, run domain.RunID, revision int64) (domain.Decision, error) {
+	var id string
+	err := t.tx.QueryRowContext(ctx, `SELECT d.id FROM decisions d JOIN attempts a ON a.id=d.attempt_id JOIN steps s ON s.id=d.step_id AND s.id=a.step_id WHERE d.run_id=? AND d.plan_revision=? AND d.status='open' AND a.run_id=d.run_id AND a.plan_revision=d.plan_revision AND s.plan_revision=d.plan_revision AND ((a.batch_id='' AND s.current_attempt_id=a.id) OR (a.batch_id<>'' AND s.current_batch_id=a.batch_id)) ORDER BY d.id LIMIT 1`, run, revision).Scan(&id)
+	if err != nil {
+		return domain.Decision{}, mapError(err)
+	}
+	return t.ReadDecision(ctx, id)
+}
+
 // Only current automatically materialized heads are candidates. Manually
 // prepared deliveries remain under their explicit dispatch authority.
 func (t *transaction) PendingChannelNotificationIDs(ctx context.Context, actor, account string) ([]string, error) {

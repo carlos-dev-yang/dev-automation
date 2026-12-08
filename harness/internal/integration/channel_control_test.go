@@ -15,6 +15,17 @@ import (
 func channelDecision(t *testing.T) (*sqlite.Store, *kernel.Service, domain.Run, domain.Decision) {
 	t.Helper()
 	state, svc, run := plannedRun(t)
+	run, decision := openWorkerDecision(t, state, svc, run)
+	svc = testService(state, kernel.WithOperators([]string{"owner"}))
+	if _, err := svc.SetChannelBinding(t.Context(), "owner", domain.ChannelBindingCommand{CommandID: "bind", Identity: channelScope(), ProjectID: "p", Enabled: true, Reason: "bind replies"}); err != nil {
+		t.Fatal(err)
+	}
+	return state, svc, run, decision
+}
+
+// openWorkerDecision exercises the real claim/submission/stop/collect path.
+func openWorkerDecision(t *testing.T, state *sqlite.Store, svc *kernel.Service, run domain.Run) (domain.Run, domain.Decision) {
+	t.Helper()
 	steps, err := state.FindActionCandidates(t.Context(), 10)
 	if err != nil {
 		t.Fatal(err)
@@ -52,11 +63,7 @@ func channelDecision(t *testing.T) (*sqlite.Store, *kernel.Service, domain.Run, 
 	if err != nil {
 		t.Fatal(err)
 	}
-	svc = testService(state, kernel.WithOperators([]string{"owner"}))
-	if _, err := svc.SetChannelBinding(t.Context(), "owner", domain.ChannelBindingCommand{CommandID: "bind", Identity: channelScope(), ProjectID: "p", Enabled: true, Reason: "bind replies"}); err != nil {
-		t.Fatal(err)
-	}
-	return state, svc, run, decision
+	return run, decision
 }
 func TestChannelAnswerPreservesDecisionVersionAndResumesSameRunOnce(t *testing.T) {
 	state, svc, waiting, decision := channelDecision(t)

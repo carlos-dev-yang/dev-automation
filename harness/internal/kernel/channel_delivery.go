@@ -83,6 +83,22 @@ func makeChannelNotice(ctx context.Context, tx ports.StateTx, run domain.Run, ev
 	if err == nil {
 		notice.FinalizationStatus = finalization.Status
 	}
+	return addChannelQuestion(ctx, tx, run, notice)
+}
+
+func addChannelQuestion(ctx context.Context, tx ports.StateTx, run domain.Run, notice domain.ChannelNotice) (domain.ChannelNotice, error) {
+	if !run.CancelRequested && !run.Status.Terminal() {
+		d, err := tx.CurrentChannelDecision(ctx, run.ID, run.PlanRevision)
+		if err == nil {
+			preview := domain.PreviewChannelQuestion(d.Details)
+			notice.DecisionID, notice.DecisionStatus, notice.Question = d.ID, d.Status, &preview
+			return notice, nil
+		}
+		if !errors.Is(err, domain.ErrNotFound) {
+			return domain.ChannelNotice{}, err
+		}
+	}
+	event := notice.Event
 	if event.Kind == "decision.opened" {
 		d, err := tx.ReadDecision(ctx, event.EntityID)
 		if err != nil {

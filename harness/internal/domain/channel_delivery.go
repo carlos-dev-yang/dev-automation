@@ -6,26 +6,31 @@ import (
 	"strconv"
 )
 
-// ChannelNotice is a frozen status pointer. It intentionally omits user text,
-// worker questions/answers, raw event payloads, logs, and provider credentials.
+// ChannelNotice is a frozen status/decision projection. It omits raw request
+// text, answers, event payloads, logs, and provider credentials. Question is an
+// optional bounded preview of the current kernel Decision.
 type ChannelNotice struct {
-	Event              EventNotice    `json:"event"`
-	RunVersion         int64          `json:"run_version"`
-	RunStatus          RunStatus      `json:"run_status"`
-	Goal               CompletionGoal `json:"goal"`
-	WaitReason         string         `json:"wait_reason"`
-	CancelRequested    bool           `json:"cancel_requested"`
-	FinalizationStatus string         `json:"finalization_status,omitempty"`
-	DecisionID         string         `json:"decision_id,omitempty"`
-	DecisionStatus     string         `json:"decision_status,omitempty"`
+	Question           *ChannelQuestion `json:"question,omitempty"`
+	Event              EventNotice      `json:"event"`
+	RunVersion         int64            `json:"run_version"`
+	RunStatus          RunStatus        `json:"run_status"`
+	Goal               CompletionGoal   `json:"goal"`
+	WaitReason         string           `json:"wait_reason"`
+	CancelRequested    bool             `json:"cancel_requested"`
+	FinalizationStatus string           `json:"finalization_status,omitempty"`
+	DecisionID         string           `json:"decision_id,omitempty"`
+	DecisionStatus     string           `json:"decision_status,omitempty"`
 }
 
 func ChannelNoticeEvent(kind string) bool {
-	return slices.Contains([]string{"run.accepted", "decision.opened", "run.waiting", "run.cancel_requested", "run.terminal", "finalization.complete", "finalization.blocked", "budget.waiting", "planning.suspended", "development.approval_waiting", "development.activation_blocked", "run.sync_approval"}, kind)
+	return slices.Contains([]string{"run.accepted", "decision.opened", "decision.answered", "run.waiting", "run.cancel_requested", "run.terminal", "finalization.complete", "finalization.blocked", "budget.waiting", "planning.suspended", "development.approval_waiting", "development.activation_blocked", "run.sync_approval"}, kind)
 }
 
 func (n ChannelNotice) Valid() bool {
-	return n.Event.RunID != "" && n.Event.Sequence > 0 && ChannelNoticeEvent(n.Event.Kind) && n.RunVersion > 0 && n.Goal.Valid() && slices.Contains([]RunStatus{RunIntake, RunPlanning, RunActive, RunWaiting, RunStopping, RunDone, RunFailed, RunCancelled}, n.RunStatus) && len(n.WaitReason) <= 256 && (n.FinalizationStatus == "" || slices.Contains([]string{"pending", "running", "blocked", "complete"}, n.FinalizationStatus)) && (n.Event.Kind != "decision.opened" || (channelComponent(n.DecisionID) && n.DecisionID == n.Event.EntityID && slices.Contains([]string{"open", "answered"}, n.DecisionStatus)))
+	if n.Question != nil && (!n.Question.Valid() || !channelComponent(n.DecisionID) || n.DecisionStatus != "open" || n.CancelRequested || n.RunStatus.Terminal()) {
+		return false
+	}
+	return n.Event.RunID != "" && n.Event.Sequence > 0 && ChannelNoticeEvent(n.Event.Kind) && n.RunVersion > 0 && n.Goal.Valid() && slices.Contains([]RunStatus{RunIntake, RunPlanning, RunActive, RunWaiting, RunStopping, RunDone, RunFailed, RunCancelled}, n.RunStatus) && len(n.WaitReason) <= 256 && (n.FinalizationStatus == "" || slices.Contains([]string{"pending", "running", "blocked", "complete"}, n.FinalizationStatus)) && (n.Event.Kind != "decision.opened" || n.Question != nil || (channelComponent(n.DecisionID) && n.DecisionID == n.Event.EntityID && slices.Contains([]string{"open", "answered"}, n.DecisionStatus)))
 }
 
 type ChannelDeliveryObservation struct {
