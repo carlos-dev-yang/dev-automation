@@ -50,6 +50,18 @@ ref 반영과 stable_view 갱신은 별개다. 실행 중 조회는 기존 detac
 
 이 확정된 발송 전 실패는 dispatcher 오류로 반복 반환하지 않고 기존 후처리로 진행한다. 후처리의 보존/실제 통합 확인 조건은 그대로여서 미통합 결과를 임의 폐기하지 않는다. 이미 executing/unknown인 행동은 이 규칙으로 미발송 처리하지 않으며 기존 소유 process 회수·관측 경로를 따른다. 같은 승인을 재전송해도 새 쓰기 기회는 없고 유한 쓰기 재승인은 여전히 후속 capability다.
 
+### 2.3 정책 선언의 버전과 서버 관측 분리
+
+첫 정책 registry는 등록한 project/SyncRemote/PRRepository에 연결한다. `admin set-integration-policy`의 `integration_policy`는 `command_id, project_id, remote_id, expected_revision, definition, reason`을 받는다. project owner이면서 operator인 주체만 교체할 수 있고 worker 토큰은 사용할 수 없다. 첫 expected_revision은 0이다. 같은 current revision에 대한 두 교체 중 하나만 적용된다.
+
+`IntegrationPolicyDefinition`은 `requested_baseline_mode: off|manual|enforced`, `approval_policy: owner_exact_candidate`, `merge_strategy: merge|squash|rebase`, `required_checks: [{name, app_id}]`, 선택적 `acceptance_check: {name, app_id}`다. 검사 출처는 양의 App ID로 한정하고 같은 이름을 여러 App으로 중복 지정하지 않는다. acceptance를 지정하면 동일 출처를 required_checks에도 포함한다. enforced 요청에는 acceptance 출처가 필수다. off/manual의 경량 선언에는 원격 검사 목록을 강제하지 않는다.
+
+**requested_baseline_mode는 요구사항이며 실제 보호 보장 수준이 아니다.** 등록은 HTTP/provider 호출·규칙 변경·게시·merge effect를 만들지 않는다. merge_strategy를 선택해도 미구현 전략을 실행 가능하게 하지 않는다. checked_at, 서버 규칙·actor bypass 관측, 현재 후보/통합 검사에 대한 qualification은 후속 인수에서 별도로 생성하고, 그 전에는 enforced 달성·PR-ready·merge 권한을 주장하지 않는다.
+
+`integration_policies`는 project/remote/revision별 불변 command receipt와 project/PRRepository snapshot·owner·기록 시각·content hash를 저장한다. 작업 branch는 기존 `refs/heads/codex/{run_id}`, remote stable은 등록 remote의 stable_ref를 따른다. content hash는 실제 정책/대상/프로젝트 snapshot을 묶으며 승인 명령 ID/reason을 정책 내용으로 오인하지 않는다. command ID/payload 재전송은 과거 receipt를 반환하고, 교체 이후 옛 명령을 재전송해도 최신 정책을 되돌리지 않는다. 변경 payload의 동일 ID는 conflict다.
+
+`admin read-integration-policy`의 `integration_policy_query: {project_id, remote_id, revision}`에서 revision 0은 최신 선언, 양수는 당시 선언이다. 정책 쓰기 승인은 Run의 외부 행동 승인이 아니며, 후속 acceptance/effect가 사용할 revision/hash는 해당 후보·행동 승인에 따로 고정하고 발송 전 현재 정책과 대조한다. 서로 다른 설정·과거 policy의 PASS를 현재 인수로 자동 재사용하지 않는다.
+
 ## 3. Sync 상태와 멱등성
 
 SyncSpec: `operation_id, run_id, verdict_id, remote_identity, target_ref, target_oid, expected_remote_oid?, authority_ref`.

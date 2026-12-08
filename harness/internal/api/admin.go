@@ -11,14 +11,16 @@ import (
 )
 
 type AdminRequest struct {
-	PRRepository  *domain.PRRepositoryRegistration `json:"pr_repository,omitempty"`
-	Evolution     *EvolutionRequest                `json:"evolution,omitempty"`
-	SyncRemote    *domain.SyncRemoteRegistration   `json:"sync_remote,omitempty"`
-	SchemaVersion string                           `json:"schema_version"`
-	Project       *domain.ProjectRegistration      `json:"project,omitempty"`
-	Activation    *domain.ActivationRequest        `json:"activation,omitempty"`
-	Settings      *domain.SettingsSnapshot         `json:"settings,omitempty"`
-	Skills        []skillset.PackageFile           `json:"skills,omitempty"`
+	IntegrationPolicy      *domain.IntegrationPolicyCommand `json:"integration_policy,omitempty"`
+	IntegrationPolicyQuery *domain.IntegrationPolicyQuery   `json:"integration_policy_query,omitempty"`
+	PRRepository           *domain.PRRepositoryRegistration `json:"pr_repository,omitempty"`
+	Evolution              *EvolutionRequest                `json:"evolution,omitempty"`
+	SyncRemote             *domain.SyncRemoteRegistration   `json:"sync_remote,omitempty"`
+	SchemaVersion          string                           `json:"schema_version"`
+	Project                *domain.ProjectRegistration      `json:"project,omitempty"`
+	Activation             *domain.ActivationRequest        `json:"activation,omitempty"`
+	Settings               *domain.SettingsSnapshot         `json:"settings,omitempty"`
+	Skills                 []skillset.PackageFile           `json:"skills,omitempty"`
 }
 type ManagedOption func(*Service)
 
@@ -42,6 +44,8 @@ func (s *Service) Admin(ctx context.Context, action string, req AdminRequest, p 
 		return nil, domain.ErrInvalidRequest
 	}
 	switch action {
+	case "set-integration-policy", "read-integration-policy":
+		return s.integrationPolicyAdmin(ctx, action, req, p.Actor)
 	case "triage-feedback", "review-finding", "read-finding", "finding-history", "propose-improvement", "read-proposal", "create-case", "read-case", "related-cases", "prepare-replay", "create-replay-plan", "read-replay-plan":
 		return s.evolutionAdmin(ctx, action, req.Evolution, p.Actor)
 	case "register-pr-repository", "register-sync-remote":
@@ -99,7 +103,7 @@ func (s *Service) Admin(ctx context.Context, action string, req AdminRequest, p 
 
 func validAdminPayload(req AdminRequest) bool {
 	count := 0
-	for _, present := range []bool{req.PRRepository != nil, req.Evolution != nil, req.SyncRemote != nil, req.Project != nil, req.Activation != nil, req.Settings != nil, len(req.Skills) > 0} {
+	for _, present := range []bool{req.IntegrationPolicy != nil, req.IntegrationPolicyQuery != nil, req.PRRepository != nil, req.Evolution != nil, req.SyncRemote != nil, req.Project != nil, req.Activation != nil, req.Settings != nil, len(req.Skills) > 0} {
 		if present {
 			count++
 		}

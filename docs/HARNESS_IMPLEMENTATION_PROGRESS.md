@@ -1306,3 +1306,12 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - c263cab..b01bce6 독립 리뷰 P2를 수용했다. router가 최초 synced의 dev-feature를 허용하지만 candidate.capturePlan이 GoalValidated만 허용하여 첫 계획 수집에서 멈추는 공백이다. 기존 quick 경로 검증만으로는 이 확장 경로를 인수할 수 없었다.
 - 최초 요청/저장 입력부터 GoalSynced인 계획 artifact 시나리오에서 `unsupported_workflow` Red를 확인했다. 수집에서 GoalValidated/GoalSynced를 함께 허용하며 소유권·고정 계획·원문/증거·dirty/source 검증은 그대로 둔다. 전체 production GoalValidated 분기를 찾아 개선 Run의 validated 전용 정책과 달리 일반 개발 전달 목표를 제한하는 곳이 이 수집 경계였음을 대조했다.
 - 실제 daemon/HTTP/SQLite/OS helper/임시 bare Git으로 dev-feature의 Frame→Blueprint→Gate 0→Slices→full/A-B→sync 승인→같은 Run Done을 검증했다. 승인 직전/이후 Attempt 수 일치로 Sync가 모델 작업을 추가하지 않음도 확인했다. 영향 race candidate 5.2초, app 31.1초, lint 0 issues. 기존 전체 검증은 반복하지 않고 교정의 정상 hook 및 독립 재검토를 진행한다.
+
+
+### P2-POLICY-A: 프로젝트 인수 정책 선언·버전·공개 경로
+
+- `ecbd96d` 교정 hook exit 0(candidate 15.0초, app 184.3초). b01bce6..ecbd96d 독립 재검토는 synced 개발 계획 수집/기존 증거 경계 교정을 확인했고 새 핵심 결함 없음으로 종료했다.
+- 정책 타입/Set·Read 서비스 부재의 컴파일 Red 후 038 migration과 공통 StateTx 기반 registry를 구현했다. project owner+operator만 등록한 PRRepository/remote에 새 정책 revision을 승인할 수 있다. current revision CAS와 SQL MAX(revision) 조건을 함께 사용하고 command receipt는 불변이다. 같은 revision 교체 경합의 단일 성공, 과거 명령 replay의 비활성화, DB 재시작 뒤 역사 조회를 실제 SQLite로 확인했다.
+- required check의 이름/App source를 명시하고 any-App·중복 이름·acceptance 누락·worker 승인 정책을 거부한다. off/manual에는 원격 검사/acceptance를 강제하지 않는다. requested_baseline_mode는 요구 선언일 뿐 서버 보호 관측이나 enforcement qualification이 아니며, 선택한 merge strategy도 실행 capability를 활성화하지 않는다.
+- API DTO 부재 Red 후 공통 authenticated HTTP/CLI admin set-integration-policy/read-integration-policy를 연결했다. 실제 HTTP를 통한 생성/과거 조회, worker token·혼합 payload 거부를 검증했다. 선언 자체는 remote/network 작업·Run·effect를 생성하지 않는다. 최종 인수와 reporter/merge action은 아직 조립 전이다.
+- 집중 race 1.9초 통과. 린트가 이미 nil임이 확정된 테스트 조건과 exported type 주석을 지적해 교정했고 lint 0 issues로 재확인했다. I01/I07/사용 안내에 명령·revision/hash·경량 수동 모드·서버 관측과의 분리를 기록했다. 새로운 전체 phase 검증은 반복하지 않으며, commit hook 결과와 후속 acceptance 연결은 다음 기록으로 이어간다.

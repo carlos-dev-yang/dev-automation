@@ -206,3 +206,8 @@ Intake 중복은 UNIQUE(scope,key) 충돌 뒤 기존 hash·actor를 읽어 비�
 ### P2 PR 관측의 실제 저장 단위
 
 037 migration의 `pr_repositories`는 (project_id,remote_id) PK/FK로 기존 SyncRemote에 제공자 identity를 불변 연결한다. `pr_links`는 Run당 하나의 최초 검증 후보·final batch/contract/manifest·PR identity 연결이다. `pr_observations`는 global sequence와 UNIQUE(run_id,command_id), PRLink FK를 가지고 명시적 조회 결과를 누적한다. 최초 link/관측/event는 같은 tx이며 조회 실패·record 실패를 merged/absent 성공으로 기록하지 않는다. 이 테이블은 제공자 사실 이력이고 검증된 통합/발행 또는 cleanup effect를 대체하지 않는다. DTO JSON이 사실의 단일 원본이며 sequence와 조회/관계 키만 열로 유지한다. 이력 페이지는 Run scope와 after_sequence를 적용해 최대 100개다.
+
+
+### 프로젝트 통합 정책 선언 이력
+
+038 migration의 `integration_policies`는 PK(project_id,remote_id,revision), UNIQUE(project_id,remote_id,command_id), PRRepository FK를 가진다. record_json은 대상 snapshot·정책 정의·승인 명령·owner·content hash·created_at의 원본이다. 현재 revision을 tx 안에서 확인하고 SQL INSERT도 expected_revision과 MAX(revision)을 대조해 중복/건너뛰기 교체를 거부한다. revision 0 조회는 최신 선언이며 과거 revision은 덮어쓰지 않는다. DB 재시작 후에도 과거 receipt 재전송은 재활성화를 일으키지 않는다. 이력은 서버 보호 관측/Run action approval/최종 인수 기록을 대신하지 않는다.
