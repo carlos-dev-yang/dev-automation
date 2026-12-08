@@ -915,3 +915,10 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - gate의 실제 원래 producer·상속 후보·현재 계약/revision·완료 batch·종료된 실행/점유를 확인하고 기존 Run waiting/decision과 event를 저장한다. gate에 producer를 CurrentAttemptID로 위조하거나 worker Decision을 만들지 않는다. 상태 조회 gate_failure는 기존 Step/batch에서 실패 범위·결과/check·후보/producer·source_changed를 보여 준다. 새 실패 DB/큐/락은 없다.
 - 실제 SQLite/evidencefs에서 선행 work PASS→gate 필수 검사 FAIL 또는 source_changed ERROR→대기→서비스 재구성/동일 대기→취소/종료를 확인했다. 미완료 검증의 조기 실패 처리, answer로 실패 수락, 무승인 새 검증, 실패 Run 완료는 거부한다. 기존 accepted 진전/실패 batch·한 worker Attempt·비용 보존을 확인한다. 검사는 fixed CheckResult 시나리오이며 OS 실제 검사 실행은 기존 checkrunner 검증과 구분한다.
 - 자동 국소 복구/실패 VR 영향 계산과 새 commit 실행은 아직 후속이다. 안전 중단 경계만 완료했다고 기록한다. dev-feature admission은 계속 닫힌 상태다. 관련 integration race·quick coordinator 영향 검사·lint/단계 hook을 수행하고 전체 회귀를 다시 반복하지 않는다.
+
+### P3-P: 이력 보존형 국소 복구의 순수 계약 확장
+
+- 독립 gate 중단 `2770f99` 리뷰: 추가 핵심 계약 위반 없음. 국소 복구에서 기존 candidate revision을 바꾸어 진전을 복제하면 출처 계약을 훼손한다. I08에 원래 revision의 Step/batch/candidate 보존, 새 execution revision과 명시 실패 baseline/보존·무효화 참조, 누적 발급 상한 재검증을 구체화했다.
+- `ExpandDevelopmentRecovery` API 부재 Red→Green. 승인된 checkpoint recovery_scope/명시 의존 closure와 실패 위치에서 이미 실행한 영향 Slice만 한 repair work로 묶는다. 미래 Slice는 그대로 남기고 보존 Slice의 worker를 반복하지 않는다. 이전 checkpoint는 보수적으로 기계 재검증하고 마지막 필수 full/A-B를 유지한다. final의 좁은 확정 원인이 없으면 전체 Slice를 잠재 영향 범위로 잡되 교정 worker는 하나다.
+- 네 Slice/영역 checkpoint 시나리오에서 b 복구→미래 c/d 유지→final, c 실패→이전 a/b worker 보존과 checkpoint 재검증, final 범위·역할 유지, review-only repair의 가짜 검사/평가 없음, 저장 순서 독립성, 미지 실패 단계/0회 grant 거부를 확인했다. 순수 workflow 제안이며 DB/실제 Git/AI 실행은 없다.
+- 이 확장은 활성화/복구 실행권/비용 재발급이 아니다. 같은 Run 누적 복구 횟수·증거·현재 HEAD/dirty·소유권을 검증하는 compiler/원장/커널 활성화 및 복구 실패 후 후속 disposition은 아직 연결 전이다. 영향 workflow race/lint·단계 hook으로 검증한다.

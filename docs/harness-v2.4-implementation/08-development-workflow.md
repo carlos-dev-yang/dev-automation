@@ -111,6 +111,12 @@ Slice 사이에 전체 Golden 평가를 반복하지 않는다. 작은 수정마
 
 복구 실행은 Git 작업과 DB 원자 tx가 아니다. 먼저 복구 effect·invalidation 의도를 기록하고 Git 작업 후 실제 상태를 확인한 뒤 Step 준비를 확정한다. 중간 장애면 새 writer를 시작하지 않고 reconcile한다.
 
+첫 복구 계약은 새 execution revision으로 제안한다. 과거 accepted Step·실패 batch·candidate는 원래 revision에 남기고 보존/무효화할 Step 참조를 새 복구 출처에 기록한다. 이전 후보의 revision/producer를 새 번호로 바꾸어 인수된 것처럼 복제하지 않는다. 복구의 작업 기준은 명시적으로 고정한 실패 후보이며 품질을 인수한 progress와 구분한다. 새 writer를 발급하기 전에 실제 현재 HEAD/dirty·소유권·증거·누적 복구 횟수/전체 예산을 확인한다. source_changed/dirty를 그대로 자동 작업 기준으로 승인하지 않는다.
+
+복구 실행 단위의 순수 확장은 다음 원칙을 따른다. checkpoint 실패는 승인된 recovery_scope와 명시 의존 관계를 사용하고, Slice 실패는 해당 Slice와 의존 결과를 사용한다. final 실패에 좁은 확정 원인이 없으면 전체 Slice를 잠재 영향 범위로 취급한다. 이미 실행한 영향 Slice만 한 교정 work 단위로 묶고, 미래 Slice를 미리 구현시키지 않는다. 이 단위의 경로/VR/fast 검사는 해당 Slice 계약의 합집합이고 구현 역할/effort를 유지한다. 이미 완료된 checkpoint는 보수적으로 재검증하며 새 worker를 만들지 않는다. 실패한 checkpoint와 아직 실행하지 않은 Slice/checkpoint, 필수 final full/A-B를 뒤에 배치한다. 보존 Slice를 다시 구현하는 worker는 추가하지 않는다. 경로를 공유하는 다른 Slice의 의미적 보존은 최종 인수에서 확인하며 경로 전체 복원을 지시하지 않는다.
+
+`Blueprint.recovery_attempts`는 Run 전체에 누적할 복구 work 발급 상한이다. revision을 바꿔도 초기화하지 않는다. 순수 확장은 승인/예산 예약/무효화/Git 실행을 하지 않으며 원장/현재 증거를 대조한 커널 전환만 새 계약을 활성화할 수 있다. 한도가 0인 계획은 자동 복구를 생성하지 않고 대기한다.
+
 같은 파일을 두 Slice가 순차 수정하는 것은 정상일 수 있다. 경로 겹침만으로 실패시키지 않는다. 영향이 불명확하면 뒤쪽 단계와 최종 통합 검증을 재실행한다. 정교한 자동 dependency inference는 보류한다.
 
 ## 6. 커버리지와 A/B
