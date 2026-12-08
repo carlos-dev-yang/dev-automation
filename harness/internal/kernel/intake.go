@@ -11,6 +11,7 @@ import (
 )
 
 type Service struct {
+	remoteCommitReader   ports.RemoteCommitReader
 	protectionReader     ports.ProtectionReader
 	checkCoverageReader  ports.CurrentCheckReader
 	acceptancePublisher  ports.AcceptancePublisher

@@ -28,7 +28,7 @@
 
 ## 다음 작업
 
-다음: 실제 원격 병합 결과의 commit/tree 관계 관측을 기존 PR 이력·후처리에 연결한다. 선언된 head check coverage와 프로젝트 보호 사실 원장은 구현했고 서버 보호·우회 정책 qualification은 후속이다. 실제 병합 사실에 기반한 로컬 잔여물 정리와 protected baseline 보장은 구분한다. 정책 선언·PR 관측/이력·승인 draft 생성·승인 후보 acceptance 게시·불명 결과의 유한 읽기 복구는 구현했다. 최초 synced 목표도 동일 Run의 로컬 검증→별도 승인→실제 임시 bare Git 전송→완료로 인수했다. 최초 pr_ready/merged goal, 실제 merge와 결과 관계/원격 merge 후 정리, 유한 쓰기 재승인은 남아 있다.
+다음: 원격 병합 확인·후처리 연결의 독립 리뷰를 완료하고 서버 보호 구조·실효 required target·actor/사람 인수 판정을 이어간다. 선언된 head check coverage와 프로젝트 보호 사실 원장은 구현했고 서버 보호·우회 정책 qualification은 후속이다. 실제 병합 사실에 기반한 로컬 잔여물 정리와 protected baseline 보장은 구분한다. 정책 선언·PR 관측/이력·승인 draft 생성·승인 후보 acceptance 게시·불명 결과의 유한 읽기 복구는 구현했다. 최초 synced 목표도 동일 Run의 로컬 검증→별도 승인→실제 임시 bare Git 전송→완료로 인수했다. 실제 merged PR의 지원 가능한 commit/tree/부모 관계 확인과 원격 확인 후 기존 I13 정리는 연결했다. 최초 pr_ready/merged goal, 실제 원격 merge 요청과 유한 쓰기 재승인은 남아 있다.
 
 이후 실제 Replay 수집·발행 승인·발행 수락 후 원래 Run의 새 revision 재개, P5 채널 연결을 이어간다. P4는 조사/원인·사례·비교 계획·승인 개선 후보/실제 validator·상위 비용과 skill_review 대기/원인 교정 후 재개까지 연결했다. planning artifact gate 실패 뒤 자동 새 계획 구성은 아직 지원하지 않아 보존 대기/취소로 남긴다. 운영 DB 이전·유료 provider·실제 원격 변경은 별도 운영 인수다. 기존 공통 접수·실행/예산·managed MCP·후처리·개발 Run을 다시 작성하지 않는다. 마지막 이력과 git 상태를 함께 확인한다.
 
@@ -1409,3 +1409,12 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - `b100fef`에 앞선 전체 검증·독립 리뷰 결과를 보존했다. 원격 결과를 임의 candidate OID나 PR merged flag로 대체하지 않도록 exact commit object reader를 먼저 추가했다.
 - DTO/port/method 부재 컴파일 Red 후 repository identity 앞뒤·exact OID·tree·순서 있는 부모 배열을 읽는 GET-only 경로를 구현했다. 실제 TLS로 merge/단일 부모/root, OID 변경·tree/parents 누락·중복 부모·repository 교체·404를 검증했다. focused race 1.4초/lint 0 issues 통과.
 - 3GET/10초·최대 16 부모이며 fetch/ref/원격 쓰기는 없다. PR 병합·서명·후보 품질/정리 권한은 아직 이 관측 단독으로 주장하지 않는다. 다음은 PR 원장의 실제 merged 결과를 검증 후보 관계와 묶고 I13의 로컬 통합 전용 정리 권한을 원격 확인에도 명시적으로 확장하는 시나리오다.
+
+
+### P2-MERGE-B: 실제 병합 관계 확인과 I13 정리 연결
+
+- `6c49a24` commit reader hook exit 0(provider 0.4초/domain 0.1초). 서비스 경로의 컴파일 Red 후 실제 final 증거·PRLink·결과 commit/tree/부모·후보의 첫 부모 포함 관계·PR 재관측을 연결했다. 움직인 PR base를 과거 통합 base로 오해하지 않으며 최초 merged 관측도 같은 경로를 사용한다.
+- 실제 SQL/Efs에서 tree/둘째 부모/후보에 없는 base/PR 변경/증거 소실에 정리 권한이 생기지 않고 당시 사실을 남기는 시나리오를 확인했다. receipt/event 저장 실패는 completed 확인 effect와 재개 trigger까지 rollback한다. Run goal/status/version은 유지하고 replay는 read/write/정리 예산을 늘리지 않는다.
+- 기존 I13은 로컬 통합만 인정해 원격 proof가 있어도 branch가 남는 Red를 재현했다. 원격 proof를 별도로 전달하고 bundle·worktree 제거·소유 marker·exact tip/expected-old·자원별 횟수/복구는 기존 경로를 공유했다. 임시 실제 Git에서 로컬 stable에 포함되지 않은 후보 보존→worktree 제거→원격 증명 후 branch 삭제→DB 저장 유실→부재 관측 복구를 확인했다. 시험 precondition인 confirmation ledger와 실제 공개 관측 시나리오는 구분했다.
+- blocked 후처리의 재개 상태에 옛 blocker가 남는 Red도 재현했다. 공통 schedule helper가 running으로 바뀔 때 blocker를 지우도록 교정했다. 이미 확정된 관계를 새 명령으로 관측해도 기존 예산을 재발급하지 않는다.
+- authenticated HTTP의 최초/기존 PR 확인·worker 거부·strict receipt round-trip을 포함한 영향 integration race 7.3초/workspace race 17.3초 통과. lint의 복잡도는 권한/후보 준비 단위로 분리했고, HTTP helper 교체 뒤 불가능한 nil 검사는 제거했다. 최종 lint/hook와 고정 범위 독립 리뷰를 이어간다. I07/I13/README의 ‘원격 정리 미지원’ 표기를 실제 제한에 맞췄다. 원격 쓰기·보호 baseline·모든 rebase·최초 merged 목표 완료를 주장하지 않는다.

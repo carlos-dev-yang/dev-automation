@@ -13,6 +13,7 @@ import (
 
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/adapters/evidencefs"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/adapters/preservation"
+	"github.com/carlos-dev-yang/dev-automation/harness/internal/adapters/process"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/adapters/sqlite"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/domain"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/kernel"
@@ -68,8 +69,13 @@ func (t lostRemovalTx) MarkWorkspaceRemoved(ctx context.Context, id domain.Works
 // The terminal/gate ledger is the precondition here. Earlier scenarios exercise
 // gate acceptance; this test exercises real Git preservation/deletion with SQLite.
 func TestFinalizationPreservesBeforeDeletingAndKeepsUnmergedBranch(t *testing.T) {
-	for _, outcome := range []domain.RunStatus{domain.RunDone, domain.RunCancelled} {
-		t.Run(string(outcome), func(t *testing.T) {
+	for _, scenario := range []struct {
+		name    string
+		outcome domain.RunStatus
+		remote  bool
+	}{{"done", domain.RunDone, false}, {"cancelled", domain.RunCancelled, false}, {"remote_done", domain.RunDone, true}} {
+		outcome := scenario.outcome
+		t.Run(scenario.name, func(t *testing.T) {
 			provider, git, repo := fixture(t)
 			ctx := context.Background()
 			r := resource(t, provider, git, repo, "finalize-run")
@@ -77,6 +83,19 @@ func TestFinalizationPreservesBeforeDeletingAndKeepsUnmergedBranch(t *testing.T)
 				t.Fatal(err)
 			}
 			r.State = "present"
+			tip := r.Worktree.BaseOID
+			if scenario.remote {
+				commitCleanupCandidate(t, r.Worktree.Path)
+				var err error
+				tip, err = git.ResolveCommit(ctx, repo, r.Worktree.Branch)
+				if err != nil {
+					t.Fatal(err)
+				}
+				contains, err := git.RefContains(ctx, repo, "refs/heads/main", tip)
+				if err != nil || contains {
+					t.Fatal("remote fixture candidate already in local stable", contains, err)
+				}
+			}
 			evidence, err := evidencefs.Open(t.TempDir())
 			if err != nil {
 				t.Fatal(err)
@@ -131,7 +150,7 @@ func TestFinalizationPreservesBeforeDeletingAndKeepsUnmergedBranch(t *testing.T)
 				if err := tx.WriteAttempt(ctx, attempt, domain.AttemptExited); err != nil {
 					return err
 				}
-				if err := tx.PutCandidate(ctx, domain.Candidate{StepID: step.ID, AttemptID: attempt.ID, PlanRevision: 1, Generation: 1, Target: domain.Target{Kind: domain.TargetCommit, Commit: &domain.CommitTarget{RepoID: "r", OID: r.Worktree.BaseOID}}, Manifest: manifest, Report: manifest}); err != nil {
+				if err := tx.PutCandidate(ctx, domain.Candidate{StepID: step.ID, AttemptID: attempt.ID, PlanRevision: 1, Generation: 1, Target: domain.Target{Kind: domain.TargetCommit, Commit: &domain.CommitTarget{RepoID: "r", OID: tip}}, Manifest: manifest, Report: manifest}); err != nil {
 					return err
 				}
 				eid := domain.EffectID("post_run_finalize:" + string(run.ID))
@@ -203,11 +222,11 @@ func TestFinalizationPreservesBeforeDeletingAndKeepsUnmergedBranch(t *testing.T)
 			if err != nil || current.State != "retiring" {
 				t.Fatalf("branch omitted from inventory: %+v %v", current, err)
 			}
-			if err := provider.ObserveRemoved(ctx, current, r.Worktree.BaseOID); err != nil {
+			if err := provider.ObserveRemoved(ctx, current, tip); err != nil {
 				t.Fatal(err)
 			}
-			if tip, err := git.ResolveCommit(ctx, repo, r.Worktree.Branch); err != nil || tip != r.Worktree.BaseOID {
-				t.Fatalf("unmerged branch lost: %s %v", tip, err)
+			if actual, err := git.ResolveCommit(ctx, repo, r.Worktree.Branch); err != nil || actual != tip {
+				t.Fatalf("unmerged branch lost: %s %v", actual, err)
 			}
 			if err := evidence.Verify(ctx, preserver.result.Bundle); err != nil {
 				t.Fatal(err)
@@ -225,7 +244,11 @@ func TestFinalizationPreservesBeforeDeletingAndKeepsUnmergedBranch(t *testing.T)
 			}
 			// This fixture starts at the trusted terminal/integration ledger.
 			// The HTTP scenario independently exercises the real approval path.
-			seedLocalIntegrationForCleanup(t, state, current, now)
+			if scenario.remote {
+				seedRemoteIntegrationForCleanup(t, state, current, now)
+			} else {
+				seedLocalIntegrationForCleanup(t, state, current, now)
+			}
 			branches := &countingBranchRemover{BranchRemover: provider}
 			finalizer = kernel.NewFinalizationDriver(svc, nil, kernel.WithResultPreservation(preserver, provider), kernel.WithBranchRemoval(branches))
 			store.failBranch = true
@@ -302,5 +325,70 @@ func seedLocalIntegrationForCleanup(t *testing.T, state *sqlite.Store, r domain.
 	})
 	if err != nil {
 		t.Fatal(err)
+	}
+}
+
+// This test starts from a trusted confirmation ledger; integration tests create
+// that ledger through PR/commit/evidence observation. Here real OS resources must
+// retire even though no local integrate_local action was performed.
+func seedRemoteIntegrationForCleanup(t *testing.T, state *sqlite.Store, r domain.Resource, now time.Time) {
+	t.Helper()
+	ctx := t.Context()
+	err := state.Transact(ctx, func(tx ports.StateTx) error {
+		project, err := tx.ReadProject(ctx, "p")
+		if err != nil {
+			return err
+		}
+		candidate, err := tx.ReadCandidate(ctx, "work")
+		if err != nil {
+			return err
+		}
+		repository := domain.PRRepository{Provider: "github", Host: "github.com", ID: "42", Owner: "fixture", Name: "project"}
+		registration := domain.PRRepositoryRecord{Registration: domain.PRRepositoryRegistration{ProjectID: "p", RemoteID: "origin", Repository: repository}, Owner: "owner", Remote: domain.SyncRemote{Owner: "owner", Registration: domain.SyncRemoteRegistration{ID: "origin", ProjectID: "p", Endpoint: "https://github.com/fixture/project.git", StableRef: "refs/heads/main"}}}
+		link := domain.PRLink{RunID: r.OwnerRunID, Actor: "owner", Repository: registration, PRID: "91", PRNumber: 7, PlanRevision: 1, Candidate: candidate, BatchID: "accepted", ContractHash: "approved", CreatedAt: now.UnixMilli()}
+		resultOID, treeOID := strings.Repeat("e", 40), strings.Repeat("d", 40)
+		pr := domain.PRObservation{Repository: repository, ID: "91", Number: 7, URL: "https://github.com/fixture/project/pull/7", State: domain.PRMerged, HeadRepositoryID: "42", HeadRef: "codex/" + string(r.OwnerRunID), HeadOID: candidate.Target.Commit.OID, BaseRef: "main", BaseOID: resultOID, ResultingOID: resultOID, MergedAt: now.UnixMilli(), ObservedAt: now.UnixMilli(), ProviderVersion: "fixture", Mergeability: domain.PRMergeUnknown}
+		proof := domain.RemoteMergeObservation{Version: "remote-tree-v1", RunID: r.OwnerRunID, Actor: "owner", Project: project, Link: link, Before: pr, After: &pr, Commit: &domain.RemoteCommitObservation{Repository: repository, OID: resultOID, TreeOID: treeOID, Parents: []string{r.Worktree.BaseOID}, ObservedAt: now.UnixMilli(), ProviderVersion: "fixture"}, Integration: &domain.CandidateIntegrationObservation{ProjectID: "p", RepoID: "r", HeadOID: candidate.Target.Commit.OID, BaseOID: r.Worktree.BaseOID, TargetOID: candidate.Target.Commit.OID, TreeOID: treeOID, Relation: "head_contains_base", ObservedAt: now.UnixMilli()}, ObservedAt: now.UnixMilli()}
+		if !proof.Confirmed() {
+			t.Fatal("invalid trusted confirmation fixture", proof)
+		}
+		raw, err := domain.EncodeStrict(proof)
+		if err != nil {
+			return err
+		}
+		key := "remote_merge_confirmed:" + string(r.OwnerRunID)
+		if err := tx.InsertEffect(ctx, domain.Effect{ID: domain.EffectID(key), RunID: r.OwnerRunID, Kind: "remote_merge_confirmed", Key: key, State: "succeeded", Payload: string(raw)}); err != nil {
+			return err
+		}
+		f, err := tx.ReadFinalization(ctx, r.OwnerRunID)
+		if err != nil {
+			return err
+		}
+		parent, err := tx.ReadEffect(ctx, f.EffectID)
+		if err != nil {
+			return err
+		}
+		parent.ManagementDeadline = now.Add(5 * time.Minute).UnixMilli()
+		if err := tx.WriteManagedEffect(ctx, parent, "executing"); err != nil {
+			return err
+		}
+		f.Status = "running"
+		return tx.CASFinalization(ctx, f, f.Version)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func commitCleanupCandidate(t *testing.T, path string) {
+	t.Helper()
+	runner, err := process.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer runner.Close()
+	out, err := runner.Run(t.Context(), process.Spec{OperationKey: "remote-candidate", Executable: "/usr/bin/git", Args: []string{"-c", "commit.gpgsign=false", "commit", "--allow-empty", "-m", "candidate absent from local stable"}, CWD: path, Env: []string{"PATH=/usr/bin:/bin", "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_NOSYSTEM=1"}, Timeout: 3 * time.Second, MaxOutputBytes: 65536})
+	if err != nil || !out.ExitKnown || out.ExitCode != 0 {
+		t.Fatal(out, err)
 	}
 }

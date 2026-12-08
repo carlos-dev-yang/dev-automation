@@ -260,6 +260,7 @@ func scheduleIntegrationFinalization(ctx context.Context, tx ports.StateTx, id d
 		return err
 	}
 	f.Status = "running"
+	f.Blocker = ""
 	f.NextEligibleAt = 0
 	return tx.CASFinalization(ctx, f, f.Version)
 }

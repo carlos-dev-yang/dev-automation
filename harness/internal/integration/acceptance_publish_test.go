@@ -76,6 +76,10 @@ func (i *acceptanceInspector) InspectCandidateIntegration(_ context.Context, r d
 }
 func acceptanceFixture(t *testing.T) (*sqlite.Store, *evidencefs.Store, *kernel.Service, *acceptanceProvider, *acceptanceInspector, domain.Run, domain.AcceptancePublishCommand) {
 	t.Helper()
+	return acceptanceFixtureWithLink(t, true)
+}
+func acceptanceFixtureWithLink(t *testing.T, link bool) (*sqlite.Store, *evidencefs.Store, *kernel.Service, *acceptanceProvider, *acceptanceInspector, domain.Run, domain.AcceptancePublishCommand) {
+	t.Helper()
 	state, fs, _, run, oid := validatedIntegrationRun(t)
 	provider := &acceptanceProvider{prReaderFixture: prReaderFixture{observation: domain.PRObservation{Repository: domain.PRRepository{Provider: "github", Host: "github.com", ID: "42", Owner: "fixture", Name: "project"}, ID: "91", Number: 7, URL: "https://github.com/fixture/project/pull/7", State: domain.PROpen, Draft: true, HeadRepositoryID: "42", HeadRef: "codex/" + string(run.ID), HeadOID: oid, BaseRef: "main", BaseOID: strings.Repeat("b", 40), Mergeability: domain.PRMergePossible, TestMergeOID: strings.Repeat("c", 40), ObservedAt: time.Now().UnixMilli(), ProviderVersion: "fixture"}}}
 	inspector := &acceptanceInspector{}
@@ -87,8 +91,10 @@ func acceptanceFixture(t *testing.T) (*sqlite.Store, *evidencefs.Store, *kernel.
 	if _, err := svc.RegisterPRRepository(ctx, "owner", domain.PRRepositoryRegistration{ProjectID: "p", RemoteID: "origin", Repository: provider.observation.Repository}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := svc.ObservePR(ctx, run.ID, "owner", domain.PRObserveCommand{CommandID: "link", ExpectedRunVersion: run.Version, RemoteID: "origin", Number: 7, Reason: "link exact candidate"}); err != nil {
-		t.Fatal(err)
+	if link {
+		if _, err := svc.ObservePR(ctx, run.ID, "owner", domain.PRObserveCommand{CommandID: "link", ExpectedRunVersion: run.Version, RemoteID: "origin", Number: 7, Reason: "link exact candidate"}); err != nil {
+			t.Fatal(err)
+		}
 	}
 	check := domain.TrustedCheck{Name: "harness/acceptance", AppID: 19}
 	policy, err := svc.SetIntegrationPolicy(ctx, "owner", domain.IntegrationPolicyCommand{CommandID: "policy", ProjectID: "p", RemoteID: "origin", Definition: domain.IntegrationPolicyDefinition{RequestedBaselineMode: "enforced", ApprovalPolicy: "owner_exact_candidate", MergeStrategy: "merge", AcceptanceCheck: &check, RequiredChecks: []domain.TrustedCheck{check}}, Reason: "desired policy, not enforcement proof"})

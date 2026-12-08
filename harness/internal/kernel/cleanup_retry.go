@@ -177,7 +177,7 @@ func renewCleanupChildren(ctx context.Context, tx ports.StateTx, run domain.Run,
 					if err := domain.DecodeStrict([]byte(removal.Payload), &p); err != nil {
 						return nil, false, err
 					}
-					if _, err := confirmedLocalIntegration(ctx, tx, r, p.Request.ExpectedTip); err == nil {
+					if _, err := confirmedBranchIntegration(ctx, tx, r, p.Request.ExpectedTip); err == nil {
 						keys = append(keys, removeBranchKey(r.ID))
 					} else if !errors.Is(err, domain.ErrNotFound) && !errors.Is(err, domain.ErrConflict) {
 						return nil, false, err

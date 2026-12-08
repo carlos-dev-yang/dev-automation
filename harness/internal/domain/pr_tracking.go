@@ -65,14 +65,15 @@ type PRLink struct {
 	CreatedAt    int64              `json:"created_at"`
 }
 type PRObservationReceipt struct {
-	CreationEffectID     EffectID         `json:"creation_effect_id,omitempty"`
-	Sequence             int64            `json:"sequence"`
-	RunID                RunID            `json:"run_id"`
-	Actor                string           `json:"actor"`
-	Command              PRObserveCommand `json:"command"`
-	Observation          PRObservation    `json:"observation"`
-	HeadMatchesCandidate bool             `json:"head_matches_candidate"`
-	BaseMatchesTarget    bool             `json:"base_matches_target"`
+	Merge                *RemoteMergeObservation `json:"merge,omitempty"`
+	CreationEffectID     EffectID                `json:"creation_effect_id,omitempty"`
+	Sequence             int64                   `json:"sequence"`
+	RunID                RunID                   `json:"run_id"`
+	Actor                string                  `json:"actor"`
+	Command              PRObserveCommand        `json:"command"`
+	Observation          PRObservation           `json:"observation"`
+	HeadMatchesCandidate bool                    `json:"head_matches_candidate"`
+	BaseMatchesTarget    bool                    `json:"base_matches_target"`
 }
 type PRHistoryQuery struct {
 	AfterSequence int64 `json:"after_sequence"`

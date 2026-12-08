@@ -66,7 +66,8 @@ func preparePRRead(ctx context.Context, tx ports.StateTx, id domain.RunID, actor
 }
 
 // ObservePR records one explicitly requested read. It never publishes, merges,
-// retries a write, changes a completed goal, or authorizes resource disposal.
+// retries a write or changes a completed goal. An optional exact merge proof
+// schedules the existing preservation/cleanup path; a PR flag alone cannot.
 func (s *Service) ObservePR(ctx context.Context, id domain.RunID, actor string, c domain.PRObserveCommand) (domain.PRObservationReceipt, error) {
 	var result domain.PRObservationReceipt
 	if err := c.Validate(); err != nil {
@@ -94,7 +95,7 @@ func (s *Service) ObservePR(ctx context.Context, id domain.RunID, actor string, 
 			return result, err
 		}
 	}
-	bounded, cancel := context.WithTimeout(ctx, 10*time.Second)
+	bounded, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	observation, err := s.prReader.ReadPR(bounded, domain.PRReadRequest{Repository: basis.repository.Registration.Repository, Number: c.Number})
 	if err != nil {
@@ -103,6 +104,7 @@ func (s *Service) ObservePR(ctx context.Context, id domain.RunID, actor string, 
 	if !observation.Valid() || observation.Repository != basis.repository.Registration.Repository || observation.Number != c.Number {
 		return result, domain.ErrEvidenceUnavailable
 	}
+	merge := s.observeRemoteMerge(bounded, basis, observation, accepted)
 	err = s.store.Transact(ctx, func(tx ports.StateTx) error {
 		current, err := preparePRRead(ctx, tx, id, actor, c)
 		if err != nil {
@@ -129,8 +131,11 @@ func (s *Service) ObservePR(ctx context.Context, id domain.RunID, actor string, 
 		if link.PRID != observation.ID {
 			return domain.ErrConflict
 		}
-		result = domain.PRObservationReceipt{RunID: id, Actor: actor, Command: c, Observation: observation,
+		result = domain.PRObservationReceipt{Merge: merge, RunID: id, Actor: actor, Command: c, Observation: observation,
 			HeadMatchesCandidate: prHeadMatches(*link, observation), BaseMatchesTarget: prBaseMatches(*link, observation)}
+		if err := s.recordRemoteMerge(ctx, tx, &result, *link); err != nil {
+			return err
+		}
 		result.Sequence, err = tx.InsertPRObservation(ctx, result)
 		if err != nil {
 			return err
@@ -154,7 +159,7 @@ func (s *Service) bindObservedPR(ctx context.Context, tx ports.StateTx, b prRead
 	if !reflect.DeepEqual(candidate, accepted.Candidate) {
 		return result, domain.ErrConflict
 	}
-	result = domain.PRLink{RunID: b.run.ID, Actor: b.run.Request.Actor, Repository: b.repository, PRID: o.ID, PRNumber: o.Number, PlanRevision: b.run.PlanRevision, Candidate: candidate, BatchID: accepted.Verification.ID, ContractHash: accepted.Verification.ContractHash, CreatedAt: s.now().UnixMilli()}
+	result = prospectivePRLink(b, accepted, o, s.now().UnixMilli())
 	if !prHeadMatches(result, o) || !prBaseMatches(result, o) {
 		return domain.PRLink{}, domain.ErrConflict
 	}

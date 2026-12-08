@@ -251,13 +251,13 @@ public create 명령과 effect/dispatcher는 아래 승인 경로로 연결한�
 
 `admin register-pr-repository`는 `pr_repository: {project_id, remote_id, repository: {provider: "github", host: "github.com", id, owner, name}}`를 operator이자 project owner 권한으로 불변 등록한다. `id`는 GitHub 숫자 repository ID의 문자열이다. 기존 등록 SyncRemote의 HTTPS GitHub endpoint와 owner/name이 일치해야 한다. 이는 운영자가 지정한 관측 identity이며 실제 조회 응답의 ID 대조 전 서버가 확인한 identity나 보호 정책으로 주장하지 않는다. 같은 등록의 재전송은 과거 레코드를 반환하고 다른 ID로 덮어쓰지 않는다.
 
-소유자의 `run observe_pr`는 `pr_observe: {command_id, expected_run_version, remote_id, number, reason}`을 받는다. 첫 연결에서 기존 `ReadValidatedResult`의 실제 final 후보/증거를 확인하고, PR head repository ID·`codex/<run_id>` branch·정확한 candidate OID와 등록 stable base branch가 일치해야 한다. 기존 PR을 명시적으로 연결하는 읽기 행동이므로 검증된 push effect를 새로 만들거나 PR을 생성하지 않는다. 최초 Run goal은 여전히 validated다.
+소유자의 `run observe_pr`는 `pr_observe: {command_id, expected_run_version, remote_id, number, reason}`을 받는다. 첫 연결에서 기존 `ReadValidatedResult`의 실제 final 후보/증거를 확인하고, PR head repository ID·`codex/<run_id>` branch·정확한 candidate OID와 등록 stable base branch가 일치해야 한다. 기존 PR을 명시적으로 연결하는 읽기 행동이므로 검증된 push effect를 새로 만들거나 PR을 생성하지 않는다. 원래 Run goal은 그대로 유지한다.
 
-등록 identity/권한/version은 읽기 전 tx와 응답 후 tx에서 다시 확인한다. 네트워크 호출은 DB tx 밖의 제한된 1회 read다. 성공 시 immutable `pr_links`에 Run/revision/candidate/manifest/final batch/contract·PR ID/번호·등록 원격을 고정하고 `pr_observations`와 `pr.observed` event를 같은 tx에 저장한다. 실패한 저장은 링크까지 롤백한다. 같은 command/payload 성공 receipt 재전송은 HTTP 재조회 없이 과거 결과를 반환하고 다른 payload는 conflict다. 실패한 조회는 성공 receipt/부재 기록을 만들지 않으며 다음 명시 호출만 새 read를 한다. 자동 polling/쓰기 재시도는 없다.
+등록 identity/권한/version은 읽기 전 tx와 응답 후 tx에서 다시 확인한다. 네트워크 호출은 DB tx 밖에서 수행한다. 일반 PR은 1회 읽고, 실제 merged 결과의 정리 권한 확인을 지원할 때만 아래의 commit/후보 관계/PR 재확인을 같은 30초 한도에서 추가한다. 성공 시 immutable `pr_links`에 Run/revision/candidate/manifest/final batch/contract·PR ID/번호·등록 원격을 고정하고 `pr_observations`와 `pr.observed` event를 같은 tx에 저장한다. 실패한 저장은 링크까지 롤백한다. 같은 command/payload 성공 receipt 재전송은 HTTP 재조회 없이 과거 결과를 반환하고 다른 payload는 conflict다. 실패한 조회는 성공 receipt/부재 기록을 만들지 않으며 다음 명시 호출만 새 read를 한다. 자동 polling/쓰기 재시도는 없다.
 
 기존 연결의 후속 head/base 변화·늦은 병합은 이전 기록을 덮어쓰지 않고 관측 자료로 추가한다. PR ID/번호/저장소를 다른 것으로 바꾸지 않는다. `head_matches_candidate`는 저장한 head repo/ref/OID 대조, `base_matches_target`는 등록 base branch 이름 대조에 한정한다. base OID와 통합 검사 target의 일치·server acceptance를 대신하지 않는다. actual resulting_oid가 candidate OID와 달라도 독립 보존하며 squash/rebase 전략을 API의 SHA만으로 추론하지 않는다.
 
-`run pr_history`는 선택적 `pr_history: {after_sequence}`로 연결과 최대 100개 관측/next_sequence를 반환한다. 순서는 저장 sequence이며 provider observed_at도 함께 남긴다. 결과 이력 조회에는 provider token이나 재실행이 필요하지 않는다. 소유자 이외와 worker token은 등록/관측/이력 조회를 수행할 수 없다. 읽기 관측은 Run status/goal/version·기존 실행/정리 effect를 바꾸지 않는다. 이 기록만으로 I13 폐기를 시작하지 않고 실제 보존/통합 수락 capability까지 기다린다.
+`run pr_history`는 선택적 `pr_history: {after_sequence}`로 연결과 최대 100개 관측/next_sequence를 반환한다. 순서는 저장 sequence이며 provider observed_at도 함께 남긴다. 결과 이력 조회에는 provider token이나 재실행이 필요하지 않는다. 소유자 이외와 worker token은 등록/관측/이력 조회를 수행할 수 없다. 읽기 관측은 Run status/goal/version·업무 실행 effect를 바꾸지 않는다. PR 상태만으로 정리 권한을 만들지 않는다. 아래의 실제 후보/병합 관계를 확인한 경우에만 기존 I13 후처리를 재평가한다.
 
 daemon의 선택적 `pr_provider: {provider: "github", token_env?: "HARNESS_GITHUB_TOKEN"}`가 reader를 조립한다. 항목을 생략하면 새 provider read는 unsupported이며 저장 이력은 조회 가능하다. token_env 생략은 공개 저장소 무인증 읽기이며 명시한 환경 값이 없으면 시작을 거부한다. operator token과 이름/값을 공유하지 않고 provider/check EnvNames에 해당 token_env를 넣는 설정을 거부한다. Git 전송의 자격 공급에는 이 토큰을 자동 연결하지 않는다. 실제 worker를 OS로 격리한다는 보장은 아니며 trusted host가 임의로 다른 이름에 같은 비밀을 복사하는 행위까지 차단하는 체계는 아니다.
 
@@ -398,3 +398,14 @@ receipt scope는 `server_protection_facts`다. `sources_consistent`는 위 출�
 `RemoteCommitReader.ReadCommit`는 등록 repository와 exact OID로 Git commit object의 실제 tree OID와 순서 있는 부모 OID를 읽는다. repository identity를 앞뒤 확인하고 GET 3회/총 10초로 제한한다. 누락/null parents를 root commit으로 만들지 않으며 명시 빈 배열만 root 사실이다. 중복/잘못된 부모·다른 OID·tree 누락·repository 교체·조회 불가는 실패다. 부모가 16개를 넘는 object는 이 capability에서 지원하지 않는다.
 
 이 관측은 서명 검증, PR 병합, 최종 후보 검증이나 정리 권한을 단독으로 증명하지 않는다. 후속 원격 통합 확인은 실제 merged PR identity/result OID와 검증 후보의 tree/부모 관계·보존 증거를 함께 대조해야 한다. 원격 object를 읽는 동안 fetch/ref 변경이나 원격 쓰기를 수행하지 않는다. 근거: [GitHub Git commit object 조회](https://docs.github.com/en/rest/git/commits#get-a-commit-object).
+
+
+### 병합된 PR의 후보 대응 확인과 후처리 재개
+
+`observe_pr`는 이미 merged인 PR에서 선택적 `RemoteCommitReader`와 `CandidateIntegrationInspector`가 구성돼 있으면 `remote-tree-v1` 확인을 수행한다. 최초 연결도 지원하며 새 명령·워크플로우·실행 큐를 만들지 않는다. 완료 Run의 실제 final 증거·검증 batch/contract와 고정 PRLink 후보를 다시 대조한다. 이어 actual resulting OID의 commit/tree/순서 있는 parents를 읽고, 로컬의 정확한 후보 OID가 실제 첫 부모를 포함하는지와 candidate tree를 확인한 뒤 PR identity/head/base branch/result/병합 시각을 다시 읽는다. 움직이는 PR base OID를 과거 병합 base로 사용하지 않는다.
+
+지원 관계는 부모 1개 또는 2개이며 두 부모이면 둘째가 정확한 candidate OID여야 한다. 실제 결과 tree가 확인한 candidate tree와 같고 첫 부모가 후보에 포함돼야 한다. 부모 한 개라는 사실을 squash 전략의 증명으로 표현하지 않는다. 다중 commit rebase, 후보에 없는 새 base, 추가 결과 변경, 객체 부재 등 이 관계로 증명할 수 없는 병합은 미확인으로 남긴다. 자동 fetch·새 검증·재작업·병합 쓰기로 확대하지 않는다. 이 제한은 병합 실패 판정이 아니라 **로컬 잔여물 자동 폐기에 필요한 대응 증명의 지원 범위**다.
+
+receipt의 `merge`에는 실제 부분 관측과 `failure_code`를 보존한다. 저장 직전 프로젝트·후보·link를 다시 확인하고, 확인 성공일 때만 `remote_merge_confirmed:<run_id>` completed effect와 PR receipt/event·기존 후처리 재평가를 같은 tx로 저장한다. 저장 실패는 모두 rollback하고 성공 receipt를 반환하지 않는다. 이미 확정된 동일 관계나 동일 명령의 replay는 새 정리 예산을 발급하지 않는다. 명령 replay는 네트워크도 사용하지 않는다. 후처리가 아직 pending이면 첫 claim 정책을 그대로 쓰고, blocked/executing이면 기존 관리 기한을 최소 5분으로 연장하면서 이전 blocker를 지운다. 자원별 사용 횟수와 성공 영수증은 유지한다.
+
+이 사실은 과거 병합 결과와 검증 후보의 대응이다. 보호 qualification·현재 stable 포함 상태·원격 병합 요청 승인·최초 merged goal의 수락을 대신하지 않는다. 자동 폐기는 I13의 bundle/증거 보존·현재 exact tip·다른 worktree·소유 marker·expected-old 삭제를 별도로 통과해야 한다. daemon은 기존 PR provider와 Git inspector로 이 capability를 조립하며, provider 미구성 시 단순 PR 기록에 거짓 확인을 추가하지 않는다. 실제 TLS reader, authenticated HTTP/SQLite 확인·rollback, 임시 Git의 보존/삭제/저장 유실 복구를 분리 검증했고 실제 운영 GitHub 변경은 수행하지 않았다.

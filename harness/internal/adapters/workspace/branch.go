@@ -3,18 +3,20 @@ package workspace
 import (
 	"context"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/domain"
+	"reflect"
 )
 
 func (p *Provider) branchProof(ctx context.Context, key string, r domain.BranchRemoval) (marker, error) {
 	var empty marker
-	resource, i := r.Resource, r.Integration
-	if key != "remove_branch:"+resource.ID || i.RunID != resource.OwnerRunID || i.Status != "succeeded" || i.PolicyVersion != "local-ff-v1" || i.ResultingOID != r.ExpectedTip || i.Command.CandidateOID != r.ExpectedTip || i.BatchID == "" || i.ContractHash == "" {
+	resource := r.Resource
+	if key != "remove_branch:"+resource.ID {
 		return empty, domain.ErrConflict
 	}
-	if i.Project.RepoPath != resource.Worktree.RepoPath || i.Project.CommonDir != resource.Worktree.CommonDir || i.Project.StableRef != i.Command.StableRef || i.Project.StableRef == resource.Worktree.Branch {
-		return empty, domain.ErrConflict
+	project, local, err := branchIntegrationProject(r)
+	if err != nil {
+		return empty, err
 	}
-	if !i.Candidate.Target.Valid() || i.Candidate.Target.Kind != domain.TargetCommit || i.Candidate.Target.Commit.OID != r.ExpectedTip || i.Candidate.Target.Commit.RepoID != i.Project.RepoID {
+	if project.RepoPath != resource.Worktree.RepoPath || project.CommonDir != resource.Worktree.CommonDir || project.StableRef == resource.Worktree.Branch {
 		return empty, domain.ErrConflict
 	}
 	if err := p.ObserveRemoved(ctx, resource, r.ExpectedTip); err != nil {
@@ -33,12 +35,14 @@ func (p *Provider) branchProof(ctx context.Context, key string, r domain.BranchR
 	if err != nil {
 		return empty, err
 	}
-	contains, err := p.git.RefContains(ctx, resource.Worktree.RepoPath, i.Project.StableRef, r.ExpectedTip)
-	if err != nil {
-		return empty, err
-	}
-	if !contains {
-		return empty, domain.ErrConflict
+	if local {
+		contains, err := p.git.RefContains(ctx, resource.Worktree.RepoPath, project.StableRef, r.ExpectedTip)
+		if err != nil {
+			return empty, err
+		}
+		if !contains {
+			return empty, domain.ErrConflict
+		}
 	}
 	return record, nil
 }
@@ -85,4 +89,23 @@ func (p *Provider) ObserveBranchRemoved(ctx context.Context, key string, r domai
 		return domain.ErrConflict
 	}
 	return nil
+}
+
+func branchIntegrationProject(r domain.BranchRemoval) (domain.Project, bool, error) {
+	if remote := r.RemoteIntegration; remote != nil {
+		if !reflect.DeepEqual(r.Integration, domain.LocalIntegration{}) || !remote.Confirmed() || remote.RunID != r.Resource.OwnerRunID || remote.Link.Candidate.Target.Commit.OID != r.ExpectedTip {
+			return domain.Project{}, false, domain.ErrConflict
+		}
+		// The remote result tree/parents were confirmed before this cleanup grant.
+		// A local stable ref need not contain a squash result or have been fetched.
+		return remote.Project, false, nil
+	}
+	i := r.Integration
+	if i.RunID != r.Resource.OwnerRunID || i.Status != "succeeded" || i.PolicyVersion != "local-ff-v1" || i.ResultingOID != r.ExpectedTip || i.Command.CandidateOID != r.ExpectedTip || i.BatchID == "" || i.ContractHash == "" || i.Project.StableRef != i.Command.StableRef {
+		return domain.Project{}, true, domain.ErrConflict
+	}
+	if !i.Candidate.Target.Valid() || i.Candidate.Target.Kind != domain.TargetCommit || i.Candidate.Target.Commit.OID != r.ExpectedTip || i.Candidate.Target.Commit.RepoID != i.Project.RepoID {
+		return domain.Project{}, true, domain.ErrConflict
+	}
+	return i.Project, true, nil
 }

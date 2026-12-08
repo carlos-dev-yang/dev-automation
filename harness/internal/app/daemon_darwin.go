@@ -174,7 +174,7 @@ func openRuntime(ctx context.Context, config RuntimeConfig, logs io.Writer) (res
 	compiler := planning.New(evidence, []domain.ExecutorCapability{executor.Capability()}, planning.WithCheckCommands(commandNames))
 	serviceOptions := []kernel.Option{kernel.WithEvidence(evidence), kernel.WithExecutionInputs(compiler), kernel.WithDevelopmentPlanner(compiler), kernel.WithDevelopmentRecovery(compiler, collector), kernel.WithOperators([]string{config.Operator}), kernel.WithTrustValidator(trust.New(evidence)), kernel.WithProjectInspector(workspace.NewProjectInspector(git)), kernel.WithSyncRemoteInspector(git)}
 	if pr != nil {
-		serviceOptions = append(serviceOptions, kernel.WithPRManagement(pr), kernel.WithAcceptancePublisher(pr, git), kernel.WithCheckCoverageReader(pr), kernel.WithProtectionReader(pr))
+		serviceOptions = append(serviceOptions, kernel.WithPRManagement(pr), kernel.WithAcceptancePublisher(pr, git), kernel.WithCheckCoverageReader(pr), kernel.WithProtectionReader(pr), kernel.WithRemoteMergeConfirmation(pr, git))
 	}
 	service := kernel.New(state, serviceOptions...)
 	router, err := planning.NewRouter(compiler, config.defaultGrade(), planning.WithQuickWorkflows(), planning.WithDevelopmentWorkflows(), planning.WithSyncedGoal(), planning.WithProtectedPaths(config.ProtectedPaths))

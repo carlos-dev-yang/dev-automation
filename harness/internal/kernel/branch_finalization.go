@@ -38,6 +38,37 @@ func confirmedLocalIntegration(ctx context.Context, tx ports.StateTx, r domain.R
 	}
 	return i, nil
 }
+
+// Local and remote confirmation have distinct proofs. Never manufacture a
+// local integration record to make a remote merge pass local ancestry checks.
+func confirmedBranchIntegration(ctx context.Context, tx ports.StateTx, r domain.Resource, tip string) (domain.BranchRemoval, error) {
+	request := domain.BranchRemoval{Resource: r, ExpectedTip: tip}
+	local, err := confirmedLocalIntegration(ctx, tx, r, tip)
+	if err == nil {
+		request.Integration = local
+		return request, nil
+	}
+	if !errors.Is(err, domain.ErrNotFound) && !errors.Is(err, domain.ErrConflict) {
+		return request, err
+	}
+	remote, err := readConfirmedRemoteMerge(ctx, tx, r.OwnerRunID)
+	if err != nil {
+		return request, err
+	}
+	if remote.Link.Candidate.Target.Commit.OID != tip || remote.Project.RepoPath != r.Worktree.RepoPath || remote.Project.CommonDir != r.Worktree.CommonDir || remote.Project.StableRef == r.Worktree.Branch {
+		return request, domain.ErrConflict
+	}
+	candidate, err := tx.ReadCandidate(ctx, remote.Link.Candidate.StepID)
+	if err != nil {
+		return request, err
+	}
+	if !reflect.DeepEqual(candidate, remote.Link.Candidate) {
+		return request, domain.ErrConflict
+	}
+	request.RemoteIntegration = &remote
+	return request, nil
+}
+
 func (d *FinalizationDriver) advanceBranch(ctx context.Context, id domain.RunID, r domain.Resource) error {
 	e, p, taken, err := d.beginBranch(ctx, id, r.ID)
 	if err != nil || !taken {
@@ -115,14 +146,14 @@ func (d *FinalizationDriver) beginBranch(ctx context.Context, id domain.RunID, r
 		if w.Lifecycle != "removed" || w.CreatedForRunID != id || w.Generation != preserved.Generation {
 			return domain.ErrConflict
 		}
-		integration, err := confirmedLocalIntegration(ctx, tx, r, preserved.Request.ExpectedTip)
+		request, err := confirmedBranchIntegration(ctx, tx, r, preserved.Request.ExpectedTip)
 		if errors.Is(err, domain.ErrNotFound) || errors.Is(err, domain.ErrConflict) {
 			return nil
 		}
 		if err != nil {
 			return err
 		}
-		e, p, err = branchRemovalEffect(ctx, tx, id, r, preserved, integration, now)
+		e, p, err = branchRemovalEffect(ctx, tx, id, r, preserved, request, now)
 		if err != nil {
 			return err
 		}
@@ -211,7 +242,7 @@ func (d *FinalizationDriver) recoverBranch(ctx context.Context, id domain.RunID,
 	return d.recordBranch(record, e, p, callErr)
 }
 func branchCleanupProgress(ctx context.Context, tx ports.StateTx, r domain.Resource, tip string, parent domain.Effect, now int64) (bool, int64, string, error) {
-	if _, err := confirmedLocalIntegration(ctx, tx, r, tip); err != nil {
+	if _, err := confirmedBranchIntegration(ctx, tx, r, tip); err != nil {
 		if errors.Is(err, domain.ErrNotFound) || errors.Is(err, domain.ErrConflict) {
 			return false, 0, "awaiting_integration", nil
 		}
@@ -239,12 +270,11 @@ func branchCleanupProgress(ctx context.Context, tx ports.StateTx, r domain.Resou
 	return false, 0, "cleanup_blocked", nil
 }
 
-func branchRemovalEffect(ctx context.Context, tx ports.StateTx, id domain.RunID, r domain.Resource, preserved worktreeCleanupPayload, integration domain.LocalIntegration, now int64) (domain.Effect, branchCleanupPayload, error) {
+func branchRemovalEffect(ctx context.Context, tx ports.StateTx, id domain.RunID, r domain.Resource, preserved worktreeCleanupPayload, request domain.BranchRemoval, now int64) (domain.Effect, branchCleanupPayload, error) {
 	var e domain.Effect
 	var p branchCleanupPayload
 	var err error
 	resource := r.ID
-	request := domain.BranchRemoval{Resource: r, ExpectedTip: preserved.Request.ExpectedTip, Integration: integration}
 	e, err = tx.ReadEffectByKey(ctx, removeBranchKey(resource))
 	if errors.Is(err, domain.ErrNotFound) {
 		p = branchCleanupPayload{Preservation: preserved, Request: request}
