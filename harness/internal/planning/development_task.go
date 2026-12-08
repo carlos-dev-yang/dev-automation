@@ -9,6 +9,7 @@ import (
 )
 
 type developmentTask struct {
+	Recovery     *developmentRepairTask        `json:"recovery,omitempty"`
 	Instructions string                        `json:"instructions"`
 	Goals        []string                      `json:"goals"`
 	NonGoals     []string                      `json:"non_goals"`
@@ -44,7 +45,13 @@ func (c *Compiler) developmentTask(ctx context.Context, scope domain.InputScope)
 		}
 	}
 	if task.Slice == nil && task.Checkpoint == nil && scope.Step.Spec.Name != "final" {
-		return nil, domain.ErrConflict
+		if scope.Plan.Recovery == nil || scope.Step.Spec.Name != "recovery:"+scope.Plan.Recovery.OriginStep {
+			return nil, domain.ErrConflict
+		}
+		task.Recovery, err = c.developmentRepairTask(ctx, scope, b)
+		if err != nil {
+			return nil, err
+		}
 	}
 	for _, r := range b.AcceptanceRequirements {
 		if slices.Contains(scope.Step.Spec.Requirements, r.ID) {

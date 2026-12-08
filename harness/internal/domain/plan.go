@@ -15,20 +15,21 @@ type StepSpec struct {
 	RequiredRoles  []string    `json:"required_roles"`
 }
 type Plan struct {
-	Development                *DevelopmentSource `json:"development,omitempty"`
-	Phase                      string             `json:"phase,omitempty"`
-	BlueprintBoundary          *BlueprintBoundary `json:"blueprint_boundary,omitempty"`
-	ModelTimeBudgetMillis      int64              `json:"model_time_budget_millis,omitempty"`
-	ModelTimeGateReserveMillis int64              `json:"model_time_gate_reserve_millis,omitempty"`
-	Source                     *SourceBinding     `json:"source,omitempty"`
-	Snapshot                   ArtifactRef        `json:"snapshot"`
-	Workflow                   string             `json:"workflow"`
-	Version                    string             `json:"version"`
-	ContractHash               string             `json:"contract_hash"`
-	InputRef                   string             `json:"input_ref"`
-	BudgetCalls                int64              `json:"budget_calls"`
-	GateReserve                int64              `json:"gate_reserve"`
-	Steps                      []StepSpec         `json:"steps"`
+	Recovery                   *DevelopmentRecoverySource `json:"recovery,omitempty"`
+	Development                *DevelopmentSource         `json:"development,omitempty"`
+	Phase                      string                     `json:"phase,omitempty"`
+	BlueprintBoundary          *BlueprintBoundary         `json:"blueprint_boundary,omitempty"`
+	ModelTimeBudgetMillis      int64                      `json:"model_time_budget_millis,omitempty"`
+	ModelTimeGateReserveMillis int64                      `json:"model_time_gate_reserve_millis,omitempty"`
+	Source                     *SourceBinding             `json:"source,omitempty"`
+	Snapshot                   ArtifactRef                `json:"snapshot"`
+	Workflow                   string                     `json:"workflow"`
+	Version                    string                     `json:"version"`
+	ContractHash               string                     `json:"contract_hash"`
+	InputRef                   string                     `json:"input_ref"`
+	BudgetCalls                int64                      `json:"budget_calls"`
+	GateReserve                int64                      `json:"gate_reserve"`
+	Steps                      []StepSpec                 `json:"steps"`
 }
 
 func (p Plan) Validate() error {
@@ -164,6 +165,9 @@ func (s StepSpec) validateVerification() error {
 }
 
 func (p Plan) validPlanningPhase() bool {
+	if p.Recovery != nil && (p.Workflow != "dev-feature" || p.Phase != "execution" || p.BlueprintBoundary == nil || !p.Recovery.Valid(p.BlueprintBoundary.RunID, p.Recovery.ParentRevision+1, p.BlueprintBoundary.PlanRevision)) {
+		return false
+	}
 	if p.Workflow == "dev-feature" {
 		if p.BlueprintBoundary == nil {
 			return false

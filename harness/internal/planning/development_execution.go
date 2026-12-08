@@ -41,7 +41,7 @@ func (c *Compiler) CompileDevelopment(ctx context.Context, run domain.Run, paren
 		if err := c.supportedChecks(unit.Step.Checks); err != nil {
 			return domain.Plan{}, err
 		}
-		bound, err := c.bindStep(ctx, next, w, unit.Step, unit.Paths, parent.Steps[0].WorkspaceID, p.Input, skills, catalog, nil, &source)
+		bound, err := c.bindStep(ctx, next, w, unit.Step, unit.Paths, parent.Steps[0].WorkspaceID, p.Input, skills, catalog, nil, &source, nil)
 		if err != nil {
 			return domain.Plan{}, err
 		}
@@ -61,9 +61,19 @@ func (c *Compiler) phaseUnits(ctx context.Context, run domain.Run, p planSnapsho
 		if err != nil {
 			return nil, err
 		}
+		if p.Recovery != nil {
+			layout, err := workflow.ExpandDevelopmentRecovery(b, *p.BlueprintBoundary, w, p.Recovery.OriginStep)
+			if err != nil {
+				return nil, err
+			}
+			if p.Recovery.Sequence > layout.MaxAttempts {
+				return nil, domain.ErrConflict
+			}
+			return layout.Units, nil
+		}
 		return workflow.ExpandDevelopment(b, *p.BlueprintBoundary, w)
 	}
-	if p.Development != nil {
+	if p.Development != nil || p.Recovery != nil {
 		return nil, domain.ErrConflict
 	}
 	steps, err := p.phaseSteps(run, w)
@@ -80,24 +90,31 @@ func (c *Compiler) phaseUnits(ctx context.Context, run domain.Run, p planSnapsho
 func (c *Compiler) executionBlueprint(ctx context.Context, run domain.Run, p planSnapshot, w domain.WorkflowSettings) (domain.Blueprint, error) {
 	var empty domain.Blueprint
 	source := p.Development
-	if p.Workflow != "dev-feature" || p.PlanRevision <= 1 || p.BlueprintBoundary == nil || !source.Valid(p.PlanRevision-1) {
+	if p.Workflow != "dev-feature" || p.PlanRevision <= 1 || p.BlueprintBoundary == nil || !source.Valid(p.BlueprintBoundary.PlanRevision) {
 		return empty, domain.ErrConflict
 	}
 	var parent planSnapshot
 	if err := c.read(ctx, source.PlanningSnapshot, &parent); err != nil {
 		return empty, err
 	}
-	if parent.Phase != "planning" || parent.Development != nil || parent.PlanRevision != p.PlanRevision-1 || parent.Input != p.Input || parent.Grade != p.Grade || !reflect.DeepEqual(parent.Assessment, p.Assessment) || !reflect.DeepEqual(parent.BlueprintBoundary, p.BlueprintBoundary) {
+	if parent.Phase != "planning" || parent.Development != nil || parent.PlanRevision != p.BlueprintBoundary.PlanRevision || parent.Input != p.Input || parent.Grade != p.Grade || !reflect.DeepEqual(parent.Assessment, p.Assessment) || !reflect.DeepEqual(parent.BlueprintBoundary, p.BlueprintBoundary) {
 		return empty, domain.ErrConflict
 	}
 	prior := run
-	prior.PlanRevision--
+	prior.PlanRevision = parent.PlanRevision
 	_, previousSettings, err := c.loadPlan(ctx, prior, parent.plan(source.PlanningSnapshot))
 	if err != nil {
 		return empty, err
 	}
 	if !reflect.DeepEqual(w, previousSettings) {
 		return empty, domain.ErrConflict
+	}
+	if p.Recovery == nil {
+		if p.PlanRevision != parent.PlanRevision+1 {
+			return empty, domain.ErrConflict
+		}
+	} else if err := c.validateRecoveryParent(ctx, run, p); err != nil {
+		return empty, err
 	}
 	for _, step := range p.Steps {
 		if step.Spec.WorkspaceID != parent.Steps[0].Spec.WorkspaceID {

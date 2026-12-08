@@ -12,5 +12,6 @@ type GateFailure struct {
 	Candidate     Candidate        `json:"candidate"`
 	Result        EvaluationResult `json:"result"`
 	Checks        []CheckResult    `json:"checks"`
+	Reports       []ArtifactRef    `json:"reports,omitempty"`
 	SourceChanged bool             `json:"source_changed"`
 }

@@ -121,7 +121,7 @@ func (s *Service) validateDevelopmentProposal(ctx context.Context, x development
 	if err := plan.Validate(); err != nil {
 		return err
 	}
-	if plan.Phase != "execution" || !reflect.DeepEqual(plan.Development, &x.Source) || plan.BudgetCalls != x.Parent.BudgetCalls || plan.GateReserve != x.Parent.GateReserve || plan.ModelTimeBudgetMillis != x.Parent.ModelTimeBudgetMillis || plan.ModelTimeGateReserveMillis != x.Parent.ModelTimeGateReserveMillis {
+	if plan.Phase != "execution" || plan.Recovery != nil || !reflect.DeepEqual(plan.Development, &x.Source) || plan.BudgetCalls != x.Parent.BudgetCalls || plan.GateReserve != x.Parent.GateReserve || plan.ModelTimeBudgetMillis != x.Parent.ModelTimeBudgetMillis || plan.ModelTimeGateReserveMillis != x.Parent.ModelTimeGateReserveMillis {
 		return domain.ErrConflict
 	}
 	next := x.Run

@@ -39,21 +39,22 @@ func (p RolePolicy) validFields() bool {
 // ExecutionContract is the immutable policy referenced by an ExecutionPlan, not
 // a second mutable routing authority. Grade is a preset; each role is explicit.
 type ExecutionContract struct {
-	ReviewDeferred  bool               `json:"review_deferred,omitempty"`
-	Development     *DevelopmentSource `json:"development,omitempty"`
-	Source          *SourceBinding     `json:"source,omitempty"`
-	DeclaredPaths   []string           `json:"declared_paths"`
-	SchemaVersion   string             `json:"schema_version"`
-	RunID           RunID              `json:"run_id"`
-	PlanRevision    int64              `json:"plan_revision"`
-	Workflow        string             `json:"workflow"`
-	WorkflowVersion string             `json:"workflow_version"`
-	Grade           string             `json:"grade"`
-	Input           ArtifactRef        `json:"input"`
-	Sources         []TrustSourceRef   `json:"sources"`
-	Requirements    []string           `json:"requirements"`
-	Checks          []CheckSpec        `json:"checks"`
-	Roles           []RolePolicy       `json:"roles"`
+	Recovery        *DevelopmentRecoverySource `json:"recovery,omitempty"`
+	ReviewDeferred  bool                       `json:"review_deferred,omitempty"`
+	Development     *DevelopmentSource         `json:"development,omitempty"`
+	Source          *SourceBinding             `json:"source,omitempty"`
+	DeclaredPaths   []string                   `json:"declared_paths"`
+	SchemaVersion   string                     `json:"schema_version"`
+	RunID           RunID                      `json:"run_id"`
+	PlanRevision    int64                      `json:"plan_revision"`
+	Workflow        string                     `json:"workflow"`
+	WorkflowVersion string                     `json:"workflow_version"`
+	Grade           string                     `json:"grade"`
+	Input           ArtifactRef                `json:"input"`
+	Sources         []TrustSourceRef           `json:"sources"`
+	Requirements    []string                   `json:"requirements"`
+	Checks          []CheckSpec                `json:"checks"`
+	Roles           []RolePolicy               `json:"roles"`
 }
 
 func (c ExecutionContract) Validate() error {
@@ -61,7 +62,7 @@ func (c ExecutionContract) Validate() error {
 		return ErrInvalidRequest
 	}
 
-	if c.Development != nil && (c.Workflow != "dev-feature" || !c.Development.Valid(c.PlanRevision-1)) {
+	if !c.validDevelopmentSource() {
 		return ErrInvalidRequest
 	}
 	if !c.Source.ValidForWorkflow(c.Workflow) {

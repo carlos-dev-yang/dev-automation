@@ -81,7 +81,7 @@ func (c *Compiler) loadContract(ctx context.Context, p planSnapshot, w domain.Wo
 	if checks == nil {
 		checks = []domain.CheckSpec{}
 	}
-	expected := domain.ExecutionContract{ReviewDeferred: step.ReviewDeferred, Development: p.Development, Source: p.Source.Clone(), DeclaredPaths: unit.Paths, SchemaVersion: "v2", RunID: p.RunID, PlanRevision: p.PlanRevision, Workflow: p.Workflow, WorkflowVersion: p.Version, Grade: p.Grade, Input: p.Input, Sources: p.Sources, Requirements: step.Requirements, Checks: checks}
+	expected := domain.ExecutionContract{Recovery: p.Recovery, ReviewDeferred: step.ReviewDeferred, Development: p.Development, Source: p.Source.Clone(), DeclaredPaths: unit.Paths, SchemaVersion: "v2", RunID: p.RunID, PlanRevision: p.PlanRevision, Workflow: p.Workflow, WorkflowVersion: p.Version, Grade: p.Grade, Input: p.Input, Sources: p.Sources, Requirements: step.Requirements, Checks: checks}
 	for _, role := range w.Roles {
 		if role.Role != step.Role && !slices.Contains(step.RequiredRoles, role.Role) {
 			continue

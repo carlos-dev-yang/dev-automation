@@ -28,7 +28,7 @@ func TestDevelopmentExecutionProposalPinsParentAndSliceInputsWithoutActivatingRu
 	if err != nil {
 		t.Fatal(err)
 	}
-	b := domain.Blueprint{SchemaVersion: "blueprint-v1", RunID: run.ID, PlanRevision: run.PlanRevision, Goals: []string{"bounded two stage behavior"}, NonGoals: []string{}, FullChecks: []string{"full"}, FinalReviewScope: []string{"VR-a", "VR-b"}, UnresolvedDecisions: []string{}, CheckpointGroups: []domain.BlueprintCheckpoint{}}
+	b := domain.Blueprint{SchemaVersion: "blueprint-v1", RunID: run.ID, PlanRevision: run.PlanRevision, Goals: []string{"bounded two stage behavior"}, NonGoals: []string{}, FullChecks: []string{"full"}, FinalReviewScope: []string{"VR-a", "VR-b"}, UnresolvedDecisions: []string{}, CheckpointGroups: []domain.BlueprintCheckpoint{}, RecoveryAttempts: 2}
 	for _, id := range []string{"a", "b"} {
 		b.AcceptanceRequirements = append(b.AcceptanceRequirements, domain.BlueprintRequirement{ID: "VR-" + id, Expectation: "bounded behavior for " + id, EvidenceKind: "check"})
 		b.Slices = append(b.Slices, domain.BlueprintSlice{ID: id, Goal: "implement bounded " + id, Paths: []string{id + ".go"}, DependsOn: []string{}, VRIDs: []string{"VR-" + id}, FastChecks: []string{"fast"}, DoneConditions: []domain.BlueprintCondition{{VRID: "VR-" + id, Expectation: "stop within two retries for " + id, Checks: []string{"fast"}}}})
@@ -122,6 +122,7 @@ func TestDevelopmentExecutionProposalPinsParentAndSliceInputsWithoutActivatingRu
 	if _, err := compiler.CompileDevelopment(ctx, run, parent, forged); err == nil {
 		t.Fatal("foreign source revision compiled")
 	}
+	checkRecoveryProposal(t, compiler, store, next, plan, body, root)
 	if err := os.Remove(filepath.Join(root, "objects", body.Hash)); err != nil {
 		t.Fatal(err)
 	}

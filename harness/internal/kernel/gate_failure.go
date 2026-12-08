@@ -40,7 +40,17 @@ func readGateFailure(ctx context.Context, tx ports.StateTx, run domain.Run, step
 	if err := batchQuiescent(ctx, tx, batch); err != nil {
 		return result, err
 	}
-	return domain.GateFailure{RunID: run.ID, StepID: step.ID, StepName: step.Spec.Name, PlanRevision: run.PlanRevision, BatchID: batch.ID, BatchVersion: batch.Version, Candidate: candidate, Result: batch.Result, Checks: batch.CheckResults, SourceChanged: batch.SourceChanged}, nil
+	return domain.GateFailure{Reports: gateFailureReports(batch), RunID: run.ID, StepID: step.ID, StepName: step.Spec.Name, PlanRevision: run.PlanRevision, BatchID: batch.ID, BatchVersion: batch.Version, Candidate: candidate, Result: batch.Result, Checks: batch.CheckResults, SourceChanged: batch.SourceChanged}, nil
+}
+
+func gateFailureReports(batch domain.EvaluationBatch) []domain.ArtifactRef {
+	var refs []domain.ArtifactRef
+	for _, member := range batch.Members {
+		if member.Report.Valid() {
+			refs = append(refs, member.Report)
+		}
+	}
+	return refs
 }
 
 func (s *Service) waitForGateRecovery(ctx context.Context, tx ports.StateTx, step domain.Step) error {

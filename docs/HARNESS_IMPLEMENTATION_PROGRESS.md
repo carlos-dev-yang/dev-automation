@@ -922,3 +922,11 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - `ExpandDevelopmentRecovery` API 부재 Red→Green. 승인된 checkpoint recovery_scope/명시 의존 closure와 실패 위치에서 이미 실행한 영향 Slice만 한 repair work로 묶는다. 미래 Slice는 그대로 남기고 보존 Slice의 worker를 반복하지 않는다. 이전 checkpoint는 보수적으로 기계 재검증하고 마지막 필수 full/A-B를 유지한다. final의 좁은 확정 원인이 없으면 전체 Slice를 잠재 영향 범위로 잡되 교정 worker는 하나다.
 - 네 Slice/영역 checkpoint 시나리오에서 b 복구→미래 c/d 유지→final, c 실패→이전 a/b worker 보존과 checkpoint 재검증, final 범위·역할 유지, review-only repair의 가짜 검사/평가 없음, 저장 순서 독립성, 미지 실패 단계/0회 grant 거부를 확인했다. 순수 workflow 제안이며 DB/실제 Git/AI 실행은 없다.
 - 이 확장은 활성화/복구 실행권/비용 재발급이 아니다. 같은 Run 누적 복구 횟수·증거·현재 HEAD/dirty·소유권을 검증하는 compiler/원장/커널 활성화 및 복구 실패 후 후속 disposition은 아직 연결 전이다. 영향 workflow race/lint·단계 hook으로 검증한다.
+
+### P3-Q: 복구 revision compiler와 고정 실패 입력
+
+- 순수 확장 `0eff13a` 독립 리뷰: 신규 핵심 계약 위반 없음. Recovery DTO/compiler API 부재 Red→Green. 직접 부모 snapshot/revision·sequence·원래 실패 영역과 실제 원래 Gate0 DevelopmentSource를 분리한다. 두 번째 복구도 Blueprint 작성 revision/설정/스킬/역할/비용 정책을 그대로 유지한다.
+- 실제 evidencefs/production compiler/ContextAssembler에서 waiting→다음 revision 제안, 로컬 repair 경로·low effort·해당 done condition·공개 실패 진단 전달, 원래 Run 불변과 failed baseline≠accepted_progress를 확인했다. 부모/원래 영역/후보 revision/sequence 변조·source_changed·복구 상한 초과를 거부하고, 부모 snapshot 또는 공개 진단 보고서 유실 시 입력 복원을 거부한다.
+- 최초 Gate0 승인 port가 Recovery 필드를 주입한 실행 Plan을 받아들이는 실제 SQLite 반례를 추가 Red 재현했다. ActivateDevelopment는 Recovery가 있는 제안을 명시 거부하도록 교정했다. 초기 SetPlan 거부와 함께 전용 복구 활성화 경계를 유지한다.
+- 영향 domain/contextassembly/planning 전체 race 및 development/독립 gate/review-only integration race·lint 통과. 단계 hook 수행. 공개 gate_failure에는 종료된 평가 보고서 ref도 추가했으며 비공개 입력은 포함하지 않는다.
+- 아직 DB 복구 승인/이력·누적 repair Attempt 발급·현재 HEAD/dirty 관측·failed baseline delta 수집·실제 후처리 복구 참조 보존은 연결 전이다. sequence만으로 실제 비용 집행을 주장하지 않는다. dev-feature admission도 계속 닫혀 있다. 다음은 candidate의 명시 failed baseline과 복구 활성화/발급 및 결과 보존 연결이다. 공통 계약 변경의 전체 묶음 검증은 해당 연결 후 한 번 수행한다.

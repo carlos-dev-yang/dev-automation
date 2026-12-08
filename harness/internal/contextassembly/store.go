@@ -18,6 +18,11 @@ func persistBytes(ctx context.Context, store ports.EvidenceStore, raw []byte) (d
 	return store.Finalize(ctx, stage)
 }
 func verifySources(ctx context.Context, store ports.EvidenceStore, contract domain.ExecutionContract) error {
+	for _, ref := range contract.Recovery.EvidenceRefs() {
+		if err := store.Verify(ctx, ref); err != nil {
+			return err
+		}
+	}
 	if d := contract.Development; d != nil {
 		if err := store.Verify(ctx, d.PlanningSnapshot); err != nil {
 			return err

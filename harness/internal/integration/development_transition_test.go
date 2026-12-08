@@ -166,10 +166,14 @@ func (rejectingDevelopmentTx) InsertDevelopmentActivation(context.Context, domai
 type interruptedDevelopmentPlanner struct {
 	developmentPlanner
 	afterCompile func()
+	alterPlan    func(*domain.Plan)
 }
 
 func (p interruptedDevelopmentPlanner) CompileDevelopment(ctx context.Context, run domain.Run, parent domain.Plan, source domain.DevelopmentSource) (domain.Plan, error) {
 	plan, err := p.developmentPlanner.CompileDevelopment(ctx, run, parent, source)
+	if err == nil && p.alterPlan != nil {
+		p.alterPlan(&plan)
+	}
 	if err == nil && p.afterCompile != nil {
 		p.afterCompile()
 	}
@@ -188,7 +192,7 @@ func (s missingDevelopmentEvidence) Verify(ctx context.Context, ref domain.Artif
 	return s.EvidenceStore.Verify(ctx, ref)
 }
 func TestDevelopmentActivationRefusesIncompleteEvidenceAndRollsBackPartialRevision(t *testing.T) {
-	for _, failure := range []string{"budget", "record", "cancel_during_compile", "gate_changed_during_compile", "missing_evidence", "unsettled_effect"} {
+	for _, failure := range []string{"budget", "record", "cancel_during_compile", "gate_changed_during_compile", "missing_evidence", "unsettled_effect", "recovery_in_initial_approval"} {
 		t.Run(failure, func(t *testing.T) {
 			ctx := context.Background()
 			state, svc, run, fs, gate := acceptedDevelopmentPlanning(t)
@@ -210,6 +214,15 @@ func TestDevelopmentActivationRefusesIncompleteEvidenceAndRollsBackPartialRevisi
 				t.Fatal(err)
 			}
 			planner := interruptedDevelopmentPlanner{developmentPlanner: developmentPlanner{fs: fs, t: t, mode: "within_scope"}}
+			if failure == "recovery_in_initial_approval" {
+				planner.alterPlan = func(plan *domain.Plan) {
+					ref := plan.Snapshot
+					plan.Recovery = &domain.DevelopmentRecoverySource{ParentSnapshot: ref, ParentRevision: 2, Sequence: 1, OriginStep: "final", Failure: domain.GateFailure{RunID: run.ID, StepID: "failed-gate", StepName: "final", PlanRevision: 2, BatchID: "failed-batch", BatchVersion: 1, Candidate: domain.Candidate{StepID: "failed-gate", AttemptID: "producer", PlanRevision: 2, Generation: 1, Manifest: ref, Report: ref, Target: domain.Target{Kind: domain.TargetCommit, Commit: &domain.CommitTarget{RepoID: "r", OID: "failed"}}}, Result: domain.EvaluationResult{Result: domain.Fail}, Checks: []domain.CheckResult{}}}
+					if err := plan.Validate(); err != nil {
+						t.Fatal("fixture must reach activation boundary", err)
+					}
+				}
+			}
 			if failure == "cancel_during_compile" {
 				planner.afterCompile = func() {
 					if err := svc.Cancel(ctx, run.ID, "owner"); err != nil {

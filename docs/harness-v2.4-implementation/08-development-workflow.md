@@ -117,6 +117,12 @@ Slice 사이에 전체 Golden 평가를 반복하지 않는다. 작은 수정마
 
 `Blueprint.recovery_attempts`는 Run 전체에 누적할 복구 work 발급 상한이다. revision을 바꿔도 초기화하지 않는다. 순수 확장은 승인/예산 예약/무효화/Git 실행을 하지 않으며 원장/현재 증거를 대조한 커널 전환만 새 계약을 활성화할 수 있다. 한도가 0인 계획은 자동 복구를 생성하지 않고 대기한다.
 
+복구 compiler의 `DevelopmentRecoverySource`는 직접 부모 snapshot/revision, 복구 revision 순서(sequence), 원래 실패 영역(origin_step), 고정 실패 후보/batch·진단 참조를 보관한다. 원래 Gate 0의 DevelopmentSource와 Blueprint 작성 revision은 유지한다. 실제 부모 계약의 실패 단계와 origin을 대조하며 복구 work 자체의 실패만 같은 원래 영역으로 연결한다. sequence는 lineage 식별과 상한 검사에 쓰며 실제 발급/소비한 Attempt 수나 예산 원장을 대체하지 않는다. 커널은 같은 Run의 누적 발급을 별도로 집행해야 한다.
+
+`CompileRecovery`는 execution phase의 waiting/decision에서 다음 revision의 제안만 작성한다. 원문/신뢰 snapshot·등급·모델/effort·검사·정책 비용은 직접 부모와 원래 승인 계획에 대조한다. 다른 저장소 후보, source_changed, 다른 부모/영역, 초기화한 순서, 상한 초과는 거부한다. 복구 중에도 초기 청사진 승인 `ActivateDevelopment` 경로로 새 계약을 밀어 넣을 수 없다. 해당 경로는 Recovery가 있는 Plan을 명시 거부한다.
+
+복구 입력은 고정 실패 후보를 accepted_progress로 표기하지 않는다. 교정/보존할 Slice의 기대 결과와 공개 실패 check 출력·종료된 평가 보고서를 전달하며 평가자의 비공개 입력/세션을 전달하지 않는다. ContextAssembler는 직접 부모와 실패 증거, 원래 Frame/Blueprint 참조를 복원 시 확인한다. compiler/입력 조립은 실제 DB상의 실패와 예산/소유권 승인이나 현재 Git 상태 확인을 대신하지 않는다. 실패 후보 기준 delta 수집·누적 발급 원장·복구 활성화와 자동 dispatcher는 별도 구현 단위다.
+
 같은 파일을 두 Slice가 순차 수정하는 것은 정상일 수 있다. 경로 겹침만으로 실패시키지 않는다. 영향이 불명확하면 뒤쪽 단계와 최종 통합 검증을 재실행한다. 정교한 자동 dependency inference는 보류한다.
 
 ## 6. 커버리지와 A/B
