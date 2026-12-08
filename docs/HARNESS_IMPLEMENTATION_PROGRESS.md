@@ -1280,3 +1280,11 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - 실제 TLS에서 exact repo/head/name/external ID/conclusion/output의 POST 한 번과 suite provenance 재대조를 검증했다. success/failure 모두 전달하며 자격/대상/입력 오류는 POST 0, 응답 유실·source/head/external ID 불일치·suite 읽기 실패·ID 누락은 POST 1 및 오류다. 응답 ID와 유효한 실제 관측은 성공 불가 상황에도 구분해 보존했다.
 - 기존 ReadCheck의 provenance 변환을 공유해 공개 DTO의 필수 사실 검증을 중복 구현하지 않았다. 관련 read/publish race 1.6초, lint 0 issues. 전체 phase 검증은 반복하지 않았다.
 - 이 port는 실제 kernel acceptance/승인 원장/불명 ID 탐색과 아직 조립하지 않았으며 외부 status 게시를 수행하지 않았다. 다음 단위는 unknown 게시 결과의 bounded 탐색, 이후 프로젝트 인수 정책/증거/현재 head-base와 연결하는 trusted reporter다.
+
+
+### P2-PR-I: 불명 검사 게시 identity의 bounded 탐색
+
+- `ea194de` 게시 primitive hook 최종 exit 0. 선행 lint의 테스트 HTTP 숫자 상수 지적은 정식 상수로 교정했고 lint 0 issues로 재확인한 뒤 커밋했다.
+- FindCheck/lookup 계약 부재 Red 후 GET-only 복구를 구현했다. GitHub reference 목록의 1000 suite 제한을 먼저 App/name 필터 없는 count로 확인하고, exact App/name/head 범위의 전체 페이지와 unique external ID를 찾은 뒤 상세 check/suite를 재대조한다. count 전후 변화·중복·누락·범위 불일치·상한 소진은 부재로 반환하지 않는다.
+- TLS fixture에서 게시 응답 유실→FindCheck 재확인의 POST 총 1회, 다음 페이지 marker, 완전 빈 결과, 두 marker, 중복 ID, 상세 변경, suite/list 한도, 불완전/null 페이지, provider 실패를 검증했다. 정확히 10페이지×100개 한도도 실제 응답으로 확인했다. 관련 read/publish/find race 1.7초, lint 0 issues.
+- 총 10초/최대 GET 15회이며 같은 count에서의 동시 변경·이력 삭제·원자 snapshot까지 보장하지 않는다. 이 lookup은 unknown의 새 쓰기 승인이 아니고 required-check coverage가 아니다. 이후 action 원장과 acceptance를 조립할 때 이 경계를 유지한다.

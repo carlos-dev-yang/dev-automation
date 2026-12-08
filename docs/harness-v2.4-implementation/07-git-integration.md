@@ -278,3 +278,12 @@ local bare remote는 Git 동기화 검증일 뿐 서버 보호 증거가 아니�
 등록 repository identity·입력·자격 존재를 확인한 뒤 `status=completed`의 POST 한 번만 보낸다. 결과 check ID와 suite repository/App/head를 재대조하고 이름·external ID·결론이 고정 요청과 맞아야 한다. 실제 source/head가 달라졌다면 관측과 오류를 함께 보존한다. 응답에 ID만 확인되고 suite 조회가 실패하면 ID는 복구용 hint이며 검증된 관측이 아니다.
 
 발송 전 거절만 `RemoteCheckNotSent`이고 POST 뒤 오류/응답 유실에는 붙이지 않는다. 자동 재발송/새 check 생성 복구는 없다. 전체 20초 및 기존 HTTP/크기/redirect 제한을 따른다. 공개 승인 effect·불명 identity 탐색·trusted reporter의 실제 acceptance 연결은 후속이며 게시 성공 자체로 보호 브랜치·merged goal을 수락하지 않는다. source·검사 성공 및 인수 정책을 함께 확인하기 전에는 enforced를 열지 않는다. 근거: [GitHub App 검사 생성 API](https://docs.github.com/en/rest/checks/runs#create-a-check-run).
+
+
+### 불명 검사 게시의 탐색 복구
+
+`RemoteCheckFinder.FindCheck`는 고정 repository/head OID/App ID/name/external ID로 GET만 수행한다. reference check 목록은 최근 1000 suite로 제한되므로 먼저 **App/name 필터 없는** suite count와 첫 항목의 repository/head를 확인한다. 한도 초과·미확인은 탐색 실패이며 부재가 아니다. 이후 exact App/name·filter=all 목록을 최대 10페이지×100개로 조회한다. total_count 변경·누락·중복 ID·범위 불일치·불완전 페이지를 거부하고 external ID가 둘 이상이면 충돌이다. 목록 뒤 suite count를 다시 대조한다.
+
+유일한 identity는 상세 check/suite GET으로 재확인하며 external ID·App/name/head가 달라졌으면 실패한다. 최대 GET 15회/총 10초 안에서 수행하고 외부 API를 재시도하지 않는다. 이는 bounded 상관관계 관측이며 최신 필수 검사 전체 coverage나 원자 snapshot·현재 호출의 생성 인과를 증명하지 않는다. provider가 삭제한 과거 이력이나 같은 count 안의 동시 변경까지 검출한다고 주장하지 않는다.
+
+완전히 읽은 범위에서 일치하지 않으면 nil이지만, 그 결과는 과거 요청 미발송의 증명이 아니다. unknown 승인 effect에 새 POST를 허용하지 않는다. 복구에서 실제 check 결론은 그대로 반환하며 원래 게시 의도와의 일치·원장 상태 전이는 상위 dispatcher가 결정해야 한다. 운영 acceptance/보호 인수에는 이 탐색만 사용하지 않는다.
