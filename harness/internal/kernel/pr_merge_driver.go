@@ -100,7 +100,7 @@ func (d *PRMergeDriver) claim(ctx context.Context, e domain.Effect, r domain.PRM
 			return domain.ErrConflict
 		}
 		if pending {
-			allowed, err := d.service.acceptanceAuthority(ctx, tx, current.Approval)
+			allowed, err := d.service.mergeAuthority(ctx, tx, current)
 			if err != nil {
 				return err
 			}

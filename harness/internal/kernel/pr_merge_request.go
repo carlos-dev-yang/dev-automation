@@ -27,7 +27,7 @@ func readPRMerge(ctx context.Context, tx ports.StateTx, id domain.RunID) (domain
 }
 func mergeApprovalMatches(r domain.PRMergeRecord) bool {
 	a, b := r.Command, r.Approval.Command
-	a.CommandID, a.Reason = b.CommandID, b.Reason
+	a.CommandID, a.Reason, a.ExpectedRunVersion = b.CommandID, b.Reason, b.ExpectedRunVersion
 	return a == b && r.Approval.RunID == r.RunID && r.Approval.Actor == r.Actor && r.Approval.Status == "succeeded" && acceptancePublicationMatches(r.Approval, r.Approval.Result)
 }
 func (s *Service) ReadPRMerge(ctx context.Context, id domain.RunID, actor string) (domain.PRMergeRecord, error) {
@@ -90,7 +90,7 @@ func (s *Service) RequestPRMerge(ctx context.Context, id domain.RunID, actor str
 		if !mergeApprovalMatches(result) || !result.Request().Valid() || approval.Policy.Command.Definition.RequestedBaselineMode != "enforced" || !reflect.DeepEqual(accepted.Candidate, approval.Candidate) {
 			return domain.ErrConflict
 		}
-		allowed, err := s.acceptanceAuthority(ctx, tx, approval)
+		allowed, err := s.mergeAuthority(ctx, tx, result)
 		if err != nil {
 			return err
 		}
@@ -152,4 +152,12 @@ func (s *Service) CancelPRMerge(ctx context.Context, id domain.RunID, actor stri
 		return savePRMerge(ctx, tx, e, r, s.now().UnixMilli())
 	})
 	return result, err
+}
+
+// Publication evidence keeps its original version. A new merge approval uses
+// the current version without rewriting that historical publication.
+func (s *Service) mergeAuthority(ctx context.Context, tx ports.StateTx, r domain.PRMergeRecord) (bool, error) {
+	approval := r.Approval
+	approval.Command.ExpectedRunVersion = r.Command.ExpectedRunVersion
+	return s.acceptanceAuthority(ctx, tx, approval)
 }

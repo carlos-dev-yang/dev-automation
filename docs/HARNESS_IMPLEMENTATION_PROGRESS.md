@@ -1725,3 +1725,5 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - C3 적용: impl-design-driven v2.0의 한 기능 묶음·핀포인트 검증. 승인→새 현재 검사→단일 non-bypass async merge 요청→불명 일회 관측→실제 merge 증명/후처리를 기존 effect/dispatcher에 연결. API/worker·혼합 payload·조회/취소 및 실제 coordinator도 같은 경로다. 새 큐/마이그레이션 없음.
 - 핵심 시나리오 선작성 Red→Green: SQLite 승인·불명/미완료·재발송 금지·실제 병합 후처리/검사 실패 0.385초, 실제 TLS의 exact head/direct_merge/bypass=false·5xx 재발송 없음 0.123초, 인증 HTTP/공통 dispatcher 0.297초. 전체 패키지 검사는 실행하지 않았다. 셀프 검토 1회. 훅에서 조건식 단순화 린트 1건 교정, 기능 재검증은 반복하지 않았다.
 - 현재 지원은 완료 Run의 명시적 merge/squash 행동이다. 최초 pr_ready/merged 목표, 자동 draft 해제, 원격 재승인 및 실제 운영 인수는 별도 연결이 남는다. 다음은 최초 목표의 같은 Run 완료 경로다.
+
+- C3 리뷰 2회 종료(cursor :162). 새 merge 승인에 과거 게시의 Run version까지 같게 요구하는 실제 접수 차단을 수용했다. 동일 후보/정책에서 Run version만 전진한 반례 Red→현재 merge command의 version CAS를 접수/claim에 적용하고 게시 증거는 원래 값 보존. 해당 시나리오만 재검증했고 추가 전체 리뷰는 요청하지 않는다.

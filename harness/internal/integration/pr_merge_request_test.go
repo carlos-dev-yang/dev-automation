@@ -12,6 +12,7 @@ import (
 
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/domain"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/kernel"
+	"github.com/carlos-dev-yang/dev-automation/harness/internal/ports"
 )
 
 type mergerFixture struct {
@@ -39,6 +40,16 @@ func TestPRMergeApprovalWaitsForActualMergeWithoutRepeatingWrite(t *testing.T) {
 	commit := &mergeCommitReader{observation: domain.RemoteCommitObservation{Repository: provider.observation.Repository, OID: strings.Repeat("e", 40), TreeOID: strings.Repeat("d", 40), Parents: []string{cmd.BaseOID, cmd.CandidateOID}, ObservedAt: time.Now().UnixMilli(), ProviderVersion: "fixture"}}
 	targets := &checkTargetReader{pr: provider.observation}
 	svc := testService(state, kernel.WithEvidence(fs), kernel.WithOperators([]string{"owner"}), kernel.WithPRReader(provider), kernel.WithPRMerger(merger), kernel.WithRemoteMergeConfirmation(commit, inspector), kernel.WithCheckCoverageReader(&coverageReader{checks: map[string]*domain.RemoteCheckObservation{"harness/acceptance": provider.observed}}), kernel.WithProtectionReader(baselineReader(provider.observation.Repository, "classic")), kernel.WithServerCheckTargetReader(targets))
+	// An independent parent-budget transition can advance the Run version after
+	// publication without changing its candidate or policy. Merge is a NEW approval.
+	if err := state.Transact(t.Context(), func(tx ports.StateTx) error { return tx.CASRun(t.Context(), run, run.Version) }); err != nil {
+		t.Fatal(err)
+	}
+	run.Version++
+	if _, err := svc.RequestPRMerge(t.Context(), run.ID, "owner", cmd); !errors.Is(err, domain.ErrConflict) {
+		t.Fatal("stale merge approval accepted", err)
+	}
+	cmd.ExpectedRunVersion = run.Version
 	cmd.CommandID = "merge-approved"
 	if _, err := svc.RequestPRMerge(t.Context(), run.ID, "foreign", cmd); !errors.Is(err, domain.ErrUnauthorized) {
 		t.Fatal(err)
