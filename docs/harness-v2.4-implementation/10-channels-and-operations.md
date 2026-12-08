@@ -173,7 +173,7 @@ Send는 이미 발급된 sending claim을 받아 준비된 notice를 plain text�
 
 HTTP 요청/응답은 10초 context와 64 KiB body 상한으로 제한한다. redirect와 쓰기 요청의 자동 body replay를 허용하지 않고 provider 추가 필드는 수용하되 필수 사실·추가 JSON 문서·서로 모순되는 success/error/result를 검증한다. 성공에는 양수 message ID, 같은 bot/대화방과 정확한 전송 text가 필요하다. API의 명시적인 400/401/403/404 거절이나 일치하는 429는 not_sent로 분류한다. 429의 retry_after는 retry_after_seconds에 보존하며 이 값 자체가 재발송 승인이나 sleep 명령은 아니다. 결과 불명·시간 초과·5xx·잘못되거나 모순된 응답은 unknown이며 쓰기를 반복하지 않는다. 이미 취소된 context는 HTTP 전에 cancelled_before_dispatch로 기록한다. URL을 포함한 네트워크 오류나 provider description은 밖으로 전달하지 않는다.
 
-이 어댑터 자체에는 영속 중복 방지나 Run 실행권이 없다. 호출자는 BeginChannelDelivery를 성공한 한 번만 Send하고 기록 실패 때는 관측만 재전송해야 한다. daemon 설정에는 아직 자동으로 조립하지 않았으며, 이 단계에서 live Telegram·실제 token·getUpdates/offset은 사용하지 않았다. 임시 실제 HTTP로 계정 불일치·성공·429·명시 거절·모순된 응답·크기 초과·다른 목적지 응답·timeout·redirect 차단·사전 취소를 확인했다. [Telegram getMe](https://core.telegram.org/bots/api#getme), [sendMessage](https://core.telegram.org/bots/api#sendmessage), [ResponseParameters](https://core.telegram.org/bots/api#responseparameters)를 경계 정의의 근거로 사용한다.
+이 어댑터 자체에는 영속 중복 방지나 Run 실행권이 없다. 호출자는 BeginChannelDelivery를 성공한 한 번만 Send하고 기록 실패 때는 관측만 재전송해야 한다. 선택적 daemon 조립은 §15를 따르며, 이 단계에서 live Telegram·실제 token·getUpdates/offset은 사용하지 않았다. 임시 실제 HTTP로 계정 불일치·성공·429·명시 거절·모순된 응답·크기 초과·다른 목적지 응답·timeout·redirect 차단·사전 취소를 확인했다. [Telegram getMe](https://core.telegram.org/bots/api#getme), [sendMessage](https://core.telegram.org/bots/api#sendmessage), [ResponseParameters](https://core.telegram.org/bots/api#responseparameters)를 경계 정의의 근거로 사용한다.
 
 
 ## 14. 발신 driver와 수명 경계
@@ -184,4 +184,15 @@ HTTP 요청/응답은 10초 context와 64 KiB body 상한으로 제한한다. re
 
 Sender가 오류·부적합한 관측·다른 claim의 관측을 반환하면 성공으로 인정하지 않고 원래 claim의 unknown/invalid_response로 기록한다. 요청/사용자 연결 취소 이후에도 이미 시작한 외부 효과는 남으므로 기록 context는 개별 요청 취소에서 분리하고 최대 5초로 제한한다. 기존 daemon lifetime은 분리하지 않는다. lifetime 종료나 저장 오류로 관측을 기록하지 못하면 성공 응답을 하지 않고 기존 sending claim을 유지하며 다음 복구는 unknown을 보존한다. 관측 재저장은 가능하지만 다시 Send하는 근거가 아니다.
 
-공통 API의 `WithChannelDeliveryDispatcher`는 composition root가 선택적으로 주입한다. 미설정은 unsupported로 명시하며 현재 daemon 설정에는 아직 자동 조립하지 않았다. worker/mixed payload는 기존 관리 API에서 거부한다. SQLite의 동시 dispatch 한 번, claim 선저장, 요청 취소 후 기록, 실제 원장 쓰기 실패, daemon lifetime 종료, 잘못된 Sender 관측, 공개 HTTP replay 비재전송을 검증했다. 이 driver 테스트는 실행 포트 fixture이고 Telegram 실제 HTTP 경계는 §13의 별도 근거다. 자동 이벤트 coalescing/발신 목록 스캔·수신 offset·실서비스 인수는 후속이다.
+공통 API의 `WithChannelDeliveryDispatcher`는 composition root가 선택적으로 주입한다. 미설정은 unsupported로 명시하며 선택적 daemon 설정은 §15에서 조립한다. worker/mixed payload는 기존 관리 API에서 거부한다. SQLite의 동시 dispatch 한 번, claim 선저장, 요청 취소 후 기록, 실제 원장 쓰기 실패, daemon lifetime 종료, 잘못된 Sender 관측, 공개 HTTP replay 비재전송을 검증했다. 이 driver 테스트는 실행 포트 fixture이고 Telegram 실제 HTTP 경계는 §13의 별도 근거다. 자동 이벤트 coalescing/발신 목록 스캔·수신 offset·실서비스 인수는 후속이다.
+
+
+## 15. 선택적 daemon 채널 설정
+
+runtime `channel_provider: {provider: "telegram", account_id: "123", token_env: "HARNESS_TELEGRAM_TOKEN"}`로 봇 하나의 발신 capability를 활성화한다. 생략하면 기존 CLI/HTTP/MCP 시작에 채널 네트워크 호출을 추가하지 않고 dispatch는 unsupported다. account_id는 canonical 양수 정수이며 실제 token의 bot ID와 getMe의 identity까지 일치해야 한다. 다중 봇/임의 endpoint 설정은 아직 제공하지 않는다.
+
+설정에는 토큰 값 대신 환경변수 이름만 둔다. operator·PR provider·worker·check 명령과 같은 이름을 쓰는 설정을 거부하고, 시작 시 다른 환경변수 이름에 같은 채널 토큰을 넣은 경우도 거부한다. 선택된 worker/check 환경 외의 호스트 환경 전체를 전달하지 않는다. 자격 증명이 없으면 시작을 거부한다. 이 경계는 전달 방지이며 같은 OS 사용자에 대한 강제 secret sandbox를 주장하지 않는다.
+
+singleton 획득 뒤, worker probe/DB 실행 접수 전에 최대 10초의 getMe 확인을 수행한다. 실패하면 HTTP 수신을 열지 않고 provider와 이미 획득한 자원을 닫는다. 확인된 sender만 기존 DeliveryDriver와 공통 API에 연결한다. 뒤 단계 시작 실패나 정상 종료 때도 provider를 정리하며 singleton은 기존 daemon 수명 계약에 따라 해제한다. 채널 설정은 dispatch capability만 연결하며 새로운 Run 큐나 자동 수신·자동 발송 승인이 아니다.
+
+Go 조립 함수의 private factory는 테스트에서만 포트 fixture를 주입하고 운영에서는 고정 Telegram 생성자를 사용한다. 실제 HTTP 어댑터 사실 검증은 §13, 실제 SQLite 발신 권한은 §14의 근거를 재사용한다. 이번에는 실제 daemon 조립/HTTP dispatch의 커널 도달·worker probe 환경 차단·identity 실패/뒤 단계 실패 후 자원 해제를 검증했다. live 채널과 getUpdates/offset·자동 알림은 후속이다.

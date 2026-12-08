@@ -20,7 +20,7 @@
 | P2 / I03~I07·I13 | 부분 구현 | 프로세스/워크트리/스킬/CLI·HTTP·MCP·실제 provider/머지 capability별 검증 |
 | P3 / I08 | 로컬 daemon 연결·G3 핵심 시나리오 인수 | 실제 Git/SQLite/OS helper의 두 Slice→실패 교정→최종 A/B→로컬 통합/정리; 실제 외부 모델 운영·계획 gate 실패 재계획은 후속 |
 | P4 / I09 | 조사/제안·정제 사례·고정 비교 계획·승인 후보 계획 연결 | 실제 SQLite·HTTP의 제보/검토·다대다 제안·정제 Case·선택/반복 계획, 정리 완료 뒤 실행 출처 복원·순수 기대값 비교·개선 접수/계획/상위 예산; 후보 실제 daemon·validator·A/B·상위 정산 인수; Replay 실행·승인 발행은 후속 |
-| P5 / I10 | binding·공통 접수/제어·제한된 이벤트 구독 | 버전 연결/해제·원문/첨부/외부 메시지 보존·단일 Run/receipt tx·HTTP 관리 경로. 같은 Run 답변/취소·메시지 kind 공유·owner 이벤트 page/SSE/daemon drain·발신 claim/관측 원장. 자동 수집/실제 provider·운영 transport는 후속 |
+| P5 / I10 | binding·공통 접수/제어·제한된 이벤트 구독 | 버전 연결/해제·원문/첨부/외부 메시지 보존·단일 Run/receipt tx·HTTP 관리 경로. 같은 Run 답변/취소·메시지 kind 공유·owner 이벤트 page/SSE/daemon drain·발신 claim/관측 원장. 실제 Telegram HTTP adapter·명시 dispatch·선택적 daemon 조립. 자동 수집/수신·운영 인수는 후속 |
 
 ## 검증·설계 교정·리뷰 이력
 
@@ -1497,3 +1497,12 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - 실제 SQL에서 6개 동시 dispatch 중 한 번 Send, Send 시점에 DB sending/claim 존재, 완료 뒤 재요청 비재발송을 검증했다. 사용자 request 취소 후 unknown 기록은 유한 detach로 유지하지만 daemon lifetime 종료는 따르며, 관측 저장 실패면 성공을 반환하지 않고 sending을 남긴다. 다른 claim의 부적합 Sender 응답은 원래 claim의 unknown으로 격리했다.
 - 공개 option 부재 Red 후 선택적 WithChannelDeliveryDispatcher와 admin dispatch-channel-delivery를 연결했다. 미설정은 unsupported, worker 거부, HTTP replay는 conflict이며 외부 call을 반복하지 않는다. API/driver 영향 race integration 3.8초, Telegram preflight/Send race 2.4초·lint 0 issues·diff check 통과.
 - I10 §12~14와 안내를 현재 구현에 맞췄다. driver는 port fixture, Telegram HTTP는 실제 httptest 검증이며 live operation 완료가 아니다. 다음은 정상 hook/독립 리뷰 후 선택적 daemon channel 설정·credential 분리·실제 조립, 수신 offset과 자동 알림 coalescing이다.
+
+
+### P5-H: 선택적 daemon 채널 조립·자격 증명 경계
+
+- `ff94fe0` 발신 driver hook exit 0(integration 32.6초). bfc7639..ff94fe0 읽기 전용 리뷰는 단일 claim/Send, 요청 취소와 daemon lifetime, 저장 실패와 기본 미설정·권한 경계에 새 핵심 결함 없음으로 종료했다.
+- ChannelProviderConfig/조립 API 부재 Red 후 선택적 Telegram 설정을 연결했다. 설정 생략은 생성/네트워크 호출이 없고, 환경변수 이름/실제 값 alias로 operator·PR·worker·check에 채널 토큰을 공유하는 경우 시작을 거부한다. 봇 identity를 유한 시간 확인한 후에만 공통 API dispatcher에 주입한다.
+- 실제 daemon 조립 fixture에서 HTTP dispatch가 기존 커널까지 도달하고 worker probe에 채널 secret이 전달되지 않는 것을 검증했다. identity 실패와 이후 worker probe 실패 모두 provider/singleton을 해제하며 정상 종료도 같은 소유 수명을 따른다. adapter HTTP 검증과 driver SQLite 시나리오는 이전 근거를 재사용했다.
+- 시작 함수가 cyclop 31로 차단된 것을 수용해 HTTP/MCP 조립을 별도 함수로 분리했다. 기준을 낮추거나 lint를 제외하지 않았다. 집중 race app 2.5초·lint 0 issues 통과. 테스트 provider fixture와 실제 Telegram 운영을 구분한다.
+- I10 §15/CLI 안내를 보강했다. 자동 poll/offset·발신 coalescing은 아직 미연결이며 다음은 durable 수신과 공통 명령 분류다. 실제 운영 token/외부 API는 호출하지 않았다.

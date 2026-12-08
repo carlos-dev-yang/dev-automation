@@ -28,6 +28,7 @@ type PRProviderConfig struct {
 	TokenEnv string `json:"token_env,omitempty"`
 }
 type RuntimeConfig struct {
+	ChannelProvider       *ChannelProviderConfig        `json:"channel_provider,omitempty"`
 	PRProvider            *PRProviderConfig             `json:"pr_provider,omitempty"`
 	CheckCommands         map[string]CheckCommandConfig `json:"check_commands,omitempty"`
 	ProtectedPaths        map[string][]string           `json:"protected_paths,omitempty"`
@@ -76,6 +77,9 @@ func (c RuntimeConfig) Validate() error {
 		return err
 	}
 	if err := c.validatePRProvider(); err != nil {
+		return err
+	}
+	if err := c.validateChannelProvider(); err != nil {
 		return err
 	}
 	return c.Provider.validate(c.TokenEnv)

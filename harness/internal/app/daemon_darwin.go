@@ -26,6 +26,7 @@ import (
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/adapters/sqlite"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/adapters/workspace"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/api"
+	"github.com/carlos-dev-yang/dev-automation/harness/internal/channels"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/domain"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/kernel"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/lifecycle"
@@ -86,6 +87,10 @@ func (r *daemonRuntime) close() error {
 }
 
 func openRuntime(ctx context.Context, config RuntimeConfig, logs io.Writer) (result *daemonRuntime, outErr error) {
+	return openRuntimeWithChannelFactory(ctx, config, logs, newChannelProvider)
+}
+
+func openRuntimeWithChannelFactory(ctx context.Context, config RuntimeConfig, logs io.Writer, createChannel func(string, string) (channelProvider, error)) (result *daemonRuntime, outErr error) {
 	if err := config.Validate(); err != nil {
 		return nil, err
 	}
@@ -118,6 +123,13 @@ func openRuntime(ctx context.Context, config RuntimeConfig, logs io.Writer) (res
 		return nil, err
 	}
 	r.closers = append(r.closers, lock)
+	channel, err := openChannelProvider(ctx, config, createChannel)
+	if err != nil {
+		return nil, err
+	}
+	if channel != nil {
+		r.closers = append(r.closers, channel)
+	}
 	state, err := sqlite.Open(ctx, filepath.Join(config.StateDir, "state.sqlite"))
 	if err != nil {
 		return nil, err
@@ -194,25 +206,40 @@ func openRuntime(ctx context.Context, config RuntimeConfig, logs io.Writer) (res
 	if err != nil {
 		return nil, err
 	}
-	auth, err = protocol.WorkerAuth(auth, service.AuthenticateWorkerToken)
-	if err != nil {
+	if err := r.configureHandlers(service, evidence, channel, auth, logs); err != nil {
 		return nil, err
 	}
-	common := api.NewManaged(service, r.dispatcher.Wake, api.WithManagedInputs(evidence), api.WithAdministration(evidence, filepath.Join(config.StateDir, "workspaces")), api.WithAdvisoryWait())
+	return r, nil
+}
+
+func (r *daemonRuntime) configureHandlers(service *kernel.Service, evidence *evidencefs.Store, channel channelProvider, auth protocol.Authenticate, logs io.Writer) error {
+	auth, err := protocol.WorkerAuth(auth, service.AuthenticateWorkerToken)
+	if err != nil {
+		return err
+	}
+	apiOptions := []api.ManagedOption{api.WithManagedInputs(evidence), api.WithAdministration(evidence, filepath.Join(r.config.StateDir, "workspaces")), api.WithAdvisoryWait()}
+	if channel != nil {
+		delivery, err := channels.NewDeliveryDriver(service, channel)
+		if err != nil {
+			return err
+		}
+		apiOptions = append(apiOptions, api.WithChannelDeliveryDispatcher(delivery))
+	}
+	common := api.NewManaged(service, r.dispatcher.Wake, apiOptions...)
 	jsonHandler, err := protocol.NewHandler(common, auth)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	r.stopEventStreams = jsonHandler.CloseEventStreams
 	mcpHandler, err := harnessmcp.NewHTTP(common, auth, logs)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	mux := http.NewServeMux()
 	mux.Handle("/mcp", mcpHandler)
 	mux.Handle("/", jsonHandler)
 	r.handler = mux
-	return r, nil
+	return nil
 }
 func (r *daemonRuntime) report(id domain.RunID, err error) {
 	// Errors may originate in providers; do not log their raw strings or credentials.
