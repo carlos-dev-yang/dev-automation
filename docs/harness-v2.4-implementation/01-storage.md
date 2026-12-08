@@ -215,3 +215,8 @@ Intake 중복은 UNIQUE(scope,key) 충돌 뒤 기존 hash·actor를 읽어 비�
 039 migration의 `check_coverage_observations`는 Run FK와 UNIQUE(run_id,command_id), 증가 sequence를 가진 불변 관측 receipt다. record_json에 policy/PRLink snapshot·PR 앞뒤 사실·검사별 실제 출처/상태·acceptance marker·당시 basis 유효 여부를 보존한다. receipt와 checks.observed event를 원자 기록하며 저장 실패에는 receipt를 반환하지 않는다. 현재 조회나 merge authority를 캐시하는 테이블이 아니고 새로운 읽기 작업 큐를 만들지 않는다. 명시 command_id의 과거 조회만 제공하며 재전송은 저장된 당시 사실을 반환한다.
 
 040 migration의 `protection_observations`는 UNIQUE(project_id,remote_id,command_id), PRRepository FK와 증가 sequence를 가진다. 승인 정책 snapshot·owner/명령/사유·classic/active 앞뒤/ruleset 상세·부분 실패·당시 로컬 basis와 출처 대응을 record_json에 보존한다. Run이 필요하지 않은 프로젝트 관측이므로 Run event나 실행 effect를 만들지 않는다. 이 불변 record 자체가 관측 audit receipt이며 저장 실패에는 성공을 반환하지 않는다. write/read의 strict schema와 1 MiB 한도를 맞추고, 과거 receipt를 최신 서버 보호 캐시로 취급하지 않는다. 새 기록의 선택적 baseline_assessment는 수집 당시 정책/사실에 대한 버전 고정 순수 판정이며 같은 tx/JSON에 저장한다. assessment가 있으면 해당 버전의 계산과 대조하고, 과거 필드 없는 기록은 자동 판정/승격하지 않는다. 별도 table/queue는 추가하지 않는다.
+
+
+### 채널 연결과 공통 접수 receipt
+
+041의 `channel_bindings`는 exact external identity의 hash key/revision을 PK로 하며 command ID를 같은 scope에서 유일하게 보존한다. project FK와 SQL MAX(revision) expected 비교로 신규/교체를 원자 처리한다. enabled=false도 과거 원장을 덮지 않는 새 revision이다. `channel_intakes`는 account/conversation/message key PK, Run unique FK, binding key/revision FK와 원문 request·binding snapshot·입력 hash·Run receipt를 저장한다. 동일 tx의 공통 intakes에서 run_id/input_hash가 일치해야 inbox receipt를 삽입할 수 있다. 수신 시각은 최초 기록에 보존하되 replay identity hash에서만 제외한다. 운영자의 외부 identity 증명이 이 원장 자체에서 생기는 것은 아니며 gateway 인증은 별도 경계다.

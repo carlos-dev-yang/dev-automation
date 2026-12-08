@@ -151,3 +151,5 @@ managed API는 원문을 보존하는 사용자 submit·Run 조회/제어, 현�
 `sources_consistent`는 수집한 출처/규칙의 일치이며 보호 완료·병합 가능을 뜻하지 않습니다. 숨겨진 bypass 정보는 null로 남고, 조회 중 정책 변경은 `basis_current=false`, 일부 조회 실패는 실제 부분 사실과 failure code로 보존합니다. 동일 명령 replay는 재조회하지 않습니다. 상세 한도·미확인·후속 qualification 경계는 [I07](../docs/harness-v2.4-implementation/07-git-integration.md)에 있습니다.
 
 새 보호 관측에는 `baseline_assessment`가 포함됩니다. `confirmed`는 우회 없는 PR 경유·ref 보호·신뢰한 strict 검사라는 최소 서버 구조를 당시 확인했다는 뜻이며, 특정 PR의 병합 가능이나 현재 보호 완료를 보장하지 않습니다. off/manual은 `not_requested`로 유지합니다. 실패한 독립 계층을 보존하면서 다른 확인된 계층의 보장을 조합할 수 있고, 과거 receipt를 읽을 때 새 평가로 덮지 않습니다. 세부 조건은 [I07의 구조 판정](../docs/harness-v2.4-implementation/07-git-integration.md)을 따릅니다.
+
+`admin set-channel-binding`/`read-channel-binding`으로 정확한 채널 계정·대화방·외부 사용자와 소유 프로젝트의 연결을 버전 관리합니다. 인증된 운영자나 신뢰 gateway는 `admin receive-channel-goal`로 원문·payload·첨부·reply 참조와 고정 binding revision을 공통 접수에 전달할 수 있습니다. 중복 수신은 같은 Run/receipt를 반환하고 binding 해제나 저장 실패를 접수 성공으로 바꾸지 않습니다. 이 관리 API는 공개 Telegram webhook이나 실서비스 채널 인증이 아닙니다. 현재 명령/한도와 후속 channel 기능은 [I10](../docs/harness-v2.4-implementation/10-channels-and-operations.md)에 있습니다.

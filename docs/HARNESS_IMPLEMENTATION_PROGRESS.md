@@ -20,7 +20,7 @@
 | P2 / I03~I07·I13 | 부분 구현 | 프로세스/워크트리/스킬/CLI·HTTP·MCP·실제 provider/머지 capability별 검증 |
 | P3 / I08 | 로컬 daemon 연결·G3 핵심 시나리오 인수 | 실제 Git/SQLite/OS helper의 두 Slice→실패 교정→최종 A/B→로컬 통합/정리; 실제 외부 모델 운영·계획 gate 실패 재계획은 후속 |
 | P4 / I09 | 조사/제안·정제 사례·고정 비교 계획·승인 후보 계획 연결 | 실제 SQLite·HTTP의 제보/검토·다대다 제안·정제 Case·선택/반복 계획, 정리 완료 뒤 실행 출처 복원·순수 기대값 비교·개선 접수/계획/상위 예산; 후보 실제 daemon·validator·A/B·상위 정산 인수; Replay 실행·승인 발행은 후속 |
-| P5 / I10 | 미착수 | 동일 접수·질문·결과의 채널 연결 |
+| P5 / I10 | binding·공통 신규 접수 기반 | 버전 연결/해제·원문/첨부/외부 메시지 보존·단일 Run/receipt tx·HTTP 관리 경로. 결정/취소·delivery/운영 transport는 후속 |
 
 ## 검증·설계 교정·리뷰 이력
 
@@ -1435,3 +1435,12 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - 고정 HEAD `c042ffd`에서 `bash scripts/verify-go.sh full` exit 0. lint/vet·SQL/exec 우회 차단 반례·staged 범위 fixture·전체 race(app 285.6초/integration 267.1초/planning 100.2초/workspace 127.5초)·build·domain/skillset fuzz·실제 binary smoke 통과. 검증 중 편집하지 않았다. 작은 후속 변경에서 이 검증을 그대로 반복하지 않는다.
 - 설계 대조: 원격 merged 관측은 완료 Run을 재실행하지 않고 실제 검증 후보와 결과 관계가 확인될 때만 같은 후처리를 재개한다. 구조 판정은 요청된 enforced의 최소 서버 보장을 설명하며 개별 PR 인수/원격 쓰기 권한과 분리한다. 단일 kernel/SQLite, 소유 자원·보존 증거·유한 복구, off/manual 경량 경계는 유지된다.
 - 다음은 I10 공통 채널 입구다. 원격 provider의 실효 검사/merge/goal 전체를 완료했다고 표시하지 않고, 이미 구현된 로컬 workflow를 채널에 연결하는 독립 경로부터 진행한다. 최초 채널 단위는 등록 binding에 따른 인증·원문/첨부 보존·중복 메시지의 단일 Run·동일 tx receipt이며 자연어 모델/Telegram 운영은 후속이다. 실제 원격 변경·유료 모델·운영 DB 작업은 수행하지 않았다.
+
+
+### P5-A: 버전 채널 binding과 단일 Run 접수
+
+- `35668a8`에 앞선 전체 phase 검증을 보존했다. I10의 선행 로컬 실행/공통 API가 준비돼 있어 원격 인수 capability의 미지원 범위를 유지하면서 독립 채널 경계를 시작했다.
+- DTO/서비스 부재 컴파일 Red 후 041 binding/inbox 원장을 구현했다. 외부 account/conversation/actor를 등록 project owner에 연결하고 활성화/해제/재지정은 expected revision과 명령 receipt로 관리한다. 기존 Submit tx 본문을 공통 helper로 추출했으며 별도 queue/worker/Run 상태는 추가하지 않았다.
+- 실제 SQLite에서 6개 동시 재전송→하나의 Run·접수/채널 event, DB 재오픈 뒤 원문/payload/첨부/reply와 최초 수신 시각 보존을 확인했다. 내용/발신자 변경 conflict·다른 conversation의 같은 ID 분리·외부 사용자 미등록/다른 owner/해제/옛 revision 거부·과거 등록 명령의 비재활성·프로젝트 재지정 뒤 과거 메시지 비재해석을 검증했다. receipt 저장 실패는 common intake/Run까지 rollback한다.
+- 공개 DTO 부재 Red 후 operator 전용 set/read binding과 receive-channel-goal을 HTTP/CLI 공통 API로 연결했다. worker·혼합 payload 거부·strict receipt·dispatcher 알림을 확인했다. 초기 접수 영향 race 3.2초, 공개 경로/발신자 충돌 포함 race 3.4초·lint 0 issues 통과. 린트가 지적한 exported comment 형식도 교정했다.
+- I01/I10/README에 operator/gateway identity 신뢰 경계, 같은 tx inbox/receipt와 offset 순서, 수신 시각 replay 예외·한도·운영 미지원 범위를 명시했다. 다음은 정상 hook/고정 범위 리뷰와 동일 inbox 경계의 Decision/Cancel·채널 운영 처리다. 실제 Telegram 호출/알림·유료 모델·운영 DB·원격 변경은 수행하지 않았다.

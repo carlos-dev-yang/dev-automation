@@ -65,6 +65,38 @@ func (s *Service) Submit(ctx context.Context, req domain.IntakeRequest) (domain.
 			return domain.Run{}, err
 		}
 	}
+	var result domain.Run
+	err := s.store.Transact(ctx, func(tx ports.StateTx) error {
+		var err error
+		result, err = s.submitRun(ctx, tx, req)
+		return err
+	})
+	if err != nil {
+		return domain.Run{}, err
+	}
+	return result, nil
+}
+
+// Every transport enters this common transaction boundary. Channel admission
+// adds its receipt here, never a separate worker dispatch or Run state model.
+func (s *Service) submitRun(ctx context.Context, tx ports.StateTx, req domain.IntakeRequest) (domain.Run, error) {
+	project, err := tx.ReadProject(ctx, req.ProjectID)
+	if err != nil {
+		return domain.Run{}, err
+	}
+	if project.Owner != req.Actor || project.RepoID != req.RepoID {
+		return domain.Run{}, domain.ErrUnauthorized
+	}
+	previous, err := tx.FindIntake(ctx, req.Scope(), req.ExternalKey)
+	if err == nil {
+		if previous.InputHash != req.Hash() {
+			return domain.Run{}, domain.ErrConflict
+		}
+		return previous, nil
+	}
+	if !errors.Is(err, domain.ErrNotFound) {
+		return domain.Run{}, err
+	}
 	id, err := newID()
 	if err != nil {
 		return domain.Run{}, err
@@ -73,56 +105,30 @@ func (s *Service) Submit(ctx context.Context, req domain.IntakeRequest) (domain.
 	if req.BudgetParent != nil {
 		run.ParentRunID = req.BudgetParent.RunID
 	}
-	var result domain.Run
-	err = s.store.Transact(ctx, func(tx ports.StateTx) error {
-		project, err := tx.ReadProject(ctx, req.ProjectID)
-		if err != nil {
-			return err
-		}
-		if project.Owner != req.Actor || project.RepoID != req.RepoID {
-			return domain.ErrUnauthorized
-		}
-		previous, err := tx.FindIntake(ctx, req.Scope(), req.ExternalKey)
-		if err == nil {
-			if previous.InputHash != run.InputHash {
-				return domain.ErrConflict
-			}
-			result = previous
-			return nil
-		}
-		if !errors.Is(err, domain.ErrNotFound) {
-			return err
-		}
-		if err := s.admitImprovement(ctx, tx, &run); err != nil {
-			return err
-		}
-		if err := admitBudgetParent(ctx, tx, run); err != nil {
-			return err
-		}
-		run.TrustSources, err = tx.ActiveSources(ctx, req.ProjectID)
-		if err != nil {
-			return err
-		}
-		if err := tx.InsertRun(ctx, run); err != nil {
-			return err
-		}
-		if run.Improvement != nil {
-			raw, err := domain.EncodeStrict(run.Improvement)
-			if err != nil {
-				return err
-			}
-			if err := tx.AppendEvent(ctx, domain.Event{RunID: run.ID, Kind: "improvement.approved", EntityID: run.Improvement.Proposal.ID, Payload: string(raw), CreatedAt: run.CreatedAt}); err != nil {
-				return err
-			}
-		}
-		if err := tx.AppendEvent(ctx, domain.Event{RunID: run.ID, Kind: "run.accepted", EntityID: string(run.ID), Payload: "{}", CreatedAt: run.CreatedAt}); err != nil {
-			return err
-		}
-		result = run
-		return nil
-	})
+	if err := s.admitImprovement(ctx, tx, &run); err != nil {
+		return domain.Run{}, err
+	}
+	if err := admitBudgetParent(ctx, tx, run); err != nil {
+		return domain.Run{}, err
+	}
+	run.TrustSources, err = tx.ActiveSources(ctx, req.ProjectID)
 	if err != nil {
 		return domain.Run{}, err
 	}
-	return result, nil
+	if err := tx.InsertRun(ctx, run); err != nil {
+		return domain.Run{}, err
+	}
+	if run.Improvement != nil {
+		raw, err := domain.EncodeStrict(run.Improvement)
+		if err != nil {
+			return domain.Run{}, err
+		}
+		if err := tx.AppendEvent(ctx, domain.Event{RunID: run.ID, Kind: "improvement.approved", EntityID: run.Improvement.Proposal.ID, Payload: string(raw), CreatedAt: run.CreatedAt}); err != nil {
+			return domain.Run{}, err
+		}
+	}
+	if err := tx.AppendEvent(ctx, domain.Event{RunID: run.ID, Kind: "run.accepted", EntityID: string(run.ID), Payload: "{}", CreatedAt: run.CreatedAt}); err != nil {
+		return domain.Run{}, err
+	}
+	return run, nil
 }

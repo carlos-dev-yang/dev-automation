@@ -11,6 +11,9 @@ import (
 )
 
 type AdminRequest struct {
+	ChannelBinding         *domain.ChannelBindingCommand      `json:"channel_binding,omitempty"`
+	ChannelIdentity        *domain.ChannelIdentity            `json:"channel_identity,omitempty"`
+	ChannelGoal            *domain.ChannelGoalRequest         `json:"channel_goal,omitempty"`
 	ProtectionObserve      *domain.ProtectionObserveCommand   `json:"protection_observe,omitempty"`
 	ProtectionObservation  *domain.ProtectionObservationQuery `json:"protection_observation,omitempty"`
 	IntegrationPolicy      *domain.IntegrationPolicyCommand   `json:"integration_policy,omitempty"`
@@ -46,6 +49,8 @@ func (s *Service) Admin(ctx context.Context, action string, req AdminRequest, p 
 		return nil, domain.ErrInvalidRequest
 	}
 	switch action {
+	case "set-channel-binding", "read-channel-binding", "receive-channel-goal":
+		return s.channelAdmin(ctx, action, req, p.Actor)
 	case "observe-protection", "read-protection":
 		return s.protectionAdmin(ctx, action, req, p.Actor)
 	case "set-integration-policy", "read-integration-policy":
@@ -98,7 +103,7 @@ func (s *Service) Admin(ctx context.Context, action string, req AdminRequest, p 
 
 func validAdminPayload(req AdminRequest) bool {
 	count := 0
-	for _, present := range []bool{req.ProtectionObserve != nil, req.ProtectionObservation != nil, req.IntegrationPolicy != nil, req.IntegrationPolicyQuery != nil, req.PRRepository != nil, req.Evolution != nil, req.SyncRemote != nil, req.Project != nil, req.Activation != nil, req.Settings != nil, len(req.Skills) > 0} {
+	for _, present := range []bool{req.ChannelBinding != nil, req.ChannelIdentity != nil, req.ChannelGoal != nil, req.ProtectionObserve != nil, req.ProtectionObservation != nil, req.IntegrationPolicy != nil, req.IntegrationPolicyQuery != nil, req.PRRepository != nil, req.Evolution != nil, req.SyncRemote != nil, req.Project != nil, req.Activation != nil, req.Settings != nil, len(req.Skills) > 0} {
 		if present {
 			count++
 		}

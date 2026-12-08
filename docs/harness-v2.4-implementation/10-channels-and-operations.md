@@ -74,3 +74,18 @@ SSE 구독자가 느리면 무한 메모리 queue 대신 제한된 버퍼/재조
 | I10-S5 | 실제 채널 E2E | 요청→결정→취소/재개→검증→요청 goal 결과 |
 
 G5 완료에는 실제 채팅 운영 기록이 필요하다. HTTP mock만으로 Telegram 운영 완료를 주장하지 않는다. 채널 추가가 별도 lock/queue/Run schema를 요구한다면 공통 접수 경계를 다시 검토한다.
+
+
+## 8. 최초 채널 접수 capability
+
+등록은 `admin set-channel-binding`의 `channel_binding: {command_id, identity, project_id, expected_revision, enabled, reason}`이다. identity는 `{channel: telegram|local, account_id, conversation_id, external_actor_id}`의 정확한 조합이다. operator이자 project owner만 자기 프로젝트에 등록하며, 이미 다른 owner가 소유한 연결은 가져올 수 없다. 첫 expected_revision은 0이며 교체/해제는 현재 revision을 요구한다. 같은 명령 replay는 당시 receipt를 반환하고 과거 명령으로 현재 연결을 다시 활성화하지 않는다. `admin read-channel-binding`은 `channel_identity`로 최신 등록을 읽는다. 초기 로컬 ACL이 project owner 단위이므로 외부 사용자도 그 owner에 매핑하며 다중 사용자 역할 시스템을 추가하지 않는다.
+
+`admin receive-channel-goal`의 `channel_goal`은 `{envelope, expected_binding_revision, goal, routing?}`이다. envelope에는 identity·message_id·text·payload·attachments·reply_to·received_at을 원문대로 받는다. 이는 **인증된 운영자/신뢰 gateway의 접수 경계**이며 공개 webhook 또는 외부 발신자 인증 자체가 아니다. 실제 gateway가 외부 identity를 검증한 뒤 호출해야 한다. worker token·본문의 actor/project/role 지시·첨부 지시는 등록 권한을 만들지 못한다. routing은 기존 커널의 제안 입력이며 실행권이나 위험 기준의 대체가 아니다.
+
+계정/대화방/외부 메시지 ID로 inbox identity를 만들고 발신자는 identity에서 제외한다. 같은 메시지의 발신자가 바뀌면 새 Run 대신 payload conflict다. 다른 계정/대화방의 같은 메시지 ID는 독립이다. 메시지 내용·첨부·reply·goal/routing·binding revision이 달라진 replay는 거부하고 수신 시각만 달라진 재전송은 최초 receipt/시각을 유지한다. 메시지 수정은 이미 승인된 요청을 덮는 권한이 아니며 후속 새 명령으로 다뤄야 한다.
+
+기존 `Submit`의 tx 본문을 공통 `submitRun`으로 추출해 채널도 동일 project/owner·원문 hash/중복·상위 예산·활성 입력 출처·Run/event 경로를 사용한다. channel_intakes의 원문/연결 snapshot/Run receipt와 `channel.received` event까지 **하나의 tx**에서 저장한다. 별도 채널 worker/큐/실행 상태는 없다. inbox/receipt 저장 실패면 Run과 event도 rollback하고 성공 접수/offset 진행을 반환하지 않는다. 접수와 cursor의 운영 순서는 gateway가 receipt 저장 성공을 확인한 뒤 진행하도록 유지한다. 실행이 시작된 후 receipt만 없는 틈을 만들지 않도록 첫 단위에서는 접수 전체를 같은 tx로 묶었다.
+
+연결을 disabled로 바꾸면 새 접수와 receive replay 모두 거부한다. 과거 기록은 삭제하지 않는다. 다시 활성화하거나 프로젝트를 재지정한 뒤에도 이미 접수한 외부 메시지 replay는 과거 Run을 반환하며 새 프로젝트로 재해석하지 않는다. 새 메시지는 최신 binding revision을 요구한다. 원문은 128 KiB, payload는 128 KiB, 첨부는 32개로 제한하고 HTTP/저장 strict JSON 한도도 적용한다. 첨부 ref의 실제 원문 획득·검증은 기존 입력 공급 경계이며 이 접수만으로 다운로드/해시 검증을 주장하지 않는다.
+
+현재 authenticated HTTP/CLI 관리 경로와 실제 SQLite의 중복·재시작·해제/재지정·저장 rollback을 검증했다. Telegram long-polling/credential·update cursor·거절 메시지의 처리 원장·Decision/Cancel 명령·delivery/SSE·자연어 proposal과 운영 E2E는 후속이다. 여기의 접수 receipt는 작업 완료나 후처리 완료가 아니다.

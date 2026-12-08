@@ -26,6 +26,7 @@ type StateStore interface {
 	PendingDecision(context.Context, domain.RunID) (domain.Decision, error)
 }
 type StateTx interface {
+	ChannelState
 	CheckCoverageState
 	ProtectionObservationState
 	IntegrationPolicyState
