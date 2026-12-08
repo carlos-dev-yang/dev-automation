@@ -11,16 +11,18 @@ import (
 )
 
 type AdminRequest struct {
-	IntegrationPolicy      *domain.IntegrationPolicyCommand `json:"integration_policy,omitempty"`
-	IntegrationPolicyQuery *domain.IntegrationPolicyQuery   `json:"integration_policy_query,omitempty"`
-	PRRepository           *domain.PRRepositoryRegistration `json:"pr_repository,omitempty"`
-	Evolution              *EvolutionRequest                `json:"evolution,omitempty"`
-	SyncRemote             *domain.SyncRemoteRegistration   `json:"sync_remote,omitempty"`
-	SchemaVersion          string                           `json:"schema_version"`
-	Project                *domain.ProjectRegistration      `json:"project,omitempty"`
-	Activation             *domain.ActivationRequest        `json:"activation,omitempty"`
-	Settings               *domain.SettingsSnapshot         `json:"settings,omitempty"`
-	Skills                 []skillset.PackageFile           `json:"skills,omitempty"`
+	ProtectionObserve      *domain.ProtectionObserveCommand   `json:"protection_observe,omitempty"`
+	ProtectionObservation  *domain.ProtectionObservationQuery `json:"protection_observation,omitempty"`
+	IntegrationPolicy      *domain.IntegrationPolicyCommand   `json:"integration_policy,omitempty"`
+	IntegrationPolicyQuery *domain.IntegrationPolicyQuery     `json:"integration_policy_query,omitempty"`
+	PRRepository           *domain.PRRepositoryRegistration   `json:"pr_repository,omitempty"`
+	Evolution              *EvolutionRequest                  `json:"evolution,omitempty"`
+	SyncRemote             *domain.SyncRemoteRegistration     `json:"sync_remote,omitempty"`
+	SchemaVersion          string                             `json:"schema_version"`
+	Project                *domain.ProjectRegistration        `json:"project,omitempty"`
+	Activation             *domain.ActivationRequest          `json:"activation,omitempty"`
+	Settings               *domain.SettingsSnapshot           `json:"settings,omitempty"`
+	Skills                 []skillset.PackageFile             `json:"skills,omitempty"`
 }
 type ManagedOption func(*Service)
 
@@ -44,6 +46,8 @@ func (s *Service) Admin(ctx context.Context, action string, req AdminRequest, p 
 		return nil, domain.ErrInvalidRequest
 	}
 	switch action {
+	case "observe-protection", "read-protection":
+		return s.protectionAdmin(ctx, action, req, p.Actor)
 	case "set-integration-policy", "read-integration-policy":
 		return s.integrationPolicyAdmin(ctx, action, req, p.Actor)
 	case "triage-feedback", "review-finding", "read-finding", "finding-history", "propose-improvement", "read-proposal", "create-case", "read-case", "related-cases", "prepare-replay", "create-replay-plan", "read-replay-plan":
@@ -51,16 +55,7 @@ func (s *Service) Admin(ctx context.Context, action string, req AdminRequest, p 
 	case "register-pr-repository", "register-sync-remote":
 		return s.registerRemote(ctx, action, req, p.Actor)
 	case "register-project":
-		if req.Project == nil || s.workspaceRoot == "" {
-			return nil, domain.ErrInvalidRequest
-		}
-		registration := *req.Project
-		// The current runtime has one workspace provider; reject an unsupported root.
-		if registration.WorkspaceRoot != "" && filepath.Clean(registration.WorkspaceRoot) != s.workspaceRoot {
-			return nil, domain.ErrUnsupported
-		}
-		registration.WorkspaceRoot = s.workspaceRoot
-		return s.kernel.RegisterProject(ctx, p.Actor, registration)
+		return s.registerProjectAdmin(ctx, req, p.Actor)
 	case "activate":
 		if req.Activation == nil {
 			return nil, domain.ErrInvalidRequest
@@ -103,7 +98,7 @@ func (s *Service) Admin(ctx context.Context, action string, req AdminRequest, p 
 
 func validAdminPayload(req AdminRequest) bool {
 	count := 0
-	for _, present := range []bool{req.IntegrationPolicy != nil, req.IntegrationPolicyQuery != nil, req.PRRepository != nil, req.Evolution != nil, req.SyncRemote != nil, req.Project != nil, req.Activation != nil, req.Settings != nil, len(req.Skills) > 0} {
+	for _, present := range []bool{req.ProtectionObserve != nil, req.ProtectionObservation != nil, req.IntegrationPolicy != nil, req.IntegrationPolicyQuery != nil, req.PRRepository != nil, req.Evolution != nil, req.SyncRemote != nil, req.Project != nil, req.Activation != nil, req.Settings != nil, len(req.Skills) > 0} {
 		if present {
 			count++
 		}
@@ -122,4 +117,17 @@ func (s *Service) registerRemote(ctx context.Context, action string, req AdminRe
 		return nil, domain.ErrInvalidRequest
 	}
 	return s.kernel.RegisterSyncRemote(ctx, actor, *req.SyncRemote)
+}
+
+func (s *Service) registerProjectAdmin(ctx context.Context, req AdminRequest, actor string) (any, error) {
+	if req.Project == nil || s.workspaceRoot == "" {
+		return nil, domain.ErrInvalidRequest
+	}
+	registration := *req.Project
+	// Only the configured workspace provider can allocate project workspaces.
+	if registration.WorkspaceRoot != "" && filepath.Clean(registration.WorkspaceRoot) != s.workspaceRoot {
+		return nil, domain.ErrUnsupported
+	}
+	registration.WorkspaceRoot = s.workspaceRoot
+	return s.kernel.RegisterProject(ctx, actor, registration)
 }

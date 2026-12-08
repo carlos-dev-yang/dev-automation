@@ -143,3 +143,9 @@ managed API는 원문을 보존하는 사용자 submit·Run 조회/제어, 현�
 검증된 후보의 승인된 검사 게시에는 `run publish_acceptance`의 `acceptance: {command_id, expected_run_version, remote_id, candidate_oid, base_oid, policy_revision, policy_hash, reason}`을 사용합니다. 실제 final 증거·현재 PR·base 포함 관계·정책을 대조한 daemon만 고정 acceptance 결과를 게시합니다. `acceptance_status`는 기록 조회, `cancel_acceptance`는 현재 version으로 발송 전 취소, `observe_acceptance`는 기존 reobserve 형식의 단발 읽기 복구입니다. 응답 유실은 자동 재발송하지 않습니다. 게시 성공은 현재 서버 보호/전체 required-check 충족/PR-ready/merge 완료가 아닙니다. [I07 §5.1](../docs/harness-v2.4-implementation/07-git-integration.md)에 범위와 제한을 명시했습니다.
 
 `run observe_checks`는 같은 고정 후보·base·정책 필드를 `check_coverage`에 넣어 선언된 head 검사 집합을 명시 조회합니다. `run check_observation`의 `check_observation: {command_id}`는 저장된 당시 receipt를 읽습니다. 누락/진행 중/실패/출처 불명과 조회 중 정책·대상 변경을 구분하며 게시·Run 실행을 반복하지 않습니다. `requirements_satisfied`는 선언한 head 검사에만 해당하고 서버 보호나 PR-ready/merge 완료가 아닙니다. Actions 출처 확인에는 Actions read 권한이 추가로 필요하며 [I07의 현재 지원 범위](../docs/harness-v2.4-implementation/07-git-integration.md)를 따릅니다.
+
+### 보호 설정의 명시 관측
+
+`admin observe-protection`은 `protection_observe: {command_id, project_id, remote_id, policy_revision, policy_hash, reason}`으로 현재 승인 정책과 서버의 classic/active ruleset 사실을 함께 저장합니다. owner/operator 권한과 선택적 `pr_provider`가 필요하며 작업 Run이나 원격 쓰기를 만들지 않습니다. `admin read-protection`은 `protection_observation: {project_id, remote_id, command_id}`로 당시 receipt를 읽습니다.
+
+`sources_consistent`는 수집한 출처/규칙의 일치이며 보호 완료·병합 가능을 뜻하지 않습니다. 숨겨진 bypass 정보는 null로 남고, 조회 중 정책 변경은 `basis_current=false`, 일부 조회 실패는 실제 부분 사실과 failure code로 보존합니다. 동일 명령 replay는 재조회하지 않습니다. 상세 한도·미확인·후속 qualification 경계는 [I07](../docs/harness-v2.4-implementation/07-git-integration.md)에 있습니다.

@@ -88,7 +88,7 @@ func (c *Client) call(ctx context.Context, path string, body any) (result api.Re
 }
 
 func (c *Client) Admin(ctx context.Context, action string, request api.AdminRequest) (api.Response, error) {
-	if !slices.Contains([]string{"set-integration-policy", "read-integration-policy", "register-project", "register-sync-remote", "register-pr-repository", "activate", "import-skills", "import-settings", "triage-feedback", "review-finding", "read-finding", "finding-history", "propose-improvement", "read-proposal", "create-case", "read-case", "related-cases", "prepare-replay", "create-replay-plan", "read-replay-plan"}, action) {
+	if !slices.Contains([]string{"observe-protection", "read-protection", "set-integration-policy", "read-integration-policy", "register-project", "register-sync-remote", "register-pr-repository", "activate", "import-skills", "import-settings", "triage-feedback", "review-finding", "read-finding", "finding-history", "propose-improvement", "read-proposal", "create-case", "read-case", "related-cases", "prepare-replay", "create-replay-plan", "read-replay-plan"}, action) {
 		return api.Response{}, domain.ErrUnsupported
 	}
 	return c.call(ctx, "/v1/admin/"+action, request)

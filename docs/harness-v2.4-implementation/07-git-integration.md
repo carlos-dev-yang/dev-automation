@@ -382,3 +382,13 @@ workflow job의 PR 대상 이벤트는 push/pull_request/pull_request_review/pul
 `bypass_actors`는 API 호출자에게 ruleset 쓰기 접근이 없으면 숨겨질 수 있다. 누락/null은 미확인으로 유지하고 명시적인 `[]`와 구분한다. Team/Integration 등 actor ID와 DeployKey의 null ID 의미를 보존한다. 알 수 없는 actor type/mode나 규칙은 관측 사실이며, 자동으로 안전하다고 해석하지 않는다. disabled/evaluate도 실제 값으로 남기고 active로 승격하지 않는다. 필수 identity/규칙 배열 누락·손상·403/404는 미확인 오류다.
 
 한 상세를 읽었다는 이유만으로 branch 적용·현재 호출자의 실효 권한·우회 불가를 판정하지 않는다. 후속 인수 계층은 branch 적용 목록의 source/type/ID/규칙과 상세를 대조하고, 변동·숨겨진 bypass·미지원 조건에서는 enforced 판정을 보류한다. classic 보호도 함께 확인해야 한다. 근거: [ruleset 상세 및 bypass 필드 가시성](https://docs.github.com/en/rest/repos/rules#get-a-repository-ruleset).
+
+### 프로젝트 보호 사실의 명시 관측과 저장
+
+`admin observe-protection`의 `protection_observe`는 `{command_id, project_id, remote_id, policy_revision, policy_hash, reason}`이다. project owner/operator만 현재 승인 정책·repository·stable 등록에 고정해 읽는다. 별도 Run/worker/큐·모델 Attempt·원격 쓰기를 만들지 않으며 일반 workflow나 매 Slice의 자동 필수 조회로 붙이지 않는다. `admin read-protection`의 `protection_observation: {project_id, remote_id, command_id}`는 저장한 당시 기록만 반환한다.
+
+수집은 active 목록 → classic 설정 → 목록의 각 ruleset 상세 → active 목록 재확인 순서다. 출처·규칙/parameter 전체 집합을 순서와 무관하게 대조하고 상세의 target=branch/enforcement=active 대응도 확인한다. 상세는 최대 16개, 전체 수집은 30초/최대 75GET이다. 숨겨진 bypass와 classic 선택 필드는 그대로 미확인 값으로 남긴다. 404도 classic 보호 없음으로 단정하지 않는다. 수집 실패·source 변경 시 유효하게 읽은 부분 관측과 안전한 failure code를 함께 저장한다.
+
+receipt scope는 `server_protection_facts`다. `sources_consistent`는 위 출처/규칙 대조의 결과이며 **우회 불가·검사 충족·보호 qualification이 아니다.** 특히 상세의 bypass=null과 알 수 없는 규칙/actor가 남아 있어도 출처끼리는 일치할 수 있다. `basis_current`는 저장 직전 로컬 정책·project/remote snapshot 일치다. 조회 중 정책이 바뀌면 원래 정책과 실제 관측을 보존하고 false로 남긴다. 둘 다 과거 수집 시점의 사실이며 저장 receipt 재조회로 현재성이나 원자 snapshot을 보장하지 않는다. 상세 bypass가 조회 후 변경되는 것도 상시 감지하지 않는다.
+
+040 원장은 project/remote/command별 불변이며 동일 명령 replay는 네트워크 호출 없이 당시 receipt를 반환한다. 다른 payload의 같은 명령은 conflict다. 원격 오류는 부분 관측이지만 저장 오류에는 receipt를 반환하지 않는다. 첫 동시 요청이나 저장 실패 후 명시적인 새 호출은 읽기를 중복할 수 있으며 자동 재시도하지 않는다. 저장 JSON은 1 MiB로 제한하고 초과 사실을 잘라 성공 저장하지 않는다. protected baseline 인수는 이 사실에 현재 actor 우회·server required set/후보/사람 승인 조건을 추가로 평가해야 한다.

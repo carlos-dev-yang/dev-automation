@@ -11,6 +11,7 @@ import (
 )
 
 type Service struct {
+	protectionReader     ports.ProtectionReader
 	checkCoverageReader  ports.CurrentCheckReader
 	acceptancePublisher  ports.AcceptancePublisher
 	integrationInspector ports.CandidateIntegrationInspector

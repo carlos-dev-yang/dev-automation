@@ -1387,3 +1387,11 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - DTO/port/상세 reader 부재 컴파일 Red 후 known ID를 includes_parents=true로 읽는 경로를 구현했다. 공식 API의 bypass_actors 숨김을 확인해 nil(미확인)과 명시 []를 구분했다. target/enforcement/조건/규칙 및 미지 actor/mode를 관측 그대로 보존하며 자체 권한 판정은 하지 않는다.
 - 실제 TLS로 조직 상세·숨겨진/빈/존재하는 bypass·DeployKey null ID·미지 actor/mode·disabled 상태·ID/source 변경·rules 누락·잘못된 actor/조건·403·조회 뒤 repository 변경을 확인했다. active 목록의 공통 source/parameter 검증을 공유하고 두 경로 focused race 1.6초 통과. 린트의 조건식 가독성 지적을 switch로 교정해 0 issues로 확인했다.
 - 일반 3GET/총 10초로 제한하고 response URL을 따르지 않는다. 상세 관측만으로 branch 적용/현재 actor 권한/보호 qualification·병합 허가를 만들지 않는다. 다음은 classic+active 목록+상세의 일관된 사실을 정책 요구와 결합하는 인수 계층이다.
+
+### P2-PROTECTION-D: 승인 정책에 연결한 보호 사실 원장·공개 조회
+
+- `d8debbf` 상세 reader hook exit 0(provider 0.4초/domain 0.1초). 5494cbd..d8debbf 독립 리뷰는 bypass 가시성과 identity/출처·미지 actor 보존에 새 핵심 결함 없음으로 종료했다.
+- 서비스/DTO 부재 Red 후 project owner/operator의 현재 정책 revision/hash·repository/stable에 묶인 명시 관측과 040 불변 원장을 구현했다. active 앞뒤/상세의 source/type/ID/전체 규칙·parameters를 대조하고 actual classic도 함께 저장한다. 수집 30초·상세 16개·JSON 1 MiB로 제한하며 Run/queue/외부 쓰기를 추가하지 않았다.
+- 실제 SQL/Efs에서 hidden bypass/null과 명시 빈 목록, 동일 명령 무조회 replay·역사 보존·Run 불변, 조회 중 정책 변경의 당시 사실 보존, rule 집합/parameter 변경·다른 상세 ID·classic 불가·저장 실패를 확인했다. 정책 drift는 basis_current=false, 불완전/불일치 source는 failures와 sources_consistent=false다. 숨겨진 bypass가 있어도 출처 일치는 가능하므로 이 값을 enforcement 판정으로 쓰지 않는 계약을 분명히 했다.
+- 공개 DTO 부재 Red 후 authenticated HTTP/CLI admin observe-protection/read-protection과 daemon reader를 조립했다. worker·혼합 payload 거부, 저장 receipt 조회의 네트워크 0·외부 쓰기 0을 확인했다. 전체 focused race 4.8초, 추가 parameter drift 포함 영향 race 3.9초 통과. admin 분기의 린트 복잡도 초과는 기존 project 등록을 전용 함수로 추출해 lint 0 issues로 교정했다.
+- I01/I07/README에 역사적 관측과 최신 qualification 분리, 비원자 상세/bypass 변경·classic 404 미확인, 저장 실패/동시 최초 호출의 명시 재조회 가능성을 기록했다. 다음은 이 기록의 독립 리뷰와 검사/서버 사실 phase 검증, 이후 서버 보호 구조·실효 required target·actor/사람 인수 판정이다.

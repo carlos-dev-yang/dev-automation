@@ -27,6 +27,7 @@ type StateStore interface {
 }
 type StateTx interface {
 	CheckCoverageState
+	ProtectionObservationState
 	IntegrationPolicyState
 	ReadPRRepository(context.Context, string, string) (domain.PRRepositoryRecord, error)
 	InsertPRRepository(context.Context, domain.PRRepositoryRecord) error
