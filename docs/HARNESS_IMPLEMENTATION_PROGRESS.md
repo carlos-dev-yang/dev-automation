@@ -18,7 +18,7 @@
 | P0 / I00 | 기본 계약·리뷰 교정 완료, DTO/포트는 소비 단위에서 확장 | 전이·후보/증거·취소 우선·goal·검증 fan-in 순수 계약 |
 | P1 / I01~I05·I13 fake | 진행 | 실제 SQLite 접수/claim/CAS·예산·재시작·결정·증거·후처리 |
 | P2 / I03~I07·I13 | 부분 구현 | 프로세스/워크트리/스킬/CLI·HTTP·MCP·실제 provider/머지 capability별 검증 |
-| P3 / I08 | 기반 계약·후보/검증 연결, production 실행 미연결 | Frame/Blueprint·Gate0 입력·계획/실행 compiler·인정 진전 delta, 승인/활성화 후속 |
+| P3 / I08 | 기반 계약·후보/검증 연결, production 실행 미연결 | Frame/Blueprint·Gate0·실행 compiler·승인/활성화·review-only 진전, 실패/대기/daemon 후속 |
 | P4 / I09 | 미착수 | 원인·사례·승인 발행/활성화 |
 | P5 / I10 | 미착수 | 동일 접수·질문·결과의 채널 연결 |
 
@@ -28,7 +28,7 @@
 
 ## 다음 작업
 
-다음: P3 Blueprint 승인 원장·누적 예산 보존형 실행 revision 활성화·Slice 실행을 연결한다. Frame/Blueprint native 계약·Gate0 공통 검증 입력·계획/실행 compiler·동일 revision 인정 진전 delta가 준비됐다. review-only 구조 인수와 gate 실패/국소 회복도 후속이다. 로컬 통합/branch 폐기·managed advisory check는 연결됐다. P2 원격 sync/PR/최초 merged goal·추가 복구 제어 및 P4~P5는 후속이다. 구현된 입력/신뢰 snapshot·ContextAssembler·기본 실행·예산·제보·보존/정리를 다시 작성하지 않는다. 마지막 이력과 git 상태를 함께 확인한다.
+다음: P3 독립 gate 실패/국소 회복·owner 승인 대기·RunDriver/daemon 개발 실행을 연결한다. Frame/Blueprint·Gate0·실행 compiler·예산 보존형 승인 활성화·HTTP/CLI owner 제어·review-only 구조 인수·동일 revision 인정 진전 delta가 준비됐다. 로컬 통합/branch 폐기·managed advisory check는 연결됐다. P2 원격 sync/PR/최초 merged goal·추가 복구 제어 및 P4~P5는 후속이다. 구현된 입력/신뢰 snapshot·ContextAssembler·기본 실행·예산·제보·보존/정리를 다시 작성하지 않는다. 마지막 이력과 git 상태를 함께 확인한다.
 
 ### 준비 완료
 
@@ -888,3 +888,16 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - 실제 SQLite/evidencefs 승인→실행 revision→work 후보에서 새 check/평가자 없이 source를 1회 재관측하고 진전을 인수한다. PASS 사유 quality_deferred_to_final을 남긴다. Target만 선언하는 직접 판정 거부·dirty ERROR·마지막 full/A/B 의무·Run 미완료·모델 Attempt 추가 없음(계획2+Gate01+worker1)을 확인했다. source inspector/실행 compiler는 포트 fixture이며 실제 Git/OS 검증과 구분한다.
 - production compiler의 review-only Slice 계약 복원과 입력 검증도 확인한다. 설정의 수동 표식·quick opt-out·필수 final 없는 계획은 거부한다. optional 진단은 유지하며 완료 조건의 required 검사를 약화하지 않는다. 영향 integration/domain/workflow/planning/contextassembly race·lint와 단계 hook 수행.
 - 다음: 독립 gate 실패를 실제 producer에 연결하는 유한 대기/복구, owner 승인 전송/대기, RunDriver/daemon dev-feature admission 및 실제 여러 Slice 실행. 전체 개발 workflow 완료나 실제 AI 의미 평가 완료로 보고하지 않는다.
+
+
+### P3 계획/활성화 묶음 전체 검증
+
+- `f6e40d0`에서 `bash scripts/verify-go.sh full` 최종 exit 0 확인. 23개 스킬, lint/vet, SQL/exec 금지 반례, 변경 검사 선택기/rename hook 반례, 전체 race, build, JSON/스킬 fuzz, 실제 바이너리 preview smoke 통과. app 125.5초/integration 121.9초/workspace 94.2초. 실제 유료 AI·개발 workflow 운영 인수·원격 검증은 별도 미완료다.
+- `f31b7fb..f6e40d0` 독립 리뷰: 새 핵심 계약 위반 없음. 구조 인수의 직접 설정 금지·실제 관측·dirty 거부·최종 full/A-B 유지 확인. 검사 재실행 없이 읽기 전용으로 수행했다.
+
+### P3-M: 공개 계획 조회와 owner 승인 전송
+
+- API/DTO 부재 Red→Green. 실제 HTTP 인증/공통 API→kernel→SQLite 원장으로 공개 Frame·Blueprint 조회와 정확한 버전의 승인을 연결했다. 일반 CLI의 기존 run control 전송을 사용하며 별도 승인 큐/락/DB를 만들지 않는다.
+- 원문 본문/source/승인 모드·Run/plan/batch 버전 보존, 조회의 Run/비용 불변, stale 승인·worker/빈/혼합/다른 owner 신원 거부, 다른 action의 승인 payload 거부, 승인 재전송의 동일 receipt·기존 세 Attempt/비용 유지, 활성화 후 이전 계획 조회 거부를 확인했다. 증거 유실 및 조회 I/O 도중 취소 시 계획을 승인 대상으로 제공하지 않는다.
+- HTTP/SQLite/증거는 실제 임시 자원이며 compiler는 기존 고정 port fixture다. 실제 production compiler→daemon/provider 연결과 owner 승인 대기 UI는 후속이다. 현재 daemon에 development planner가 없으면 명시 unsupported이며 dev-feature admission은 계속 닫혀 있다. MCP 도구를 추가하거나 worker에게 제어 권한을 주지 않는다.
+- 관련 integration race 통과. 영향 protocol 회귀·lint와 단계 hook으로 검증하며 전체 검사를 반복하지 않는다. 다음은 독립 gate 실패의 유한 대기/복구와 승인 대기·dispatcher 연결이다.

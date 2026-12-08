@@ -39,6 +39,7 @@ type RunStatus struct {
 	Cleanup  *CleanupView  `json:"cleanup,omitempty"`
 }
 type ControlRequest struct {
+	Development      *domain.DevelopmentCommand      `json:"development,omitempty"`
 	LocalIntegration *domain.LocalIntegrationCommand `json:"local_integration,omitempty"`
 	CleanupRetry     *domain.CleanupRetryCommand     `json:"cleanup_retry,omitempty"`
 	BudgetGrant      *domain.BudgetGrantCommand      `json:"budget_grant,omitempty"`
@@ -148,6 +149,8 @@ func (s *Service) Control(ctx context.Context, action string, req ControlRequest
 		return nil, err
 	}
 	switch action {
+	case "blueprint_review", "approve_blueprint":
+		return s.developmentControl(ctx, action, req, p)
 	case "integrate_local", "integration_status", "cancel_integration":
 		return s.localIntegrationControl(ctx, action, req, p)
 	case "retry_cleanup":
@@ -169,14 +172,7 @@ func (s *Service) Control(ctx context.Context, action string, req ControlRequest
 			return nil, err
 		}
 	case "answer":
-		state, err := s.status(ctx, req.RunID, p.Actor)
-		if err != nil {
-			return nil, err
-		}
-		if state.Decision == nil || state.Decision.ID != req.DecisionID || req.Version <= 0 || req.Answer == "" {
-			return nil, domain.ErrConflict
-		}
-		if err := s.kernel.AnswerDecision(ctx, req.DecisionID, p.Actor, req.Version, req.Answer); err != nil {
+		if err := s.answerDecision(ctx, req, p); err != nil {
 			return nil, err
 		}
 	default:
@@ -184,6 +180,17 @@ func (s *Service) Control(ctx context.Context, action string, req ControlRequest
 	}
 	s.signal()
 	return s.status(ctx, req.RunID, p.Actor)
+}
+
+func (s *Service) answerDecision(ctx context.Context, req ControlRequest, p Principal) error {
+	state, err := s.status(ctx, req.RunID, p.Actor)
+	if err != nil {
+		return err
+	}
+	if state.Decision == nil || state.Decision.ID != req.DecisionID || req.Version <= 0 || req.Answer == "" {
+		return domain.ErrConflict
+	}
+	return s.kernel.AnswerDecision(ctx, req.DecisionID, p.Actor, req.Version, req.Answer)
 }
 
 func (s *Service) grantBudget(ctx context.Context, req ControlRequest, p Principal) (any, error) {
@@ -218,6 +225,9 @@ func (s *Service) retryCleanup(ctx context.Context, req ControlRequest, p Princi
 }
 
 func validateControlPayload(action string, req ControlRequest) error {
+	if action != "approve_blueprint" && req.Development != nil {
+		return domain.ErrInvalidRequest
+	}
 	if action != "integrate_local" && req.LocalIntegration != nil {
 		return domain.ErrInvalidRequest
 	}
@@ -228,6 +238,23 @@ func validateControlPayload(action string, req ControlRequest) error {
 		return domain.ErrInvalidRequest
 	}
 	return nil
+}
+
+func (s *Service) developmentControl(ctx context.Context, action string, req ControlRequest, p Principal) (any, error) {
+	if req.Version != 0 || req.DecisionID != "" || req.Answer != "" {
+		return nil, domain.ErrInvalidRequest
+	}
+	if action == "blueprint_review" {
+		return s.kernel.ReadDevelopmentReview(ctx, req.RunID, p.Actor)
+	}
+	if req.Development == nil {
+		return nil, domain.ErrInvalidRequest
+	}
+	result, err := s.kernel.ActivateDevelopment(ctx, req.RunID, p.Actor, *req.Development)
+	if err == nil {
+		s.signal()
+	}
+	return result, err
 }
 
 func (s *Service) localIntegrationControl(ctx context.Context, action string, req ControlRequest, p Principal) (any, error) {

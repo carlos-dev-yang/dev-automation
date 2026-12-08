@@ -2,6 +2,18 @@ package domain
 
 import "strings"
 
+// DevelopmentReview is a read-only view of the public plan offered for approval.
+// It carries neither evaluator transcripts nor authority to activate the plan.
+type DevelopmentReview struct {
+	RunID         RunID             `json:"run_id"`
+	RunVersion    int64             `json:"run_version"`
+	PlanRevision  int64             `json:"plan_revision"`
+	ApprovalMode  string            `json:"approval_mode"`
+	Source        DevelopmentSource `json:"source"`
+	FrameBody     string            `json:"frame_body"`
+	BlueprintBody string            `json:"blueprint_body"`
+}
+
 type DevelopmentCommand struct {
 	CommandID        string `json:"command_id"`
 	ExpectedVersion  int64  `json:"expected_version"`

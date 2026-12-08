@@ -124,7 +124,7 @@ func (h *Handler) invoke(ctx context.Context, path string, body []byte, p api.Pr
 	}
 	if strings.HasPrefix(path, "/v1/run/") {
 		action := strings.TrimPrefix(path, "/v1/run/")
-		if !slices.Contains([]string{"status", "cancel", "answer", "grant_budget", "resume_budget", "retry_cleanup", "integrate_local", "integration_status", "cancel_integration"}, action) {
+		if !slices.Contains([]string{"status", "cancel", "answer", "grant_budget", "resume_budget", "retry_cleanup", "integrate_local", "integration_status", "cancel_integration", "blueprint_review", "approve_blueprint"}, action) {
 			return nil, "", domain.ErrNotFound
 		}
 		var req api.ControlRequest

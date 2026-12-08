@@ -121,7 +121,11 @@ Slice 사이에 전체 Golden 평가를 반복하지 않는다. 작은 수정마
 
 승인 receipt·새 Plan/Step·Run revision CAS·event를 한 tx에 저장한다. 명령 재전송/동시 호출은 같은 receipt를 반환하고, 같은 command ID의 다른 내용은 거부한다. 활성화는 Attempt를 만들거나 기존 비용/예약/추가 승인 한도를 초기화하지 않는다. 남은 최소 작업 호출과 최종 평가 호출이 현재 call budget 안에 들어가는지 확인한다. model-time 예약/한도는 그대로 유지하고 이후 각 claim에서 기존 규칙으로 확인하며 활성화가 전체 실행 시간 확보를 보장하지 않는다. 중간 저장 실패는 revision/Step/receipt를 함께 롤백한다.
 
-이 커널 연결은 아직 daemon 자동 dispatch·owner 승인 CLI/MCP 라우팅·approval 대기 UI를 열지 않는다. 실패/취소·review-only 진전 처리와 함께 연결하여 개발 workflow를 활성화한다.
+사용자 제어는 기존 인증된 HTTP/CLI 경로의 `blueprint_review`와 `approve_blueprint`를 사용한다. `rd-harness run blueprint_review`는 `{schema_version:"v2",run_id}` 요청으로 승인 가능한 고정 Frame·Blueprint 공개 본문, source 참조, Run/plan/batch 버전과 승인 모드를 반환한다. 이전 대화나 평가자의 비공개 입력을 제공하지 않는다. 조회는 컴파일·승인·새 Attempt·예산 변경을 하지 않고, 증거 I/O 후 취소/계획 변경을 다시 확인한다. 조회한 내용은 승인 권한이나 실행 완료가 아니다.
+
+`rd-harness run approve_blueprint`의 control payload는 `development: {command_id, expected_version, gate_batch_id, gate_batch_version, target}`를 포함한다. target은 조회의 `source.blueprint.candidate.target`, batch 정보는 같은 source, expected_version은 조회의 run_version이다. command_id는 사용자 클라이언트가 한 승인에 부여하고 재전송 시 그대로 유지한다. 인증된 owner만 제어하며 작업자 토큰·빈 신원·다른 Run 소유자는 거부한다. 다른 action에 approval payload를 넣어도 무시하지 않고 거부한다. stale target/version은 conflict이며 다시 조회한 계획을 검토해야 한다. 성공과 동일 명령 재전송은 같은 승인 receipt를 반환하고 dispatcher를 깨울 수 있지만 직접 모델을 호출하지 않는다.
+
+이 제어 경로는 준비된 커널 API이며 daemon의 개발 planner/자동 dispatch·approval 대기 UI·MCP 사용자 제어 확장은 아직 연결 전이다. 미조립 capability는 unsupported로 응답한다. 실패/취소·review-only 진전 처리와 함께 연결하여 개발 workflow를 활성화한다.
 
 정상적인 구현 commit마다 Blueprint 승인을 다시 받지 않는다. 목표·범위·위험·필수 검사·예산이 승인된 경계를 벗어나면 영향 부분에 대해 다시 확인한다. 인수 승인은 현재 후보/통합 대상에 연결한다.
 
