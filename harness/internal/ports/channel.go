@@ -6,6 +6,11 @@ import (
 )
 
 type ChannelState interface {
+	EventMetadataPage(context.Context, int64) ([]domain.EventNotice, error)
+	ReadChannelNotificationCursor(context.Context, string) (domain.ChannelNotificationCursor, error)
+	CASChannelNotificationCursor(context.Context, domain.ChannelNotificationCursor, int64) error
+	ReadChannelNotificationHead(context.Context, domain.RunID) (domain.ChannelNotificationHead, error)
+	CASChannelNotificationHead(context.Context, domain.ChannelNotificationHead, int64) error
 	ChannelMessageRejected(context.Context, string) (bool, error)
 	ReadChannelReception(context.Context, string, int64) (domain.ChannelReceptionReceipt, error)
 	InsertChannelReception(context.Context, domain.ChannelReceptionReceipt) error

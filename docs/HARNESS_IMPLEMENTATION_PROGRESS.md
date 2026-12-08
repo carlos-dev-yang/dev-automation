@@ -20,7 +20,7 @@
 | P2 / I03~I07·I13 | 부분 구현 | 프로세스/워크트리/스킬/CLI·HTTP·MCP·실제 provider/머지 capability별 검증 |
 | P3 / I08 | 로컬 daemon 연결·G3 핵심 시나리오 인수 | 실제 Git/SQLite/OS helper의 두 Slice→실패 교정→최종 A/B→로컬 통합/정리; 실제 외부 모델 운영·계획 gate 실패 재계획은 후속 |
 | P4 / I09 | 조사/제안·정제 사례·고정 비교 계획·승인 후보 계획 연결 | 실제 SQLite·HTTP의 제보/검토·다대다 제안·정제 Case·선택/반복 계획, 정리 완료 뒤 실행 출처 복원·순수 기대값 비교·개선 접수/계획/상위 예산; 후보 실제 daemon·validator·A/B·상위 정산 인수; Replay 실행·승인 발행은 후속 |
-| P5 / I10 | binding·공통 접수/제어·제한된 이벤트 구독 | 버전 연결/해제·원문/첨부/외부 메시지 보존·단일 Run/receipt tx·HTTP 관리 경로. 같은 Run 답변/취소·메시지 kind 공유·owner 이벤트 page/SSE/daemon drain·발신 claim/관측 원장. 실제 Telegram HTTP adapter·명시 dispatch·선택적 daemon 조립. 명시 수신 driver·유한 backoff·선택적 daemon 수신. 자동 알림/자연어·운영 인수는 후속 |
+| P5 / I10 | binding·공통 접수/제어·제한된 이벤트 구독 | 버전 연결/해제·원문/첨부/외부 메시지 보존·단일 Run/receipt tx·HTTP 관리 경로. 같은 Run 답변/취소·메시지 kind 공유·owner 이벤트 page/SSE/daemon drain·발신 claim/관측 원장. 실제 Telegram HTTP adapter·명시 dispatch·선택적 daemon 조립. 명시 수신 driver·유한 backoff·선택적 daemon 수신·상태 알림 집계. 자동 발신 loop/질문 UI/자연어·운영 인수는 후속 |
 
 ## 검증·설계 교정·리뷰 이력
 
@@ -28,7 +28,7 @@
 
 ## 다음 작업
 
-다음: I10의 공통 접수/제어·이벤트 구독·발신 driver/daemon·수신 adapter와 영속 receipt/cursor를 기반으로, 미등록/해석 불가 명령의 명시 처리와 단일 polling 수명·유한 backoff를 연결한다. I10의 선행 I04/I06은 연결돼 있어 원격 인수의 미지원 기능과 독립적으로 진행할 수 있다. 이후 실효 required target·현재 PR/actor/사람 인수 판정도 남아 있다. 선언된 head check coverage와 프로젝트 보호 사실 원장은 구현했고 서버 보호·우회 정책 qualification은 후속이다. 실제 병합 사실에 기반한 로컬 잔여물 정리와 protected baseline 보장은 구분한다. 정책 선언·PR 관측/이력·승인 draft 생성·승인 후보 acceptance 게시·불명 결과의 유한 읽기 복구는 구현했다. 최초 synced 목표도 동일 Run의 로컬 검증→별도 승인→실제 임시 bare Git 전송→완료로 인수했다. 실제 merged PR의 지원 가능한 commit/tree/부모 관계 확인과 원격 확인 후 기존 I13 정리는 연결했다. 최초 pr_ready/merged goal, 실제 원격 merge 요청과 유한 쓰기 재승인은 남아 있다.
+다음: I10의 공통 접수/제어·이벤트 구독·발신 driver/daemon·수신 adapter와 영속 receipt/cursor를 기반으로, 상태 알림 집계의 영속 pending 재조회·유한 발신 loop와 질문/거절 안내를 연결한다. I10의 선행 I04/I06은 연결돼 있어 원격 인수의 미지원 기능과 독립적으로 진행할 수 있다. 이후 실효 required target·현재 PR/actor/사람 인수 판정도 남아 있다. 선언된 head check coverage와 프로젝트 보호 사실 원장은 구현했고 서버 보호·우회 정책 qualification은 후속이다. 실제 병합 사실에 기반한 로컬 잔여물 정리와 protected baseline 보장은 구분한다. 정책 선언·PR 관측/이력·승인 draft 생성·승인 후보 acceptance 게시·불명 결과의 유한 읽기 복구는 구현했다. 최초 synced 목표도 동일 Run의 로컬 검증→별도 승인→실제 임시 bare Git 전송→완료로 인수했다. 실제 merged PR의 지원 가능한 commit/tree/부모 관계 확인과 원격 확인 후 기존 I13 정리는 연결했다. 최초 pr_ready/merged goal, 실제 원격 merge 요청과 유한 쓰기 재승인은 남아 있다.
 
 이후 실제 Replay 수집·발행 승인·발행 수락 후 원래 Run의 새 revision 재개, P5 채널 연결을 이어간다. P4는 조사/원인·사례·비교 계획·승인 개선 후보/실제 validator·상위 비용과 skill_review 대기/원인 교정 후 재개까지 연결했다. planning artifact gate 실패 뒤 자동 새 계획 구성은 아직 지원하지 않아 보존 대기/취소로 남긴다. 운영 DB 이전·유료 provider·실제 원격 변경은 별도 운영 인수다. 기존 공통 접수·실행/예산·managed MCP·후처리·개발 Run을 다시 작성하지 않는다. 마지막 이력과 git 상태를 함께 확인한다.
 
@@ -1578,3 +1578,13 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - 실제 daemon에서 첫 update의 영속 receipt 후 다음 offset 사용, 기본 비활성, 수신 중단 뒤 HTTP 응답, 요청 취소와 receiver/provider/singleton 정리를 검증했다. 취소를 무시하는 receiver는 유한 drain 실패를 반환하고 provider/DB/OS lock을 유지하다 실제 join 후에만 해제했다.
 - 셀프 검토에서 선택적 receiver join이 기존 Run/HTTP drain 예산을 먼저 소비하지 않도록 순서를 조정했다. 집중 race app 5.6초, 순서 조정 후 수신/SSE 영향 race 4.4초·lint 0 issues·diff check 통과. mock endpoint를 운영 옵션으로 열거나 live token을 쓰지 않았다.
 - I10 §15~21/CLI 안내를 현재 구조에 맞췄다. 중단 재개는 현재 daemon 재시작이며 로그의 retry_after를 따라야 한다. 영속 rate-limit 재개 scheduler/상태 UI·자연어 분류·자동 알림/거절 안내가 완료됐다는 보장은 하지 않는다. 다음은 고정 범위 독립 리뷰와 자동 이벤트 알림의 결정론적 집계/중복 제한이다.
+
+
+### P5-O 상태 알림 집계와 의미 중복 억제
+
+- 테스트 선작성 Red: MaterializeChannelNotifications/DTO 부재. Green: 실제 SQLite race 2.640s, 같은 페이지의 반복 wait→한 pending, 이전 pending만 취소, unknown 이후 같은 상태/version 증가 비재전송, 새 stopping 알림과 기존 unknown claim 보존.
+- cursor 저장 실패의 새 delivery/head 전체 rollback, 6개 동시 집계 한 건, DB 재오픈 후 비재생, 미연결/해제된 경로 skip과 재활성화 뒤 새 이벤트만 전달을 검증했다. 전체 lint 0 issues.
+- 046 cursor/head는 기존 발신 원장을 참조하며 새 Run 실행 큐/AI 호출은 없다. owner/account/실제 origin/현재 binding 확인을 tx 안에서 수행한다. 공개 API/자동 전송은 아직 연결하지 않는다.
+- 설계 대조: 작은 상태 변화마다 메시지/토큰을 소비하지 않는다. 오류와 전송 불명은 숨기거나 재발급하지 않는다. 질문 본문과 미답변 Decision을 유지하는 UI는 후속 단위이며 현재 상태 포인터만으로 질문 기능 완료를 주장하지 않는다.
+- 독립 리뷰 ee492e3..384b0b6: 새 핵심 결함 없음. receiver join 전 singleton/DB 유지와 기본 비활성 계약을 확인했다.
+- 다음: 영속 pending 조회→기존 DeliveryDriver→유한 알림 반복/선택적 daemon 설정. 이후 질문/거절 안내·자연어 typed proposal 및 남은 원격/P4 capability.

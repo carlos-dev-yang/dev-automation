@@ -17,68 +17,83 @@ func (s *Service) PrepareChannelDelivery(ctx context.Context, actor string, id d
 	}
 	var result domain.ChannelDelivery
 	err := s.store.Transact(ctx, func(tx ports.StateTx) error {
-		run, err := tx.ReadRun(ctx, id)
-		if err != nil {
-			return err
-		}
-		if run.Request.Actor != actor {
-			return domain.ErrUnauthorized
-		}
-		origin, err := tx.ReadChannelOrigin(ctx, id)
-		if err != nil {
-			return err
-		}
-		if origin.Binding.Owner != actor || origin.Binding.Command.ProjectID != run.Request.ProjectID {
-			return domain.ErrUnauthorized
-		}
-		binding, err := deliveryBinding(ctx, tx, origin.Binding)
-		if err != nil {
-			return err
-		}
-		prior, err := tx.ReadChannelDelivery(ctx, domain.ChannelDeliveryID(id, sequence))
-		if err == nil {
-			if prior.Binding.Owner != actor || prior.OriginMessageKey != origin.Request.Envelope.MessageKey() {
-				return domain.ErrConflict
-			}
-			result = prior
-			return nil
-		}
-		if !errors.Is(err, domain.ErrNotFound) {
-			return err
-		}
-		event, err := tx.ReadEventNotice(ctx, id, sequence)
-		if err != nil {
-			return err
-		}
-		if !domain.ChannelNoticeEvent(event.Kind) {
-			return domain.ErrUnsupported
-		}
-		notice := domain.ChannelNotice{Event: event, RunVersion: run.Version, RunStatus: run.Status, Goal: run.Request.Goal, WaitReason: run.WaitReason, CancelRequested: run.CancelRequested}
-		finalization, err := tx.ReadFinalization(ctx, id)
-		if err != nil && !errors.Is(err, domain.ErrNotFound) {
-			return err
-		}
-		if err == nil {
-			notice.FinalizationStatus = finalization.Status
-		}
-		if event.Kind == "decision.opened" {
-			d, err := tx.ReadDecision(ctx, event.EntityID)
-			if err != nil {
-				return err
-			}
-			if d.RunID != id {
-				return domain.ErrConflict
-			}
-			notice.DecisionID, notice.DecisionStatus = d.ID, d.Status
-		}
-		now := s.now().UTC().UnixMilli()
-		result = domain.ChannelDelivery{ID: domain.ChannelDeliveryID(id, sequence), Version: 1, OriginMessageKey: origin.Request.Envelope.MessageKey(), Binding: binding, Notice: notice, Status: "pending", CreatedAt: now, UpdatedAt: now}
-		return tx.InsertChannelDelivery(ctx, result)
+		var err error
+		result, err = s.prepareChannelDelivery(ctx, tx, actor, id, sequence)
+		return err
 	})
 	if err != nil {
 		return domain.ChannelDelivery{}, err
 	}
 	return result, nil
+}
+
+func (s *Service) prepareChannelDelivery(ctx context.Context, tx ports.StateTx, actor string, id domain.RunID, sequence int64) (domain.ChannelDelivery, error) {
+	var result domain.ChannelDelivery
+	run, err := tx.ReadRun(ctx, id)
+	if err != nil {
+		return result, err
+	}
+	if run.Request.Actor != actor {
+		return result, domain.ErrUnauthorized
+	}
+	origin, err := tx.ReadChannelOrigin(ctx, id)
+	if err != nil {
+		return result, err
+	}
+	if origin.Binding.Owner != actor || origin.Binding.Command.ProjectID != run.Request.ProjectID {
+		return result, domain.ErrUnauthorized
+	}
+	binding, err := deliveryBinding(ctx, tx, origin.Binding)
+	if err != nil {
+		return result, err
+	}
+	prior, err := tx.ReadChannelDelivery(ctx, domain.ChannelDeliveryID(id, sequence))
+	if err == nil {
+		if prior.Binding.Owner != actor || prior.OriginMessageKey != origin.Request.Envelope.MessageKey() {
+			return result, domain.ErrConflict
+		}
+		result = prior
+		return result, nil
+	}
+	if !errors.Is(err, domain.ErrNotFound) {
+		return result, err
+	}
+	event, err := tx.ReadEventNotice(ctx, id, sequence)
+	if err != nil {
+		return result, err
+	}
+	if !domain.ChannelNoticeEvent(event.Kind) {
+		return result, domain.ErrUnsupported
+	}
+	notice, err := makeChannelNotice(ctx, tx, run, event)
+	if err != nil {
+		return result, err
+	}
+	now := s.now().UTC().UnixMilli()
+	result = domain.ChannelDelivery{ID: domain.ChannelDeliveryID(id, sequence), Version: 1, OriginMessageKey: origin.Request.Envelope.MessageKey(), Binding: binding, Notice: notice, Status: "pending", CreatedAt: now, UpdatedAt: now}
+	return result, tx.InsertChannelDelivery(ctx, result)
+}
+
+func makeChannelNotice(ctx context.Context, tx ports.StateTx, run domain.Run, event domain.EventNotice) (domain.ChannelNotice, error) {
+	notice := domain.ChannelNotice{Event: event, RunVersion: run.Version, RunStatus: run.Status, Goal: run.Request.Goal, WaitReason: run.WaitReason, CancelRequested: run.CancelRequested}
+	finalization, err := tx.ReadFinalization(ctx, run.ID)
+	if err != nil && !errors.Is(err, domain.ErrNotFound) {
+		return domain.ChannelNotice{}, err
+	}
+	if err == nil {
+		notice.FinalizationStatus = finalization.Status
+	}
+	if event.Kind == "decision.opened" {
+		d, err := tx.ReadDecision(ctx, event.EntityID)
+		if err != nil {
+			return domain.ChannelNotice{}, err
+		}
+		if d.RunID != run.ID {
+			return domain.ChannelNotice{}, domain.ErrConflict
+		}
+		notice.DecisionID, notice.DecisionStatus = d.ID, d.Status
+	}
+	return notice, nil
 }
 
 func deliveryBinding(ctx context.Context, tx ports.StateTx, original domain.ChannelBindingRecord) (domain.ChannelBindingRecord, error) {

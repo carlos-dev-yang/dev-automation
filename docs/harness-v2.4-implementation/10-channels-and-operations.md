@@ -266,3 +266,14 @@ Telegram의 명시 401/403은 authentication_failed, 409는 poll_conflict, 400�
 daemon 종료 시 수신 context를 취소한다. 기존 Run 관리·HTTP drain을 먼저 진행한 뒤 같은 제한 시간 내 receiver join을 기다려, 선택적 수신이 작업 정리 예산을 먼저 독점하지 않게 한다. 정상 join 전에는 provider·SQLite·singleton을 닫지 않는다. receiver가 취소를 무시하면 종료 실패와 기존 quarantine 경로를 유지하고 새 daemon의 동시 소유를 막는다. 실제 receiver 종료를 확인한 뒤에만 close를 다시 진행할 수 있다. 메모리 poll guard는 이 singleton/영속 권한을 대체하지 않는다.
 
 실제 daemon/SQLite/HTTP fixture에서 수신 기본 비활성, 영속 rejection 후 다음 poll의 정확한 offset, 취소와 provider 정리, 영구 실패 시 수신만 중단/HTTP 지속, 중단 로그와 secret 비노출을 검증했다. 취소를 무시하는 receiver 반례에서는 유한 drain 실패·DB/provider/OS lock 유지·join 후 해제를 확인했다. 기존 SSE drain도 영향 검사했다. 이 조립 검증의 Receiver는 포트 fixture이고 Telegram 네트워크 변환은 앞 절의 실제 임시 HTTP 근거다. live Telegram·유료 모델과 자동 결과 알림·거절 응답은 아직 인수하지 않았다.
+
+
+## 22. 이벤트의 상태 알림 집계
+
+MaterializeChannelNotifications는 등록된 operator/account의 이벤트 metadata를 한 번에 100개까지 읽는다. 전역 sequence를 따라가되 해당 owner의 실제 channel origin·account·현재 활성 binding·같은 project가 확인된 Run만 발신 대상으로 삼는다. origin이 없는 CLI Run이나 해제된 연결에는 경로를 추측하지 않는다. 해당하지 않는 이벤트도 cursor는 지나가며, 연결 재활성화가 해제 기간의 알림을 소급 발송하지 않는다. 이 내부 scan API는 worker/public API에 노출하지 않는다.
+
+페이지 안에서는 Run별 마지막 알림 대상 이벤트를 현재 상태 포인터로 집계한다. 원문·이벤트 payload·로그를 가져오지 않는다. 알림의 의미 비교는 Run ID/status/goal/wait reason/cancel/finalization 및 포함된 Decision ID/status를 사용하고, sequence·시각·내부 Run version의 변화만으로 새 알림을 만들지 않는다. 같은 상태의 unknown 발신을 새로운 이벤트로 재시도하지 않는다. 이 단계는 상태 포인터 집계이며, 질문 본문/선택지와 별도 응답 UI를 제공하는 단계는 아니다. 후속 질문 전달은 마지막 일반 상태 이벤트가 미답변 질문을 가리지 않도록 현재 Decision을 별도로 확인해야 한다.
+
+046의 account별 cursor와 Run별 head는 기존 channel_deliveries를 참조한다. cursor 전진·새 pending·head 변경·이전 pending 취소는 한 tx다. 이전 head가 아직 pending일 때만 최신 상태로 대체하며 sending/unknown/완료된 관측은 변경하지 않는다. 수동 준비한 같은 Run/event delivery가 이미 있으면 기존 불변 snapshot/상태를 존중하고 전송권을 되살리지 않는다. 저장 실패는 전체 rollback하며 재시작/동시 집계로 두 번째 발신 레코드를 만들지 않는다. cursor의 첫 owner는 신뢰된 daemon 조립의 operator 설정에 의존하며 임의 외부 account 소유 증명 API가 아니다.
+
+이 집계는 새 Run/Attempt/실행 큐를 만들거나 네트워크를 호출하지 않는다. Prepared ID는 기존 pending의 포인터이며 실제 전송은 §14의 claim/driver를 거쳐야 한다. 중간 종료 시 pending을 다시 찾는 제한된 조회와 daemon 알림 loop는 다음 단위로 연결한다. 단순히 집계 결과를 메모리에서만 보내고 버리는 방식은 사용하지 않는다.

@@ -240,3 +240,8 @@ channel_cursors(account_id PK, owner, version, next_offset, last_update_at)와 c
 ### 045: 거절 원문의 공통 접수 차단
 
 channel_receptions에 source_message_key를 추가하고 rejected 행의 partial index를 둔다. 이 필드는 실제 접수를 뜻하는 message_key FK와 분리해, 아직 Run이 없는 거절의 Envelope identity도 보존한다. 기존 044 accepted는 기존 message_key로 채우고 이전 transport 거절은 Envelope가 없으므로 빈 값이다. 새 행 읽기/쓰기에서 원문의 계산된 MessageKey와 column을 대조한다. 공통 채널 goal/control의 새 접수는 같은 메시지의 영속 거절이 있으면 conflict이며, 기존 성공 receipt 조회는 유지한다. 거절 reason은 JSON의 선택 필드로 추가하고 기존 transport receipt도 계속 읽는다.
+
+
+### 046: 상태 알림 projection의 진행점
+
+channel_notification_cursors(account_id PK, owner, version, last_sequence)는 내부 metadata page의 진행점이며 수신 getUpdates offset과 분리한다. channel_notification_heads(run_id PK/FK, delivery_id FK, version)는 Run별 최근 집계 결과를 가리킨다. CAS 시 delivery가 같은 Run인지 확인한다. 별도 내용 복제나 의미 hash column 없이 head의 불변 notice에서 비교 hash를 계산한다. 새 발신/이전 pending 취소/head/cursor는 동일 tx에서 저장하며 head는 과거 channel_delivery_history를 삭제하지 않는다. metadata query는 payload 없이 global sequence 기준 최대 100개다.
