@@ -1588,3 +1588,12 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - 설계 대조: 작은 상태 변화마다 메시지/토큰을 소비하지 않는다. 오류와 전송 불명은 숨기거나 재발급하지 않는다. 질문 본문과 미답변 Decision을 유지하는 UI는 후속 단위이며 현재 상태 포인터만으로 질문 기능 완료를 주장하지 않는다.
 - 독립 리뷰 ee492e3..384b0b6: 새 핵심 결함 없음. receiver join 전 singleton/DB 유지와 기본 비활성 계약을 확인했다.
 - 다음: 영속 pending 조회→기존 DeliveryDriver→유한 알림 반복/선택적 daemon 설정. 이후 질문/거절 안내·자연어 typed proposal 및 남은 원격/P4 capability.
+
+
+### P5-P 영속 pending 수거와 발신 반복
+
+- 선작성 Red: NewNotificationDriver 부재. 추가 Red: 운영 backoff/발신 identity 전달 타입 부재. Green: 실제 SQLite/race 4.302s에서 DB 재오픈 뒤 pending 발견→기존 claim 선저장→한 번 send, 다음 Tick 비재전송, 비활성 binding의 pending 취소/외부 호출 없음.
+- unknown/receipt 저장 실패/429 모두 첫 발신 뒤 loop 중단. 명시 재시작도 issued/unknown/failed claim을 재발급하지 않는다. safe code·delivery ID·retry_after_seconds를 보존한다. 정상 간격 1초, Tick당 최대 한 send/100 metadata/10 pending 수거로 제한한다.
+- 설계 대조: 메모리 Prepared 큐 대신 기존 DB head/발신 원장이 재시작 복구의 원본이다. disabled pending은 수거 시 취소하되 Begin에서도 현재 binding을 다시 검증한다. 원장 밖 성공 stub/새 Run worker/전체 골든셋 호출은 없다.
+- 독립 리뷰 384b0b6..0cff917: 새 핵심 결함 없음. 후속 질문 UI/자동 발신 조립 경계를 확인했다.
+- 다음: 기본 비활성 notify_enabled 설정·daemon 수명/join·안전한 중단 로그. 질문/거절 안내와 자연어 분류는 계속 미완료다.

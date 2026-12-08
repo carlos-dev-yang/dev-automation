@@ -21,3 +21,8 @@ type ChannelSender interface {
 type ChannelDeliveryDispatcher interface {
 	Dispatch(context.Context, string, string, int64) (domain.ChannelDelivery, error)
 }
+
+type ChannelNotificationAuthority interface {
+	MaterializeChannelNotifications(context.Context, string, string) (domain.ChannelNotificationResult, error)
+	CollectChannelNotifications(context.Context, string, string) ([]domain.ChannelDelivery, error)
+}

@@ -5,6 +5,25 @@ import (
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/domain"
 )
 
+// Only current automatically materialized heads are candidates. Manually
+// prepared deliveries remain under their explicit dispatch authority.
+func (t *transaction) PendingChannelNotificationIDs(ctx context.Context, actor, account string) ([]string, error) {
+	rows, err := t.tx.QueryContext(ctx, `SELECT d.id FROM channel_notification_heads h JOIN channel_deliveries d ON d.id=h.delivery_id WHERE d.status='pending' AND json_extract(d.record_json,'$.binding.owner')=? AND json_extract(d.record_json,'$.binding.command.identity.account_id')=? ORDER BY d.event_sequence LIMIT 10`, actor, account)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	ids := []string{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		ids = append(ids, id)
+	}
+	return ids, rows.Err()
+}
+
 func (t *transaction) EventMetadataPage(ctx context.Context, after int64) ([]domain.EventNotice, error) {
 	rows, err := t.tx.QueryContext(ctx, `SELECT sequence,run_id,kind,entity_id,created_at FROM events WHERE sequence>? ORDER BY sequence LIMIT 100`, after)
 	if err != nil {

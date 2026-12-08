@@ -277,3 +277,14 @@ MaterializeChannelNotifications는 등록된 operator/account의 이벤트 metad
 046의 account별 cursor와 Run별 head는 기존 channel_deliveries를 참조한다. cursor 전진·새 pending·head 변경·이전 pending 취소는 한 tx다. 이전 head가 아직 pending일 때만 최신 상태로 대체하며 sending/unknown/완료된 관측은 변경하지 않는다. 수동 준비한 같은 Run/event delivery가 이미 있으면 기존 불변 snapshot/상태를 존중하고 전송권을 되살리지 않는다. 저장 실패는 전체 rollback하며 재시작/동시 집계로 두 번째 발신 레코드를 만들지 않는다. cursor의 첫 owner는 신뢰된 daemon 조립의 operator 설정에 의존하며 임의 외부 account 소유 증명 API가 아니다.
 
 이 집계는 새 Run/Attempt/실행 큐를 만들거나 네트워크를 호출하지 않는다. Prepared ID는 기존 pending의 포인터이며 실제 전송은 §14의 claim/driver를 거쳐야 한다. 중간 종료 시 pending을 다시 찾는 제한된 조회와 daemon 알림 loop는 다음 단위로 연결한다. 단순히 집계 결과를 메모리에서만 보내고 버리는 방식은 사용하지 않는다.
+
+
+## 23. 영속 pending 수거와 유한 발신 반복
+
+CollectChannelNotifications는 같은 account cursor owner를 확인하고, current notification head가 가리키는 pending을 event sequence 순서로 최대 10개 수거한다. DB query의 owner/account 필터 뒤에도 읽은 record와 현재 Run/origin/binding을 검증한다. 이미 해제된 경로의 pending은 같은 tx에서 cancelled로 바꾼다. 임의 수동 delivery 전체를 자동 발송 대상으로 삼지 않으며 §22가 채택한 current head만 조회한다. 실제 Begin에서도 최신 binding/version을 다시 확인하므로 수거 결과가 전송권은 아니다.
+
+NotificationDriver.Tick은 metadata 100개 집계 뒤 DB의 pending을 다시 조회해 최대 한 건만 기존 DeliveryDriver로 dispatch한다. Prepared 배열을 메모리 작업 큐로 사용하지 않으므로 집계 직후 종료돼도 다음 Tick이 같은 pending을 찾는다. sent/failed/unknown/sending은 pending 조회에 들어오지 않는다. 같은 driver의 동시 Tick은 conflict이며 Run 실행 권한은 기존 커널에만 있다.
+
+Run loop는 정상 Tick 사이 최소 1초를 기다린다. provider failed/unknown, 결과 저장 실패, DB/소유권/충돌 오류를 자동 retry하지 않고 첫 실패에서 이 발신 loop를 중단한다. 원문 오류를 로그로 내보내지 않고 NotificationFailure의 delivery ID·안전한 code/outcome·retry_after_seconds를 운영 조립에 전달한다. 429도 기록 후 중단하며 다음 메시지로 즉시 진행하지 않는다. 실패한 발신은 운영자가 반복기를 다시 시작해도 재발급하지 않는다. 다른 pending의 재개 전에는 provider가 요구한 대기 시간을 운영자가 지켜야 하며 자동 영속 재개 scheduler는 아직 없다. Run/수신/HTTP 중단은 별개다.
+
+실제 SQLite 재오픈 후 기존 pending의 단일 send, 연결 해제 후 provider 호출 없이 취소, unknown·결과 기록 실패·429의 한 번 발신 후 중단과 명시 재시작의 비재발급을 검증했다. daemon 자동 알림 활성화/join과 사용자 질문 UI는 후속 조립이다.
