@@ -139,3 +139,5 @@ bash scripts/verify-go.sh full
 
 
 프로젝트 원격 인수 요구는 `admin set-integration-policy`로 버전 관리합니다. `integration_policy`에 command/project/remote ID, `expected_revision`(최초 0), reason과 definition을 전달합니다. definition은 `requested_baseline_mode`, `approval_policy: owner_exact_candidate`, `merge_strategy`, `required_checks: [{name, app_id}]`, 선택적 `acceptance_check`입니다. enforced 요청에는 정확한 App 출처의 acceptance 검사가 필요합니다. `admin read-integration-policy`의 `integration_policy_query`로 최신( revision 0 ) 또는 과거 선언을 읽습니다. 정책 선언만으로 서버 보호·게시·병합 권한이 생기지 않습니다. 상세 필드와 경계는 [I07 §2.3](../docs/harness-v2.4-implementation/07-git-integration.md)을 참고하세요.
+
+검증된 후보의 승인된 검사 게시에는 `run publish_acceptance`의 `acceptance: {command_id, expected_run_version, remote_id, candidate_oid, base_oid, policy_revision, policy_hash, reason}`을 사용합니다. 실제 final 증거·현재 PR·base 포함 관계·정책을 대조한 daemon만 고정 acceptance 결과를 게시합니다. `acceptance_status`는 기록 조회, `cancel_acceptance`는 현재 version으로 발송 전 취소, `observe_acceptance`는 기존 reobserve 형식의 단발 읽기 복구입니다. 응답 유실은 자동 재발송하지 않습니다. 게시 성공은 현재 서버 보호/전체 required-check 충족/PR-ready/merge 완료가 아닙니다. [I07 §5.1](../docs/harness-v2.4-implementation/07-git-integration.md)에 범위와 제한을 명시했습니다.

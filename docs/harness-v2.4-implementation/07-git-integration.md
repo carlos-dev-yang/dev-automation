@@ -160,11 +160,21 @@ Integration의 실제 resulting_oid/merge 관계를 확인한 뒤 terminal 전�
 4. 필요한 actor 승인과 보호 경로 확인이 해당 행동·대상에 유효하다.
 5. 결과 출처가 프로젝트가 신뢰한 검사 제공자다. worker의 PR 설명·임의 상태 업데이트가 아니다.
 
-초기 구현 후보는 trusted reporter가 읽기 전용으로 Run/증거를 조회해 지정된 required check를 게시하는 방식이다. 또는 신뢰 환경의 CI가 같은 계약을 확인할 수 있다. 둘 중 하나를 선택하고 실제 연결을 검증하기 전에는 enforced 모드를 열지 않는다. 로컬 runtime이 원격 CI에 자동 접근 가능하다고 가정하지 않는다. 필요한 증거 전달 범위·민감정보·인증을 명시한다.
+첫 구현은 daemon의 trusted reporter가 Run/증거를 조회해 지정된 acceptance check를 게시하는 방식이다. 아래 승인 원장과 provider를 연결했지만 전체 required-check coverage·서버 보호 qualification·운영 GitHub 인수는 아직 완료하지 않았다. 이 게시만으로 enforced 모드를 열지 않는다. 로컬 runtime이 원격 CI에 자동 접근 가능하다고 가정하지 않는다. 필요한 증거 전달 범위·민감정보·인증을 명시한다.
 
 검사 제공자의 자격 증명을 worker 요청에 전달하지 않는다. 후보의 workflow 파일이 인수 조건 자체를 변경하면 고정된 정책/검사 원본과 비교하고 control-change 절차를 따른다. 같은 사용자 호스트 변조까지 방어하는 원격 서명 체계를 첫 버전에 추가하지는 않는다. 해당 신뢰 한계는 baseline 운영 전제다.
 
 서버는 PR 경유·필수 검사·출처·우회 정책을 집행하고 커널은 후보/계약 대응을 집행한다. 하나가 다른 하나를 대신하지 않는다. 실제 제공자 설정은 [V2.4 §10](../HARNESS_V2_4_DESIGN.md)의 인수 조건과 구현 시 확인한 제공자 공식 API 문서/선택 버전으로 구현한다.
+
+### 5.1 승인된 후보 acceptance 게시
+
+공통 owner/operator control `run publish_acceptance`는 `acceptance: {command_id, expected_run_version, remote_id, candidate_oid, base_oid, policy_revision, policy_hash, reason}`을 받는다. 완료된 validated/synced Run의 실제 final 후보·검사/A-B·증거, immutable PRLink, 현재 IntegrationPolicy snapshot을 같은 기존 effect에 고정한다. worker가 conclusion·App·검사 이름·외부 표식·게시 문구를 선택하지 않는다. daemon이 정책의 acceptance_check 출처와 고유 external ID를 사용하며, 외부에는 Run/후보/base/계약 hash/정책 revision·hash만 요약한다. 증거 본문·credential을 worker나 원격 check 출력에 복사하지 않는다.
+
+발송 전에 실제 final 증거를 다시 읽고 현재 PR identity/head/base/ref·통합 가능성을 대조한다. Draft PR에도 후보 검사는 게시할 수 있다. 현재 base가 검증한 head의 조상인 경우만 지원하며 실제 Git tree/관계 관측을 함께 저장한다. 객체 누락·base 전진·검증 증거 소실은 failed로 멈추며 새 모델 작업·자동 통합으로 우회하지 않는다. 읽은 유효한 PR/관계 사실은 실패 시에도 보존한다. claim tx에서 현재 Run version·정책 revision/hash·프로젝트·PRLink를 다시 확인해 승인 이후 정책 변경은 POST 전에 차단한다.
+
+`pending → executing` 기록 이후 POST는 한 번이다. 저장 실패는 외부 호출을 허용하지 않는다. 응답/결과 저장 유실은 unknown/executing이며 알려진 check ID 또는 고유 external ID의 bounded 조회로만 복구한다. 같은 driver 생애 또는 `run observe_acceptance`의 명시적 reobserve 명령당 조회 한 번을 먼저 영속 소비하므로 결과 저장 실패·polling이 호출을 반복하지 않는다. `run acceptance_status`는 기록 조회, `run cancel_acceptance`는 현재 version으로 pending만 취소한다. 원래 Run/goal/Attempt/모델 비용을 변경하지 않고 별도 queue 없이 기존 dispatcher가 후처리 완료 Run도 발견한다.
+
+**succeeded는 해당 고정 후보 게시가 확인됐다는 역사적 사실이다.** exact repository/head/App/name/external ID와 check·suite 성공을 대조한다. 이것은 현재 required-check 전체 충족·보호 설정 qualification·PR-ready·merge 또는 로컬 branch 폐기 권한이 아니다. 관측과 외부 POST는 원자적이지 않으므로 후속 인수는 현재 PR/base/정책을 다시 확인해야 한다. 새 정책/새 base에도 과거 게시를 현재 PASS로 재사용하지 않는다. 첫 구현의 Run당 쓰기 기회는 한 번이며 failed/unknown을 새 command로 덮어 발송하지 않는다. 유한 쓰기 재승인은 후속이다.
 
 ## 6. 기준 브랜치 전진과 SHA 변경
 
@@ -315,7 +325,7 @@ local bare remote는 Git 동기화 검증일 뿐 서버 보호 증거가 아니�
 
 등록 repository identity·입력·자격 존재를 확인한 뒤 `status=completed`의 POST 한 번만 보낸다. 결과 check ID와 suite repository/App/head를 재대조하고 이름·external ID·결론이 고정 요청과 맞아야 한다. 실제 source/head가 달라졌다면 관측과 오류를 함께 보존한다. 응답에 ID만 확인되고 suite 조회가 실패하면 ID는 복구용 hint이며 검증된 관측이 아니다.
 
-발송 전 거절만 `RemoteCheckNotSent`이고 POST 뒤 오류/응답 유실에는 붙이지 않는다. 자동 재발송/새 check 생성 복구는 없다. 전체 20초 및 기존 HTTP/크기/redirect 제한을 따른다. 공개 승인 effect·불명 identity 탐색·trusted reporter의 실제 acceptance 연결은 후속이며 게시 성공 자체로 보호 브랜치·merged goal을 수락하지 않는다. source·검사 성공 및 인수 정책을 함께 확인하기 전에는 enforced를 열지 않는다. 근거: [GitHub App 검사 생성 API](https://docs.github.com/en/rest/checks/runs#create-a-check-run).
+발송 전 거절만 `RemoteCheckNotSent`이고 POST 뒤 오류/응답 유실에는 붙이지 않는다. 자동 재발송/새 check 생성 복구는 없다. 전체 20초 및 기존 HTTP/크기/redirect 제한을 따른다. 공개 승인 effect·불명 identity 탐색·trusted reporter는 §5.1로 연결한다. 게시 성공 자체로 보호 브랜치·merged goal을 수락하지 않는다. source·검사 성공 및 전체 인수 정책을 함께 확인하기 전에는 enforced를 열지 않는다. 근거: [GitHub App 검사 생성 API](https://docs.github.com/en/rest/checks/runs#create-a-check-run).
 
 
 ### 불명 검사 게시의 탐색 복구

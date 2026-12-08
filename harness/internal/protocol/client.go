@@ -47,7 +47,7 @@ func (c *Client) Invoke(ctx context.Context, command string, request api.Request
 	return response, err
 }
 func (c *Client) Control(ctx context.Context, action string, request api.ControlRequest) (api.Response, error) {
-	if !slices.Contains([]string{"status", "cancel", "answer", "sync", "sync_status", "cancel_sync", "observe_sync", "observe_integration", "observe_pr", "pr_history", "create_pr", "pr_creation_status", "cancel_pr_creation", "observe_pr_creation", "grant_budget", "resume_budget", "resume_skill_review", "retry_cleanup", "retry_recovery", "integrate_local", "integration_status", "cancel_integration", "blueprint_review", "approve_blueprint"}, action) {
+	if !validControlAction(action) {
 		return api.Response{}, domain.ErrUnsupported
 	}
 	return c.call(ctx, "/v1/run/"+action, request)

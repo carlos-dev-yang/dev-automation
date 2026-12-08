@@ -1323,3 +1323,10 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - CandidateIntegration DTO/inspector 부재 컴파일 Red 후 exact head/base commit·등록 repository/common-dir·실제 tree와 ancestry를 읽는 port/Go Git adapter를 구현했다. 본문은 원격 PR/최종 Verdict를 추정하지 않으며 아직 reporter에 조립하지 않았다. base 미포함/미수집 object는 거부하고 새 worktree/fetch/ref 쓰기나 모델 호출을 하지 않는다.
 - 실제 Git replace가 동일 OID의 ancestry/tree 해석을 바꾸는 Red를 추가 재현했다. 이 inspector의 object 조회/관계/tree 읽기에 --no-replace-objects를 적용하고 legacy info/grafts 존재는 거부했다. 공통 Git transport를 일괄 변경하지 않았다. 같은 호스트 metadata 변조의 OS 격리까지 보장하지 않는다.
 - 최초 테스트의 worktree 목록 예상 경로는 macOS canonical 경로 차이를 무시했으므로, 실제 검사 전후 목록 동일성을 비교하도록 교정했다. 실제 temp Git의 candidate와 이후 HEAD·dirty 파일·replace/graft·base 전진·객체 누락·repository 변경 시나리오 race 3.4초, lint 0 issues 통과. 다음은 policy revision/hash·final 후보/evidence·현재 PR과 이 관계 증거를 승인된 acceptance 게시 원장에 묶는 작업이다.
+
+### P2-ACCEPTANCE-A: 승인된 후보 검사 게시와 유한 복구
+
+- `193cae1` fixed Git inspector hook exit 0(git 18.4초/domain 0.1초). Acceptance 타입/서비스/driver와 공개 DTO 부재 Red 후 기존 effects·dispatcher에 한 Run당 승인된 게시 행동을 연결했다. owner/current version·final 실제 증거·PRLink·정책 revision/hash·현재 PR head/base와 실제 base 포함 관계를 고정한다. provider credential은 daemon 안에 유지하고 worker가 검사 결론/출처/본문을 지정하지 않는다.
+- 실제 SQL/Efs와 authenticated HTTP 시나리오에서 transport action 목록 누락으로 not_found Red를 추가 확인했다. client/server route 목록을 한 함수로 통합하고 공개 publish/status/cancel/observe를 연결했다. 후처리 완료 Run도 새 action을 발견하며 원래 goal/Run/Attempt/모델 예산은 바꾸지 않는다.
+- 승인 취소·정책 변경(사전/PR 조회 중)·head/base 변경·통합 관계 불일치·실제 증거 소실은 POST 0으로 종료한다. 실행권 저장 실패도 POST 0, 게시 결과 저장 실패는 POST 총 1 후 조회로만 복구한다. 관측 소비 저장→조회→결과 저장 유실에서는 같은 driver 생애의 반복 읽기를 차단하고 새 생애만 한 번 읽는다. 입력 불일치 시 실제 PR 관측 유실 Red를 재현하고 실패 기록에도 유효한 실제 관측을 보존하도록 교정했다.
+- focused acceptance race 6.9초, lint 0 issues 통과. I07/사용 안내에 고정 후보 acceptance 게시와 현재 전체 인수/보호 보장의 차이, Draft 허용, POST 이후 비원자 변경, Run당 첫 쓰기 한도와 후속 재승인을 명시했다. 실제 GitHub 쓰기·유료 모델·운영 DB 작업은 수행하지 않았다. 다음은 확정 commit 독립 리뷰와 정책/게시 연결 phase 전체 검증이다.

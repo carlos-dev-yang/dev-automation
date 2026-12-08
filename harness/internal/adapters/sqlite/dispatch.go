@@ -11,7 +11,7 @@ func (s *Store) DispatchRuns(ctx context.Context, after domain.RunID, limit int)
 	if limit < 1 || limit > 1000 {
 		return nil, domain.ErrInvalidRequest
 	}
-	rows, err := s.db.QueryContext(ctx, `SELECT r.id FROM runs r LEFT JOIN post_run_finalizations f ON f.run_id=r.id WHERE r.id>? AND (r.status NOT IN ('done','failed','cancelled') OR (f.run_id IS NOT NULL AND f.status<>'complete') OR EXISTS(SELECT 1 FROM effects e WHERE e.run_id=r.id AND e.kind IN ('local_integrate','git_sync','create_pr') AND e.state IN ('pending','executing','unknown'))) ORDER BY r.id LIMIT ?`, after, limit)
+	rows, err := s.db.QueryContext(ctx, `SELECT r.id FROM runs r LEFT JOIN post_run_finalizations f ON f.run_id=r.id WHERE r.id>? AND (r.status NOT IN ('done','failed','cancelled') OR (f.run_id IS NOT NULL AND f.status<>'complete') OR EXISTS(SELECT 1 FROM effects e WHERE e.run_id=r.id AND e.kind IN ('local_integrate','git_sync','create_pr','publish_acceptance') AND e.state IN ('pending','executing','unknown'))) ORDER BY r.id LIMIT ?`, after, limit)
 	if err != nil {
 		return nil, err
 	}

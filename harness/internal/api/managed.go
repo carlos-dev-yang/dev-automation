@@ -45,20 +45,21 @@ type RunStatus struct {
 	Cleanup         *CleanupView             `json:"cleanup,omitempty"`
 }
 type ControlRequest struct {
-	PRCreate         *domain.PRCreateCommand         `json:"pr_create,omitempty"`
-	PRObserve        *domain.PRObserveCommand        `json:"pr_observe,omitempty"`
-	PRHistory        *domain.PRHistoryQuery          `json:"pr_history,omitempty"`
-	Reobserve        *domain.ReobserveCommand        `json:"reobserve,omitempty"`
-	Sync             *domain.SyncCommand             `json:"sync,omitempty"`
-	Development      *domain.DevelopmentCommand      `json:"development,omitempty"`
-	LocalIntegration *domain.LocalIntegrationCommand `json:"local_integration,omitempty"`
-	CleanupRetry     *domain.CleanupRetryCommand     `json:"cleanup_retry,omitempty"`
-	BudgetGrant      *domain.BudgetGrantCommand      `json:"budget_grant,omitempty"`
-	SchemaVersion    string                          `json:"schema_version"`
-	RunID            domain.RunID                    `json:"run_id"`
-	DecisionID       string                          `json:"decision_id,omitempty"`
-	Version          int64                           `json:"version,omitempty"`
-	Answer           string                          `json:"answer,omitempty"`
+	Acceptance       *domain.AcceptancePublishCommand `json:"acceptance,omitempty"`
+	PRCreate         *domain.PRCreateCommand          `json:"pr_create,omitempty"`
+	PRObserve        *domain.PRObserveCommand         `json:"pr_observe,omitempty"`
+	PRHistory        *domain.PRHistoryQuery           `json:"pr_history,omitempty"`
+	Reobserve        *domain.ReobserveCommand         `json:"reobserve,omitempty"`
+	Sync             *domain.SyncCommand              `json:"sync,omitempty"`
+	Development      *domain.DevelopmentCommand       `json:"development,omitempty"`
+	LocalIntegration *domain.LocalIntegrationCommand  `json:"local_integration,omitempty"`
+	CleanupRetry     *domain.CleanupRetryCommand      `json:"cleanup_retry,omitempty"`
+	BudgetGrant      *domain.BudgetGrantCommand       `json:"budget_grant,omitempty"`
+	SchemaVersion    string                           `json:"schema_version"`
+	RunID            domain.RunID                     `json:"run_id"`
+	DecisionID       string                           `json:"decision_id,omitempty"`
+	Version          int64                            `json:"version,omitempty"`
+	Answer           string                           `json:"answer,omitempty"`
 }
 
 func NewManaged(service *kernel.Service, wake func(), options ...ManagedOption) *Service {
@@ -148,22 +149,15 @@ func (s *Service) status(ctx context.Context, id domain.RunID, actor string) (Ru
 	return result, nil
 }
 func (s *Service) Control(ctx context.Context, action string, req ControlRequest, p Principal) (any, error) {
-	if p.Actor == "" || p.AttemptToken != "" {
-		return nil, domain.ErrUnauthorized
-	}
-	if err := validateControlEnvelope(req); err != nil {
-		return nil, err
-	}
-	if s.kernel == nil {
-		return nil, ErrKernelUnavailable
-	}
-	if err := validateControlPayload(action, req); err != nil {
+	if err := s.validateControl(action, req, p); err != nil {
 		return nil, err
 	}
 	switch action {
+	case "publish_acceptance", "acceptance_status", "cancel_acceptance":
+		return s.acceptanceControl(ctx, action, req, p)
 	case "create_pr", "pr_creation_status", "cancel_pr_creation", "observe_pr", "pr_history":
 		return s.prControl(ctx, action, req, p)
-	case "observe_sync", "observe_integration", "observe_pr_creation":
+	case "observe_acceptance", "observe_sync", "observe_integration", "observe_pr_creation":
 		return s.reobserveControl(ctx, action, req, p)
 	case "sync", "sync_status", "cancel_sync":
 		return s.syncControl(ctx, action, req, p)
@@ -259,13 +253,16 @@ func (s *Service) retryCleanup(ctx context.Context, req ControlRequest, p Princi
 }
 
 func validateControlPayload(action string, req ControlRequest) error {
+	if action != "publish_acceptance" && req.Acceptance != nil {
+		return domain.ErrInvalidRequest
+	}
 	if action != "create_pr" && req.PRCreate != nil {
 		return domain.ErrInvalidRequest
 	}
 	if action != "observe_pr" && req.PRObserve != nil || action != "pr_history" && req.PRHistory != nil {
 		return domain.ErrInvalidRequest
 	}
-	if action != "observe_sync" && action != "observe_integration" && action != "observe_pr_creation" && req.Reobserve != nil {
+	if action != "observe_sync" && action != "observe_integration" && action != "observe_pr_creation" && action != "observe_acceptance" && req.Reobserve != nil {
 		return domain.ErrInvalidRequest
 	}
 	if action != "sync" && req.Sync != nil {
@@ -340,6 +337,22 @@ func (s *Service) retryRecovery(ctx context.Context, req ControlRequest, p Princ
 func validateControlEnvelope(req ControlRequest) error {
 	if req.SchemaVersion != "v2" || req.RunID == "" {
 		return domain.ErrInvalidRequest
+	}
+	return nil
+}
+
+func (s *Service) validateControl(action string, req ControlRequest, p Principal) error {
+	if p.Actor == "" || p.AttemptToken != "" {
+		return domain.ErrUnauthorized
+	}
+	if err := validateControlEnvelope(req); err != nil {
+		return err
+	}
+	if s.kernel == nil {
+		return ErrKernelUnavailable
+	}
+	if err := validateControlPayload(action, req); err != nil {
+		return err
 	}
 	return nil
 }

@@ -13,6 +13,8 @@ func (s *Service) reobserveControl(ctx context.Context, action string, req Contr
 	var result domain.ReobservationGrant
 	var err error
 	switch action {
+	case "observe_acceptance":
+		result, err = s.kernel.RequestAcceptanceObservation(ctx, req.RunID, p.Actor, *req.Reobserve)
 	case "observe_sync":
 		result, err = s.kernel.RequestSyncObservation(ctx, req.RunID, p.Actor, *req.Reobserve)
 	case "observe_pr_creation":

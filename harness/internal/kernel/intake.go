@@ -11,19 +11,21 @@ import (
 )
 
 type Service struct {
-	prManagement      ports.PRManagement
-	prReader          ports.PRReader
-	syncInspector     ports.SyncRemoteInspector
-	recovery          ports.DevelopmentRecoveryPlanner
-	recoveryInspector ports.TargetInspector
-	development       ports.DevelopmentPlanner
-	inputs            ports.ExecutionInputProvider
-	projectInspector  ports.ProjectInspector
-	operators         map[string]bool
-	trustValidator    ports.TrustSnapshotValidator
-	store             ports.StateStore
-	evidence          ports.EvidenceStore
-	now               func() time.Time
+	acceptancePublisher  ports.AcceptancePublisher
+	integrationInspector ports.CandidateIntegrationInspector
+	prManagement         ports.PRManagement
+	prReader             ports.PRReader
+	syncInspector        ports.SyncRemoteInspector
+	recovery             ports.DevelopmentRecoveryPlanner
+	recoveryInspector    ports.TargetInspector
+	development          ports.DevelopmentPlanner
+	inputs               ports.ExecutionInputProvider
+	projectInspector     ports.ProjectInspector
+	operators            map[string]bool
+	trustValidator       ports.TrustSnapshotValidator
+	store                ports.StateStore
+	evidence             ports.EvidenceStore
+	now                  func() time.Time
 }
 
 type Option func(*Service)

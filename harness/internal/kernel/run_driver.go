@@ -9,6 +9,7 @@ import (
 
 // RunDrivers provides the existing lifecycle drivers used by the coordinator.
 type RunDrivers struct {
+	Acceptance *AcceptanceDriver
 	PRCreation *PRCreationDriver
 	// Development is enabled only by a host assembling native plan checks and recovery.
 	Development  bool
@@ -251,6 +252,17 @@ func (d *RunDriver) recoverChecks(ctx context.Context, id domain.RunID) (bool, e
 }
 
 func (d *RunDriver) advanceTerminal(ctx context.Context, id domain.RunID, recovering bool) (bool, error) {
+	if d.drivers.Acceptance != nil {
+		if recovering {
+			if err := d.drivers.Acceptance.Advance(ctx, id, true); err != nil {
+				return false, err
+			}
+		}
+		if err := d.drivers.Acceptance.Advance(ctx, id, false); err != nil {
+			return false, err
+		}
+	}
+
 	if d.drivers.PRCreation != nil {
 		if recovering {
 			if err := d.drivers.PRCreation.Advance(ctx, id, true); err != nil {
@@ -291,17 +303,32 @@ func (d *RunDriver) advanceTerminal(ctx context.Context, id domain.RunID, recove
 		}
 	}
 	result, err := d.drivers.Finalization.Advance(ctx, id)
-	complete := result.Status == "complete"
-	if complete && err == nil && d.drivers.Integration != nil {
-		complete, err = d.drivers.Integration.settled(ctx, id)
+	if result.Status != "complete" || err != nil {
+		return false, err
 	}
-	if complete && err == nil && d.drivers.PRCreation != nil {
-		complete, err = d.drivers.PRCreation.settled(ctx, id)
+	return d.terminalManagementSettled(ctx, id)
+}
+func (d *RunDriver) terminalManagementSettled(ctx context.Context, id domain.RunID) (bool, error) {
+	var checks []func(context.Context, domain.RunID) (bool, error)
+	if d.drivers.Acceptance != nil {
+		checks = append(checks, d.drivers.Acceptance.settled)
 	}
-	if complete && err == nil && d.drivers.Sync != nil {
-		return d.drivers.Sync.settled(ctx, id)
+	if d.drivers.Integration != nil {
+		checks = append(checks, d.drivers.Integration.settled)
 	}
-	return complete, err
+	if d.drivers.PRCreation != nil {
+		checks = append(checks, d.drivers.PRCreation.settled)
+	}
+	if d.drivers.Sync != nil {
+		checks = append(checks, d.drivers.Sync.settled)
+	}
+	for _, check := range checks {
+		settled, err := check(ctx, id)
+		if err != nil || !settled {
+			return false, err
+		}
+	}
+	return true, nil
 }
 
 func (d *RunDriver) advanceStopping(ctx context.Context, run domain.Run, recovering bool) error {
