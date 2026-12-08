@@ -133,19 +133,10 @@ func TestServerCheckCoverageRecordsActualRequirementsAndTargetWithoutRunPromotio
 	if _, err := svc.ObserveRequiredChecks(t.Context(), run.ID, "owner", c); !errors.Is(err, domain.ErrConflict) {
 		t.Fatal("same command reinterpreted as another observation scope", err)
 	}
-	legacy := r
-	legacy.Server = new(domain.ServerCheckCoverage)
-	*legacy.Server = *r.Server
-	legacy.Server.Version = "server-status-checks-v1"
-	legacy.Command.CommandID = "historical-v1"
-	legacy.Server.Protection.Command.CommandID = legacy.Command.CommandID
-	legacy.Entries = []domain.CheckCoverageEntry{r.Server.Entries[0]}
-	if err := state.Transact(t.Context(), func(tx ports.StateTx) error { _, err := tx.InsertCheckCoverage(t.Context(), legacy); return err }); err != nil {
-		t.Fatal(err)
-	}
-	historical, err := svc.ReadRequiredCheckObservation(t.Context(), run.ID, "owner", legacy.Command.CommandID)
-	if err != nil || historical.Server.Version != "server-status-checks-v1" || len(historical.Entries) != 1 || !historical.RequirementsSatisfied {
-		t.Fatal("historical scope reinterpreted", err)
+	unsupported := *r.Server
+	unsupported.Version = "server-status-checks-v1"
+	if unsupported.Valid(r) {
+		t.Fatal("removed development format accepted")
 	}
 	actual, err := state.ReadRun(t.Context(), run.ID)
 	if err != nil || !reflect.DeepEqual(actual, run) {

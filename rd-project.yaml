@@ -5,9 +5,9 @@ profile:
   service_type: cli
   stacks: [go]
 commands:
-  # test/build_check/e2e fail explicitly until the v2 implementation and smoke exist.
+  # Full commands are final-completion gates; checkpoint tests are explicitly selected.
   status: "git status -sb"
-  lint_fast: "bash scripts/verify-go.sh fast"
+  lint_fast: "bash scripts/verify-go.sh staged"
   static_check: "bash scripts/verify-go.sh static"
   test: "bash scripts/verify-go.sh test"
   build_check: "bash scripts/verify-go.sh build"

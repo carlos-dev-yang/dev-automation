@@ -18,8 +18,8 @@ require_cmd() {
 }
 
 case "${MODE}" in
-  staged|fast|static|test|build|smoke|fuzz|full|audit) ;;
-  *) echo "Usage: $0 {staged|fast [pkg...]|static|test|build|smoke|fuzz|full|audit}" >&2; exit 2 ;;
+  staged|checkpoint|fast|static|test|build|smoke|fuzz|full|audit) ;;
+  *) echo "Usage: $0 {staged|checkpoint <package> <test-regexp> [race]|fast <pkg...>|static|test|build|smoke|fuzz|full|audit}" >&2; exit 2 ;;
 esac
 
 verify_scaffold() {
@@ -105,26 +105,51 @@ run_smoke() {
 
 case "${MODE}" in
   staged)
-    verify_scaffold
-    check_gofmt
-    # Compile every package/test and check every import/lint boundary even when
-    # executing only changed package tests. Impact scenarios are run explicitly.
-    golangci-lint run --new-from-rev=HEAD ./...
-    go test -run='^$' ./...
-    scope="$(bash "${SCRIPT_DIR}/go-test-scope.sh" "${REPO_ROOT}" harness)"
+    # No test execution here: explicit checkpoint scenarios are run once by
+    # the implementer. Keep changed-package compilation/lint as mechanical gates.
+    while IFS= read -r name; do
+      case "$name" in
+        *.sh|.githooks/pre-*) [ ! -f "${REPO_ROOT}/$name" ] || bash -n "${REPO_ROOT}/$name" ;;
+        *.go) if [ -f "${REPO_ROOT}/$name" ] && [ -n "$(gofmt -l "${REPO_ROOT}/$name")" ]; then
+          echo "[verify-go] unformatted: $name" >&2; exit 1
+        fi ;;
+      esac
+    done < <(git -C "${REPO_ROOT}" diff --cached --name-only --no-renames --diff-filter=ACMTD)
+    scope="$(bash "${SCRIPT_DIR}/go-test-scope.sh" "${REPO_ROOT}" harness direct)"
     packages=()
     count=0
     while IFS= read -r package; do
       if [ -n "$package" ]; then packages[$count]="$package"; count=$((count+1)); fi
     done <<< "$scope"
     if [ "$count" -gt 0 ]; then
-      go test "${packages[@]}"
+      require_cmd golangci-lint
+      golangci-lint run --new-from-rev=HEAD "${packages[@]}"
+      go test -run='^$' "${packages[@]}"
+    fi
+    echo '[verify-go:staged] no scenarios rerun; full cross-package checks belong to final completion'
+    ;;
+  checkpoint)
+    if [ "$#" -lt 2 ] || [ "$#" -gt 3 ]; then
+      echo 'checkpoint requires one package and a named test expression, optionally race' >&2; exit 2
+    fi
+    package="$1"
+    pattern="$2"
+    case "$package" in ./...|*...*|-*|'') echo 'checkpoint requires an exact package' >&2; exit 2 ;; esac
+    case "$pattern" in *Test*) ;; *) echo 'checkpoint requires named Test scenarios' >&2; exit 2 ;; esac
+    if [ "$#" -eq 3 ] && [ "$3" != race ]; then echo 'unknown checkpoint option' >&2; exit 2; fi
+    selected="$(go test -list "$pattern" "$package")"
+    if ! printf '%s\n' "$selected" | grep -q '^Test'; then
+      echo 'checkpoint selected no tests' >&2; exit 2
+    fi
+    if [ "${3:-}" = race ]; then
+      go test -race -run "$pattern" "$package"
+    else
+      go test -run "$pattern" "$package"
     fi
     ;;
   fast)
-    verify_scaffold
-    check_gofmt
-    if [ "$#" -eq 0 ]; then set -- ./...; fi
+    if [ "$#" -eq 0 ]; then echo 'fast requires explicit packages; use checkpoint for large packages' >&2; exit 2; fi
+    require_cmd golangci-lint
     golangci-lint run --new-from-rev=HEAD "$@"
     go test "$@"
     ;;

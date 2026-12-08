@@ -4,6 +4,7 @@ set -euo pipefail
 # infer semantic impact: callers still run focused integration scenarios.
 REPO="$(cd "$1" && pwd -P)"
 MODULE="$2"
+MODE="${3:-impact}"
 MODULE_ROOT="$(cd "$REPO/$MODULE" && pwd -P)"
 STAGED_FILE="$(mktemp "${TMPDIR:-/tmp}/rd-staged-go.XXXXXX")"
 trap 'rm -f "$STAGED_FILE"' EXIT
@@ -15,7 +16,7 @@ while IFS= read -r -d '' name; do
     "$MODULE/go.mod"|"$MODULE/go.sum"|"$MODULE/.golangci"*|scripts/*.sh|.githooks/*|rd-project.yaml) WIDE=true ;;
   esac
 done < "$STAGED_FILE"
-if [ "$WIDE" = true ]; then printf './...\n'; exit 0; fi
+if [ "$WIDE" = true ] && [ "$MODE" != direct ]; then printf './...\n'; exit 0; fi
 cd "$MODULE_ROOT"
 PACKAGES="$(go list -f '{{.Dir}}' ./...)"
 SELECTED=()
@@ -37,6 +38,7 @@ while IFS= read -r -d '' name; do
       continue
     fi
     # A deleted package or unowned module file cannot safely narrow the suite.
+    if [ "$MODE" = direct ]; then continue; fi
     printf './...\n'; exit 0
   fi
   if [ "$best" = "$MODULE_ROOT" ]; then

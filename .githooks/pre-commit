@@ -14,7 +14,7 @@ if echo "${STAGED}" | grep -qE '^skills/|^scripts/validate-skills\.mjs$'; then
 fi
 
 if echo "${STAGED}" | grep -qE '^harness/|^scripts/.*\.sh$|^\.githooks/|^rd-project\.yaml$'; then
-  # Whole-repository compile/lint remains mandatory. Execute changed package
-  # scenarios here; full regression belongs to major phase boundaries.
+  # Compile/lint direct changed packages only; named checkpoint tests run once
+  # before commit. Full regression is reserved for implementation completion.
   bash scripts/verify-go.sh staged
 fi

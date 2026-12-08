@@ -109,3 +109,39 @@ if [ ! -f invoked ] || [ "$(cat invoked)" != staged ]; then
   echo 'hook missed Go file renamed out of harness' >&2; exit 1
 fi
 echo '[go-test-scope] real hook routes renamed-out Go files to staged verification'
+
+# A checkpoint must not execute other scenarios, even in the same package.
+mkdir -p "$FIXTURE/checkpoint/harness/a" "$FIXTURE/checkpoint/scripts"
+cp "$SCRIPTS/verify-go.sh" "$FIXTURE/checkpoint/scripts/"
+cp "$SCRIPTS/go-test-scope.sh" "$FIXTURE/checkpoint/scripts/"
+cp "$FIXTURE/harness/go.mod" "$FIXTURE/checkpoint/harness/"
+cat > "$FIXTURE/checkpoint/harness/a/checkpoint_test.go" <<'GO'
+package a
+import "testing"
+func TestCheckpoint(t *testing.T) {}
+func TestUnrelated(t *testing.T) { t.Fatal("unrelated test must not run") }
+GO
+bash "$FIXTURE/checkpoint/scripts/verify-go.sh" checkpoint ./a '^TestCheckpoint$'
+if bash "$FIXTURE/checkpoint/scripts/verify-go.sh" checkpoint ./a '^Missing$' >/dev/null 2>&1; then
+  echo 'checkpoint accepted an empty test selection' >&2; exit 1
+fi
+if bash "$FIXTURE/checkpoint/scripts/verify-go.sh" checkpoint ./... '.*' >/dev/null 2>&1; then
+  echo 'checkpoint accepted a full-suite selector' >&2; exit 1
+fi
+# Run the actual staged branch; lint is stubbed because this fixture tests
+# selection, not the lint configuration. The unrelated failing test must not run.
+cd "$FIXTURE/checkpoint"
+git init -q
+git config user.name Fixture
+git config user.email fixture@example.invalid
+git config core.hooksPath /dev/null
+git add .
+git -c commit.gpgsign=false commit -qm baseline
+printf '\n// checkpoint change\n' >> harness/a/checkpoint_test.go
+gofmt -w harness/a/checkpoint_test.go
+git add harness/a/checkpoint_test.go
+golangci-lint() { return 0; }
+export -f golangci-lint
+bash scripts/verify-go.sh staged
+unset -f golangci-lint
+echo '[go-test-scope] checkpoint executes only selected scenarios; staged does not repeat package tests'

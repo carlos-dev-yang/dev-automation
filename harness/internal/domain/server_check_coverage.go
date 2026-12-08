@@ -25,11 +25,9 @@ func (s ServerCheckCoverage) ExpectedChecks(r CheckCoverageReceipt) ([]TrustedCh
 	}
 	checks := []TrustedCheck{}
 	seen := map[TrustedCheck]bool{}
-	if s.Version == "server-status-checks-v2" {
-		for _, declared := range r.Policy.Command.Definition.RequiredChecks {
-			checks = append(checks, declared)
-			seen[declared] = true
-		}
+	for _, declared := range r.Policy.Command.Definition.RequiredChecks {
+		checks = append(checks, declared)
+		seen[declared] = true
 	}
 	for _, required := range inventory.Requirements {
 		check := TrustedCheck{Name: required.Name}
@@ -96,7 +94,7 @@ func sameCommitSignals(a, b CommitSignals) bool {
 }
 
 func (s ServerCheckCoverage) Valid(r CheckCoverageReceipt) bool {
-	if s.Version != "server-status-checks-v1" && s.Version != "server-status-checks-v2" || !s.Protection.Valid() || !reflect.DeepEqual(s.Protection.Policy, r.Policy) || s.Protection.Owner != r.Actor || s.Entries == nil {
+	if s.Version != "server-status-checks-v2" || !s.Protection.Valid() || !reflect.DeepEqual(s.Protection.Policy, r.Policy) || s.Protection.Owner != r.Actor || s.Entries == nil {
 		return false
 	}
 	if s.TargetBefore != nil && !s.targetMatches(r, s.TargetBefore) || s.TargetAfter != nil && !s.targetMatches(r, s.TargetAfter) {

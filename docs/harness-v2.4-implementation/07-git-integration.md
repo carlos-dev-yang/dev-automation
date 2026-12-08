@@ -463,6 +463,6 @@ target 관측을 검사 전후에 대조한다. head/base/test-merge/선택 대�
 
 `requirements_satisfied`는 선택 대상에서 정책+서버 status-check 목록을 확인한 결과에만 해당한다. 보호 구조 판정, other_rules의 required workflow/review/queue, 사람의 실제 merge 행동 승인, 현재 actor의 규칙 우회 여부는 후속 qualification이다. 이 API는 Run goal/status/version·worker 발급·원격 쓰기 권한을 바꾸지 않는다. 같은 tx에서 최종 로컬 Run/정책/link/project basis를 다시 확인하고 receipt+event를 저장하며, 실패하면 둘 다 rollback한다. 중첩 보호 사실은 수집 snapshot이고 receipt 최상위 basis_current가 저장 직전의 로컬 유효성을 나타낸다. 여러 provider GET을 원자적 서버 판정으로 표현하지 않는다.
 
-v1은 HEAD 정책 검사와 서버 요구를 별도로 평가했으므로 정책에만 있는 이름의 status 실패를 놓칠 수 있었다. v2는 그 반례와 불필요한 이중 HEAD 조건을 교정한다. 과거 v1 receipt는 당시 의미와 version으로 읽으며 현재 인수/권한의 근거로 사용하지 않는다. 새 command 관측만 v2를 만들고 기존 command replay를 소급 덮어쓰지 않는다.
+현재 구현은 server-status-checks-v2만 지원한다. 개발 중 폐기된 v1 형식의 판정·역사 조회·호환 테스트는 제거한다. 운영 이전은 이번 신규 구현 범위가 아니다.
 
 외부 수집은 전체 60초, 분리된 저장은 최대 5초다. 명시 action에만 HTTP client/header·서버 response deadline 70초를 적용하고 더 짧은 호출자 취소를 따른다. 기존 일반 요청의 10초 header/30초 client·서버 제한은 유지한다. 실제 11초 응답/짧은 서버 write deadline 시나리오에서 기존 연결이 10초에 끊기는 Red를 재현해 교정했다. payload/receipt는 기존 strict JSON 1 MiB 제한을 유지한다. 큰/느린 조합은 확인 불가나 저장 오류로 나타나며 절반의 receipt를 성공 반환하지 않는다.

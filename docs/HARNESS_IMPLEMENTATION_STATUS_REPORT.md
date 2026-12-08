@@ -2,6 +2,8 @@
 
 작성일: 2026-12-08 · 코드 기준: `237150c` · 브랜치: `feat/chat-orchestrator-sqlite-queue`
 
+> 2026-12-08 후속 교정: 아래는 `237150c` 시점의 보고서다. 최신 사용자 지침에 따라 서버 검사 v1 호환 경로/테스트는 제거하고, 전체 검증은 전체 구현 완료 후 한 번만 수행한다. 매 체크포인트는 지정 시나리오만 검증하고 리뷰 최대 2회·동일 교정 실패 3회 중단을 적용한다. 현재 작업 규칙은 `skills/impl-design-driven/SKILL.md`가 우선한다.
+
 이 문서는 현재 상태를 읽기 위한 중간 보고서다. 구현 지시는 계속 유효하며 전체 작업 완료 보고가 아니다. 기준은 [V2.4 설계](HARNESS_V2_4_DESIGN.md)와 [상세 구현 오버뷰](harness-v2.4-implementation/README.md)다. 개별 단계·반례·검증 이력은 [구현 진행 기록](HARNESS_IMPLEMENTATION_PROGRESS.md)에 있다.
 
 ## 1. 현재 위치

@@ -76,7 +76,7 @@ func (r CheckCoverageReceipt) Satisfied() bool {
 	if !r.BasisCurrent || r.FailureCode != "" {
 		return false
 	}
-	if r.Scope == "policy_and_server_status_checks" && r.Server != nil && r.Server.Version == "server-status-checks-v2" {
+	if r.Scope == "policy_and_server_status_checks" && r.Server != nil {
 		return len(r.Entries) == 0 && r.Server.Satisfied(r)
 	}
 	if len(r.Entries) != len(r.Policy.Command.Definition.RequiredChecks) {
@@ -87,7 +87,7 @@ func (r CheckCoverageReceipt) Satisfied() bool {
 			return false
 		}
 	}
-	return r.Scope == "policy_head_checks" && r.Server == nil || r.Scope == "policy_and_server_status_checks" && r.Server != nil && r.Server.Satisfied(r)
+	return r.Scope == "policy_head_checks" && r.Server == nil
 }
 
 func (r CheckCoverageReceipt) Valid() bool {
@@ -97,7 +97,7 @@ func (r CheckCoverageReceipt) Valid() bool {
 	if r.Scope != "policy_head_checks" && r.Scope != "policy_and_server_status_checks" || (r.Server == nil) != (r.Scope == "policy_head_checks") {
 		return false
 	}
-	if r.Server != nil && r.Server.Version == "server-status-checks-v2" && len(r.Entries) != 0 {
+	if r.Server != nil && len(r.Entries) != 0 {
 		return false
 	}
 	for _, e := range r.Entries {
