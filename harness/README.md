@@ -152,6 +152,8 @@ managed API는 원문을 보존하는 사용자 submit·Run 조회/제어, 현�
 
 새 보호 관측에는 `baseline_assessment`가 포함됩니다. `confirmed`는 우회 없는 PR 경유·ref 보호·신뢰한 strict 검사라는 최소 서버 구조를 당시 확인했다는 뜻이며, 특정 PR의 병합 가능이나 현재 보호 완료를 보장하지 않습니다. off/manual은 `not_requested`로 유지합니다. 실패한 독립 계층을 보존하면서 다른 확인된 계층의 보장을 조합할 수 있고, 과거 receipt를 읽을 때 새 평가로 덮지 않습니다. 세부 조건은 [I07의 구조 판정](../docs/harness-v2.4-implementation/07-git-integration.md)을 따릅니다.
 
+`required_checks`는 선언 밖의 서버 요구까지 포함한 required_status_checks 목록입니다. `complete`는 목록 수집 완료이며 검사 성공이 아닙니다. 계층 누락/권한 불명/미해석 조건은 `incomplete`, off/manual은 `not_requested`입니다. 다른 종류의 ruleset 요구는 `other_rules`에 남기며 이후 PR 인수에서 별도 확인해야 합니다. 기존 기록을 읽을 때 없던 목록을 새로 만들지 않습니다.
+
 `admin set-channel-binding`/`read-channel-binding`으로 정확한 채널 계정·대화방·외부 사용자와 소유 프로젝트의 연결을 버전 관리합니다. 인증된 운영자나 신뢰 gateway는 `admin receive-channel-goal`로 원문·payload·첨부·reply 참조와 고정 binding revision을 공통 접수에 전달할 수 있습니다. 중복 수신은 같은 Run/receipt를 반환하고 binding 해제나 저장 실패를 접수 성공으로 바꾸지 않습니다. 이 관리 API는 공개 Telegram webhook이나 실서비스 채널 인증이 아닙니다. 현재 명령/한도와 후속 channel 기능은 [I10](../docs/harness-v2.4-implementation/10-channels-and-operations.md)에 있습니다.
 
 기존 Run의 답변·취소는 `admin receive-channel-control`의 `channel_control`로 전달합니다. 현재 binding revision, Run ID/version과 action을 지정하고 answer에는 해당 Decision ID·자유 답변을 넣습니다. reply_to만으로 대상을 추론하지 않습니다. goal/control은 메시지 중복 원장을 공유하고, receipt 저장 실패면 상태 변경도 rollback합니다. 취소 접수의 stopping과 실제 종료를 구분하며, receipt의 결과 상태는 당시 snapshot입니다.

@@ -186,7 +186,7 @@ func TestProtectionAssessmentPreservesLightweightDeclaredMode(t *testing.T) {
 			t.Fatal(err)
 		}
 		receipt, err := svc.ObserveIntegrationProtection(context.Background(), "owner", domain.ProtectionObserveCommand{CommandID: mode, ProjectID: "p", RemoteID: "origin", PolicyRevision: policy.Revision, PolicyHash: policy.Hash, Reason: "explicit facts only"})
-		if err != nil || receipt.BaselineAssessment == nil || receipt.BaselineAssessment.Status != "not_requested" || receipt.BaselineAssessment.RequestedMode != mode {
+		if err != nil || receipt.BaselineAssessment == nil || receipt.BaselineAssessment.Status != "not_requested" || receipt.BaselineAssessment.RequestedMode != mode || receipt.RequiredChecks == nil || receipt.RequiredChecks.Status != "not_requested" || len(receipt.RequiredChecks.Requirements) != 0 {
 			t.Fatal(receipt, err)
 		}
 	}

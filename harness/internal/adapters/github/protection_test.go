@@ -21,6 +21,31 @@ func protectionFixture() map[string]any {
 		"required_pull_request_reviews": map[string]any{"dismiss_stale_reviews": true, "required_approving_review_count": 1, "require_code_owner_reviews": false, "require_last_push_approval": true, "bypass_pull_request_allowances": map[string]any{"users": []any{}, "teams": []any{}, "apps": []any{}}},
 	}
 }
+
+func TestClassicRequiredChecksDistinguishesExplicitNullFromMissing(t *testing.T) {
+	for _, mode := range []string{"explicit_null", "missing", "configured"} {
+		t.Run(mode, func(t *testing.T) {
+			body := protectionFixture()
+			switch mode {
+			case "explicit_null":
+				body["required_status_checks"] = nil
+			case "missing":
+				delete(body, "required_status_checks")
+			}
+			c := fixtureClient(t, func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path == "/repos/fixture/project" {
+					json.NewEncoder(w).Encode(map[string]any{"id": 42, "full_name": "fixture/project"})
+					return
+				}
+				json.NewEncoder(w).Encode(body)
+			})
+			o, err := c.ReadBranchProtection(t.Context(), domain.BranchProtectionRequest{Repository: requestFixture().Repository, Branch: "release/v1"})
+			if err != nil || !o.Valid() || o.ChecksAbsent != (mode == "explicit_null") || (o.Checks != nil) != (mode == "configured") {
+				t.Fatal(o, err)
+			}
+		})
+	}
+}
 func TestReadClassicProtectionPreservesKnownUnknownAndBypass(t *testing.T) {
 	var _ ports.BranchProtectionReader = (*Client)(nil)
 	for _, mode := range []string{"configured", "missing_optional", "any_app", "bypass"} {

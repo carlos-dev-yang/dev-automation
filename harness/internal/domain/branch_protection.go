@@ -46,6 +46,7 @@ type BranchProtectionObservation struct {
 	AllowForcePushes *bool             `json:"allow_force_pushes"`
 	AllowDeletions   *bool             `json:"allow_deletions"`
 	Checks           *ProtectedChecks  `json:"required_status_checks"`
+	ChecksAbsent     bool              `json:"required_status_checks_absent,omitempty"`
 	Reviews          *ProtectedReviews `json:"required_pull_request_reviews"`
 	ObservedAt       int64             `json:"observed_at"`
 	ProviderVersion  string            `json:"provider_version"`
@@ -55,7 +56,7 @@ func (o BranchProtectionObservation) Valid() bool {
 	if !(BranchProtectionRequest{Repository: o.Repository, Branch: o.Branch}).Valid() || o.Scope != "classic" || o.ObservedAt <= 0 || o.ProviderVersion == "" {
 		return false
 	}
-	return o.Checks.valid() && o.Reviews.valid()
+	return (!o.ChecksAbsent || o.Checks == nil) && o.Checks.valid() && o.Reviews.valid()
 }
 func (c *ProtectedChecks) valid() bool {
 	if c == nil {

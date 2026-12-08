@@ -105,6 +105,8 @@ func (s *Service) ObserveIntegrationProtection(ctx context.Context, actor string
 		}
 		assessment := domain.AssessProtectionBaseline(r)
 		r.BaselineAssessment = &assessment
+		required := domain.CollectRequiredChecks(r)
+		r.RequiredChecks = &required
 		r.Sequence, err = tx.InsertProtectionObservation(save, r)
 		return err
 	})

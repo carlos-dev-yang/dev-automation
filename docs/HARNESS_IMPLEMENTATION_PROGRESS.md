@@ -1669,3 +1669,12 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - 집중 race github 1.546s. 이 단위는 명시 read port이며 Run/goal/version/예산·원격 쓰기·폴링 큐를 추가하지 않았다. 기존 head coverage를 서버 전체 인수 성공으로 바꾸지 않는다.
 - 설계 대조: 서버가 보는 대상과 acceptance 게시 대상의 차이를 I07에 명시했다. exact head 성공만으로 머지 OID 검사·동명 status를 충족했다고 할 수 없다. 미래 kernel receipt와 실제 인수 평가에 사용할 사실을 확보한 단계이며 현재 PR-ready/merged 지원은 아니다.
 - 다음: 실효 검사 집합과 이 관측의 커널 receipt 연결. 공통 qualification·원격 쓰기/유한 재승인·P4 Replay·자연어 등 잔여 범위는 계속 미완료다.
+
+### P2-PROTECTION-F: 적용된 필수 status-check 목록
+
+- `50a6d2f..4abea00` 독립 리뷰에서 새 핵심 결함 없음. target 선택을 성공이나 실행권으로 승격하지 않는 경계 확인. 읽기 전용 정적 리뷰이며 테스트 재실행 없음.
+- 테스트 선작성 Red 후 실제 SQLite의 observe-protection receipt에 versioned `required_checks`를 연결했다. classic+ruleset의 선언 밖/legacy/any-App/bypass 포함 요구를 보존하고 tampered complete 저장·역사 기록 재해석·Run/remote 변화가 없음을 확인했다.
+- 필수 목록/계층 미확인·미해석 parameter·정책/출처 변경은 incomplete다. 명시 null classic 체크와 필드 누락은 실제 HTTP adapter에서 구분했다. 다른 rule 종류는 원문/출처를 남기며 목록 complete로 그 규칙 충족을 주장하지 않는다. off/manual 경량 경로는 not_requested다.
+- 집중 race: protection/inventory와 이전 구조 판정 integration 19.832s, 실제 HTTP github 1.531s; 경량 경로 보강 integration 2.016s. lint 0 issues. 전체 검증은 반복하지 않는다.
+- 설계 교정: 최소 구조 보장과 전체 required_status_checks 목록의 완전성은 서로 다른 판정이다. 독립 ruleset이 최소 보장을 제공해도 미확인 classic 계층의 추가 요구를 없다고 가정하지 않는다. 이 한계를 I07·사용 안내에 명시했다.
+- 다음: PR check target와 목록을 현재 후보 검사 관측/인수 receipt에 결합한다. 다른 규칙·현재 actor/사람 승인·실제 머지 쓰기까지 지원한 것으로 보고하지 않는다.

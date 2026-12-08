@@ -438,3 +438,15 @@ ruleset에서는 앞뒤 active 목록·상속 출처·상세의 적용/규칙 �
 이 단위는 provider 관측 port와 실제 HTTP adapter다. 공통 커널의 실효 required 집합 평가/영속 인수 receipt에는 후속 연결하며, 기존 `policy_head_checks`의 의미를 바꾸지 않는다. 대상 선택만으로 PR-ready·merge·보호 qualification을 주장하거나 머지 쓰기를 수행하지 않는다. 특히 acceptance의 게시 OID와 서버 선택 대상이 다르면 현재 head 게시를 그대로 재사용할 수 없고 별도 지원·승인 계약이 필요하다.
 
 근거: [검사 대상·동명 status의 GitHub 판정](https://docs.github.com/en/pull-requests/how-tos/merge-and-close-pull-requests/troubleshooting-required-status-checks), [combined status와 context 계약](https://docs.github.com/en/rest/commits/statuses), [check 존재 조회](https://docs.github.com/en/rest/checks/runs).
+
+### 적용된 필수 status-check 집합의 기록
+
+`observe-protection`의 새 receipt에는 `required_checks`를 함께 저장한다. `required-status-checks-v1` / `server_required_status_checks` 범위이며 status는 `complete`, `incomplete`, `not_requested`다. 기존 수집 사실의 순수 평가이고 네트워크/AI 호출을 추가하지 않는다. off/manual에서는 not_requested다. 과거 nil 기록은 재조회 시 새 집합으로 자동 승격하지 않는다.
+
+complete에는 현재 로컬 정책과 모든 수집 계층의 일치가 필요하다. classic의 context/check 목록과 적용 ruleset의 required_status_checks를 **프로젝트 선언 목록으로 필터링하지 않고** 합친다. 같은 이름이라도 계층별 요구와 source/ruleset ID를 유지한다. classic legacy context, null/any-App은 App binding 없는 요구로 남으며 신뢰한 검사 출처를 만들어 넣지 않는다. ruleset bypass나 loose 검사도 요구를 없애는 근거가 아니다. strict/ref 보호와 actor 허용 여부는 별도 구조/인수 평가의 책임이다.
+
+classic 응답의 required_status_checks가 명시 null이면 `required_status_checks_absent=true`를 기록한다. 필드 누락이나 예전 nil 기록과 구분한다. HTTP 404/권한 불명은 여전히 보호 부재가 아니며 ruleset만 확인했다고 전체 목록을 complete로 만들지 않는다. 필요한 목록 누락·미해석 required_status_checks parameter·출처/정책 변경은 incomplete다. 이 때문에 최소 보호 구조 confirmed와 전체 검사 목록 incomplete는 함께 존재할 수 있다.
+
+required_status_checks 외 ruleset 요구는 `other_rules`에 출처/종류를 남기고 원문은 부모 receipt에서 보존한다. **complete는 이 종류의 status-check 목록만 수집됐다는 뜻**이며 required workflow·review·deployment·merge queue 등 나머지 규칙을 충족했다는 뜻이 아니다. classic의 review 등 다른 사실도 원래 receipt에 남는다. 후속 qualification은 다른 규칙을 명시 지원하거나 unsupported로 남겨야 하고 단순히 무시할 수 없다.
+
+요구/다른 규칙은 각각 최대 1,024개다. 초과하면 incomplete와 원인을 남기고 전체를 확인한 것으로 표시하지 않는다. 저장/읽기에서 v1 결과를 원래 사실과 재계산해 대조하며 공급된 complete 값만 신뢰하지 않는다. 기존 receipt 원장의 같은 tx/크기 제한·명령 replay·owner/operator 경계를 사용한다. 특정 PR의 검사 대상·검사 성공·사람 승인·머지 권한은 여전히 별도로 연결한다.

@@ -44,6 +44,7 @@ type ProtectionReadFailure struct {
 // local declaration. SourcesConsistent is not enforcement qualification: hidden
 // bypass, unknown rules, actor authority and candidate acceptance remain separate.
 type ProtectionObservation struct {
+	RequiredChecks     *RequiredCheckInventory      `json:"required_checks,omitempty"`
 	BaselineAssessment *BaselineAssessment          `json:"baseline_assessment,omitempty"`
 	Sequence           int64                        `json:"sequence"`
 	Scope              string                       `json:"scope"`
@@ -65,7 +66,8 @@ func (r ProtectionObservation) Valid() bool {
 	if !r.validFacts() {
 		return false
 	}
-	return r.BaselineAssessment == nil || reflect.DeepEqual(*r.BaselineAssessment, AssessProtectionBaseline(r))
+	return (r.BaselineAssessment == nil || reflect.DeepEqual(*r.BaselineAssessment, AssessProtectionBaseline(r))) &&
+		(r.RequiredChecks == nil || reflect.DeepEqual(*r.RequiredChecks, CollectRequiredChecks(r)))
 }
 func (r ProtectionObservation) validFacts() bool {
 	c, p := r.Command, r.Policy

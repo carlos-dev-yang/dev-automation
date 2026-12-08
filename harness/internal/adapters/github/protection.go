@@ -1,7 +1,9 @@
 package github
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"net/url"
 	"strings"
 	"time"
@@ -25,12 +27,12 @@ type pullRequestProtection struct {
 	Bypass           *protectionActors `json:"bypass_pull_request_allowances"`
 }
 type branchProtection struct {
-	URL      string                  `json:"url"`
-	Admins   *enabledFlag            `json:"enforce_admins"`
-	Force    *enabledFlag            `json:"allow_force_pushes"`
-	Deletion *enabledFlag            `json:"allow_deletions"`
-	Checks   *domain.ProtectedChecks `json:"required_status_checks"`
-	Reviews  *pullRequestProtection  `json:"required_pull_request_reviews"`
+	URL      string                 `json:"url"`
+	Admins   *enabledFlag           `json:"enforce_admins"`
+	Force    *enabledFlag           `json:"allow_force_pushes"`
+	Deletion *enabledFlag           `json:"allow_deletions"`
+	Checks   json.RawMessage        `json:"required_status_checks"`
+	Reviews  *pullRequestProtection `json:"required_pull_request_reviews"`
 }
 
 // ReadBranchProtection reads classic policy facts, not rulesets or the current
@@ -52,7 +54,13 @@ func (c *Client) ReadBranchProtection(ctx context.Context, r domain.BranchProtec
 	if !validProtectionURL(dto.URL, r) {
 		return domain.BranchProtectionObservation{}, &domain.PRReadFailure{Code: "policy_identity_mismatch"}
 	}
-	o := domain.BranchProtectionObservation{Repository: r.Repository, Branch: r.Branch, Scope: "classic", EnforceAdmins: flagValue(dto.Admins), AllowForcePushes: flagValue(dto.Force), AllowDeletions: flagValue(dto.Deletion), Checks: dto.Checks, Reviews: dto.Reviews.observation(), ObservedAt: time.Now().UnixMilli(), ProviderVersion: apiVersion}
+	o := domain.BranchProtectionObservation{Repository: r.Repository, Branch: r.Branch, Scope: "classic", EnforceAdmins: flagValue(dto.Admins), AllowForcePushes: flagValue(dto.Force), AllowDeletions: flagValue(dto.Deletion), Reviews: dto.Reviews.observation(), ObservedAt: time.Now().UnixMilli(), ProviderVersion: apiVersion}
+	if len(dto.Checks) > 0 {
+		o.ChecksAbsent = bytes.Equal(bytes.TrimSpace(dto.Checks), []byte("null"))
+		if err := json.Unmarshal(dto.Checks, &o.Checks); err != nil {
+			return domain.BranchProtectionObservation{}, &domain.PRReadFailure{Code: "invalid_policy"}
+		}
+	}
 	if !o.Valid() {
 		return domain.BranchProtectionObservation{}, &domain.PRReadFailure{Code: "invalid_policy"}
 	}
