@@ -28,7 +28,7 @@
 
 ## 다음 작업
 
-다음: I10의 공통 binding/inbox/제어와 이벤트 구독을 기반으로 delivery 원장·채널 운영 transport를 연결한다. I10의 선행 I04/I06은 연결돼 있어 원격 인수의 미지원 기능과 독립적으로 진행할 수 있다. 이후 실효 required target·현재 PR/actor/사람 인수 판정도 남아 있다. 선언된 head check coverage와 프로젝트 보호 사실 원장은 구현했고 서버 보호·우회 정책 qualification은 후속이다. 실제 병합 사실에 기반한 로컬 잔여물 정리와 protected baseline 보장은 구분한다. 정책 선언·PR 관측/이력·승인 draft 생성·승인 후보 acceptance 게시·불명 결과의 유한 읽기 복구는 구현했다. 최초 synced 목표도 동일 Run의 로컬 검증→별도 승인→실제 임시 bare Git 전송→완료로 인수했다. 실제 merged PR의 지원 가능한 commit/tree/부모 관계 확인과 원격 확인 후 기존 I13 정리는 연결했다. 최초 pr_ready/merged goal, 실제 원격 merge 요청과 유한 쓰기 재승인은 남아 있다.
+다음: I10의 공통 접수/제어·이벤트 구독·발신 driver/daemon·수신 adapter와 영속 receipt/cursor를 기반으로, 미등록/해석 불가 명령의 명시 처리와 단일 polling 수명·유한 backoff를 연결한다. I10의 선행 I04/I06은 연결돼 있어 원격 인수의 미지원 기능과 독립적으로 진행할 수 있다. 이후 실효 required target·현재 PR/actor/사람 인수 판정도 남아 있다. 선언된 head check coverage와 프로젝트 보호 사실 원장은 구현했고 서버 보호·우회 정책 qualification은 후속이다. 실제 병합 사실에 기반한 로컬 잔여물 정리와 protected baseline 보장은 구분한다. 정책 선언·PR 관측/이력·승인 draft 생성·승인 후보 acceptance 게시·불명 결과의 유한 읽기 복구는 구현했다. 최초 synced 목표도 동일 Run의 로컬 검증→별도 승인→실제 임시 bare Git 전송→완료로 인수했다. 실제 merged PR의 지원 가능한 commit/tree/부모 관계 확인과 원격 확인 후 기존 I13 정리는 연결했다. 최초 pr_ready/merged goal, 실제 원격 merge 요청과 유한 쓰기 재승인은 남아 있다.
 
 이후 실제 Replay 수집·발행 승인·발행 수락 후 원래 Run의 새 revision 재개, P5 채널 연결을 이어간다. P4는 조사/원인·사례·비교 계획·승인 개선 후보/실제 validator·상위 비용과 skill_review 대기/원인 교정 후 재개까지 연결했다. planning artifact gate 실패 뒤 자동 새 계획 구성은 아직 지원하지 않아 보존 대기/취소로 남긴다. 운영 DB 이전·유료 provider·실제 원격 변경은 별도 운영 인수다. 기존 공통 접수·실행/예산·managed MCP·후처리·개발 Run을 다시 작성하지 않는다. 마지막 이력과 git 상태를 함께 확인한다.
 
@@ -1524,3 +1524,21 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - 실제 SQLite에서 일부 receipt 미저장 시 cursor 유지, 6개 동시 CAS 중 하나, cursor 저장 실패 뒤 재시도, 첫 수신 시각/receipt 보존, actual control과 원문 대조, 7일 idle의 낮아진 update ID 재조회/확정을 검증했다. 첫 receipt 이후 version이 달라지므로 driver는 처리 후 cursor를 재조회하되 실제 poll offset과 대조하도록 계약을 명시했다.
 - 초기 replay 테스트는 반환 receipt와 테스트 입력이 같은 Envelope pointer를 공유한 채 fixture를 변경해 비교에 실패했다. replay 입력을 복사해 저장된 첫 receipt와 정확히 비교하도록 고쳤다. 구현 상태를 성공으로 가장하는 변경은 없었다.
 - 집중 race integration 2.5초·실제 041→042 migration race 1.7초 통과. 린트는 exported comment 표현을 교정했다. I01/I10에 caller의 전체 batch 보존 책임과 public/worker 미노출, 미지원 명령/등록 거절 후속 경계를 기록했다. 다음은 정상 hook·독립 리뷰 후 공통 명령 gateway와 실제 polling 소유 수명이다.
+
+
+### P5 기반 주요 단계: 전체 검증·설계 대조
+
+- 고정 HEAD `27a939c`, `bash scripts/verify-go.sh full` exit 0. 검사 동안 파일 변경 없음. 스킬 23개, lint/vet, SQL/직접 exec의 실제 금지 반례, staged 범위/rename fixture, 전체 race, build, domain/skillset fuzz, 실제 바이너리 guide/read preview smoke 통과. 기존 humanizer 길이 권고만 남고 신규 오류 없음.
+- 주요 race: app 289.9초, integration 287.5초, planning 100.4초, workspace 126.9초, checkrunner 81.9초, git 77.8초, sqlite 9.1초, Telegram 2.3초. 매 Slice 전체 검사를 반복하지 않았고 `c042ffd` 이후 누적 공통 계약/채널 기반을 이번 경계에서 한 번 검사했다.
+- d594991..27a939c 독립 리뷰도 실제 intake/control 사실·receipt/cursor 원자성·batch/CAS·owner·binding 해제 뒤 복구·장기 idle 처리에 새 핵심 결함 없음으로 종료했다. 리뷰 채팅 cursor `f875f2ee-b9df-4fd7-9c69-f5d0f050bb84:145`까지 반영했다.
+
+| 설계 의도 | 구현 대조 | 남은 경계 |
+|---|---|---|
+| 같은 Run/공통 접수 | channel goal/control이 공통 커널 tx와 원문/외부 메시지 receipt를 사용 | 자연어 typed proposal과 분류 비용 관리 |
+| 별도 실행 큐 금지 | channels는 read/begin/record 포트만 사용; SQL·worker 발급·workflow 완료 권한 없음 | 자동 수신/발신 스캔도 이 경계를 유지 |
+| 실패를 성공으로 숨기지 않음 | 원장/증거 저장 오류는 rollback 또는 sending 유지; receipt 누락은 offset 유지 | 일반 text의 미등록·해석 불가 사유를 검증 가능한 거절로 기록 |
+| 재시작/불명 효과 | CAS claim 뒤 Send 한 번; unknown 비재발급, 수신 receipt/cursor 재오픈 | 외부 provider exactly-once나 서버 보존 기간 밖 복구 보장 없음 |
+| 취소와 후처리 구분 | stopping/terminal/finalization 이벤트를 해당 상태 tx에 기록하고 상태 포인터로 구분 | 질문 본문·다음 행동을 포함한 실제 채널 UI |
+| 경량성과 공급자 경계 | Go HTTP adapter와 결정론적 렌더링; 채널 metadata에 AI/Golden 반복 없음 | 유료 AI·live Telegram·운영 DB 검증은 미수행 |
+
+전체 제품 구현 완료가 아니다. 초기 pr_ready/merged goal·실효 보호 인수/실제 merge 쓰기·유한 재승인, P4 실제 replay/발행, 채널 자동 수신/명령/알림 및 Go validator 대체는 진행 기록의 후속 범위를 유지한다. full을 통과한 고정 기반 위에서 다음 단위는 다시 집중 검사부터 수행한다.
