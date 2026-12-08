@@ -28,7 +28,7 @@
 
 ## 다음 작업
 
-다음: 원격 병합 확인·후처리 연결의 독립 리뷰를 완료하고 서버 보호 구조·실효 required target·actor/사람 인수 판정을 이어간다. 선언된 head check coverage와 프로젝트 보호 사실 원장은 구현했고 서버 보호·우회 정책 qualification은 후속이다. 실제 병합 사실에 기반한 로컬 잔여물 정리와 protected baseline 보장은 구분한다. 정책 선언·PR 관측/이력·승인 draft 생성·승인 후보 acceptance 게시·불명 결과의 유한 읽기 복구는 구현했다. 최초 synced 목표도 동일 Run의 로컬 검증→별도 승인→실제 임시 bare Git 전송→완료로 인수했다. 실제 merged PR의 지원 가능한 commit/tree/부모 관계 확인과 원격 확인 후 기존 I13 정리는 연결했다. 최초 pr_ready/merged goal, 실제 원격 merge 요청과 유한 쓰기 재승인은 남아 있다.
+다음: 최소 서버 보호 구조 판정의 독립 리뷰 후 실효 required target·현재 PR/actor/사람 인수 판정을 이어간다. 선언된 head check coverage와 프로젝트 보호 사실 원장은 구현했고 서버 보호·우회 정책 qualification은 후속이다. 실제 병합 사실에 기반한 로컬 잔여물 정리와 protected baseline 보장은 구분한다. 정책 선언·PR 관측/이력·승인 draft 생성·승인 후보 acceptance 게시·불명 결과의 유한 읽기 복구는 구현했다. 최초 synced 목표도 동일 Run의 로컬 검증→별도 승인→실제 임시 bare Git 전송→완료로 인수했다. 실제 merged PR의 지원 가능한 commit/tree/부모 관계 확인과 원격 확인 후 기존 I13 정리는 연결했다. 최초 pr_ready/merged goal, 실제 원격 merge 요청과 유한 쓰기 재승인은 남아 있다.
 
 이후 실제 Replay 수집·발행 승인·발행 수락 후 원래 Run의 새 revision 재개, P5 채널 연결을 이어간다. P4는 조사/원인·사례·비교 계획·승인 개선 후보/실제 validator·상위 비용과 skill_review 대기/원인 교정 후 재개까지 연결했다. planning artifact gate 실패 뒤 자동 새 계획 구성은 아직 지원하지 않아 보존 대기/취소로 남긴다. 운영 DB 이전·유료 provider·실제 원격 변경은 별도 운영 인수다. 기존 공통 접수·실행/예산·managed MCP·후처리·개발 Run을 다시 작성하지 않는다. 마지막 이력과 git 상태를 함께 확인한다.
 
@@ -1418,3 +1418,12 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - 기존 I13은 로컬 통합만 인정해 원격 proof가 있어도 branch가 남는 Red를 재현했다. 원격 proof를 별도로 전달하고 bundle·worktree 제거·소유 marker·exact tip/expected-old·자원별 횟수/복구는 기존 경로를 공유했다. 임시 실제 Git에서 로컬 stable에 포함되지 않은 후보 보존→worktree 제거→원격 증명 후 branch 삭제→DB 저장 유실→부재 관측 복구를 확인했다. 시험 precondition인 confirmation ledger와 실제 공개 관측 시나리오는 구분했다.
 - blocked 후처리의 재개 상태에 옛 blocker가 남는 Red도 재현했다. 공통 schedule helper가 running으로 바뀔 때 blocker를 지우도록 교정했다. 이미 확정된 관계를 새 명령으로 관측해도 기존 예산을 재발급하지 않는다.
 - authenticated HTTP의 최초/기존 PR 확인·worker 거부·strict receipt round-trip을 포함한 영향 integration race 7.3초/workspace race 17.3초 통과. lint의 복잡도는 권한/후보 준비 단위로 분리했고, HTTP helper 교체 뒤 불가능한 nil 검사는 제거했다. 최종 lint/hook와 고정 범위 독립 리뷰를 이어간다. I07/I13/README의 ‘원격 정리 미지원’ 표기를 실제 제한에 맞췄다. 원격 쓰기·보호 baseline·모든 rebase·최초 merged 목표 완료를 주장하지 않는다.
+
+
+### P2-PROTECTION-E: 최소 서버 보호 구조의 근거별 판정
+
+- `c72fcd7` 원격 병합/정리 hook exit 0(workspace 84.2초/app 223.1초/integration 101.5초). b100fef..c72fcd7 독립 리뷰는 실제 final/tree/부모·부분 실패 보존·정리 소유/복구·원자 trigger에 새 핵심 결함 없음으로 종료했다.
+- 새 assessment DTO 부재 컴파일 Red 후 기존 보호 receipt에 순수 Go `baseline-structure-v1` 판정을 연결했다. PR 경유·ref force/deletion 차단·정확한 App의 strict 필수 검사 각각에 witness를 남긴다. supplied 결과와 실제 원본 사실이 다르면 저장을 거부한다. 추가 API 호출·큐·AI 실행은 없다.
+- 실제 SQL/Efs에서 classic·ruleset·두 계층 조합, hidden/PR-only bypass·관리자 예외·누락 PR·다른 App·loose 검사·creation 예외·force 허용·정책 drift를 확인했다. off/manual은 not_requested이며 Run goal/권한을 만들지 않는다. 새 receipt replay·원장 무변경과 과거 assessment 없는 기록의 비소급 조회를 검증했다.
+- ruleset 단독으로 모든 보장을 확인해도 classic 조회 오류 때문에 막히는 Red를 재현했다. 독립 계층의 source 대조를 분리해 확인된 계층끼리만 보장을 조합하도록 교정했다. classic 실패 사실과 sources_consistent=false는 그대로 남긴다. 미지 추가 규칙은 원문을 유지하고 최소 구조 판정이 전체 인수 충족으로 해석되지 않게 scope를 고정했다.
+- 영향 protection race 12.3초, 공개 authenticated HTTP/strict receipt 및 추가 독립 시나리오 race 9.5초·lint 0 issues 통과. 저장 평가의 버전 의미/역사 보존·서버 규칙 결합·현재 인수와의 구분을 I01/I07/안내에 반영했다. 다음은 정상 hook/고정 범위 리뷰와 실효 required 대상의 인수 경로다. 실제 원격 변경·운영 정책 활성화는 수행하지 않았다.

@@ -149,3 +149,5 @@ managed API는 원문을 보존하는 사용자 submit·Run 조회/제어, 현�
 `admin observe-protection`은 `protection_observe: {command_id, project_id, remote_id, policy_revision, policy_hash, reason}`으로 현재 승인 정책과 서버의 classic/active ruleset 사실을 함께 저장합니다. owner/operator 권한과 선택적 `pr_provider`가 필요하며 작업 Run이나 원격 쓰기를 만들지 않습니다. `admin read-protection`은 `protection_observation: {project_id, remote_id, command_id}`로 당시 receipt를 읽습니다.
 
 `sources_consistent`는 수집한 출처/규칙의 일치이며 보호 완료·병합 가능을 뜻하지 않습니다. 숨겨진 bypass 정보는 null로 남고, 조회 중 정책 변경은 `basis_current=false`, 일부 조회 실패는 실제 부분 사실과 failure code로 보존합니다. 동일 명령 replay는 재조회하지 않습니다. 상세 한도·미확인·후속 qualification 경계는 [I07](../docs/harness-v2.4-implementation/07-git-integration.md)에 있습니다.
+
+새 보호 관측에는 `baseline_assessment`가 포함됩니다. `confirmed`는 우회 없는 PR 경유·ref 보호·신뢰한 strict 검사라는 최소 서버 구조를 당시 확인했다는 뜻이며, 특정 PR의 병합 가능이나 현재 보호 완료를 보장하지 않습니다. off/manual은 `not_requested`로 유지합니다. 실패한 독립 계층을 보존하면서 다른 확인된 계층의 보장을 조합할 수 있고, 과거 receipt를 읽을 때 새 평가로 덮지 않습니다. 세부 조건은 [I07의 구조 판정](../docs/harness-v2.4-implementation/07-git-integration.md)을 따릅니다.

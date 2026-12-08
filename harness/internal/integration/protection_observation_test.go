@@ -159,7 +159,7 @@ func TestProtectionObservationSaveFailureDoesNotReturnSuccess(t *testing.T) {
 
 func TestProtectionObservationPublicControlPreservesOwnerAndReceipt(t *testing.T) {
 	state, fs, _, provider, _, _, publish := acceptanceFixture(t)
-	reader := protectionReaderFixture(provider.observation.Repository)
+	reader := baselineReader(provider.observation.Repository, "ruleset")
 	svc := testService(state, kernel.WithOperators([]string{"owner"}), kernel.WithProtectionReader(reader))
 	common := api.NewManaged(svc, nil, api.WithAdministration(fs, t.TempDir()))
 	auth, err := protocol.OperatorAuth("owner", strings.Repeat("d", 32))
@@ -202,7 +202,7 @@ func TestProtectionObservationPublicControlPreservesOwnerAndReceipt(t *testing.T
 		t.Fatal(err)
 	}
 	var record domain.ProtectionObservation
-	if err := domain.DecodeStrict(raw, &record); err != nil || !record.Valid() || record.Sequence <= 0 || reader.calls != calls || provider.writes != 0 {
+	if err := domain.DecodeStrict(raw, &record); err != nil || !record.Valid() || record.BaselineAssessment == nil || record.BaselineAssessment.Status != "confirmed" || record.Sequence <= 0 || reader.calls != calls || provider.writes != 0 {
 		t.Fatal(record, err, reader.calls)
 	}
 }

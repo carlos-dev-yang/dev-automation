@@ -44,23 +44,30 @@ type ProtectionReadFailure struct {
 // local declaration. SourcesConsistent is not enforcement qualification: hidden
 // bypass, unknown rules, actor authority and candidate acceptance remain separate.
 type ProtectionObservation struct {
-	Sequence          int64                        `json:"sequence"`
-	Scope             string                       `json:"scope"`
-	Owner             string                       `json:"owner"`
-	Command           ProtectionObserveCommand     `json:"command"`
-	Policy            IntegrationPolicyRecord      `json:"policy"`
-	Classic           *BranchProtectionObservation `json:"classic,omitempty"`
-	ActiveBefore      *BranchRulesObservation      `json:"active_before,omitempty"`
-	ActiveAfter       *BranchRulesObservation      `json:"active_after,omitempty"`
-	Rulesets          []RulesetObservation         `json:"rulesets"`
-	Failures          []ProtectionReadFailure      `json:"failures"`
-	BasisCurrent      bool                         `json:"basis_current"`
-	SourcesConsistent bool                         `json:"sources_consistent"`
-	StartedAt         int64                        `json:"started_at"`
-	CompletedAt       int64                        `json:"completed_at"`
+	BaselineAssessment *BaselineAssessment          `json:"baseline_assessment,omitempty"`
+	Sequence           int64                        `json:"sequence"`
+	Scope              string                       `json:"scope"`
+	Owner              string                       `json:"owner"`
+	Command            ProtectionObserveCommand     `json:"command"`
+	Policy             IntegrationPolicyRecord      `json:"policy"`
+	Classic            *BranchProtectionObservation `json:"classic,omitempty"`
+	ActiveBefore       *BranchRulesObservation      `json:"active_before,omitempty"`
+	ActiveAfter        *BranchRulesObservation      `json:"active_after,omitempty"`
+	Rulesets           []RulesetObservation         `json:"rulesets"`
+	Failures           []ProtectionReadFailure      `json:"failures"`
+	BasisCurrent       bool                         `json:"basis_current"`
+	SourcesConsistent  bool                         `json:"sources_consistent"`
+	StartedAt          int64                        `json:"started_at"`
+	CompletedAt        int64                        `json:"completed_at"`
 }
 
 func (r ProtectionObservation) Valid() bool {
+	if !r.validFacts() {
+		return false
+	}
+	return r.BaselineAssessment == nil || reflect.DeepEqual(*r.BaselineAssessment, AssessProtectionBaseline(r))
+}
+func (r ProtectionObservation) validFacts() bool {
 	c, p := r.Command, r.Policy
 	if c.Validate() != nil || !p.Valid() || r.Scope != "server_protection_facts" || r.Owner != p.Owner || c.ProjectID != p.Project.ID || c.RemoteID != p.Command.RemoteID || c.PolicyRevision != p.Revision || c.PolicyHash != p.Hash || r.StartedAt <= 0 || r.CompletedAt < r.StartedAt || len(r.Rulesets) > 16 || len(r.Failures) > 32 {
 		return false
@@ -81,9 +88,17 @@ func (r ProtectionObservation) Valid() bool {
 	return r.SourcesConsistent == r.MatchingSources()
 }
 func (r ProtectionObservation) MatchingSources() bool {
+	return len(r.Failures) == 0 && r.matchingClassicSource() && r.matchingRulesetSources()
+}
+func (r ProtectionObservation) matchingClassicSource() bool {
 	repository := r.Policy.Repository.Registration.Repository
 	branch := strings.TrimPrefix(r.Policy.Repository.Remote.Registration.StableRef, "refs/heads/")
-	if len(r.Failures) > 0 || r.Classic == nil || !r.Classic.Valid() || r.Classic.Repository != repository || r.Classic.Branch != branch || r.ActiveBefore == nil || r.ActiveAfter == nil {
+	return r.Classic != nil && r.Classic.Valid() && r.Classic.Repository == repository && r.Classic.Branch == branch
+}
+func (r ProtectionObservation) matchingRulesetSources() bool {
+	repository := r.Policy.Repository.Registration.Repository
+	branch := strings.TrimPrefix(r.Policy.Repository.Remote.Registration.StableRef, "refs/heads/")
+	if r.ActiveBefore == nil || r.ActiveAfter == nil {
 		return false
 	}
 	a, b := r.ActiveBefore, r.ActiveAfter

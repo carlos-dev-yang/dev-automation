@@ -409,3 +409,20 @@ receipt scope는 `server_protection_facts`다. `sources_consistent`는 위 출�
 receipt의 `merge`에는 실제 부분 관측과 `failure_code`를 보존한다. 저장 직전 프로젝트·후보·link를 다시 확인하고, 확인 성공일 때만 `remote_merge_confirmed:<run_id>` completed effect와 PR receipt/event·기존 후처리 재평가를 같은 tx로 저장한다. 저장 실패는 모두 rollback하고 성공 receipt를 반환하지 않는다. 이미 확정된 동일 관계나 동일 명령의 replay는 새 정리 예산을 발급하지 않는다. 명령 replay는 네트워크도 사용하지 않는다. 후처리가 아직 pending이면 첫 claim 정책을 그대로 쓰고, blocked/executing이면 기존 관리 기한을 최소 5분으로 연장하면서 이전 blocker를 지운다. 자원별 사용 횟수와 성공 영수증은 유지한다.
 
 이 사실은 과거 병합 결과와 검증 후보의 대응이다. 보호 qualification·현재 stable 포함 상태·원격 병합 요청 승인·최초 merged goal의 수락을 대신하지 않는다. 자동 폐기는 I13의 bundle/증거 보존·현재 exact tip·다른 worktree·소유 marker·expected-old 삭제를 별도로 통과해야 한다. daemon은 기존 PR provider와 Git inspector로 이 capability를 조립하며, provider 미구성 시 단순 PR 기록에 거짓 확인을 추가하지 않는다. 실제 TLS reader, authenticated HTTP/SQLite 확인·rollback, 임시 Git의 보존/삭제/저장 유실 복구를 분리 검증했고 실제 운영 GitHub 변경은 수행하지 않았다.
+
+
+### 보호 기준점의 구조 판정
+
+`observe-protection`의 새 기록에는 `baseline_assessment`를 같은 불변 receipt에 저장한다. `baseline-structure-v1` / `server_baseline_structure` 범위이며 status는 `confirmed`, `unconfirmed`, `not_requested`다. 구조 판정은 이미 수집한 사실의 순수 Go 평가다. 추가 네트워크·AI·Run·큐·실행권을 만들지 않는다. off/manual은 not_requested로 유지하고 원격 보호를 경량 작업의 필수 조건으로 올리지 않는다.
+
+요청이 enforced이면 최신 로컬 정책 snapshot을 전제로 **PR 경유, force push 차단, 삭제 차단, 정책이 요구한 모든 name/App의 strict 필수 검사**를 증명해야 한다. 삭제/강제 갱신은 기준 branch의 이력을 검증 없이 교체할 수 있는 경로이므로 기준점 판정에 포함한다. unknown/null/any-App(-1)은 신뢰한 출처를 대신하지 않는다. 각 보장의 witness에는 classic 또는 ruleset 출처/ID·rule·check를 기록하고 부족한 보장과 검사를 분리 반환한다. 이 기록을 supplied PASS로 취급하지 않고 저장/읽기 시 원래 사실과 v1 계산을 대조한다.
+
+classic에서는 enforce_admins=true를 요구한다. PR 보장은 실제 review 규칙과 명시적으로 비어 있는 users/teams/apps 우회 목록, ref 보호는 false가 확인된 allow_force_pushes/allow_deletions, 검사 보장은 strict=true와 정확한 App binding에서 얻는다. review 수 0도 PR 경유 규칙일 수 있으므로 사람 review 수를 임의로 추가 요구하지 않는다. 사람의 exact candidate/action 승인은 후속 인수에서 별도로 확인한다.
+
+ruleset에서는 앞뒤 active 목록·상속 출처·상세의 적용/규칙 대응이 확인되고 bypass_actors가 명시적으로 빈 배열인 Repository/Organization 계층만 보장에 사용한다. pull_request 모드의 bypass도 검사 우회가 가능하므로 비어 있는 목록과 같게 취급하지 않는다. actor별 우회 예외 해석은 아직 지원하지 않는다. strict 검사에는 creation 예외가 없어야 한다. 미지 규칙/parameter 원문은 보존하고 그 추가 요구를 충족했다고 선언하지 않는다.
+
+독립된 서버 규칙은 더 강한 조건으로 결합된다. 따라서 PR을 classic이, 검사/ref 보호를 우회 없는 ruleset이 증명하는 조합을 허용한다. classic 조회가 404/권한 오류로 미확인이어도 그것을 ‘보호 없음’으로 바꾸지 않는다. 해당 계층은 증명에서 제외하며, 별도로 확인한 ruleset만으로 모든 보장이 성립하면 구조 판정은 가능하다. 반대로 사용할 계층의 source/bypass가 미확인이면 그 계층은 보장을 공급하지 못한다. 전체 사실의 `sources_consistent=false`와 일부 독립 계층에 근거한 `baseline_assessment.status=confirmed`는 이 때문에 함께 존재할 수 있다.
+
+**confirmed는 수집 당시 서버의 최소 보호 구조다.** 모든 실효 required check·추가 규칙의 충족, 현재 PR의 head/test-merge/동명 status, 현재 후보의 승인/acceptance, merge queue·stack의 처리, 실행 시점의 actor 권한·재확인은 포함하지 않는다. 이 값만으로 baseline_mode를 활성화하거나 PR-ready/merged/원격 쓰기 권한을 발급하지 않는다. 여러 GET의 비원자성·관측 이후 설정 변경·관리자가 설정 자체를 바꾸는 운영 권한도 남는다. 기록 재조회는 최신 판정이 아니다.
+
+과거 assessment 없는 receipt는 그대로 반환하며 읽을 때 새 판정으로 소급 승격하지 않는다. 평가 규칙을 바꾸려면 버전을 올리고 과거 버전의 읽기/검증 의미를 보존한다. 근거: [classic 우회와 관리자 적용](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches), [ruleset의 결합 방식](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/about-rulesets), [ruleset parameter와 우회 계약](https://docs.github.com/en/rest/repos/rules).
