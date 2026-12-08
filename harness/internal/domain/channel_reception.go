@@ -30,7 +30,7 @@ func (r ChannelReceptionReceipt) Valid() bool {
 	}
 	if r.Disposition == "rejected" {
 		transport := r.Update.Envelope == nil && r.Update.RejectionCode != "" && r.Reason == ""
-		command := r.Update.Envelope != nil && slices.Contains([]string{"binding_unavailable", "invalid_command", "command_unavailable"}, r.Reason)
+		command := r.Update.Envelope != nil && slices.Contains([]string{"binding_unavailable", "invalid_command", "command_unavailable", "target_unavailable", "stale_target"}, r.Reason)
 		return (transport || command) && r.RunID == "" && r.MessageKey == ""
 	}
 	return r.Disposition == "accepted" && r.Reason == "" && r.Update.Envelope != nil && r.RunID != "" && r.MessageKey == r.Update.Envelope.MessageKey()

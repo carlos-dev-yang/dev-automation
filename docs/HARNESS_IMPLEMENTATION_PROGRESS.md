@@ -1551,3 +1551,12 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - 추가 반례에서 거절 후 binding 등록을 하고 공통 SubmitChannelGoal을 직접 호출하면 오래된 외부 메시지가 접수되는 Red를 확인했다. 045 source key와 공통 goal/control tx의 확인으로 교정했다. 거절 재전송은 처음 receipt를 유지하며 새 외부 메시지만 새 접수가 가능하다. 앞단 기억에만 의존하던 구멍을 공통 권한 경계에서 닫았다.
 - 실제 SQLite에서 미등록/미지원/잘못된 인자 거절과 Run 비생성, 알려진 정상 명령을 거절로 버리지 않음, 기존 접수 우선, 저장 실패와 cursor 불변, goal/control 직접 우회 거부를 검증했다. 영향 race domain 1.3초·integration 4.3초·기존 channel migration 1.7초·lint 0 issues·diff check 통과.
 - I10 §17~18/I01을 교정했다. parser는 제안 값이고 실제 자동 명령 실행/AI 분류·polling·사용자 거절 안내는 아직 미연결이다. 다음은 고정 범위 독립 리뷰와 공통 접수 포트를 쓰는 gateway 수직 연결이다.
+
+
+### P5-L: 공통 접수 포트 기반 단일 수신 driver
+
+- `6b78956` 거절/grammar hook exit 0(integration 32.7초). ad008de..6b78956 독립 리뷰는 실제 접수 우선·거절 사유·공통 goal/control 우회 차단에 새 핵심 결함 없음으로 종료했다.
+- ReceptionDriver/포트 부재 Red 후 한 batch의 read cursor→bounded Receive→전체 형식 검사→기존 receipt 복구/공통 ask·cancel·answer→전체 receipt 확인/CAS를 연결했다. 원문과 동일 Run을 유지하며 별도 worker/작업 큐가 없다. 메모리 guard는 중복 네트워크 poll만 막고 실행/전진 권한은 SQLite에 둔다.
+- 실제 DB에서 core 접수 성공 직후 transport receipt 저장 실패를 주입하고, 재오픈 뒤 동일 Run/원문을 복구한 다음 전체 batch offset만 전진하는 것을 검증했다. stale 취소는 실제 version으로 판정한 거절, 다음 정확한 취소는 stopping, 잘못된 질문은 대상 없음, 정확한 자유 답변은 같은 Run 활성화와 기존 Attempt 한 개를 유지한다.
+- 대상 거절 사유는 kernel의 현재 owner/project/Run/version/Decision/계획·Attempt로 확인하며 일반 읽기 오류를 영속 거절로 바꾸지 않는다. 알려진 정상 요청에 대한 거절 금지 계약을 유지한다. 동시 Poll 거부/foreign·잘못된 batch의 부분 저장 금지도 확인했다.
+- 집중 race integration 3.3초, 추가 답변 경로 2.0초, lint 0 issues·diff check 통과. I10 §18~19를 실제 driver와 후속 운영 범위로 교정했다. 다음은 정상 hook/독립 리뷰 후 optional daemon 수신 설정·유한 backoff·polling 종료/join, 자동 결과 알림이다.

@@ -126,7 +126,7 @@ func channelRejectionReason(ctx context.Context, tx ports.StateTx, actor string,
 	if binding.Owner != actor || !binding.Command.Enabled {
 		return "binding_unavailable", nil
 	}
-	_, err = domain.ParseChannelCommand(e.Text)
+	command, err := domain.ParseChannelCommand(e.Text)
 	if errors.Is(err, domain.ErrUnsupported) {
 		return "command_unavailable", nil
 	}
@@ -135,6 +135,49 @@ func channelRejectionReason(ctx context.Context, tx ports.StateTx, actor string,
 	}
 	if err != nil {
 		return "", err
+	}
+	return channelTargetRejection(ctx, tx, actor, binding.Command.ProjectID, command)
+}
+
+func channelTargetRejection(ctx context.Context, tx ports.StateTx, actor, project string, command domain.ChannelCommand) (string, error) {
+	if command.Action == "ask" {
+		return "", domain.ErrConflict
+	}
+	run, err := tx.ReadRun(ctx, command.RunID)
+	if errors.Is(err, domain.ErrNotFound) {
+		return "target_unavailable", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	if run.Request.Actor != actor || run.Request.ProjectID != project {
+		return "target_unavailable", nil
+	}
+	if run.Version != command.RunVersion {
+		return "stale_target", nil
+	}
+	if command.Action == "cancel" {
+		return "", domain.ErrConflict
+	}
+	d, err := tx.ReadDecision(ctx, command.DecisionID)
+	if errors.Is(err, domain.ErrNotFound) {
+		return "target_unavailable", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	if d.RunID != run.ID {
+		return "target_unavailable", nil
+	}
+	if run.CancelRequested || d.PlanRevision != run.PlanRevision || d.Status == "answered" && d.Answer != command.Answer {
+		return "stale_target", nil
+	}
+	x, err := readExecution(ctx, tx, d.AttemptID)
+	if err != nil {
+		return "", err
+	}
+	if !x.current() {
+		return "stale_target", nil
 	}
 	return "", domain.ErrConflict
 }

@@ -226,10 +226,21 @@ AdvanceChannelCursor는 기대 cursor 전체와 version·요청 offset을 확인
 
 ## 18. 명시 명령과 실행 없는 거절
 
-초기 결정론 parser는 `/ask <질문>`, `/cancel <Run ID> <Run version>`, `/answer <Run ID> <Run version> <Decision ID> <자유 답변>`을 제안 값으로 해석한다. version은 양수 canonical 정수이며 누락·초과 인자·추측 대상은 허용하지 않는다. 답변의 내부 줄바꿈/공백과 전체 원문을 보존한다. `/ask@다른봇`, `/approve`, `/new`, 미분류 자연어를 임의의 실행/승인으로 해석하지 않는다. parser는 AI·DB·접수 권한이 없으며 실제 명령 실행과 자연어 typed proposal은 후속 gateway에서 연결한다.
+초기 결정론 parser는 `/ask <질문>`, `/cancel <Run ID> <Run version>`, `/answer <Run ID> <Run version> <Decision ID> <자유 답변>`을 제안 값으로 해석한다. version은 양수 canonical 정수이며 누락·초과 인자·추측 대상은 허용하지 않는다. 답변의 내부 줄바꿈/공백과 전체 원문을 보존한다. `/ask@다른봇`, `/approve`, `/new`, 미분류 자연어를 임의의 실행/승인으로 해석하지 않는다. parser는 AI·DB·접수 권한이 없으며 명시 명령은 §19의 driver가 기존 공통 접수/제어 포트에 전달한다. 자연어 typed proposal은 후속 capability다.
 
-RejectUnadmittedChannelUpdate는 caller가 거절 사유를 지정하는 API가 아니다. 먼저 기존 수신 receipt와 실제 공통 goal/control receipt를 조회한다. 이미 접수한 사실이 있으면 accepted를 반환하며 지금 parser가 모른다는 이유로 이를 거절로 덮지 않는다. 아직 접수되지 않은 Envelope만 현재 binding과 grammar로 검사한다. 미등록/비활성/다른 owner는 binding_unavailable, 인자가 잘못된 지원 명령은 invalid_command, 미지원 명령/미분류 자연어는 command_unavailable로 기록한다. 알려진 명령과 유효 binding이면 이 거절 API는 conflict를 반환하며, 정상 공통 접수를 거치도록 한다. DB 오류나 원문 충돌은 거절 성공으로 둔갑하지 않는다.
+RejectUnadmittedChannelUpdate는 caller가 거절 사유를 지정하는 API가 아니다. 먼저 기존 수신 receipt와 실제 공통 goal/control receipt를 조회한다. 이미 접수한 사실이 있으면 accepted를 반환하며 지금 parser가 모른다는 이유로 이를 거절로 덮지 않는다. 아직 접수되지 않은 Envelope만 현재 binding과 grammar로 검사한다. 미등록/비활성/다른 owner는 binding_unavailable, 인자가 잘못된 지원 명령은 invalid_command, 미지원 명령/미분류 자연어는 command_unavailable로 기록한다. 알려진 명령과 유효 binding/대상이면 이 거절 API는 conflict를 반환하며, 정상 공통 접수를 거치도록 한다. 제어 대상이 없거나 다른 owner/project/Run의 질문이면 target_unavailable, 오래된 version/계획/Attempt나 취소된 질문·다른 기존 답변이면 stale_target을 기록한다. 저장소 읽기 실패를 대상 없음으로 임의 변환하지 않는다. DB 오류나 원문 충돌은 거절 성공으로 둔갑하지 않는다.
 
 거절 원문·이유·첫 receipt는 불변이며 등록 상태가 바뀌어도 재전송을 소급 실행하지 않는다. 045의 source_message_key와 partial index로 Envelope가 있는 거절의 외부 메시지 identity를 보존한다. 공통 SubmitChannelGoal/ApplyChannelControl도 기존 receipt가 없는 새 접수 전에 이 거절을 확인한다. 앞단 gateway만의 replay 검사로 끝내지 않으며 같은 외부 메시지 ID를 이용한 우회를 막는다. 내용을 수정해서 새로 요청하려면 새로운 외부 메시지가 필요하다. 이미 저장된 성공 receipt 재조회는 기존 사실 보존 규칙을 따른다.
 
 운영 polling·사용자 거절 안내는 아직 자동 활성화하지 않았다. 자연어 분류 capability가 없는 초기 parser를 전체 채팅 기능 완료로 표시하지 않는다. 등록 이후 이전 메시지 비재실행, 알려진 요청의 무단 거절 금지, core goal/control 우회 반례, 기존 실제 접수 우선, 저장 실패 시 offset 유지와 실행 event/Run 비생성을 실제 SQLite로 검증했다.
+
+
+## 19. 전체 batch를 보존하는 명시 수신 driver
+
+`internal/channels.ReceptionDriver.Poll`은 한 번의 제한된 수신과 기존 공통 접수를 연결한다. 시작 시 cursor를 읽고 PollOffset을 Receiver에 그대로 전달하며, 최대 35초 context를 준다. batch 전체의 계정·순서·중복·형식을 검사한 뒤에만 개별 update 처리를 시작한다. 일부만 걸러 마지막 offset을 앞당기지 않는다. 동일 driver의 동시 Poll은 즉시 conflict다. 이 메모리 guard는 중복 네트워크 polling만 막으며 Run 실행 락이 아니다. Run/receipt/cursor 권한은 기존 SQLite/커널에 있다. 다른 driver가 같은 cursor를 보더라도 공통 접수와 CAS가 중복 실행·전진을 거부한다.
+
+각 update는 먼저 RecordChannelReception으로 기존 실제 접수 또는 영속 거절을 복구한다. 아직 접수되지 않은 정상 Envelope만 결정론 parser·현재 binding을 확인하고 SubmitChannelGoal(`/ask`, answer goal) 또는 ApplyChannelControl(`/cancel`, `/answer`, 명시 Run/version/Decision)로 전달한다. raw text/payload/첨부/reply는 그대로 유지한다. 접수 성공 때 기존 dispatcher wake만 호출하고 새 worker/큐/Run 상태 머신을 만들지 않는다. 미등록·미지원·대상 불일치는 커널이 직접 확인한 거절로만 기록한다.
+
+일반 I/O·증거/receipt 오류, 변조·미해소 conflict, capability 실패는 전체 Poll 실패다. 이미 일부 Run 접수는 성공했을 수 있으므로 다음 수신은 먼저 기존 사실을 복구하며 새 Run으로 대체하지 않는다. 수신 receipt 저장이 접수보다 늦더라도 공통 외부 메시지 key가 동일 Run을 유지한다. 처리 후 cursor를 재조회하고 **실제로 poll에 썼던 offset과 원래 전체 batch**를 AdvanceChannelCursor에 전달한다. 모든 receipt가 확인되고 CAS가 저장돼야 결과의 cursor를 반환한다. 빈 batch는 새 cursor를 생성하지 않는다.
+
+실제 SQLite/포트 fixture로 접수 성공 직후 receipt 저장 실패→재오픈→같은 Run/원문 복구, 미지원 update와 정상 request의 전체 확인, stale 취소 거절 뒤 정확한 취소의 stopping, 잘못된 질문 거절 뒤 같은 Run 답변/Attempt 비증가, 동시 Poll 비중첩, 잘못된 batch의 부분 저장 금지를 확인했다. Telegram HTTP 경계는 §16의 실제 httptest 근거를 재사용한다. 아직 daemon 반복 수신·실패 backoff·수신 활성화 설정·자동 알림/거절 안내는 연결하지 않았다.
