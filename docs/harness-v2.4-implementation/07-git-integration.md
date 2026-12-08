@@ -363,3 +363,14 @@ workflow job의 PR 대상 이벤트는 push/pull_request/pull_request_review/pul
 `requirements_satisfied`는 **그 시점에 선언한 head 검사 집합**에만 적용된다. 서버가 실제로 요구하는 검사 전체, test-merge 대상/같은 이름의 commit status, branch rules/우회/승인·enforced·PR-ready·merge 수락을 뜻하지 않는다. off/manual의 빈 선언은 빈 집합일 뿐 원격 인수 보장이 아니다. 관측 중 Run version·정책·PR 대상이 바뀌면 실제 관측을 보존하고 basis_current/requirements_satisfied를 false로 저장한다. 이를 과거 성공 덮어쓰기나 자동 재조회로 해결하지 않는다.
 
 관측 receipt와 `checks.observed` event는 같은 tx다. `run check_observation`의 `check_observation: {command_id}`로 당시 기록을 읽으며, 저장된 동일 명령 replay는 외부 호출 없이 receipt를 반환한다. 변경 payload의 같은 명령 ID는 충돌이다. 원격 수집은 총 30초이며 각 provider 조회의 한도도 적용한다. 외부 쓰기/모델 호출/자동 재시도는 없다. 읽기 요청 자체에 별도 queue/effect를 추가하지 않으므로 최초 동시 요청이나 저장 실패 후 사용자의 명시 재요청은 읽기를 반복할 수 있다. 저장 실패에는 성공 receipt를 반환하지 않고, 과거 receipt를 다시 읽는 행위는 새 인수 자격을 발급하지 않는다.
+
+
+### 적용 중인 ruleset 규칙 관측
+
+`BranchRulesReader.ReadBranchRules`는 등록 repository/짧은 branch 이름으로 GitHub의 `/rules/branches/{branch}`를 읽는다. 저장소뿐 아니라 조직 등 상위 수준에서 해당 branch에 적용되는 active 규칙을 서버가 선택한다. evaluate/disabled 규칙은 이 목록에 포함되지 않으며 branch 존재 자체를 증명하지 않는다. 자체 wildcard/상속 해석기를 추가하지 않는다.
+
+관측 scope는 `active_rulesets`다. 규칙 type·ruleset ID·source type/source와 parameters 원문을 보존하며, 처음 보는 규칙이나 parameter를 삭제하거나 충족으로 처리하지 않는다. 숫자 identity를 부동소수점으로 변환하지 않는다. parameter는 생략/null과 빈 object를 구분하고 해석은 후속 판정 계층에서 수행한다. known repository/organization source가 등록 대상과 다르면 거부한다.
+
+한 번의 목록 조회는 page 100개/최대 10페이지와 총 10초로 제한한다. 짧은 마지막 페이지로 종료를 확인하며 10번째 full page는 미확인 오류다. null·중복·identity 누락·손상·권한/404·부분 페이지 오류를 빈 규칙으로 바꾸지 않는다. repository ID/이름은 조회 앞뒤에 대조한다. 전체 GET은 일반 3회/최대 12회이며 재시도·쓰기·모델 호출이 없다. 페이지 사이 동시 변경을 원자적으로 관측했다고 주장하지 않는다.
+
+이는 classic protection, ruleset의 bypass actor/현재 호출자 권한, 현재 후보의 검사·승인 충족을 포함하지 않는다. 빈 active 목록도 무보호/병합 허가가 아니다. 후속 qualification에서 두 보호 체계와 우회 관측을 결합해야 하며 이 primitive만으로 enforced·PR-ready·merged 또는 I13 폐기를 활성화하지 않는다. 근거: [GitHub branch 적용 규칙 조회](https://docs.github.com/en/rest/repos/rules#get-rules-for-a-branch).

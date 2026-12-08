@@ -1373,3 +1373,10 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - `0330dbe` 검사 범위 교정 hook exit 0(기존 전체 Go 결과 캐시 재사용). 0b64fe2..5e81914 읽기 전용 리뷰 P2를 수용했다. coverage가 개별 필수 검사를 판정해도 acceptance 게시가 suite 전체 success를 요구해 선택적 검사 실패를 숨은 필수 조건으로 만들었다.
 - 실제 SQL/Efs에서 completed/failure suite 안의 acceptance success가 unknown으로 남는 Red를 확인했다. 즉시 게시 확인과 queued suite→완료 후 명시 관측의 두 경로를 추가했다. exact repository/head/App/name/ID/marker·개별 check success·suite completed는 유지하며 집계 conclusion만 성공 조건에서 분리했다. coverage의 own acceptance ID/marker 연결과 쓰기 총 1회도 확인했다.
 - 영향 acceptance/coverage race 9.9초·lint 0 issues. 미완료 suite는 여전히 unknown이고 자동 POST/재관측 루프를 만들지 않는다. I07 계약과 README의 오래된 미구현 표기를 함께 교정했다. 서버 required set·보호 qualification·원격 merge 인수는 여전히 후속이다.
+
+### P2-PROTECTION-B: branch 적용 active ruleset 목록
+
+- `6297d08` acceptance 교정 hook exit 0(integration 28.5초). 5e81914..6297d08 독립 재리뷰는 suite 조건/coverage 연결과 문서 검사 범위 교정을 확인했고 새 핵심 결함 없음으로 종료했다.
+- DTO/port/reader 부재의 컴파일 Red 후 등록 repository/branch에 적용되는 서버 active rules 목록을 구현했다. classic 보호만으로 조직 수준 규칙을 누락하지 않도록 별도 관측으로 유지하며 wildcard/상속 엔진을 만들지 않는다. source/type/ID와 미지의 parameter 원문·정확한 정수 값을 보존한다.
+- 실제 TLS 시나리오로 두 페이지의 repository/organization 규칙과 미지 규칙, 명시 빈 배열, null/중복 페이지/한도/잘못된 출처·parameters/ID 누락/403·404/조회 뒤 repository 변경을 확인했다. 읽기만 수행하며 정상 3GET/최대 12GET·10초이고 full 최종 페이지는 미확인이다. null/오류를 빈 보호로 바꾸지 않는다.
+- focused provider race 1.6초 통과. 테스트의 HTTP magic number 린트 지적을 표준 상수로 교정한 뒤 lint 0 issues. I07에 active_rulesets 범위와 비원자 페이지 관측·branch 존재/actor bypass/전체 qualification 미증명 경계를 기록했다. 다음은 해당 ruleset 상세의 우회 사실과 classic 정책을 결합하는 상위 인수다.
