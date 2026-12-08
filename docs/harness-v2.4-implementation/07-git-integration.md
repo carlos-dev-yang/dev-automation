@@ -172,6 +172,10 @@ Integration의 실제 resulting_oid/merge 관계를 확인한 뒤 terminal 전�
 
 충돌은 integration_required로 대기하고 같은 Run의 승인된 변경성 수정/통합 Step에서 새 Attempt를 발급한다. 사람이 수정했다면 새 후보로 회수해 검증 이력에 넣는다. 자동 base_update와 checkpoint마다 통합은 초기 비활성이며, 미지원이면 대기 이유와 필요한 행동을 명시한다. 수정 이후 과거 PASS/승인을 자동 재사용하지 않는다.
 
+첫 `CandidateIntegrationInspector`는 등록 프로젝트와 exact head/base OID를 받아 로컬에 있는 commit 관계만 읽는다. 두 object를 원래 객체로 해석하고 base가 head의 조상일 때 `target_oid=head`, 실제 tree OID, `head_contains_base`와 관측 시각을 반환한다. base가 더 전진했거나 객체가 없으면 새 통합 작업이 필요하며 기존 후보의 PASS를 integration 성공으로 바꾸지 않는다. fetch·checkout·worktree 생성·commit·merge·ref 갱신을 하지 않는다. 이 observation 자체는 PR/서버 상태·검증 Verdict·merge 권한이 아니며 상위 reporter가 현재 PR과 final 증거를 별도로 묶어야 한다.
+
+원래 OID와 다른 내용을 읽는 replace ref는 `--no-replace-objects`로 배제한다. legacy info/grafts가 있거나 repository/common-dir identity가 달라지면 거부한다. 10초 제한 안에서 앞뒤 identity를 확인하지만 동일 호스트의 동시 metadata 변조까지 격리하는 보장은 아니다. 근거: [Git replace의 기본 해석과 비활성화](https://git-scm.com/docs/git-replace). 실제 임시 Git에서 current HEAD 전진/dirty 파일·replace·legacy graft·base 전진/객체 누락/다른 repository를 검증하며, 검사 이후 ref/작업 파일/worktree 목록을 유지한다.
+
 실제 merge 결과는 squash/rebase로 SHA가 달라질 수 있다. 후보 SHA의 단순 일치가 아니라 검사한 통합 내용·기준·전략과 resulting_oid의 관계를 확인한다. 관계를 확인 못하면 `integration_required` 대기로 남긴다. 보호 브랜치의 도달 가능한 모든 중간 commit을 개별 평가했다고 주장하지 않는다.
 
 branch protection 설정이 바뀌었거나 확인 기록이 유효하지 않으면 새 인수 전에 재확인한다. 기존 결과의 당시 policy_version은 보존한다. 사람이 bypass를 사용한 결과는 exception으로 구분하고 정상 강제 경로의 통계에 섞지 않는다.

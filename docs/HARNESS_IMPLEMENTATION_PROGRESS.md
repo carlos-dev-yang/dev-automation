@@ -1315,3 +1315,11 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - required check의 이름/App source를 명시하고 any-App·중복 이름·acceptance 누락·worker 승인 정책을 거부한다. off/manual에는 원격 검사/acceptance를 강제하지 않는다. requested_baseline_mode는 요구 선언일 뿐 서버 보호 관측이나 enforcement qualification이 아니며, 선택한 merge strategy도 실행 capability를 활성화하지 않는다.
 - API DTO 부재 Red 후 공통 authenticated HTTP/CLI admin set-integration-policy/read-integration-policy를 연결했다. 실제 HTTP를 통한 생성/과거 조회, worker token·혼합 payload 거부를 검증했다. 선언 자체는 remote/network 작업·Run·effect를 생성하지 않는다. 최종 인수와 reporter/merge action은 아직 조립 전이다.
 - 집중 race 1.9초 통과. 린트가 이미 nil임이 확정된 테스트 조건과 exported type 주석을 지적해 교정했고 lint 0 issues로 재확인했다. I01/I07/사용 안내에 명령·revision/hash·경량 수동 모드·서버 관측과의 분리를 기록했다. 새로운 전체 phase 검증은 반복하지 않으며, commit hook 결과와 후속 acceptance 연결은 다음 기록으로 이어간다.
+
+
+### P2-TARGET-A: 현재 base가 포함된 고정 후보의 Git 관측
+
+- `608b985` 정책 선언 commit hook exit 0(app 264.7초, integration 142.3초, planning 97.7초). ecbd96d..608b985 독립 리뷰는 권한·revision CAS·불변 receipt·snapshot hash와 선언/서버 보장 분리를 확인했고 새 핵심 결함 없음으로 종료했다.
+- CandidateIntegration DTO/inspector 부재 컴파일 Red 후 exact head/base commit·등록 repository/common-dir·실제 tree와 ancestry를 읽는 port/Go Git adapter를 구현했다. 본문은 원격 PR/최종 Verdict를 추정하지 않으며 아직 reporter에 조립하지 않았다. base 미포함/미수집 object는 거부하고 새 worktree/fetch/ref 쓰기나 모델 호출을 하지 않는다.
+- 실제 Git replace가 동일 OID의 ancestry/tree 해석을 바꾸는 Red를 추가 재현했다. 이 inspector의 object 조회/관계/tree 읽기에 --no-replace-objects를 적용하고 legacy info/grafts 존재는 거부했다. 공통 Git transport를 일괄 변경하지 않았다. 같은 호스트 metadata 변조의 OS 격리까지 보장하지 않는다.
+- 최초 테스트의 worktree 목록 예상 경로는 macOS canonical 경로 차이를 무시했으므로, 실제 검사 전후 목록 동일성을 비교하도록 교정했다. 실제 temp Git의 candidate와 이후 HEAD·dirty 파일·replace/graft·base 전진·객체 누락·repository 변경 시나리오 race 3.4초, lint 0 issues 통과. 다음은 policy revision/hash·final 후보/evidence·현재 PR과 이 관계 증거를 승인된 acceptance 게시 원장에 묶는 작업이다.
