@@ -20,7 +20,7 @@
 | P2 / I03~I07·I13 | 부분 구현 | 프로세스/워크트리/스킬/CLI·HTTP·MCP·실제 provider/머지 capability별 검증 |
 | P3 / I08 | 로컬 daemon 연결·G3 핵심 시나리오 인수 | 실제 Git/SQLite/OS helper의 두 Slice→실패 교정→최종 A/B→로컬 통합/정리; 실제 외부 모델 운영·계획 gate 실패 재계획은 후속 |
 | P4 / I09 | 조사/제안·정제 사례·고정 비교 계획·승인 후보 계획 연결 | 실제 SQLite·HTTP의 제보/검토·다대다 제안·정제 Case·선택/반복 계획, 정리 완료 뒤 실행 출처 복원·순수 기대값 비교·개선 접수/계획/상위 예산; 후보 실제 daemon·validator·A/B·상위 정산 인수; Replay 실행·승인 발행은 후속 |
-| P5 / I10 | binding·공통 접수/제어·제한된 이벤트 구독 | 버전 연결/해제·원문/첨부/외부 메시지 보존·단일 Run/receipt tx·HTTP 관리 경로. 같은 Run 답변/취소·메시지 kind 공유·owner 이벤트 page/SSE/daemon drain·발신 claim/관측 원장. 실제 Telegram HTTP adapter·명시 dispatch·선택적 daemon 조립. 명시 수신 driver·유한 backoff·선택적 daemon 수신·상태 알림 집계·선택적 daemon 자동 발신/join. 현재 질문 preview·정확한 자유 답변 안내. 거절 응답/자연어·운영 인수는 후속 |
+| P5 / I10 | binding·공통 접수/제어·제한된 이벤트 구독 | 버전 연결/해제·원문/첨부/외부 메시지 보존·단일 Run/receipt tx·HTTP 관리 경로. 같은 Run 답변/취소·메시지 kind 공유·owner 이벤트 page/SSE/daemon drain·발신 claim/관측 원장. 실제 Telegram HTTP adapter·명시 dispatch·선택적 daemon 조립. 명시 수신 driver·유한 backoff·선택적 daemon 수신·상태 알림 집계·선택적 daemon 자동 발신/join. 현재 질문 preview·정확한 자유 답변 안내. 실제 거절 receipt 기반 안내와 공용 발신 한도. 자연어·운영 인수는 후속 |
 
 ## 검증·설계 교정·리뷰 이력
 
@@ -28,7 +28,7 @@
 
 ## 다음 작업
 
-다음: I10의 공통 접수/제어·이벤트 구독·발신 driver/daemon·수신 adapter와 영속 receipt/cursor를 기반으로, 명시 거절 안내와 자연어 typed proposal을 연결한다. I10의 선행 I04/I06은 연결돼 있어 원격 인수의 미지원 기능과 독립적으로 진행할 수 있다. 이후 실효 required target·현재 PR/actor/사람 인수 판정도 남아 있다. 선언된 head check coverage와 프로젝트 보호 사실 원장은 구현했고 서버 보호·우회 정책 qualification은 후속이다. 실제 병합 사실에 기반한 로컬 잔여물 정리와 protected baseline 보장은 구분한다. 정책 선언·PR 관측/이력·승인 draft 생성·승인 후보 acceptance 게시·불명 결과의 유한 읽기 복구는 구현했다. 최초 synced 목표도 동일 Run의 로컬 검증→별도 승인→실제 임시 bare Git 전송→완료로 인수했다. 실제 merged PR의 지원 가능한 commit/tree/부모 관계 확인과 원격 확인 후 기존 I13 정리는 연결했다. 최초 pr_ready/merged goal, 실제 원격 merge 요청과 유한 쓰기 재승인은 남아 있다.
+다음: I10의 공통 접수/제어·이벤트 구독·발신 driver/daemon·수신 adapter와 영속 receipt/cursor를 기반으로, 자연어 typed proposal과 운영 중단/재개 상태 조회를 연결한다. I10의 선행 I04/I06은 연결돼 있어 원격 인수의 미지원 기능과 독립적으로 진행할 수 있다. 이후 실효 required target·현재 PR/actor/사람 인수 판정도 남아 있다. 선언된 head check coverage와 프로젝트 보호 사실 원장은 구현했고 서버 보호·우회 정책 qualification은 후속이다. 실제 병합 사실에 기반한 로컬 잔여물 정리와 protected baseline 보장은 구분한다. 정책 선언·PR 관측/이력·승인 draft 생성·승인 후보 acceptance 게시·불명 결과의 유한 읽기 복구는 구현했다. 최초 synced 목표도 동일 Run의 로컬 검증→별도 승인→실제 임시 bare Git 전송→완료로 인수했다. 실제 merged PR의 지원 가능한 commit/tree/부모 관계 확인과 원격 확인 후 기존 I13 정리는 연결했다. 최초 pr_ready/merged goal, 실제 원격 merge 요청과 유한 쓰기 재승인은 남아 있다.
 
 이후 실제 Replay 수집·발행 승인·발행 수락 후 원래 Run의 새 revision 재개, P5 채널 연결을 이어간다. P4는 조사/원인·사례·비교 계획·승인 개선 후보/실제 validator·상위 비용과 skill_review 대기/원인 교정 후 재개까지 연결했다. planning artifact gate 실패 뒤 자동 새 계획 구성은 아직 지원하지 않아 보존 대기/취소로 남긴다. 운영 DB 이전·유료 provider·실제 원격 변경은 별도 운영 인수다. 기존 공통 접수·실행/예산·managed MCP·후처리·개발 Run을 다시 작성하지 않는다. 마지막 이력과 git 상태를 함께 확인한다.
 
@@ -1625,3 +1625,12 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - 설계 대조: Run 없는 거절에 가짜 Run을 만들거나 기존 Run/event FK를 완화하지 않는다. 047 outbound reply 원장으로 실제 수신 source를 참조하며 공통 dispatch 상태/관측 validation을 재사용한다. 성공 stub·즉시 네트워크 발신은 없다.
 - 독립 리뷰 0a46130..0e45afc: 새 핵심 결함 없음. current Decision/질문 version/기존 hash·unknown 유지와 preview-only 원본 보존을 확인했다.
 - 다음: 제한된 refusal renderer/기존 Telegram 한 번의 HTTP send 재사용, 영속 pending 수거와 동일 notify loop의 총 발신 한도/join 연결.
+
+
+### P5-T 거절 안내의 실제 발신과 공용 notify loop
+
+- 선작성 Red: CheckReply/SendReply/ReplyDriver 부재, WithReplyNotifications/수거 부재. 실제 daemon Red에서도 수신 거절이 저장되지만 sender에 도달하지 않음을 확인했다. Green: adapter/integration race 2.582s/4.658s, 합산한도·disable 수거·기존발신영향 race 4.785s, daemon 수신→거절→reply·기존 알림/수신/join 영향 race 7.311s. 전체 lint 0 issues(테스트 조건의 De Morgan 규칙도 교정).
+- Telegram sendPlain으로 기존 계정/endpoint/단일 HTTP/결과 bot·chat·text 확인을 재사용한다. 사유별 고정 설명과 명령 형식만 보내고 입력 원문/잘못된 target/내부 hash를 반사하지 않는다. 실제 httptest sent/429/unknown/foreign account 검증.
+- 거절과 Run 상태 알림은 동일 NotificationDriver/notify_enabled/1초 간격·합계 최대한send/Tick·첫오류중단·join/quarantine을 공유한다. 별도 goroutine/실행큐/AI 비용은 없다. 6개 동시 dispatch 중 하나만 send, 결과 기록 실패도 재발급 없음.
+- 독립 리뷰 0e45afc..b58a492: 새 핵심 결함 없음. reply/receipt/cursor 원자 저장과 source·binding·claim·unknown 보존을 확인했다.
+- 다음: 이 고정 커밋의 독립 리뷰와 한 차례 phase 전체 검증. 이후 자연어 typed proposal·운영 중단/재개 조회 및 미지원 원격/P4 capability. 전체 구현 완료가 아니다.

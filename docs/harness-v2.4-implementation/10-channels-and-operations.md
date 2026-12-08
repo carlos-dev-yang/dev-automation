@@ -309,7 +309,7 @@ ChannelNotice의 선택적 question은 Question/Options/Recommendation/Impact/Tr
 
 질문 preview가 있는 알림은 Run version도 StateHash에 포함한다. 답변 API의 전제가 바뀌었는데 중복 억제로 오래된 명령만 남는 것을 피한다. 일반 상태 포인터는 기존 version/sequence churn 억제를 유지한다. 답변 이벤트 이후 pending 질문은 새 상태로 대체하고, 이미 발급된 전송권/unknown/외부 메시지는 소급 수정하지 않는다. 오래된 발송 메시지로 권한을 우회할 수 없으며 채널 답변은 같은 Run의 기존 AnswerDecision tx로만 들어간다.
 
-기존 question 필드가 없는 delivery는 그대로 읽고 content hash도 유지한다. 새 table/AI 호출/질문 생성기를 추가하지 않는다. 실제 claim→needs_decision→stop/collect→run.waiting→preview→동일 Run 자유 답변→active 전이와 이전 pending 취소/Attempt 비증가를 검증했다. Telegram 임시 HTTP에서 본문·선택지·영향·정확한 답변 명령·한글 rune 제한/축약 표시·단일 발송 관측을 확인했다. 전체 질문의 채팅 내 탐색 UI, 일반 거절 응답, 자연어 해석은 후속이다.
+기존 question 필드가 없는 delivery는 그대로 읽고 content hash도 유지한다. 새 table/AI 호출/질문 생성기를 추가하지 않는다. 실제 claim→needs_decision→stop/collect→run.waiting→preview→동일 Run 자유 답변→active 전이와 이전 pending 취소/Attempt 비증가를 검증했다. Telegram 임시 HTTP에서 본문·선택지·영향·정확한 답변 명령·한글 rune 제한/축약 표시·단일 발송 관측을 확인했다. 명시 거절 응답은 §26~27을 따른다. 전체 질문의 채팅 내 탐색 UI와 자연어 해석은 후속이다.
 
 
 ## 26. Run 없는 명시 거절의 발신 근거
@@ -320,4 +320,15 @@ ChannelNotice의 선택적 question은 Question/Options/Recommendation/Impact/Tr
 
 reply 저장 오류는 새 receipt와 최초 cursor 생성도 rollback한다. pending→sending은 현재 binding/owner를 확인한 version CAS와 새 claim의 단일 전송권이다. 발신 관측은 기존 ChannelDeliveryObservation을 사용하고 matching claim만 기록한다. sending/unknown에 대한 관측 저장과 늦은 definitive 확인은 가능하나 재발급은 불가하다. unknown의 반복 관측은 최초 실패를 덮지 않는다. 각 version/history는 같은 tx이며 재시작 후에도 유지한다.
 
-실제 SQLite에서 Run 비생성, 6개 동시 Begin 중 한 권한, DB 재오픈/unknown 비재발급/늦은 sent와 unknown 이력 보존, reply 쓰기 실패의 receipt/cursor rollback, binding 해제 후 Begin 거부, 이후 등록된 과거 거절의 비발송을 검증했다. 현재 이 내부 원장 API는 public/worker endpoint에 노출하지 않는다. provider Send·영속 pending 수거·기존 notify loop 조립은 다음 단위다.
+실제 SQLite에서 Run 비생성, 6개 동시 Begin 중 한 권한, DB 재오픈/unknown 비재발급/늦은 sent와 unknown 이력 보존, reply 쓰기 실패의 receipt/cursor rollback, binding 해제 후 Begin 거부, 이후 등록된 과거 거절의 비발송을 검증했다. 현재 이 내부 원장 API는 public/worker endpoint에 노출하지 않는다. provider Send·영속 pending 수거·기존 notify loop 조립은 §27을 따른다.
+
+
+## 27. 거절 안내의 단일 발신과 기존 notify loop 합류
+
+ReplyDriver는 local CheckReply→Begin CAS→한 번 SendReply→유한 관측 저장 순서를 따른다. Send는 10초, 요청 취소와 분리한 기록은 daemon lifetime 안에서 최대 5초로 제한한다. 실패·잘못된 관측·claim 불일치는 unknown이며 기록 실패에는 sending을 유지한다. 재시작이나 중복 dispatch로 이 권한을 재발급하지 않는다.
+
+Telegram은 Run 알림과 거절 안내 모두 동일 sendPlain을 사용한다. 검증된 bot identity, 고정 목적지/endpoint, 1회 HTTP write, 명시 거절/429와 unknown 분리, 실제 수신 message의 bot/chat/text 확인은 동일하다. 거절 안내는 고정된 사유 설명과 지원 명령 형식으로만 만들며 사용자 원문·실제 잘못된 target·로그·credential·내부 hash를 반사하지 않는다. 임의 reply_parameters나 목적지 재지정/parse mode는 쓰지 않는다. 이 안내는 요청을 실행하지 않았다는 의미이며 기존 Run을 취소했다는 뜻이 아니다.
+
+CollectChannelReplies는 owner/account의 pending 최대 10개를 수거한다. 현재 binding이 해제되거나 재지정된 pending은 취소하고 Begin이 다시 확인한다. NotificationDriver의 선택적 WithReplyNotifications가 같은 loop에서 Run 알림과 reply를 함께 수거하며, 두 종류의 가장 오래된 후보를 비교해 **합계 최대 한 건/Tick**만 발신한다. 정상 최소 1초 간격·첫 오류/429/unknown 중단·safe failure 로그·동일 join/quarantine 계약을 공유한다. 거절 전용 goroutine이나 추가 scheduler는 없다.
+
+daemon의 notify_enabled가 이 조립을 함께 활성화한다. receive_enabled만 켜면 receipt/reply 원장은 남지만 자동 발송은 하지 않는다. 미등록/transport 거절에는 발신 원장을 만들지 않으며 이전 이력을 소급 생성하지 않는다. 실제 daemon의 명령 수신→거절 receipt/reply→단일 SendReply와 Run 비생성을 검증했다. 실제 SQLite의 두 발신 종류 합산 한도/재조회 비재송/해제 pending 취소/동시 claim/기록 실패를 확인했다. Telegram HTTP 변환은 임시 httptest이며 live 서비스 인수는 아니다.

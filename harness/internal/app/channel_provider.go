@@ -51,6 +51,7 @@ func (c RuntimeConfig) channelExcludedEnvNames() []string {
 
 type channelProvider interface {
 	ports.ChannelSender
+	ports.ChannelReplySender
 	ports.ChannelReceiver
 	io.Closer
 	Verify(context.Context) error

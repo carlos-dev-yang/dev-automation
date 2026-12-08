@@ -6,6 +6,7 @@ import (
 )
 
 type ChannelState interface {
+	PendingChannelReplyIDs(context.Context, string, string) ([]string, error)
 	ReadChannelReply(context.Context, string) (domain.ChannelReply, error)
 	InsertChannelReply(context.Context, domain.ChannelReply) error
 	CASChannelReply(context.Context, domain.ChannelReply, int64) error

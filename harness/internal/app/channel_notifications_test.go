@@ -20,7 +20,7 @@ import (
 	"time"
 )
 
-func pendingDaemonNotice(t *testing.T, r *daemonRuntime) string {
+func registerDaemonChannel(t *testing.T, r *daemonRuntime) (*kernel.Service, domain.ChannelIdentity) {
 	t.Helper()
 	repo, root := t.TempDir(), t.TempDir()
 	if err := r.store.Transact(t.Context(), func(tx ports.StateTx) error {
@@ -33,6 +33,12 @@ func pendingDaemonNotice(t *testing.T, r *daemonRuntime) string {
 	if _, err := svc.SetChannelBinding(t.Context(), r.config.Operator, domain.ChannelBindingCommand{CommandID: "bind", Identity: scope, ProjectID: "notification", Enabled: true, Reason: "test notification lifecycle"}); err != nil {
 		t.Fatal(err)
 	}
+	return svc, scope
+}
+
+func pendingDaemonNotice(t *testing.T, r *daemonRuntime) string {
+	t.Helper()
+	svc, scope := registerDaemonChannel(t, r)
 	receipt, err := svc.SubmitChannelGoal(t.Context(), r.config.Operator, domain.ChannelGoalRequest{ExpectedBindingRevision: 1, Goal: domain.GoalAnswer, Envelope: domain.InboundEnvelope{Identity: scope, MessageID: "5", Text: "/ask fixture", Payload: `{"fixture":true}`, ReceivedAt: time.Now().UnixMilli()}})
 	if err != nil {
 		t.Fatal(err)

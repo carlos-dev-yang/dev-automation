@@ -19,7 +19,17 @@ func (c *Client) Send(ctx context.Context, delivery domain.ChannelDelivery) (dom
 	if !c.validDestination(delivery) || delivery.Status != "sending" {
 		return domain.ChannelDeliveryObservation{}, domain.ErrInvalidRequest
 	}
-	result := domain.ChannelDeliveryObservation{ClaimID: delivery.ClaimID}
+	text, err := renderNotice(delivery.Notice)
+	if err != nil {
+		return domain.ChannelDeliveryObservation{}, err
+	}
+	return c.sendPlain(ctx, identity, delivery.ClaimID, text)
+}
+
+// sendPlain shares the verified account, fixed endpoint, single HTTP write and
+// exact response observation for Run notices and reception refusal replies.
+func (c *Client) sendPlain(ctx context.Context, identity domain.ChannelIdentity, claimID, text string) (domain.ChannelDeliveryObservation, error) {
+	result := domain.ChannelDeliveryObservation{ClaimID: claimID}
 	if !c.verified.Load() {
 		result.Outcome, result.FailureCode = "not_sent", "not_configured"
 		return result, nil
@@ -27,10 +37,6 @@ func (c *Client) Send(ctx context.Context, delivery domain.ChannelDelivery) (dom
 	if ctx.Err() != nil {
 		result.Outcome, result.FailureCode = "not_sent", "cancelled_before_dispatch"
 		return result, nil
-	}
-	text, err := renderNotice(delivery.Notice)
-	if err != nil {
-		return result, err
 	}
 	payload := struct {
 		ChatID             string `json:"chat_id"`

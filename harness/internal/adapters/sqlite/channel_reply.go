@@ -5,6 +5,23 @@ import (
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/domain"
 )
 
+func (t *transaction) PendingChannelReplyIDs(ctx context.Context, actor, account string) ([]string, error) {
+	rows, err := t.tx.QueryContext(ctx, `SELECT id FROM channel_replies WHERE owner=? AND account_id=? AND status='pending' ORDER BY json_extract(record_json,'$.created_at'),id LIMIT 10`, actor, account)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	ids := []string{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		ids = append(ids, id)
+	}
+	return ids, rows.Err()
+}
+
 func (t *transaction) ReadChannelReply(ctx context.Context, id string) (domain.ChannelReply, error) {
 	var r domain.ChannelReply
 	var account, source, binding, owner, status, hash, raw string

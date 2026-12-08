@@ -12,6 +12,8 @@ import (
 var ErrNotificationSuspended = errors.New("channel_notification_suspended")
 
 type NotificationDriver struct {
+	replies        ports.ChannelReplyCollector
+	replyDelivery  ports.ChannelReplyDispatcher
 	authority      ports.ChannelNotificationAuthority
 	delivery       ports.ChannelDeliveryDispatcher
 	actor, account string
@@ -32,11 +34,32 @@ type NotificationFailure struct {
 
 func (*NotificationFailure) Error() string { return "channel_notification_failed" }
 
-func NewNotificationDriver(authority ports.ChannelNotificationAuthority, delivery ports.ChannelDeliveryDispatcher, actor, account string) (*NotificationDriver, error) {
+type NotificationOption func(*NotificationDriver) error
+
+func WithReplyNotifications(authority ports.ChannelReplyCollector, dispatcher ports.ChannelReplyDispatcher) NotificationOption {
+	return func(d *NotificationDriver) error {
+		if authority == nil || dispatcher == nil || d.replies != nil {
+			return domain.ErrInvalidRequest
+		}
+		d.replies, d.replyDelivery = authority, dispatcher
+		return nil
+	}
+}
+
+func NewNotificationDriver(authority ports.ChannelNotificationAuthority, delivery ports.ChannelDeliveryDispatcher, actor, account string, options ...NotificationOption) (*NotificationDriver, error) {
 	if authority == nil || delivery == nil || !(domain.ChannelNotificationCursor{AccountID: account, Owner: actor}).Valid() {
 		return nil, domain.ErrInvalidRequest
 	}
-	return &NotificationDriver{authority: authority, delivery: delivery, actor: actor, account: account}, nil
+	d := &NotificationDriver{authority: authority, delivery: delivery, actor: actor, account: account}
+	for _, option := range options {
+		if option == nil {
+			return nil, domain.ErrInvalidRequest
+		}
+		if err := option(d); err != nil {
+			return nil, err
+		}
+	}
+	return d, nil
 }
 
 // Tick performs one metadata page and at most one existing journal dispatch.
@@ -55,23 +78,40 @@ func (d *NotificationDriver) Tick(ctx context.Context) (NotificationResult, erro
 	if err != nil {
 		return result, err
 	}
-	if len(pending) == 0 {
+	var replies []domain.ChannelReply
+	if d.replies != nil {
+		replies, err = d.replies.CollectChannelReplies(ctx, d.actor, d.account)
+		if err != nil {
+			return result, err
+		}
+	}
+	if len(pending) == 0 && len(replies) == 0 {
 		return result, nil
 	}
 	if err := ctx.Err(); err != nil {
 		return result, err
 	}
+	if len(replies) > 0 && (len(pending) == 0 || replies[0].CreatedAt < pending[0].CreatedAt || replies[0].CreatedAt == pending[0].CreatedAt && replies[0].ID < pending[0].ID) {
+		current := replies[0]
+		result.DeliveryID = current.ID
+		delivered, err := d.replyDelivery.DispatchReply(ctx, d.actor, current.ID, current.Version)
+		return notificationOutcome(result, delivered.Status, delivered.Observation, err)
+	}
 	current := pending[0]
 	result.DeliveryID = current.ID
 	delivered, err := d.delivery.Dispatch(ctx, d.actor, current.ID, current.Version)
+	return notificationOutcome(result, delivered.Status, delivered.Observation, err)
+}
+
+func notificationOutcome(result NotificationResult, status string, observation *domain.ChannelDeliveryObservation, err error) (NotificationResult, error) {
 	if err != nil {
-		return result, errors.Join(err, &NotificationFailure{DeliveryID: current.ID, Code: "dispatch_failed"})
+		return result, errors.Join(err, &NotificationFailure{DeliveryID: result.DeliveryID, Code: "dispatch_failed"})
 	}
-	result.Outcome = delivered.Status
-	if delivered.Status != "sent" {
-		failure := &NotificationFailure{DeliveryID: current.ID, Outcome: delivered.Status, Code: "invalid_response"}
-		if delivered.Observation != nil {
-			failure.Code, failure.RetryAfterSeconds = delivered.Observation.FailureCode, delivered.Observation.RetryAfterSeconds
+	result.Outcome = status
+	if status != "sent" {
+		failure := &NotificationFailure{DeliveryID: result.DeliveryID, Outcome: status, Code: "invalid_response"}
+		if observation != nil {
+			failure.Code, failure.RetryAfterSeconds = observation.FailureCode, observation.RetryAfterSeconds
 		}
 		return result, errors.Join(ErrNotificationSuspended, failure)
 	}
