@@ -45,11 +45,17 @@ func (c *Client) ReadCheck(ctx context.Context, r domain.RemoteCheckRequest) (do
 	if err := c.readJSON(bounded, c.repositoryEndpoint(r.Repository)+"/check-runs/"+strconv.FormatInt(r.ID, 10), &check); err != nil {
 		return domain.RemoteCheckObservation{}, err
 	}
+	return c.readCheckObservation(bounded, r, check)
+}
+func (c *Client) readCheckObservation(ctx context.Context, r domain.RemoteCheckRequest, check checkRun) (domain.RemoteCheckObservation, error) {
+	if !r.Valid() {
+		return domain.RemoteCheckObservation{}, domain.ErrInvalidRequest
+	}
 	if check.ID != r.ID || check.Suite == nil || check.Suite.ID <= 0 || check.App == nil || check.App.ID <= 0 {
 		return domain.RemoteCheckObservation{}, &domain.PRReadFailure{Code: "invalid_check"}
 	}
 	var suite checkSuite
-	if err := c.readJSON(bounded, c.repositoryEndpoint(r.Repository)+"/check-suites/"+strconv.FormatInt(check.Suite.ID, 10), &suite); err != nil {
+	if err := c.readJSON(ctx, c.repositoryEndpoint(r.Repository)+"/check-suites/"+strconv.FormatInt(check.Suite.ID, 10), &suite); err != nil {
 		return domain.RemoteCheckObservation{}, err
 	}
 	if suite.ID != check.Suite.ID || suite.HeadSHA != check.HeadSHA || suite.App == nil || suite.App.ID != check.App.ID || !repositoryMatches(suite.Repository, r.Repository) {

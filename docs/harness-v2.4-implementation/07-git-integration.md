@@ -269,3 +269,12 @@ local bare remote는 Git 동기화 검증일 뿐 서버 보호 증거가 아니�
 관리자 enforcement·force push/deletion 허용·필수 검사 context/App·review 수/신규 push 승인·우회 users/teams/apps를 관측한다. 누락/null 필드는 알 수 없음으로 보존하며 false나 빈 배열로 채우지 않는다. `app_id=-1`(모든 App 허용)과 특정 양수 App ID·미지정은 별개다. 필요한 항목이 미상인 관측으로 enforcement 통과를 구성하지 않는다. 403/404/429/서버 오류는 읽기 실패이고 보호 없음 또는 baseline off로 자동 바꾸지 않는다.
 
 이 primitive는 protection 수정·PR 병합·후처리 trigger가 없고, 아직 project IntegrationPolicy/required-check coverage/trusted reporter/행동 승인과 조립하지 않았다. 후속 인수는 classic/ruleset 및 실제 우회 정책의 관측 범위를 명시하고 확인되지 않은 정책을 enforced로 열지 않는다. 근거: [branch protection API](https://docs.github.com/en/rest/branches/branch-protection), [보호 브랜치 동작](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches).
+
+
+### 검사 게시 transport의 경계
+
+`RemoteCheckPublisher.PublishCheck`는 repository·정확한 head OID·승인된 App ID·검사 이름·external ID·success/failure·최소 요약을 고정한 요청을 받는다. 호출자에게 행동 권한과 실제 target/contract/evidence 판정을 요구하는 하위 write port이며 임의 worker 주장으로 PASS를 게시하는 공개 API가 아니다. GitHub App 자격을 호스트가 공급하며 토큰 자체가 기대한 App을 의미한다고 추정하지 않는다.
+
+등록 repository identity·입력·자격 존재를 확인한 뒤 `status=completed`의 POST 한 번만 보낸다. 결과 check ID와 suite repository/App/head를 재대조하고 이름·external ID·결론이 고정 요청과 맞아야 한다. 실제 source/head가 달라졌다면 관측과 오류를 함께 보존한다. 응답에 ID만 확인되고 suite 조회가 실패하면 ID는 복구용 hint이며 검증된 관측이 아니다.
+
+발송 전 거절만 `RemoteCheckNotSent`이고 POST 뒤 오류/응답 유실에는 붙이지 않는다. 자동 재발송/새 check 생성 복구는 없다. 전체 20초 및 기존 HTTP/크기/redirect 제한을 따른다. 공개 승인 effect·불명 identity 탐색·trusted reporter의 실제 acceptance 연결은 후속이며 게시 성공 자체로 보호 브랜치·merged goal을 수락하지 않는다. source·검사 성공 및 인수 정책을 함께 확인하기 전에는 enforced를 열지 않는다. 근거: [GitHub App 검사 생성 API](https://docs.github.com/en/rest/checks/runs#create-a-check-run).

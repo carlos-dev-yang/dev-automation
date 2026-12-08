@@ -1272,3 +1272,11 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - 실제 TLS 서버에서 repository ID 앞뒤 대조·slash 포함 branch path·정확한 응답 대상·GET 3회 이하를 확인했다. 설정된 admin/force/deletion·required context/App·review/bypass와 누락 필드를 분리한다. unknown을 false/빈 목록으로 바꾸지 않고 any-app(-1)을 trusted App으로 바꾸지 않는다.
 - ID/branch 변경·잘못된 App/우회 ID·중복 검사·음수 review 수·403/404/429/500을 거부하며 invalid target은 HTTP 호출 0이다. focused race 1.5초, lint 0 issues. I07에 classic-only/비원자 관측 및 ruleset·현재 actor bypass·최종 enforcement 미구현 경계를 명시했다.
 - 실제 원격 보호 변경/검증이나 GitHub 쓰기는 수행하지 않았다. 다음은 실제 required-check 선택/신뢰 reporter와 프로젝트 IntegrationPolicy를 같은 후보/계약에 묶는 인수 경로다.
+
+
+### P2-PR-H: 고정 검사 결과 게시 transport
+
+- `58b25d6` 보호 관측 hook 최종 exit 0. 테스트에 PublishCheck/DTO 부재 컴파일 Red를 먼저 확인한 뒤 provider transport를 구현했다. 기대 App ID는 독립 입력이며 token의 출처를 이름만으로 추정하지 않는다.
+- 실제 TLS에서 exact repo/head/name/external ID/conclusion/output의 POST 한 번과 suite provenance 재대조를 검증했다. success/failure 모두 전달하며 자격/대상/입력 오류는 POST 0, 응답 유실·source/head/external ID 불일치·suite 읽기 실패·ID 누락은 POST 1 및 오류다. 응답 ID와 유효한 실제 관측은 성공 불가 상황에도 구분해 보존했다.
+- 기존 ReadCheck의 provenance 변환을 공유해 공개 DTO의 필수 사실 검증을 중복 구현하지 않았다. 관련 read/publish race 1.6초, lint 0 issues. 전체 phase 검증은 반복하지 않았다.
+- 이 port는 실제 kernel acceptance/승인 원장/불명 ID 탐색과 아직 조립하지 않았으며 외부 status 게시를 수행하지 않았다. 다음 단위는 unknown 게시 결과의 bounded 탐색, 이후 프로젝트 인수 정책/증거/현재 head-base와 연결하는 trusted reporter다.
