@@ -16,7 +16,7 @@ func (s *Service) RegisterEvidence(ctx context.Context, ref domain.ArtifactRef) 
 }
 
 type terminalSnapshot struct {
-	ready       *domain.CheckCoverageReceipt
+	ready       *prReadyReceipt
 	remoteMerge *domain.RemoteMergeObservation
 	sync        *domain.SyncRecord
 	inputs      []domain.ArtifactRef
@@ -142,7 +142,7 @@ func (s *Service) FinishRun(ctx context.Context, id domain.RunID) (domain.Run, e
 		Artifacts []domain.ArtifactRef           `json:"artifacts"`
 		Inputs    []domain.ArtifactRef           `json:"inputs"`
 		Sync      *domain.SyncRecord             `json:"sync,omitempty"`
-		PRReady   *domain.CheckCoverageReceipt   `json:"pr_ready,omitempty"`
+		PRReady   *prReadyReceipt                `json:"pr_ready,omitempty"`
 		Merge     *domain.RemoteMergeObservation `json:"merge,omitempty"`
 	}{snapshot.run, snapshot.status, snapshot.refs, snapshot.inputs, snapshot.sync, snapshot.ready, snapshot.remoteMerge})
 	if err != nil {

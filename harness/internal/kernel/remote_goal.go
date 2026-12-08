@@ -2,6 +2,7 @@ package kernel
 
 import (
 	"context"
+	"crypto/rand"
 	"errors"
 	"reflect"
 
@@ -56,19 +57,28 @@ func (s *Service) AwaitRemoteGoal(ctx context.Context, id domain.RunID) (domain.
 	return result, err
 }
 func readyKey(id domain.RunID) string { return "pr_ready:" + string(id) }
-func readReady(ctx context.Context, tx ports.StateTx, id domain.RunID) (domain.CheckCoverageReceipt, error) {
-	var r domain.CheckCoverageReceipt
+
+type prReadyReceipt struct {
+	Command  domain.AcceptancePublishCommand `json:"command"`
+	Coverage domain.CheckCoverageReceipt     `json:"coverage"`
+}
+
+func readReady(ctx context.Context, tx ports.StateTx, id domain.RunID) (prReadyReceipt, error) {
+	var result prReadyReceipt
+	r := &result.Coverage
 	e, err := tx.ReadEffectByKey(ctx, readyKey(id))
 	if err != nil {
-		return r, err
+		return result, err
 	}
-	if err := domain.DecodeStrict([]byte(e.Payload), &r); err != nil {
-		return r, err
+	if err := domain.DecodeStrict([]byte(e.Payload), &result); err != nil {
+		return result, err
 	}
-	if e.RunID != id || e.Kind != "pr_ready" || e.State != "succeeded" || r.RunID != id || !r.Valid() || !r.RequirementsSatisfied || r.Server == nil || r.Server.Protection.BaselineAssessment == nil || r.Server.Protection.BaselineAssessment.Status != "confirmed" || r.PRAfter == nil || r.PRAfter.Draft {
-		return r, domain.ErrConflict
+	expected := domain.CheckCoverageCommand(result.Command)
+	expected.CommandID = r.Command.CommandID
+	if result.Command.Validate() != nil || expected != r.Command || e.RunID != id || e.Kind != "pr_ready" || e.State != "succeeded" || r.RunID != id || !r.Valid() || !r.RequirementsSatisfied || r.Server == nil || r.Server.Protection.BaselineAssessment == nil || r.Server.Protection.BaselineAssessment.Status != "confirmed" || r.PRAfter == nil || r.PRAfter.Draft {
+		return result, domain.ErrConflict
 	}
-	return r, nil
+	return result, nil
 }
 
 // AcceptPRReady is owner acceptance of the current non-draft PR/checks. It is
@@ -85,10 +95,10 @@ func (s *Service) AcceptPRReady(ctx context.Context, id domain.RunID, actor stri
 	if actor == "" || run.Request.Actor != actor || !s.operators[actor] {
 		return result, domain.ErrUnauthorized
 	}
-	var prior domain.CheckCoverageReceipt
+	var prior prReadyReceipt
 	err = s.store.Transact(ctx, func(tx ports.StateTx) error { var err error; prior, err = readReady(ctx, tx, id); return err })
 	if err == nil {
-		if prior.Command != domain.CheckCoverageCommand(c) {
+		if prior.Command != c {
 			return result, domain.ErrConflict
 		}
 		return run, nil
@@ -99,7 +109,9 @@ func (s *Service) AcceptPRReady(ctx context.Context, id domain.RunID, actor stri
 	if run.Request.Goal != domain.GoalPRReady || run.Status != domain.RunWaiting || run.WaitReason != "remote_integration" || run.CancelRequested || run.Version != c.ExpectedRunVersion {
 		return result, domain.ErrConflict
 	}
-	coverage, err := s.ObserveServerChecks(ctx, id, actor, domain.CheckCoverageCommand(c))
+	observation := domain.CheckCoverageCommand(c)
+	observation.CommandID = "ready-preflight:" + rand.Text()
+	coverage, err := s.ObserveServerChecks(ctx, id, actor, observation)
 	if err != nil {
 		return result, err
 	}
@@ -129,7 +141,7 @@ func (s *Service) AcceptPRReady(ctx context.Context, id domain.RunID, actor stri
 		} else if unsafe {
 			return domain.ErrConflict
 		}
-		raw, err := domain.EncodeStrict(coverage)
+		raw, err := domain.EncodeStrict(prReadyReceipt{Command: c, Coverage: coverage})
 		if err != nil {
 			return err
 		}
@@ -172,11 +184,11 @@ func (x *terminalSnapshot) resolveRemoteGoal(ctx context.Context, tx ports.State
 		if err != nil {
 			return err
 		}
-		policy, err := tx.ReadIntegrationPolicy(ctx, domain.IntegrationPolicyQuery{ProjectID: x.run.Request.ProjectID, RemoteID: ready.Command.RemoteID})
+		policy, err := tx.ReadIntegrationPolicy(ctx, domain.IntegrationPolicyQuery{ProjectID: x.run.Request.ProjectID, RemoteID: ready.Coverage.Command.RemoteID})
 		if err != nil {
 			return err
 		}
-		if !reflect.DeepEqual(ready.Link.Candidate, x.candidates[len(x.candidates)-1]) || !reflect.DeepEqual(policy, ready.Policy) {
+		if !reflect.DeepEqual(ready.Coverage.Link.Candidate, x.candidates[len(x.candidates)-1]) || !reflect.DeepEqual(policy, ready.Coverage.Policy) {
 			return domain.ErrConflict
 		}
 		x.ready, x.sync = &ready, &sync

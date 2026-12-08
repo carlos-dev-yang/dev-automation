@@ -11,7 +11,7 @@ import (
 func (c *Collector) capturePlan(ctx context.Context, r domain.CandidateCapture, contract domain.ExecutionContract) (domain.CandidateObservation, error) {
 	var empty domain.CandidateObservation
 	role := slices.IndexFunc(contract.Roles, func(p domain.RolePolicy) bool { return p.Role == r.Attempt.Role })
-	if contract.Workflow != "dev-feature" || r.Plan.Workflow != contract.Workflow || !slices.Contains([]domain.CompletionGoal{domain.GoalValidated, domain.GoalSynced}, r.Run.Request.Goal) || role < 0 || contract.Roles[role].Mode != "plan" || contract.Roles[role].ReportSchema != "plan-v1" || r.Progress != nil || contract.Source != nil {
+	if contract.Workflow != "dev-feature" || r.Plan.Workflow != contract.Workflow || !slices.Contains([]domain.CompletionGoal{domain.GoalValidated, domain.GoalSynced, domain.GoalPRReady, domain.GoalMerged}, r.Run.Request.Goal) || role < 0 || contract.Roles[role].Mode != "plan" || contract.Roles[role].ReportSchema != "plan-v1" || r.Progress != nil || contract.Source != nil {
 		return empty, domain.ErrUnsupported
 	}
 	resource := r.Resource

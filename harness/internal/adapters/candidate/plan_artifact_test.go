@@ -54,11 +54,11 @@ func planArtifactFixture(t *testing.T, goals ...domain.CompletionGoal) (*evidenc
 	return fs, r
 }
 func TestPlanArtifactFrozenWithoutClaimingBlueprintAcceptance(t *testing.T) {
-	for _, mode := range []string{"clean", "synced", "invalid_blueprint_schema", "dirty", "producer_changed_source", "source_moved_during_capture", "wrong_owner", "missing_body", "wrong_format"} {
+	for _, mode := range []string{"clean", "synced", "pr_ready", "merged", "invalid_blueprint_schema", "dirty", "producer_changed_source", "source_moved_during_capture", "wrong_owner", "missing_body", "wrong_format"} {
 		t.Run(mode, func(t *testing.T) {
 			goal := domain.GoalValidated
-			if mode == "synced" {
-				goal = domain.GoalSynced
+			if mode == "synced" || mode == "pr_ready" || mode == "merged" {
+				goal = domain.CompletionGoal(mode)
 			}
 			fs, r := planArtifactFixture(t, goal)
 			content := `{"schema_version":"blueprint-v1","goals":["fixture only"]}`
@@ -83,7 +83,7 @@ func TestPlanArtifactFrozenWithoutClaimingBlueprintAcceptance(t *testing.T) {
 			}
 			result, err := candidate.New(fs, source, nil).Capture(context.Background(), r)
 			switch mode {
-			case "clean", "synced", "invalid_blueprint_schema":
+			case "clean", "synced", "pr_ready", "merged", "invalid_blueprint_schema":
 				if err != nil || !result.OwnershipKnown || result.Target.Kind != domain.TargetArtifact || !result.Body.Valid() || !result.Manifest.Valid() {
 					t.Fatalf("plan not frozen: %+v %v", result, err)
 				}

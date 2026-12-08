@@ -84,8 +84,23 @@ func TestRemoteGoalsKeepOriginalRunUntilTheirEvidenceExists(t *testing.T) {
 			checks.checks[check.Name] = provider.observed
 			if goal == domain.GoalPRReady {
 				cmd.CommandID = "ready"
+				if _, err := svc.ObserveServerChecks(t.Context(), run.ID, "owner", domain.CheckCoverageCommand(cmd)); err != nil {
+					t.Fatal(err)
+				}
+				provider.observation.Draft = true
+				targets.pr.Draft = true
+				if _, err := svc.AcceptPRReady(t.Context(), run.ID, "owner", cmd); !errors.Is(err, domain.ErrConflict) {
+					t.Fatal("stale successful coverage accepted draft PR", err)
+				}
+				provider.observation.Draft = false
+				targets.pr.Draft = false
 				if _, err := api.NewManaged(svc, nil).Control(t.Context(), "accept_pr_ready", api.ControlRequest{SchemaVersion: "v2", RunID: run.ID, PRMerge: &cmd}, api.Principal{Actor: "owner"}); err != nil {
 					t.Fatal(err)
+				}
+				// A completed approval is an idempotent receipt, not a new observation.
+				targets.pr.Draft = true
+				if _, err := svc.AcceptPRReady(t.Context(), run.ID, "owner", cmd); err != nil {
+					t.Fatal("ready approval replay", err)
 				}
 			} else {
 				provider.observation.State = domain.PRMerged

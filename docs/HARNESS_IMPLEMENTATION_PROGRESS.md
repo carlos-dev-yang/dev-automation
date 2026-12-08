@@ -1735,3 +1735,10 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - 선작성 시나리오의 첫 구현에서 wait reason 등록 누락 1회 교정. SQLite 두 목표·pending 취소·공통 API/RunDriver 0.544초, planning의 capability/goal 0.601초 통과. 직접 영향 Sync/merge/target acceptance만 추가 확인했다. 새로운 accept_pr_ready의 HTTP 응답 예산은 동일 서버 수집 한도에 맞췄고 짧은 write deadline 반례 Red→Green 0.241초. 전체 검사는 하지 않았다.
 - 셀프 리뷰 1회. 훅의 복잡도 지적은 동일 PR-ready 조건 함수를 추출해 교정했다. 원격 성공 action과 Run 완료를 구분하며 pending 취소는 발송 0이다. 발송 불명은 보존 대기/명시 관측이며 취소했다고 이미 보낸 서버 작업을 취소됐다고 주장하지 않는다. 자동 draft 해제는 후속 편의 기능으로 남긴다.
 - 다음은 개선 사례의 실제 replay/발행·적용 연결이며, 채널 자연어 접수와 Go validator 전환도 아직 남아 있다. C3 리뷰 교정은 :162 지적의 좁은 반례로 끝냈고 추가 전체 리뷰를 하지 않았다.
+
+- C4 독립 리뷰(cursor :164)로 리뷰 2회 종료. 최초 ready 승인에서 기존 observe receipt 재사용과 dev-feature 계획 수집의 원격 goal 거부를 수용했다. 각각 반례 Red→새 nonce 관측/원래 승인 별도 보존, collector의 admission goal 정합성 교정. fixture의 서로 다른 PR reader 상태를 동기화하는 교정 1회, named integration 0.457초 / candidate 4.136초 Green. 추가 전체 리뷰·검증 없음.
+
+### C5 — Go 스킬 검증기와 개선 작업 연결 (진행 중)
+
+- 적용: impl-design-driven v2.0. 기존 스킬 검증의 오류/경고 판정을 유지하면서 Node 실행 의존을 Go 단일 바이너리 명령으로 대체한다. 승인 호스트의 skills.validate 실행·스킬 후보 기계검사와 훅/AGENTS/D-15/D-17/안내를 함께 맞춘다.
+- 핵심 시나리오: 정상 스킬/상대 링크·잘못된 메타데이터 거부, 기존 23개 실제 스킬 결과 동등성, 실제 개선 Run의 검증 성공/실패. 지정 validator와 improvement 테스트만 실행한다. 리뷰 0, 교정 실패 0. 이후 실제 Replay 실행/발행 연결로 진행한다.
