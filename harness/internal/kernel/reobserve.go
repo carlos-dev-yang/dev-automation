@@ -8,6 +8,10 @@ import (
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/ports"
 )
 
+func (s *Service) RequestPRCreationObservation(ctx context.Context, id domain.RunID, actor string, command domain.ReobserveCommand) (domain.ReobservationGrant, error) {
+	return s.requestObservation(ctx, id, actor, "create_pr", command)
+}
+
 func (s *Service) RequestSyncObservation(ctx context.Context, id domain.RunID, actor string, command domain.ReobserveCommand) (domain.ReobservationGrant, error) {
 	return s.requestObservation(ctx, id, actor, "git_sync", command)
 }
@@ -59,13 +63,23 @@ func (s *Service) requestObservation(ctx context.Context, id domain.RunID, actor
 	return result, nil
 }
 
-// Only the two assembled post-validation effects accept a read permit. Their
+// Only the assembled post-validation effects accept a read permit. Their
 // original authority, candidate and state are retained; no new effect is made.
 func queueObservation(ctx context.Context, tx ports.StateTx, id domain.RunID, actor, kind, commandID string) (domain.EffectID, error) {
 	var effect domain.Effect
 	var payload []byte
 	var err error
 	switch kind {
+	case "create_pr":
+		var r domain.PRCreation
+		r, effect, err = readPRCreation(ctx, tx, id)
+		if err == nil {
+			if r.Actor != actor || r.Status != "unknown" || r.ObservationPending() || r.ObservationActive {
+				return "", domain.ErrConflict
+			}
+			r.ObservationRequestID = commandID
+			payload, err = domain.EncodeStrict(r)
+		}
 	case "git_sync":
 		var r domain.SyncRecord
 		r, effect, err = readSync(ctx, tx, id)

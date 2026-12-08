@@ -12,9 +12,12 @@ func (s *Service) reobserveControl(ctx context.Context, action string, req Contr
 	}
 	var result domain.ReobservationGrant
 	var err error
-	if action == "observe_sync" {
+	switch action {
+	case "observe_sync":
 		result, err = s.kernel.RequestSyncObservation(ctx, req.RunID, p.Actor, *req.Reobserve)
-	} else {
+	case "observe_pr_creation":
+		result, err = s.kernel.RequestPRCreationObservation(ctx, req.RunID, p.Actor, *req.Reobserve)
+	default:
 		result, err = s.kernel.RequestLocalObservation(ctx, req.RunID, p.Actor, *req.Reobserve)
 	}
 	if err == nil {

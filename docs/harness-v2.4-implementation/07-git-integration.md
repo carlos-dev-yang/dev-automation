@@ -197,7 +197,7 @@ HTTP는 context·총 10초 제한·헤더/본문 크기 제한·응답 close·re
 
 발송 전 거절만 `PRCreateNotSent`다. POST 후 timeout/응답 손상/불완전 identity는 자동 재전송하지 않는다. 유효한 PR identity는 있으나 head 등이 바뀌었으면 관측과 오류를 함께 반환해 상위가 실제 효과를 잃지 않게 한다. HTTP 응답 유실 fixture는 FindPR의 GET만으로 생성된 PR을 재확인하며 POST 횟수는 1로 유지한다. 불명한 과거 호출에 CreateDraft를 다시 호출하는 권한을 이 primitive가 만들지 않는다.
 
-현재 public create 명령/effect 조립은 후속이다. 실제 원격 PR을 생성하거나 해당 알림을 보낸 운영 인수는 수행하지 않았다. 계약 근거: [PR 생성](https://docs.github.com/en/rest/pulls/pulls), [단일 Git ref 조회](https://docs.github.com/en/rest/git/refs).
+public create 명령과 effect/dispatcher는 아래 승인 경로로 연결한다. 실제 원격 PR을 생성하거나 해당 알림을 보낸 운영 인수는 수행하지 않았다. 계약 근거: [PR 생성](https://docs.github.com/en/rest/pulls/pulls), [단일 Git ref 조회](https://docs.github.com/en/rest/git/refs).
 
 ### 알려진 PR과 Run의 관측 이력 연결
 
@@ -234,3 +234,16 @@ Git CLI 계약 근거: [push porcelain/명시 refspec](https://git-scm.com/docs/
 | I07-S5 | 취소·unknown reconciliation | T16 in-flight 효과·취소 이력·자동 force 없음 |
 
 local bare remote는 Git 동기화 검증일 뿐 서버 보호 증거가 아니다. G2-R에는 승인된 테스트 저장소에서 실제 보호 규칙·검사 출처·정상/거절 경로를 확인한 기록이 필요하다. 운영 저장소 설정을 테스트 중 임의 변경하지 않는다.
+
+
+### 검증 후 명시 승인된 draft 생성
+
+`run create_pr`는 `pr_create: {command_id, expected_run_version, remote_id, candidate_oid, title, body, reason}`을 받는다. Run 소유자·프로젝트/등록 remote 소유·현재 version·validated 완료·실제 final 증거와 정확한 후보를 확인한다. 최초 승인에 repository/remote/project snapshot, plan revision, candidate/manifest, final batch/contract, 설명, 파생 Run marker를 고정한다. worker 권한이나 단순 repository 등록으로 생성할 수 없다. 동일 요청은 같은 receipt를 반환하며 내용이 다른 재요청은 conflict다.
+
+새 큐를 만들지 않는다. 기존 effects의 `create_pr:<run_id>`로 pending→executing→succeeded/failed/unknown을 기록하고 공통 dispatcher가 진행한다. 발급 tx 직전 현재 version/등록과 이미 연결된 PR을 재확인한다. stale 승인은 `approval_stale`로 종료하며 외부 호출 0이다. 실행권 저장 실패도 호출 0이다. 승인 접수 뒤 실제 쓰기 전 `run cancel_pr_creation`의 현재 `version`으로 취소할 수 있다. executing/unknown을 단순 취소 성공으로 바꾸지 않는다.
+
+발송 전 확실한 거절은 failed, 불명한 응답은 unknown이다. unknown/executing의 복구는 driver 생애당 한 번 또는 `run observe_pr_creation`의 `reobserve: {command_id, expected_run_version, reason}` 승인당 한 번의 조회만 허용한다. 조회 소비를 외부 호출 전에 영속화하며 결과 저장 실패 뒤 같은 생애의 polling이나 동일 명령 재전송으로 읽기/쓰기를 반복하지 않는다. 재시작은 새 읽기 복구 생애다. 알려진 PR은 repository/ID/number로, 불명 identity는 bounded Run marker 탐색으로 조회한다. 조회 부재는 새 생성 승인이 아니다. 같은 effect로 두 번째 POST를 하지 않는다. 실패한 쓰기의 새 승인은 별도 후속 capability다.
+
+정확한 승인 후보의 open PR 관측을 얻으면 action 성공·최초 PRLink·PR 관측 receipt·event를 같은 tx에 저장한다. 생성 경로의 관측 receipt는 서버에서 고유 ID를 파생하고 `creation_effect_id`로 원승인을 참조하며 사용자의 별도 읽기 명령으로 위장하지 않는다. `already_exists`는 관측으로 보존한다. 기존 PR 설명/ready 상태를 새로 승인하거나, PR 생성 성공만으로 `pr_ready` goal·보호 정책 통과·merge 수락·I13 폐기 권한을 만들지 않는다. 원래 Run의 goal/status/version/모델 예산도 그대로다.
+
+`run pr_creation_status`는 원장 상태를 조회한다. GitHub provider가 설정된 daemon은 동일 Service/RunDriver에 provider와 생성 driver를 조립한다. provider 없는 환경의 새 생성은 명시 미지원이고 과거 상태 조회는 가능하다. HTTP 승인/취소/재관측과 실제 SQLite rollback·중복·취소/stale·저장 실패를 검증하며 provider 전송은 별도의 실제 TLS fixture로 검증한다. 운영 GitHub 인수와 보호/검사/merge/발행 활성화는 이 단위의 완료 주장에 포함하지 않는다.

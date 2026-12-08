@@ -9,6 +9,7 @@ import (
 
 // RunDrivers provides the existing lifecycle drivers used by the coordinator.
 type RunDrivers struct {
+	PRCreation *PRCreationDriver
 	// Development is enabled only by a host assembling native plan checks and recovery.
 	Development  bool
 	Sync         *SyncDriver
@@ -245,6 +246,17 @@ func (d *RunDriver) recoverChecks(ctx context.Context, id domain.RunID) (bool, e
 }
 
 func (d *RunDriver) advanceTerminal(ctx context.Context, id domain.RunID, recovering bool) (bool, error) {
+	if d.drivers.PRCreation != nil {
+		if recovering {
+			if err := d.drivers.PRCreation.Advance(ctx, id, true); err != nil {
+				return false, err
+			}
+		}
+		if err := d.drivers.PRCreation.Advance(ctx, id, false); err != nil {
+			return false, err
+		}
+	}
+
 	if d.drivers.Sync != nil {
 		if recovering {
 			if err := d.drivers.Sync.Advance(ctx, id, true); err != nil {
@@ -277,6 +289,9 @@ func (d *RunDriver) advanceTerminal(ctx context.Context, id domain.RunID, recove
 	complete := result.Status == "complete"
 	if complete && err == nil && d.drivers.Integration != nil {
 		complete, err = d.drivers.Integration.settled(ctx, id)
+	}
+	if complete && err == nil && d.drivers.PRCreation != nil {
+		complete, err = d.drivers.PRCreation.settled(ctx, id)
 	}
 	if complete && err == nil && d.drivers.Sync != nil {
 		return d.drivers.Sync.settled(ctx, id)

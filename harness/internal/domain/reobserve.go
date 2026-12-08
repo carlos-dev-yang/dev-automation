@@ -23,4 +23,6 @@ type ReobservationGrant struct {
 	CreatedAt int64            `json:"created_at"`
 }
 
-func ValidObservationKind(kind string) bool { return kind == "git_sync" || kind == "local_integrate" }
+func ValidObservationKind(kind string) bool {
+	return kind == "git_sync" || kind == "local_integrate" || kind == "create_pr"
+}

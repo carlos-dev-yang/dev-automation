@@ -6,6 +6,9 @@ import (
 )
 
 func (s *Service) prControl(ctx context.Context, action string, req ControlRequest, p Principal) (any, error) {
+	if action == "create_pr" || action == "pr_creation_status" || action == "cancel_pr_creation" {
+		return s.prCreationControl(ctx, action, req, p)
+	}
 	if req.Version != 0 || req.DecisionID != "" || req.Answer != "" {
 		return nil, domain.ErrInvalidRequest
 	}

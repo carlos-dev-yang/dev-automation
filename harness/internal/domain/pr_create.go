@@ -15,7 +15,10 @@ type PRDraftRequest struct {
 }
 
 func (r PRDraftRequest) Valid() bool {
-	return r.Lookup.Valid() && validPROID(r.HeadOID) && strings.TrimSpace(r.Title) != "" && len(r.Title) <= 256 && !strings.ContainsAny(r.Title, "\x00\r\n") && utf8.ValidString(r.Title) && utf8.ValidString(r.Body) && len(r.Body) <= 65536 && !strings.Contains(r.Body, "<!-- rd-harness-run:")
+	return r.Lookup.Valid() && validPROID(r.HeadOID) && validPRDraftContent(r.Title, r.Body)
+}
+func validPRDraftContent(title, body string) bool {
+	return strings.TrimSpace(title) != "" && len(title) <= 256 && !strings.ContainsAny(title, "\x00\r\n") && utf8.ValidString(title) && utf8.ValidString(body) && len(body) <= 65536 && !strings.Contains(body, "<!-- rd-harness-run:")
 }
 func (r PRDraftRequest) BodyWithMarker() string { return r.Body + "\n\n" + r.Lookup.Marker() + "\n" }
 

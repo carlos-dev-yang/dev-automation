@@ -28,7 +28,7 @@
 
 ## 다음 작업
 
-다음: 알려진 PR 관측/이력은 연결했으며 PR 생성의 승인·중복 방지·결과 불명 관측과 실제 보호/검사 제공자 경계를 이어간다. 이후 실제 Replay 수집·발행 승인·발행 수락 후 원래 Run의 새 revision 재개를 진행한다. 확정 skill 원인의 다음 변경 발급 대기와 원인 판단 교정 후 명시 재개는 연결했다. 개선 후보의 실제 daemon/validator/상위 비용 인수는 완료했다. 이후 P2 원격 sync의 유한 쓰기 재승인·최초 synced/PR/merged goal과 P5 채널 연결을 이어간다. Sync/local integration의 명시적 1회 재관측은 연결했다. 등록 remote·별도 승인/effect·HTTP/daemon 전송 연결은 구현했다. P3 실제 daemon 연결은 단계 커밋/독립 리뷰까지 마쳤다. planning artifact gate 실패 뒤 자동 새 계획 구성은 아직 지원하지 않아 보존 대기/취소로 남긴다. 운영 DB 이전·유료 provider·실제 원격 변경은 별도 운영 인수다. 기존 입력/신뢰 snapshot·ContextAssembler·실행/예산·managed MCP·후처리와 이미 연결한 개발 Run을 다시 작성하지 않는다. 마지막 이력과 git 상태를 함께 확인한다.
+다음: 알려진 PR 관측/이력과 검증 후 명시 승인 draft 생성·중복 방지·결과 불명 재관측을 연결했다. 실제 보호/검사 제공자 경계를 이어간다. 이후 실제 Replay 수집·발행 승인·발행 수락 후 원래 Run의 새 revision 재개를 진행한다. 확정 skill 원인의 다음 변경 발급 대기와 원인 판단 교정 후 명시 재개는 연결했다. 개선 후보의 실제 daemon/validator/상위 비용 인수는 완료했다. 이후 P2 원격 sync의 유한 쓰기 재승인·최초 synced/PR/merged goal과 P5 채널 연결을 이어간다. Sync/local integration의 명시적 1회 재관측은 연결했다. 등록 remote·별도 승인/effect·HTTP/daemon 전송 연결은 구현했다. P3 실제 daemon 연결은 단계 커밋/독립 리뷰까지 마쳤다. planning artifact gate 실패 뒤 자동 새 계획 구성은 아직 지원하지 않아 보존 대기/취소로 남긴다. 운영 DB 이전·유료 provider·실제 원격 변경은 별도 운영 인수다. 기존 입력/신뢰 snapshot·ContextAssembler·실행/예산·managed MCP·후처리와 이미 연결한 개발 Run을 다시 작성하지 않는다. 마지막 이력과 git 상태를 함께 확인한다.
 
 ### 준비 완료
 
@@ -1230,3 +1230,13 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - TLS httptest에서 요청 title/body/Run 표식/head/base/draft/maintainer 권한을 관찰한다. repo 교체·발송 전 head 변경·표식 없는 PR·탐색 불가·credential 누락은 POST 0, 응답 유실은 POST 1 뒤 GET만으로 재관측, 발송 뒤 head 변화는 실제 PR identity와 오류를 함께 보존했다.
 - 셀프 검토에서 Create 응답의 number=0이 기존 GET converter의 입력 가정을 우회하는 Red를 추가했다. 모든 DTO 변환 후 공통 PRObservation.Valid를 확인하는 Green으로 교정해 불완전 생성 응답을 성공/미발송으로 표시하지 않았다. HTTP/JSON helper는 GET/POST 공통 제한을 재사용하며 POST 자동 재시도는 없다.
 - 관련 provider race 1.7초 통과. 추가 공통 postcondition으로 드러난 함수 복잡도 경계는 중복 repository identity 검사를 공유해 기준을 유지한다. 아직 실제 create 승인 원장/dispatcher/public action은 조립하지 않았으며 실제 원격 쓰기는 수행하지 않았다. 다음은 기존 effect와 같은 소유/유한 관측/취소/승인 stale 처리로 연결하는 수직 단위다.
+
+
+### P2-PR-E: 생성 승인 원장·공통 제어·유한 복구
+
+- `7808d57` transport hook exit 0 및 e94e24b/7808d57 독립 리뷰에서 추가 핵심 결함 없음. 생성 원장/driver와 공개 PRCreate API 부재의 컴파일 Red를 각각 먼저 확인했다.
+- 기존 SQLite effects/dispatcher에 owner/current version/final 실제 증거/정확한 후보·project/remote snapshot을 고정했다. 별도 queue 없이 생성 요청 한 번을 실행하며 승인 전 취소·stale은 외부 호출 0으로 종료한다. 원래 validated Run/모델 비용/Attempt를 바꾸지 않는다.
+- 응답 유실 이후 polling은 추가 호출 0, 복구는 FindPR 또는 알려진 identity의 ReadPR로만 진행한다. 관측 소비를 먼저 저장해 결과 저장 실패 뒤 같은 driver 생애에서 반복 호출하지 않는다. 새 생애나 explicit 단발 관측 승인만 추가 읽기를 허용한다. 성공 action/PRLink/관측/event는 같은 tx이며 rollback 뒤 부분 연결이 남지 않는다.
+- 실제 HTTP의 create/status/cancel/observe_pr_creation을 연결하고 worker/다른 action 혼합·불명 발송 후 취소·조회 중 중복 permit을 거부했다. 동일 read command receipt 재전송은 호출을 늘리지 않는다. daemon은 선택적 provider와 동일 driver를 조립하며 미구현 보호/merge/발행 기능의 성공을 반환하지 않는다.
+- 기계 검사에서 실행권 claim의 err 변수 가림을 발견했다. `TestPRCreationClaimStorageFailureNeverDispatches`에서 저장 실패를 숨기는 Red를 재현한 뒤 error 경로를 교정했다. 저장 실패 호출 0과 복구 뒤 단 한 번의 생성까지 Green으로 확인했다. 공개 분기는 기능별 helper로 나눠 cyclop 한도를 유지했다.
+- PR 생성/관측·Sync/LocalIntegration/stale 관리 영향 race 17.0초, lint 0 issues. I07/CLI 문서에 현재 수직 경로와 새 쓰기 재승인·보호/PR ready/merge/원격 정리 미구현 경계를 맞췄다. 실제 원격 쓰기는 수행하지 않았다.

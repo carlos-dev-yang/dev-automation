@@ -65,6 +65,7 @@ type PRLink struct {
 	CreatedAt    int64              `json:"created_at"`
 }
 type PRObservationReceipt struct {
+	CreationEffectID     EffectID         `json:"creation_effect_id,omitempty"`
 	Sequence             int64            `json:"sequence"`
 	RunID                RunID            `json:"run_id"`
 	Actor                string           `json:"actor"`

@@ -22,3 +22,10 @@ type PRFinder interface {
 type PRDraftCreator interface {
 	CreateDraft(context.Context, domain.PRDraftRequest) (domain.PRCreateResult, error)
 }
+
+// PRManagement supplies the capabilities used by the single creation driver.
+type PRManagement interface {
+	PRReader
+	PRFinder
+	PRDraftCreator
+}

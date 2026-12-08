@@ -45,6 +45,7 @@ type RunStatus struct {
 	Cleanup         *CleanupView             `json:"cleanup,omitempty"`
 }
 type ControlRequest struct {
+	PRCreate         *domain.PRCreateCommand         `json:"pr_create,omitempty"`
 	PRObserve        *domain.PRObserveCommand        `json:"pr_observe,omitempty"`
 	PRHistory        *domain.PRHistoryQuery          `json:"pr_history,omitempty"`
 	Reobserve        *domain.ReobserveCommand        `json:"reobserve,omitempty"`
@@ -160,9 +161,9 @@ func (s *Service) Control(ctx context.Context, action string, req ControlRequest
 		return nil, err
 	}
 	switch action {
-	case "observe_pr", "pr_history":
+	case "create_pr", "pr_creation_status", "cancel_pr_creation", "observe_pr", "pr_history":
 		return s.prControl(ctx, action, req, p)
-	case "observe_sync", "observe_integration":
+	case "observe_sync", "observe_integration", "observe_pr_creation":
 		return s.reobserveControl(ctx, action, req, p)
 	case "sync", "sync_status", "cancel_sync":
 		return s.syncControl(ctx, action, req, p)
@@ -258,10 +259,13 @@ func (s *Service) retryCleanup(ctx context.Context, req ControlRequest, p Princi
 }
 
 func validateControlPayload(action string, req ControlRequest) error {
+	if action != "create_pr" && req.PRCreate != nil {
+		return domain.ErrInvalidRequest
+	}
 	if action != "observe_pr" && req.PRObserve != nil || action != "pr_history" && req.PRHistory != nil {
 		return domain.ErrInvalidRequest
 	}
-	if action != "observe_sync" && action != "observe_integration" && req.Reobserve != nil {
+	if action != "observe_sync" && action != "observe_integration" && action != "observe_pr_creation" && req.Reobserve != nil {
 		return domain.ErrInvalidRequest
 	}
 	if action != "sync" && req.Sync != nil {
