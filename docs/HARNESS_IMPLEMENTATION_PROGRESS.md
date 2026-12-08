@@ -1248,3 +1248,11 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - RemoteCheckReader/DTO 부재 Red 이후 개별 Check ID와 suite 조회 primitive를 구현했다. 실제 TLS 테스트에서 success/neutral/skipped/queued와 이전 check success+재요청된 suite queued를 구분한다. repo ID/이름·check/suite ID·App·head SHA·필수 상태/완료 시각 누락과 불일치를 거부한다.
 - suite 조회가 401/404/429/500이면 기존 check 성공을 사용하지 않고 전체 관측 불가로 반환하며 호출은 GET 두 번 이하, 잘못된 요청은 호출 0이다. 외부 응답 URL을 따라가지 않고 기존 timeout/body/redirect/secret 정제 경계를 재사용한다. focused race 1.6초, lint 0 issues.
 - GitHub 공식 계약을 확인해 suite 재요청은 check 자체를 초기화하지 않을 수 있음을 반영했다. 이 개별 관측은 최신 required-check 전체 coverage·trusted reporter 승인·보호 규칙 수락이 아니며 아직 공개 인수 판정으로 조립하지 않았다. I07에 이 구분과 reference 목록 제한을 기록했다.
+
+
+### P2-PR-E 리뷰 교정: 최초 PR 연결 경합과 실제 효과 보존
+
+- `bb55bb0` 검사 출처 primitive hook exit 0. 7808d57..2196fe8 독립 리뷰 P2를 수용했다. 생성 A executing 중 별도 관측 B가 최초 링크를 선점하면 A 결과 저장이 반복 rollback되는 반례다.
+- 실제 SQLite 테스트에서 생성 먼저/별도 read 먼저/생성 pending 세 순서의 링크 선점과 이미 상충한 과거 link의 관측 유실을 Red로 재현했다. 최초 링크 기록의 prepare tx에 생성 intent 귀속 확인을 추가해 read 전/후 양쪽에서 거부한다. 생성 취소 후에는 명시 조회가 정상 연결됨도 확인했다.
+- 이미 충돌한 이력은 자동 교체하지 않고 실제 생성 관측을 effect/event에 저장해 unknown / pr_link_conflict로 유지한다. PRLink 및 기존 관측은 그대로 보존하고 단발 복구는 알려진 identity만 조회한다. 저장 실패를 성공으로 삼거나 새 쓰기로 우회하지 않는다. 과거 충돌 자체의 명시 조정 capability는 후속이다.
+- 생성/관측 영향 race 7.1초, lint 0 issues. 기존 원자 성공 저장과 결과 저장 실패 rollback 시나리오도 함께 통과했다. 다음은 이 교정 확정 커밋 재검토 및 PR 원장/dispatcher 주요 phase 전체 검증이다.

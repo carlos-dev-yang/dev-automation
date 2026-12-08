@@ -12,6 +12,8 @@ import (
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/ports"
 )
 
+var errPRCreationLinkConflict = errors.New("PR creation conflicts with existing link")
+
 type PRCreationDriver struct {
 	service *Service
 	session string
@@ -191,7 +193,12 @@ func (d *PRCreationDriver) record(ctx context.Context, e domain.Effect, r domain
 		}
 		if status == "succeeded" {
 			if err := d.recordLinkedObservation(ctx, tx, current); err != nil {
-				return err
+				if !errors.Is(err, errPRCreationLinkConflict) {
+					return err
+				}
+				// Preserve the observed external effect without replacing immutable history
+				// or making a conflicting linkage look like accepted success.
+				current.Status, current.FailureCode = "unknown", "pr_link_conflict"
 			}
 		}
 		return savePRCreation(ctx, tx, stored, current, d.service.now().UnixMilli())
@@ -211,7 +218,7 @@ func (d *PRCreationDriver) recordLinkedObservation(ctx context.Context, tx ports
 		return err
 	}
 	if link.Actor != r.Actor || link.PlanRevision != r.PlanRevision || link.BatchID != r.BatchID || link.ContractHash != r.ContractHash || link.PRID != r.Observation.ID || link.PRNumber != r.Observation.Number || link.Repository != r.Repository || !reflect.DeepEqual(link.Candidate, r.Candidate) {
-		return domain.ErrConflict
+		return errPRCreationLinkConflict
 	}
 	receipt := domain.PRObservationReceipt{CreationEffectID: r.EffectID, RunID: r.RunID, Actor: r.Actor, Command: domain.PRObserveCommand{CommandID: r.ReceiptID, ExpectedRunVersion: r.Command.ExpectedRunVersion, RemoteID: r.Command.RemoteID, Number: r.Observation.Number, Reason: "observed approved PR creation"}, Observation: *r.Observation, HeadMatchesCandidate: true, BaseMatchesTarget: true}
 	if _, err := tx.InsertPRObservation(ctx, receipt); err != nil {

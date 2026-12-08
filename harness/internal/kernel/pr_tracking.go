@@ -62,7 +62,7 @@ func preparePRRead(ctx context.Context, tx ports.StateTx, id domain.RunID, actor
 	if run.Status != domain.RunDone || run.CancelRequested {
 		return b, domain.ErrConflict
 	}
-	return b, nil
+	return b, requireUnclaimedPRLink(ctx, tx, id)
 }
 
 // ObservePR records one explicitly requested read. It never publishes, merges,
@@ -197,4 +197,20 @@ func (s *Service) PRHistory(ctx context.Context, id domain.RunID, actor string, 
 		return nil
 	})
 	return result, err
+}
+
+// A durable create intent owns the first-link slot until it is known not to
+// dispatch. This runs both before the read and in the final binding transaction.
+func requireUnclaimedPRLink(ctx context.Context, tx ports.StateTx, id domain.RunID) error {
+	creation, _, err := readPRCreation(ctx, tx, id)
+	if errors.Is(err, domain.ErrNotFound) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if creation.Status == "failed" || creation.Status == "cancelled" {
+		return nil
+	}
+	return domain.ErrConflict
 }

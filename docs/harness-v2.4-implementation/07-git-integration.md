@@ -244,6 +244,8 @@ local bare remote는 Git 동기화 검증일 뿐 서버 보호 증거가 아니�
 
 발송 전 확실한 거절은 failed, 불명한 응답은 unknown이다. unknown/executing의 복구는 driver 생애당 한 번 또는 `run observe_pr_creation`의 `reobserve: {command_id, expected_run_version, reason}` 승인당 한 번의 조회만 허용한다. 조회 소비를 외부 호출 전에 영속화하며 결과 저장 실패 뒤 같은 생애의 polling이나 동일 명령 재전송으로 읽기/쓰기를 반복하지 않는다. 재시작은 새 읽기 복구 생애다. 알려진 PR은 repository/ID/number로, 불명 identity는 bounded Run marker 탐색으로 조회한다. 조회 부재는 새 생성 승인이 아니다. 같은 effect로 두 번째 POST를 하지 않는다. 실패한 쓰기의 새 승인은 별도 후속 capability다.
 
+생성 intent가 pending/executing/unknown인 동안 최초 PRLink 자리는 그 intent에 귀속한다. 별도 observe_pr는 조회 전과 결과 저장 tx 모두에서 이를 확인해 다른 PR의 최초 연결을 거부한다. 생성 실패/발송 전 취소 뒤에는 명시 관측으로 처음 연결할 수 있다. 과거 데이터 등에 이미 상충하는 링크가 있더라도 생성 응답/복구로 확인한 실제 PR 관측은 effect/event에 보존하며 unknown / pr_link_conflict로 남긴다. 기존 불변 링크를 덮거나 성공으로 꾸미지 않는다. 자동 링크 교체·새 쓰기·폐기는 하지 않으며 과거 충돌 이력의 명시적 조정 capability는 별도 인수한다.
+
 정확한 승인 후보의 open PR 관측을 얻으면 action 성공·최초 PRLink·PR 관측 receipt·event를 같은 tx에 저장한다. 생성 경로의 관측 receipt는 서버에서 고유 ID를 파생하고 `creation_effect_id`로 원승인을 참조하며 사용자의 별도 읽기 명령으로 위장하지 않는다. `already_exists`는 관측으로 보존한다. 기존 PR 설명/ready 상태를 새로 승인하거나, PR 생성 성공만으로 `pr_ready` goal·보호 정책 통과·merge 수락·I13 폐기 권한을 만들지 않는다. 원래 Run의 goal/status/version/모델 예산도 그대로다.
 
 `run pr_creation_status`는 원장 상태를 조회한다. GitHub provider가 설정된 daemon은 동일 Service/RunDriver에 provider와 생성 driver를 조립한다. provider 없는 환경의 새 생성은 명시 미지원이고 과거 상태 조회는 가능하다. HTTP 승인/취소/재관측과 실제 SQLite rollback·중복·취소/stale·저장 실패를 검증하며 provider 전송은 별도의 실제 TLS fixture로 검증한다. 운영 GitHub 인수와 보호/검사/merge/발행 활성화는 이 단위의 완료 주장에 포함하지 않는다.
