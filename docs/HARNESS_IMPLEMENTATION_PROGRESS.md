@@ -1717,3 +1717,11 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - 적용 스킬: impl-design-driven v2.0 / impl-autonomous-slice의 범위·핵심 전이. 승인 test_merge_oid → 실제 부모/tree 증명 → 한 번 게시 → 불명 읽기 복구 → 같은 target의 서버 검사까지 연결했다. field 생략은 HEAD, HEAD 전용 관측은 test_merge_oid를 거부한다.
 - API 부재 Red→실제 SQLite 핵심 2개 시나리오(6개 경우) Green 0.674초. 대상 변경·tree/부모 불일치·capability 누락은 쓰기 0, 불명 복구 후 쓰기 총 1. 직접 영향받은 HEAD 게시/정책·서버 검사만 추가 검증했다. 전체 검사는 하지 않았다.
 - 셀프 리뷰 1회, 교정 실패 0. 원격 provider는 fixture이며 live GitHub/운영 DB 작업은 없다. 선택 target의 게시를 merge 권한으로 해석하지 않는다. 다음은 승인된 원격 행동과 완료/후처리 연결이다.
+
+
+### C3 — 승인된 병합 행동과 실제 결과/후처리 연결
+
+- C2 독립 리뷰(900762e, cursor :161)는 발송 차단 정상, 마지막 변경 PR 관측의 진단 보존 누락 1건이다. 기능/권한 차단선에는 영향이 없어 Advice로 보류했다. C2 리뷰 2회 종료, 재검증하지 않았다.
+- C3 적용: impl-design-driven v2.0의 한 기능 묶음·핀포인트 검증. 승인→새 현재 검사→단일 non-bypass async merge 요청→불명 일회 관측→실제 merge 증명/후처리를 기존 effect/dispatcher에 연결. API/worker·혼합 payload·조회/취소 및 실제 coordinator도 같은 경로다. 새 큐/마이그레이션 없음.
+- 핵심 시나리오 선작성 Red→Green: SQLite 승인·불명/미완료·재발송 금지·실제 병합 후처리/검사 실패 0.385초, 실제 TLS의 exact head/direct_merge/bypass=false·5xx 재발송 없음 0.123초, 인증 HTTP/공통 dispatcher 0.297초. 전체 패키지 검사는 실행하지 않았다. 셀프 검토 1회. 훅에서 조건식 단순화 린트 1건 교정, 기능 재검증은 반복하지 않았다.
+- 현재 지원은 완료 Run의 명시적 merge/squash 행동이다. 최초 pr_ready/merged 목표, 자동 draft 해제, 원격 재승인 및 실제 운영 인수는 별도 연결이 남는다. 다음은 최초 목표의 같은 Run 완료 경로다.

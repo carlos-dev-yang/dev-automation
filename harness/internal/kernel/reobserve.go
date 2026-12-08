@@ -8,6 +8,10 @@ import (
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/ports"
 )
 
+func (s *Service) RequestMergeObservation(ctx context.Context, id domain.RunID, actor string, command domain.ReobserveCommand) (domain.ReobservationGrant, error) {
+	return s.requestObservation(ctx, id, actor, "merge_pr", command)
+}
+
 func (s *Service) RequestAcceptanceObservation(ctx context.Context, id domain.RunID, actor string, command domain.ReobserveCommand) (domain.ReobservationGrant, error) {
 	return s.requestObservation(ctx, id, actor, "publish_acceptance", command)
 }
@@ -74,6 +78,17 @@ func queueObservation(ctx context.Context, tx ports.StateTx, id domain.RunID, ac
 	var payload []byte
 	var err error
 	switch kind {
+	case "merge_pr":
+		var r domain.PRMergeRecord
+		r, effect, err = readPRMerge(ctx, tx, id)
+		if err == nil {
+			if r.Actor != actor || r.Status != "unknown" || r.ObservationPending() || r.ObservationActive {
+				return "", domain.ErrConflict
+			}
+			r.ObservationRequestID = commandID
+			payload, err = domain.EncodeStrict(r)
+		}
+
 	case "publish_acceptance":
 		var r domain.AcceptancePublication
 		r, effect, err = readAcceptance(ctx, tx, id)

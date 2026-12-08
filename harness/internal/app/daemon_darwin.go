@@ -197,7 +197,7 @@ func openRuntimeWithChannelFactory(ctx context.Context, config RuntimeConfig, lo
 	compiler := planning.New(evidence, []domain.ExecutorCapability{executor.Capability()}, planning.WithCheckCommands(commandNames))
 	serviceOptions := []kernel.Option{kernel.WithEvidence(evidence), kernel.WithExecutionInputs(compiler), kernel.WithDevelopmentPlanner(compiler), kernel.WithDevelopmentRecovery(compiler, collector), kernel.WithOperators([]string{config.Operator}), kernel.WithTrustValidator(trust.New(evidence)), kernel.WithProjectInspector(workspace.NewProjectInspector(git)), kernel.WithSyncRemoteInspector(git)}
 	if pr != nil {
-		serviceOptions = append(serviceOptions, kernel.WithPRManagement(pr), kernel.WithAcceptancePublisher(pr, git), kernel.WithCheckCoverageReader(pr), kernel.WithProtectionReader(pr), kernel.WithServerCheckTargetReader(pr), kernel.WithRemoteMergeConfirmation(pr, git))
+		serviceOptions = append(serviceOptions, kernel.WithPRMerger(pr), kernel.WithPRManagement(pr), kernel.WithAcceptancePublisher(pr, git), kernel.WithCheckCoverageReader(pr), kernel.WithProtectionReader(pr), kernel.WithServerCheckTargetReader(pr), kernel.WithRemoteMergeConfirmation(pr, git))
 	}
 	service := kernel.New(state, serviceOptions...)
 	router, err := planning.NewRouter(compiler, config.defaultGrade(), planning.WithQuickWorkflows(), planning.WithDevelopmentWorkflows(), planning.WithSyncedGoal(), planning.WithProtectedPaths(config.ProtectedPaths))
@@ -208,7 +208,7 @@ func openRuntimeWithChannelFactory(ctx context.Context, config RuntimeConfig, lo
 	r.execution = kernel.NewExecutionDriver(service, executor)
 	r.finalization = kernel.NewFinalizationDriver(service, runtimeCleaners{execution: executor, checks: checks}, kernel.WithResultPreservation(archives, spaces), kernel.WithBranchRemoval(spaces))
 	r.checks = kernel.NewCheckDriver(service, checks, kernel.WithArtifactChecks(artifactcheck.New(evidence)))
-	driver := kernel.NewRunDriver(service, kernel.RunDrivers{Acceptance: kernel.NewAcceptanceDriver(service), PRCreation: kernel.NewPRCreationDriver(service), Development: true, Sync: kernel.NewSyncDriver(service, git), Integration: r.integration, Verification: kernel.NewVerificationDriver(service, r.checks, collector), Planning: kernel.NewPlanningDriver(service, router, spaces), Execution: r.execution, Candidate: kernel.NewCandidateDriver(service, collector), Finalization: r.finalization, Workspace: kernel.NewWorkspaceDriver(service, spaces), StableView: kernel.NewStableViewDriver(service, spaces)})
+	driver := kernel.NewRunDriver(service, kernel.RunDrivers{PRMerge: kernel.NewPRMergeDriver(service), Acceptance: kernel.NewAcceptanceDriver(service), PRCreation: kernel.NewPRCreationDriver(service), Development: true, Sync: kernel.NewSyncDriver(service, git), Integration: r.integration, Verification: kernel.NewVerificationDriver(service, r.checks, collector), Planning: kernel.NewPlanningDriver(service, router, spaces), Execution: r.execution, Candidate: kernel.NewCandidateDriver(service, collector), Finalization: r.finalization, Workspace: kernel.NewWorkspaceDriver(service, spaces), StableView: kernel.NewStableViewDriver(service, spaces)})
 	r.dispatcher, err = kernel.NewDispatcher(state, kernel.DispatchConfig{PollInterval: time.Duration(config.PollMillis) * time.Millisecond, Concurrency: config.ManagementConcurrency, PageSize: 100, OnError: r.report}, driver.Advance)
 	if err != nil {
 		return nil, err

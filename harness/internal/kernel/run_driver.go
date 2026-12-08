@@ -9,6 +9,7 @@ import (
 
 // RunDrivers provides the existing lifecycle drivers used by the coordinator.
 type RunDrivers struct {
+	PRMerge    *PRMergeDriver
 	Acceptance *AcceptanceDriver
 	PRCreation *PRCreationDriver
 	// Development is enabled only by a host assembling native plan checks and recovery.
@@ -252,6 +253,17 @@ func (d *RunDriver) recoverChecks(ctx context.Context, id domain.RunID) (bool, e
 }
 
 func (d *RunDriver) advanceTerminal(ctx context.Context, id domain.RunID, recovering bool) (bool, error) {
+	if d.drivers.PRMerge != nil {
+		if recovering {
+			if err := d.drivers.PRMerge.Advance(ctx, id, true); err != nil {
+				return false, err
+			}
+		}
+		if err := d.drivers.PRMerge.Advance(ctx, id, false); err != nil {
+			return false, err
+		}
+	}
+
 	if d.drivers.Acceptance != nil {
 		if recovering {
 			if err := d.drivers.Acceptance.Advance(ctx, id, true); err != nil {
@@ -310,6 +322,9 @@ func (d *RunDriver) advanceTerminal(ctx context.Context, id domain.RunID, recove
 }
 func (d *RunDriver) terminalManagementSettled(ctx context.Context, id domain.RunID) (bool, error) {
 	var checks []func(context.Context, domain.RunID) (bool, error)
+	if d.drivers.PRMerge != nil {
+		checks = append(checks, d.drivers.PRMerge.settled)
+	}
 	if d.drivers.Acceptance != nil {
 		checks = append(checks, d.drivers.Acceptance.settled)
 	}

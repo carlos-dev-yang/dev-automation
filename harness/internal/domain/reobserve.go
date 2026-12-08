@@ -24,5 +24,5 @@ type ReobservationGrant struct {
 }
 
 func ValidObservationKind(kind string) bool {
-	return kind == "publish_acceptance" || kind == "git_sync" || kind == "local_integrate" || kind == "create_pr"
+	return kind == "merge_pr" || kind == "publish_acceptance" || kind == "git_sync" || kind == "local_integrate" || kind == "create_pr"
 }

@@ -11,6 +11,7 @@ import (
 )
 
 type Service struct {
+	prMerger                ports.PRMerger
 	serverCheckTargetReader ports.PRCheckTargetReader
 	remoteCommitReader      ports.RemoteCommitReader
 	protectionReader        ports.ProtectionReader

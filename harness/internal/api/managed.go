@@ -45,6 +45,7 @@ type RunStatus struct {
 	Cleanup         *CleanupView             `json:"cleanup,omitempty"`
 }
 type ControlRequest struct {
+	PRMerge          *domain.AcceptancePublishCommand `json:"pr_merge,omitempty"`
 	Events           *domain.RunEventQuery            `json:"events,omitempty"`
 	CheckCoverage    *domain.CheckCoverageCommand     `json:"check_coverage,omitempty"`
 	CheckObservation *domain.CheckObservationQuery    `json:"check_observation,omitempty"`
@@ -160,11 +161,13 @@ func (s *Service) Control(ctx context.Context, action string, req ControlRequest
 		return s.runEventsControl(ctx, req, p)
 	case "observe_checks", "observe_server_checks", "check_observation":
 		return s.checkCoverageControl(ctx, action, req, p)
+	case "merge_pr", "merge_status", "cancel_merge":
+		return s.mergeControl(ctx, action, req, p)
 	case "publish_acceptance", "acceptance_status", "cancel_acceptance":
 		return s.acceptanceControl(ctx, action, req, p)
 	case "create_pr", "pr_creation_status", "cancel_pr_creation", "observe_pr", "pr_history":
 		return s.prControl(ctx, action, req, p)
-	case "observe_acceptance", "observe_sync", "observe_integration", "observe_pr_creation":
+	case "observe_merge", "observe_acceptance", "observe_sync", "observe_integration", "observe_pr_creation":
 		return s.reobserveControl(ctx, action, req, p)
 	case "sync", "sync_status", "cancel_sync":
 		return s.syncControl(ctx, action, req, p)
@@ -356,6 +359,9 @@ func (s *Service) validateControl(action string, req ControlRequest, p Principal
 }
 
 func validateRemoteControlPayload(action string, req ControlRequest) error {
+	if action != "merge_pr" && req.PRMerge != nil {
+		return domain.ErrInvalidRequest
+	}
 	if action != "observe_checks" && action != "observe_server_checks" && req.CheckCoverage != nil || action != "check_observation" && req.CheckObservation != nil {
 		return domain.ErrInvalidRequest
 	}
@@ -368,7 +374,7 @@ func validateRemoteControlPayload(action string, req ControlRequest) error {
 	if action != "observe_pr" && req.PRObserve != nil || action != "pr_history" && req.PRHistory != nil {
 		return domain.ErrInvalidRequest
 	}
-	if action != "observe_sync" && action != "observe_integration" && action != "observe_pr_creation" && action != "observe_acceptance" && req.Reobserve != nil {
+	if action != "observe_sync" && action != "observe_integration" && action != "observe_pr_creation" && action != "observe_acceptance" && action != "observe_merge" && req.Reobserve != nil {
 		return domain.ErrInvalidRequest
 	}
 	if action != "sync" && req.Sync != nil {
