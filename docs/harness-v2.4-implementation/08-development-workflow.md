@@ -123,7 +123,9 @@ executed_through는 현재 실패 위치와 부모의 실행 이력 중 더 뒤�
 
 `CompileRecovery`는 execution phase의 waiting/decision에서 다음 revision의 제안만 작성한다. 원문/신뢰 snapshot·등급·모델/effort·검사·정책 비용은 직접 부모와 원래 승인 계획에 대조한다. 다른 저장소 후보, source_changed, 다른 부모/영역, 초기화한 순서, 상한 초과는 거부한다. 복구 중에도 초기 청사진 승인 `ActivateDevelopment` 경로로 새 계약을 밀어 넣을 수 없다. 해당 경로는 Recovery가 있는 Plan을 명시 거부한다.
 
-복구 입력은 고정 실패 후보를 accepted_progress로 표기하지 않는다. 교정/보존할 Slice의 기대 결과와 공개 실패 check 출력·종료된 평가 보고서를 전달하며 평가자의 비공개 입력/세션을 전달하지 않는다. ContextAssembler는 직접 부모와 실패 증거, 원래 Frame/Blueprint 참조를 복원 시 확인한다. compiler/입력 조립은 실제 DB상의 실패와 예산/소유권 승인이나 현재 Git 상태 확인을 대신하지 않는다. 실패 후보 기준 delta 수집·누적 발급 원장·복구 활성화와 자동 dispatcher는 별도 구현 단위다.
+복구 입력은 고정 실패 후보를 accepted_progress로 표기하지 않는다. 교정/보존할 Slice의 기대 결과와 공개 실패 check 출력·종료된 평가 보고서를 전달하며 평가자의 비공개 입력/세션을 전달하지 않는다. ContextAssembler는 직접 부모와 실패 증거, 원래 Frame/Blueprint 참조를 복원 시 확인한다. compiler/입력 조립은 실제 DB상의 실패와 예산/소유권 승인이나 현재 Git 상태 확인을 대신하지 않는다.
+
+후보 수집은 Plan의 Recovery와 immutable input contract의 Recovery/원래 DevelopmentSource가 일치하고 같은 Run/저장소/revision/공간 generation인지 먼저 확인한다. 첫 `recovery:<origin>` work는 progress가 없어야 하며 고정 실패 OID→현재 committed HEAD의 delta만 승인 경로와 대조한다. 이후 Slice는 새 revision에서 인수한 progress OID를 사용하며 실패 OID로 되돌아가지 않는다. 현재 HEAD를 임의로 기준점으로 삼지 않고 기존 Git ancestry 검사로 이력 재작성도 거부한다. candidate manifest에는 별도 recovery 출처와 change_base_oid를 남기며 실패 후보를 accepted progress로 바꾸지 않는다. 실제 활성화/누적 발급 원장·발급 전 HEAD/dirty 관측과 자동 dispatcher는 후속 단위다.
 
 같은 파일을 두 Slice가 순차 수정하는 것은 정상일 수 있다. 경로 겹침만으로 실패시키지 않는다. 영향이 불명확하면 뒤쪽 단계와 최종 통합 검증을 재실행한다. 정교한 자동 dependency inference는 보류한다.
 

@@ -18,7 +18,7 @@
 | P0 / I00 | 기본 계약·리뷰 교정 완료, DTO/포트는 소비 단위에서 확장 | 전이·후보/증거·취소 우선·goal·검증 fan-in 순수 계약 |
 | P1 / I01~I05·I13 fake | 진행 | 실제 SQLite 접수/claim/CAS·예산·재시작·결정·증거·후처리 |
 | P2 / I03~I07·I13 | 부분 구현 | 프로세스/워크트리/스킬/CLI·HTTP·MCP·실제 provider/머지 capability별 검증 |
-| P3 / I08 | 기반 계약·후보/검증 연결, production 실행 미연결 | Frame/Blueprint·Gate0·실행 compiler·승인/활성화·review-only 진전, 실패/대기/daemon 후속 |
+| P3 / I08 | 기반 계약·후보/검증 연결, production 실행 미연결 | Frame/Blueprint·Gate0·승인/대기·진전·gate 실패 중단·복구 compiler, 실제 복구/daemon 후속 |
 | P4 / I09 | 미착수 | 원인·사례·승인 발행/활성화 |
 | P5 / I10 | 미착수 | 동일 접수·질문·결과의 채널 연결 |
 
@@ -28,7 +28,7 @@
 
 ## 다음 작업
 
-다음: P3 독립 gate 실패/국소 회복·owner 승인 대기·RunDriver/daemon 개발 실행을 연결한다. Frame/Blueprint·Gate0·실행 compiler·예산 보존형 승인 활성화·HTTP/CLI owner 제어·review-only 구조 인수·동일 revision 인정 진전 delta가 준비됐다. 로컬 통합/branch 폐기·managed advisory check는 연결됐다. P2 원격 sync/PR/최초 merged goal·추가 복구 제어 및 P4~P5는 후속이다. 구현된 입력/신뢰 snapshot·ContextAssembler·기본 실행·예산·제보·보존/정리를 다시 작성하지 않는다. 마지막 이력과 git 상태를 함께 확인한다.
+다음: P3 실제 복구 활성화/누적 발급/결과 보존과 RunDriver/daemon 개발 실행을 연결한다. Frame/Blueprint·Gate0·승인/대기·진전·독립 gate 실패 중단·이력 보존형 복구 compiler/입력·후보 delta가 준비됐다. 로컬 통합/branch 폐기·managed advisory check는 연결됐다. P2 원격 sync/PR/최초 merged goal·추가 복구 제어 및 P4~P5는 후속이다. 구현된 입력/신뢰 snapshot·ContextAssembler·기본 실행·예산·제보·보존/정리를 다시 작성하지 않는다. 마지막 이력과 git 상태를 함께 확인한다.
 
 ### 준비 완료
 
@@ -937,3 +937,11 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - executed_through 출처/API 부재 Red→Green. 현재 원래 실패 위치와 부모의 누적 실행 지점 중 뒤쪽을 compiler가 대조하고 순수 확장/복구 입력에 일관되게 전달한다. 초기화·감소/임의 지점은 거부한다. 기존 experiment recovery source에는 없던 필수 의미이므로 이전 제안은 새 출처로 재컴파일하며 운영 DB/활성 실행을 변경하지 않는다.
 - 네 Slice의 b/c 교정·a/d 보존과 c/d 신규 worker 미발급을 확인했다. 실제 production compiler/evidencefs에서도 final→첫 recovery→앞쪽 checkpoint 실패→두 번째 recovery의 계약에 이미 실행한 후반 worker가 다시 나타나지 않고, checkpoint/final만 재검증되는 시나리오를 추가했다. 누적 frontier를 이전 checkpoint로 낮추는 호출은 거부한다.
 - 영향 workflow/planning/integration race·lint 및 단계 hook/독립 교정 확인을 수행한다. 실제 복구 발급/원장/현재 Git 관측은 계속 후속이며 이 순수/컴파일 교정으로 자동 실행을 열지 않는다. 커밋 후 후보 수집 stash를 복원한다.
+
+
+### P3-R: 복구 후보의 고정 실패 기준 delta
+
+- frontier 교정 `8c67529` 커밋 후 후보 수집 stash를 충돌 없이 복원/삭제했다. 첫 repair에서 worktree 최초 base를 사용하면 이전 정상 변경까지 scope 위반으로 계산되고, 바인딩이 다른 복구 출처도 Git 비교까지 도달하는 반례를 Red 재현했다.
+- 실제 evidencefs/ContextAssembler의 immutable input과 collector port 시나리오에서 첫 repair의 fixed failed OID→HEAD, 이후 Slice의 새 accepted progress→HEAD를 구분한다. source 변조/누락·다른 repo/generation·후속 progress 누락은 Git 비교 전에 거부한다. ancestry 거부는 인수를 막으며 candidate manifest에 recovery 출처와 change_base_oid를 남긴다. 실패 후보를 accepted_progress로 승격하지 않는다.
+- collector 테스트는 합성 고정 계약/실제 evidencefs/가짜 Git 관측 포트를 사용한다. production compiler 검증과 실제 Git ancestry/범위 검증은 각 기존 테스트와 구분하며 실제 개발 Run 복구 실행 완료로 보고하지 않는다. 영향 candidate race(11.5초)·lint 통과, 단계 hook 수행. frontier 교정 `8c67529` 독립 리뷰에서 이전 P2 해결·새 핵심 결함 없음 확인.
+- 다음: 실제 실패/공간/증거 관측과 누적 repair 발급 한도를 묶은 복구 활성화, 후처리의 역사적 복구 commit 보존, production dispatcher 연결. 전체 phase 검증은 연결 단위 후 한 번 수행한다.
