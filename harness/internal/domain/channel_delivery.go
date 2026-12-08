@@ -89,17 +89,21 @@ func (d ChannelDelivery) Valid() bool {
 	if !d.Notice.Valid() || !d.Binding.Valid() || !d.Binding.Command.Enabled || d.OriginMessageKey == "" || d.ID != ChannelDeliveryID(d.Notice.Event.RunID, d.Notice.Event.Sequence) || d.Version <= 0 || d.CreatedAt <= 0 || d.UpdatedAt <= 0 {
 		return false
 	}
-	if d.Status == "pending" || d.Status == "cancelled" {
-		return d.ClaimID == "" && d.DispatchBindingRevision == 0 && d.Observation == nil
+	return validChannelDispatch(d.Status, d.ClaimID, d.DispatchBindingRevision, d.Binding.Revision, d.Observation)
+}
+
+func validChannelDispatch(status, claim string, dispatched, binding int64, observation *ChannelDeliveryObservation) bool {
+	if status == "pending" || status == "cancelled" {
+		return claim == "" && dispatched == 0 && observation == nil
 	}
-	if !channelComponent(d.ClaimID) || d.DispatchBindingRevision < d.Binding.Revision {
+	if !channelComponent(claim) || dispatched < binding {
 		return false
 	}
-	if d.Status == "sending" {
-		return d.Observation == nil
+	if status == "sending" {
+		return observation == nil
 	}
-	if d.Observation == nil || !d.Observation.Valid() || d.Observation.ClaimID != d.ClaimID {
+	if observation == nil || !observation.Valid() || observation.ClaimID != claim {
 		return false
 	}
-	return (d.Status == "sent" && d.Observation.Outcome == "sent") || (d.Status == "failed" && d.Observation.Outcome == "not_sent") || (d.Status == "unknown" && d.Observation.Outcome == "unknown")
+	return (status == "sent" && observation.Outcome == "sent") || (status == "failed" && observation.Outcome == "not_sent") || (status == "unknown" && observation.Outcome == "unknown")
 }

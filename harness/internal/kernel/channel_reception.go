@@ -89,7 +89,10 @@ func (s *Service) recordChannelReception(ctx context.Context, actor string, upda
 				return err
 			}
 		}
-		return tx.InsertChannelReception(ctx, receipt)
+		if err := tx.InsertChannelReception(ctx, receipt); err != nil {
+			return err
+		}
+		return s.insertChannelRejectionReply(ctx, tx, receipt)
 	})
 	if err != nil {
 		return domain.ChannelReceptionReceipt{}, err

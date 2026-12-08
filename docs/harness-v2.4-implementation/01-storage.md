@@ -245,3 +245,8 @@ channel_receptions에 source_message_key를 추가하고 rejected 행의 partial
 ### 046: 상태 알림 projection의 진행점
 
 channel_notification_cursors(account_id PK, owner, version, last_sequence)는 내부 metadata page의 진행점이며 수신 getUpdates offset과 분리한다. channel_notification_heads(run_id PK/FK, delivery_id FK, version)는 Run별 최근 집계 결과를 가리킨다. CAS 시 delivery가 같은 Run인지 확인한다. 별도 내용 복제나 의미 hash column 없이 head의 불변 notice에서 비교 hash를 계산한다. 새 발신/이전 pending 취소/head/cursor는 동일 tx에서 저장하며 head는 과거 channel_delivery_history를 삭제하지 않는다. metadata query는 payload 없이 global sequence 기준 최대 100개다.
+
+
+### 047: Run 생성 없는 거절 응답 원장
+
+channel_replies는 실제 channel_receptions(account_id,update_sequence)와 binding(key,revision)을 FK로 참조하고 source_message_key를 unique로 보존한다. source/update hash·사유·목적지 snapshot의 content hash는 불변이며 version/status/record_json만 CAS한다. 최초 pending과 각 후속 version은 channel_reply_history에 원자 기록한다. Insert는 동일 owner/source/update hash/rejected disposition/reason의 실제 receipt 존재를 SQL에서도 요구한다. owner/account/status index는 후속 제한된 pending 조회를 위한 것이다. 기존 channel_deliveries의 Run/event NOT NULL 계약을 느슨하게 바꾸지 않는다. 기존 수신 이력의 reply를 backfill하지 않는다.

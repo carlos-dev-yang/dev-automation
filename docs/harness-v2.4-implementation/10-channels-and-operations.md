@@ -310,3 +310,14 @@ ChannelNotice의 선택적 question은 Question/Options/Recommendation/Impact/Tr
 질문 preview가 있는 알림은 Run version도 StateHash에 포함한다. 답변 API의 전제가 바뀌었는데 중복 억제로 오래된 명령만 남는 것을 피한다. 일반 상태 포인터는 기존 version/sequence churn 억제를 유지한다. 답변 이벤트 이후 pending 질문은 새 상태로 대체하고, 이미 발급된 전송권/unknown/외부 메시지는 소급 수정하지 않는다. 오래된 발송 메시지로 권한을 우회할 수 없으며 채널 답변은 같은 Run의 기존 AnswerDecision tx로만 들어간다.
 
 기존 question 필드가 없는 delivery는 그대로 읽고 content hash도 유지한다. 새 table/AI 호출/질문 생성기를 추가하지 않는다. 실제 claim→needs_decision→stop/collect→run.waiting→preview→동일 Run 자유 답변→active 전이와 이전 pending 취소/Attempt 비증가를 검증했다. Telegram 임시 HTTP에서 본문·선택지·영향·정확한 답변 명령·한글 rune 제한/축약 표시·단일 발송 관측을 확인했다. 전체 질문의 채팅 내 탐색 UI, 일반 거절 응답, 자연어 해석은 후속이다.
+
+
+## 26. Run 없는 명시 거절의 발신 근거
+
+잘못된 명령/미지원 명령/대상 없음/오래된 대상의 안내는 거절된 수신 receipt에 연결한다. 안내를 보내려고 Run·Attempt·실행 event를 새로 만들지 않는다. 047의 channel_replies/history는 수신 사실을 참조하는 별도 발신 원장이다. 기존 Run delivery는 Run/event FK와 의미를 유지하고, 두 종류가 동일한 전송 상태/관측 검증 계약을 공유한다. 이는 두 번째 실행 큐나 worker가 아니다.
+
+새로운 rejected receipt 중 Envelope가 있고 그 시점의 등록 binding이 같은 owner/project로 활성화되어 있으며 사유가 invalid_command/command_unavailable/target_unavailable/stale_target인 경우에만 pending reply를 같은 tx에서 저장한다. 미등록·비활성·다른 owner·transport identity 불명에는 응답 권한을 만들지 않는다. 외부 메시지 source key가 reply identity이며 source hash·첫 수신 account/sequence/hash·binding snapshot·사유는 불변이다. 기존 receipt replay에는 새 안내를 만들지 않는다. 이후 등록이나 프로젝트 변경으로 과거 거절을 소급 발송하지 않는다.
+
+reply 저장 오류는 새 receipt와 최초 cursor 생성도 rollback한다. pending→sending은 현재 binding/owner를 확인한 version CAS와 새 claim의 단일 전송권이다. 발신 관측은 기존 ChannelDeliveryObservation을 사용하고 matching claim만 기록한다. sending/unknown에 대한 관측 저장과 늦은 definitive 확인은 가능하나 재발급은 불가하다. unknown의 반복 관측은 최초 실패를 덮지 않는다. 각 version/history는 같은 tx이며 재시작 후에도 유지한다.
+
+실제 SQLite에서 Run 비생성, 6개 동시 Begin 중 한 권한, DB 재오픈/unknown 비재발급/늦은 sent와 unknown 이력 보존, reply 쓰기 실패의 receipt/cursor rollback, binding 해제 후 Begin 거부, 이후 등록된 과거 거절의 비발송을 검증했다. 현재 이 내부 원장 API는 public/worker endpoint에 노출하지 않는다. provider Send·영속 pending 수거·기존 notify loop 조립은 다음 단위다.

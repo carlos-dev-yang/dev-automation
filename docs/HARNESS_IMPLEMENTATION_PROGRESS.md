@@ -1616,3 +1616,12 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - preview는 rune/선택지 수로 제한하고 축약 여부를 드러낸다. 원본 Decision/답변/새 실행권은 변경하지 않는다. event payload/로그/전체 원문 답변을 발신하지 않는다. 기존 필드 없는 delivery hash/읽기 계약을 유지한다.
 - 독립 리뷰 4162de9..0a46130: 새 핵심 결함 없음. notify 기본 비활성·독립 수명·join 전 공용 자원 보존을 확인했다.
 - 다음: 명시 거절 안내 및 제한된 자연어 typed proposal, 현재 운영 중단/재개 조회. 전체 P5/live 인수는 아직 완료 전이다.
+
+
+### P5-S 실제 거절 수신에 연결된 발신 원장
+
+- 테스트 선작성 Red: ChannelReply/API 부재. Green: 실제 SQLite/race 4.704s에서 Run 비생성·source/receipt 연결, owner 거부, 6개 동시 Begin 한 권한, unknown→재오픈→재발급 거부→late sent/unknown 이력 보존을 확인했다.
+- reply insert 실패 시 receipt/최초 cursor도 rollback하며 기존 reception driver의 offset 계약을 유지한다. binding 해제 뒤 발신권 거부, 최초 unregistered 거절은 이후 등록/replay에도 reply 비생성을 검증했다. 기존 rejection/reception 영향 검사 포함.
+- 설계 대조: Run 없는 거절에 가짜 Run을 만들거나 기존 Run/event FK를 완화하지 않는다. 047 outbound reply 원장으로 실제 수신 source를 참조하며 공통 dispatch 상태/관측 validation을 재사용한다. 성공 stub·즉시 네트워크 발신은 없다.
+- 독립 리뷰 0a46130..0e45afc: 새 핵심 결함 없음. current Decision/질문 version/기존 hash·unknown 유지와 preview-only 원본 보존을 확인했다.
+- 다음: 제한된 refusal renderer/기존 Telegram 한 번의 HTTP send 재사용, 영속 pending 수거와 동일 notify loop의 총 발신 한도/join 연결.
