@@ -880,3 +880,11 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - 실제 native 계획/Gate0 인수 뒤 별도 인용 증거만 유실되면 활성화가 허용되는 Red를 재현했다. verificationOutcome 재평가로 인용 증거/coverage/판정을 다시 확인하고 저장 시 검증한 batch version/출처를 대조한다. 새 AI 평가 호출은 없다.
 - 첫 planner의 RecordStart(unknown)→실제 종료/회수→Frame/Blueprint/Gate0 PASS 뒤에도 활성화가 conflict인 Red를 재현했다. 동일 Run/Attempt가 종료·회수되고 고정 입력/출력/원본 출력/transcript가 검증된 역사적 시작 effect만 예외로 인정한다. 기존 terminal/cleanup 증거 규칙을 재사용하며 unknown 이력을 바꾸지 않는다. 입력 증거 유실 및 실제 unresolved effect는 계속 차단한다.
 - 관련 integration race·lint 통과, 단계 hook 및 독립 재확인을 수행한다. 원래 review-only 변경은 교정 커밋 후 복원한다. 운영 데이터/원격/daemon admission 변경 없음.
+
+
+### P3-L: review 전용 Slice의 구조 인수
+
+- 활성화 교정 `f31b7fb`의 독립 확인에서 이전 P1/P2 해결·추가 핵심 결함 없음. review-only stash는 충돌 없이 복원/삭제했다. 필드/API 부재 Red→Green으로 필수 fast 검사가 없는 Blueprint Slice의 명시적인 review_deferred 계약을 연결한다.
+- 실제 SQLite/evidencefs 승인→실행 revision→work 후보에서 새 check/평가자 없이 source를 1회 재관측하고 진전을 인수한다. PASS 사유 quality_deferred_to_final을 남긴다. Target만 선언하는 직접 판정 거부·dirty ERROR·마지막 full/A/B 의무·Run 미완료·모델 Attempt 추가 없음(계획2+Gate01+worker1)을 확인했다. source inspector/실행 compiler는 포트 fixture이며 실제 Git/OS 검증과 구분한다.
+- production compiler의 review-only Slice 계약 복원과 입력 검증도 확인한다. 설정의 수동 표식·quick opt-out·필수 final 없는 계획은 거부한다. optional 진단은 유지하며 완료 조건의 required 검사를 약화하지 않는다. 영향 integration/domain/workflow/planning/contextassembly race·lint와 단계 hook 수행.
+- 다음: 독립 gate 실패를 실제 producer에 연결하는 유한 대기/복구, owner 승인 전송/대기, RunDriver/daemon dev-feature admission 및 실제 여러 Slice 실행. 전체 개발 workflow 완료나 실제 AI 의미 평가 완료로 보고하지 않는다.

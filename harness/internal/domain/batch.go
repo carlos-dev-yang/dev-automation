@@ -33,6 +33,7 @@ type EvaluationMember struct {
 	Report    ArtifactRef `json:"report"`
 }
 type EvaluationBatch struct {
+	ReviewDeferred  bool               `json:"review_deferred,omitempty"`
 	PlanningContext *PlanningContext   `json:"planning_context,omitempty"`
 	SourceChanged   bool               `json:"source_changed"`
 	ID              string             `json:"id"`

@@ -205,11 +205,11 @@ func stepSpec(step domain.WorkflowStep, roles []domain.RolePolicy, workspace dom
 			timeout = role.TimeoutMillis
 		}
 	}
-	return domain.StepSpec{Name: step.Name, Kind: step.Kind, Role: step.Role, Mutable: step.Mutable, WorkspaceID: workspace, TimeoutMillis: timeout, RequiredRoles: step.RequiredRoles, Checks: step.Checks, Requirements: step.Requirements}
+	return domain.StepSpec{ReviewDeferred: step.ReviewDeferred, Name: step.Name, Kind: step.Kind, Role: step.Role, Mutable: step.Mutable, WorkspaceID: workspace, TimeoutMillis: timeout, RequiredRoles: step.RequiredRoles, Checks: step.Checks, Requirements: step.Requirements}
 }
 func (c *Compiler) bindStep(ctx context.Context, run domain.Run, w domain.WorkflowSettings, step domain.WorkflowStep, paths []string, workspace domain.WorkspaceID, input, source domain.ArtifactRef, catalog *skillset.Catalog, pinned *domain.SourceBinding, development *domain.DevelopmentSource) (boundStep, error) {
 	bound := boundStep{Spec: stepSpec(step, w.Roles, workspace), Bundles: []roleBundle{}}
-	contract := domain.ExecutionContract{Development: development, Source: pinned.Clone(), DeclaredPaths: slices.Clone(paths), SchemaVersion: "v2", RunID: run.ID, PlanRevision: run.PlanRevision, Workflow: w.Name, WorkflowVersion: w.Version, Grade: w.Grade, Input: input, Sources: run.TrustSources, Requirements: step.Requirements, Checks: step.Checks}
+	contract := domain.ExecutionContract{ReviewDeferred: step.ReviewDeferred, Development: development, Source: pinned.Clone(), DeclaredPaths: slices.Clone(paths), SchemaVersion: "v2", RunID: run.ID, PlanRevision: run.PlanRevision, Workflow: w.Name, WorkflowVersion: w.Version, Grade: w.Grade, Input: input, Sources: run.TrustSources, Requirements: step.Requirements, Checks: step.Checks}
 	if contract.Checks == nil {
 		contract.Checks = []domain.CheckSpec{}
 	}

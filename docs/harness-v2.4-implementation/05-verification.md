@@ -68,6 +68,10 @@ dev-feature: Slice fast → 정한 영역 checkpoint → 단계 종료 full → 
 
 각 evaluator의 기한과 budget을 따로 두고, 한쪽 FAIL/스키마 오류가 다른 쪽의 결과 수집을 자동 취소하지 않게 한다. 공통 Run 취소·예산 소진·후보 변경은 둘 다 중단한다. 평가 Attempt의 종료·정리도 구현 Attempt와 같은 lifecycle을 쓴다.
 
+review 전용 개발 Slice에는 compiler가 `review_deferred`를 파생한다. 필수 fast 증거가 없는 이 단계는 worktree/후보 소유·committed HEAD·허용 범위·검증 시점의 source 재관측을 거친 중간 진전만 인수한다. 가짜 성공 검사나 추가 AI 평가를 만들지 않는다. 동일 batch의 PASS에는 `quality_deferred_to_final` 사유를 남기며 VR 품질 통과로 해석하지 않는다. 임의 호출자가 Target만 선언한 FinishVerification으로 이 인수를 대체할 수 없다.
+
+이 표시는 승인 설정의 수동 opt-out이 아니고 Blueprint에서 파생되어 Step/입력 계약/batch에 고정된다. dev-feature execution의 변경성 work에만 허용하며 뒤에 필수 full 검사와 독립 A/B final gate가 있어야 한다. quick workflow·계획 단계·마지막 Step에서 검사를 생략하는 용도로 사용할 수 없다. dirty/변경된 source는 기존 ERROR를 유지하며 Run terminal 기준은 바뀌지 않는다.
+
 ## 5. 판정 schema와 Fan-in
 
 공통 보고서 필수 필드:

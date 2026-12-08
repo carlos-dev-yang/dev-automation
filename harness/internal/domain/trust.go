@@ -31,13 +31,14 @@ type Activation struct {
 	CreatedAt   int64       `json:"created_at"`
 }
 type WorkflowStep struct {
-	Name          string      `json:"name"`
-	Kind          StepKind    `json:"kind"`
-	Role          string      `json:"role"`
-	Mutable       bool        `json:"mutable"`
-	RequiredRoles []string    `json:"required_roles"`
-	Checks        []CheckSpec `json:"checks"`
-	Requirements  []string    `json:"requirements"`
+	ReviewDeferred bool        `json:"review_deferred,omitempty"`
+	Name           string      `json:"name"`
+	Kind           StepKind    `json:"kind"`
+	Role           string      `json:"role"`
+	Mutable        bool        `json:"mutable"`
+	RequiredRoles  []string    `json:"required_roles"`
+	Checks         []CheckSpec `json:"checks"`
+	Requirements   []string    `json:"requirements"`
 }
 type DevelopmentSettings struct {
 	Checks                []CheckSpec `json:"checks"`

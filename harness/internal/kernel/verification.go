@@ -37,7 +37,14 @@ func (s *Service) BeginVerification(ctx context.Context, id domain.StepID) (doma
 		if err := verificationAuthorized(ctx, tx, x); err != nil {
 			return err
 		}
-		if len(x.step.Spec.RequiredRoles) == 0 && len(x.step.Spec.Checks) == 0 {
+		plan, err := tx.ReadPlan(ctx, x.run.ID, x.run.PlanRevision)
+		if err != nil {
+			return err
+		}
+		if err := plan.Plan.Validate(); err != nil {
+			return err
+		}
+		if len(x.step.Spec.RequiredRoles) == 0 && len(x.step.Spec.Checks) == 0 && !x.step.Spec.ReviewDeferred {
 			return domain.ErrUnsupported
 		}
 		if err := checkLease(ctx, tx, x.attempt); err != nil {
@@ -50,11 +57,7 @@ func (s *Service) BeginVerification(ctx context.Context, id domain.StepID) (doma
 		if current.AttemptID != candidate.AttemptID || !current.Target.Equal(candidate.Target) || current.Manifest != candidate.Manifest || current.Report != candidate.Report {
 			return domain.ErrConflict
 		}
-		plan, err := tx.ReadPlan(ctx, x.run.ID, x.run.PlanRevision)
-		if err != nil {
-			return err
-		}
-		batch = domain.EvaluationBatch{ID: bid, RunID: x.run.ID, StepID: id, PlanRevision: x.run.PlanRevision, Generation: x.attempt.Generation, Version: 1, Status: "checks", Target: candidate.Target, ContractHash: plan.Plan.ContractHash, Roles: x.step.Spec.RequiredRoles, Requirements: x.step.Spec.Requirements, Checks: x.step.Spec.Checks, CheckResults: []domain.CheckResult{}, Members: []domain.EvaluationMember{}}
+		batch = domain.EvaluationBatch{ReviewDeferred: x.step.Spec.ReviewDeferred, ID: bid, RunID: x.run.ID, StepID: id, PlanRevision: x.run.PlanRevision, Generation: x.attempt.Generation, Version: 1, Status: "checks", Target: candidate.Target, ContractHash: plan.Plan.ContractHash, Roles: x.step.Spec.RequiredRoles, Requirements: x.step.Spec.Requirements, Checks: x.step.Spec.Checks, CheckResults: []domain.CheckResult{}, Members: []domain.EvaluationMember{}}
 		batch.PlanningContext, err = planningContext(ctx, tx, domain.InputScope{Step: x.step, Plan: plan.Plan, Purpose: "evaluate"})
 		if err != nil {
 			return err
@@ -105,7 +108,7 @@ func activeBatch(ctx context.Context, tx ports.StateTx, id string) (domain.Evalu
 	if err != nil {
 		return b, step, err
 	}
-	if run.CancelRequested || run.Status != domain.RunActive || run.PlanRevision != b.PlanRevision || step.CurrentBatchID != b.ID || step.Status != domain.StepVerifying {
+	if b.ReviewDeferred != step.Spec.ReviewDeferred || run.CancelRequested || run.Status != domain.RunActive || run.PlanRevision != b.PlanRevision || step.CurrentBatchID != b.ID || step.Status != domain.StepVerifying {
 		return b, step, domain.ErrConflict
 	}
 	if step.Spec.WorkspaceID != "" {

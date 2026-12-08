@@ -34,6 +34,9 @@ func TestDevelopmentExecutionProposalPinsParentAndSliceInputsWithoutActivatingRu
 		b.Slices = append(b.Slices, domain.BlueprintSlice{ID: id, Goal: "implement bounded " + id, Paths: []string{id + ".go"}, DependsOn: []string{}, VRIDs: []string{"VR-" + id}, FastChecks: []string{"fast"}, DoneConditions: []domain.BlueprintCondition{{VRID: "VR-" + id, Expectation: "stop within two retries for " + id, Checks: []string{"fast"}}}})
 	}
 	b.Slices[1].DependsOn = []string{"a"}
+	b.AcceptanceRequirements[1].EvidenceKind = "review"
+	b.Slices[1].FastChecks = []string{}
+	b.Slices[1].DoneConditions[0].Checks = []string{}
 	body := save(t, store, b)
 	frame := save(t, store, domain.Frame{SchemaVersion: "frame-v1", RunID: run.ID, PlanRevision: run.PlanRevision, Goals: b.Goals, AcceptanceCriteria: []string{"bounded retries"}, Constraints: []string{}, UnresolvedDecisions: []string{}})
 	contextFor := func(id string, ref domain.ArtifactRef) domain.PlanningContext {
@@ -50,7 +53,7 @@ func TestDevelopmentExecutionProposalPinsParentAndSliceInputsWithoutActivatingRu
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !reflect.DeepEqual(run, original) || plan.Phase != "execution" || len(plan.Steps) != 3 || plan.Steps[0].Name != "slice:a" || plan.BudgetCalls != parent.BudgetCalls || plan.GateReserve != parent.GateReserve {
+	if !reflect.DeepEqual(run, original) || plan.Phase != "execution" || len(plan.Steps) != 3 || !plan.Steps[1].ReviewDeferred || plan.Steps[0].Name != "slice:a" || plan.BudgetCalls != parent.BudgetCalls || plan.GateReserve != parent.GateReserve {
 		t.Fatal("compile activated or reset policy", plan)
 	}
 	if err := compiler.ValidatePlan(ctx, run, plan); err == nil {

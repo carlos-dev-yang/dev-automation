@@ -39,6 +39,7 @@ func (p RolePolicy) validFields() bool {
 // ExecutionContract is the immutable policy referenced by an ExecutionPlan, not
 // a second mutable routing authority. Grade is a preset; each role is explicit.
 type ExecutionContract struct {
+	ReviewDeferred  bool               `json:"review_deferred,omitempty"`
 	Development     *DevelopmentSource `json:"development,omitempty"`
 	Source          *SourceBinding     `json:"source,omitempty"`
 	DeclaredPaths   []string           `json:"declared_paths"`
@@ -56,6 +57,10 @@ type ExecutionContract struct {
 }
 
 func (c ExecutionContract) Validate() error {
+	if !c.validDeferredReview() {
+		return ErrInvalidRequest
+	}
+
 	if c.Development != nil && (c.Workflow != "dev-feature" || !c.Development.Valid(c.PlanRevision-1)) {
 		return ErrInvalidRequest
 	}
@@ -142,4 +147,11 @@ func (c ExecutionContract) validateSources() error {
 		return ErrInvalidRequest
 	}
 	return nil
+}
+
+func (c ExecutionContract) validDeferredReview() bool {
+	if c.ReviewDeferred && (c.Development == nil || c.Workflow != "dev-feature" || slices.ContainsFunc(c.Checks, func(check CheckSpec) bool { return check.Required }) || slices.ContainsFunc(c.Roles, func(role RolePolicy) bool { return role.Mode != "work" })) {
+		return false
+	}
+	return true
 }

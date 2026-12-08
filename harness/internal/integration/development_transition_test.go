@@ -14,9 +14,10 @@ import (
 )
 
 type developmentPlanner struct {
-	fs   *evidencefs.Store
-	t    *testing.T
-	mode string
+	fs       *evidencefs.Store
+	t        *testing.T
+	mode     string
+	deferred bool
 }
 
 func (p developmentPlanner) DevelopmentApprovalMode(context.Context, domain.Run, domain.Plan) (string, error) {
@@ -32,6 +33,10 @@ func (p developmentPlanner) CompileDevelopment(_ context.Context, _ domain.Run, 
 	result.InputRef = ref.ID
 	check := parent.BlueprintBoundary.Checks[0]
 	result.Steps = []domain.StepSpec{{Name: "slice:a", Kind: domain.StepWork, Role: "worker", Mutable: true, WorkspaceID: "w", TimeoutMillis: 1000, Checks: []domain.CheckSpec{check}}, {Name: "final", Kind: domain.StepGate, Role: "worker", WorkspaceID: "w", TimeoutMillis: 1000, Checks: []domain.CheckSpec{check}, RequiredRoles: []string{"a", "b"}}}
+	if p.deferred {
+		result.Steps[0].Checks = []domain.CheckSpec{}
+		result.Steps[0].ReviewDeferred = true
+	}
 	return result, nil
 }
 func TestDevelopmentActivationPreservesCostsAndHistoryAndRequiresBoundApproval(t *testing.T) {

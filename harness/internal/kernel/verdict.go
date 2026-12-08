@@ -44,6 +44,9 @@ func (s *Service) finishObservedVerification(ctx context.Context, b domain.Evalu
 }
 
 func (s *Service) finishVerification(ctx context.Context, b domain.EvaluationBatch, observation domain.TargetObservation, observationRef domain.ArtifactRef) (domain.EvaluationResult, error) {
+	if b.ReviewDeferred && !observationRef.Valid() {
+		return domain.EvaluationResult{}, domain.ErrUnsupported
+	}
 	if b.PlanningContext != nil {
 		if err := s.verifyCandidateEvidence(ctx, b.PlanningContext.Candidate); err != nil {
 			return domain.EvaluationResult{}, err
@@ -145,6 +148,9 @@ func (s *Service) verificationOutcome(ctx context.Context, b domain.EvaluationBa
 	if changed {
 		outcome.Result = domain.Error
 		outcome.Reasons = append(outcome.Reasons, "candidate_changed_after_verification")
+	}
+	if b.ReviewDeferred && outcome.Result == domain.Pass {
+		outcome.Reasons = append(outcome.Reasons, "quality_deferred_to_final")
 	}
 	return outcome, nil
 }

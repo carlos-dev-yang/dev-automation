@@ -125,9 +125,11 @@ func TestDevelopmentCompilerFreezesPlanningPhaseAndPreservesStagePolicies(t *tes
 	}
 }
 func TestDevelopmentSettingsCannotRemoveMandatoryGates(t *testing.T) {
-	for _, mode := range []string{"valid", "owner_review", "missing_final_role", "missing_required_full", "altered_native", "mutable_plan", "implicit_approval", "missing_catalog_check", "duplicate_final_check", "native_in_commit_catalog"} {
+	for _, mode := range []string{"valid", "owner_review", "missing_final_role", "missing_required_full", "altered_native", "mutable_plan", "implicit_approval", "missing_catalog_check", "duplicate_final_check", "native_in_commit_catalog", "configured_deferred_review"} {
 		w := developmentSettings()
 		switch mode {
+		case "configured_deferred_review":
+			w.Steps[3].ReviewDeferred = true
 		case "owner_review":
 			w.Development.BlueprintApprovalMode = "owner"
 			w.Steps[2].RequiredRoles = []string{}

@@ -55,14 +55,14 @@ func TestDevelopmentExpansionKeepsFastLocalScopeAndRequiredFinalReview(t *testin
 	}
 	for _, i := range []int{0, 1, 3} {
 		unit := units[i]
-		if len(unit.Step.Checks) != 1 || unit.Step.Checks[0].ID != "fast" || len(unit.Step.RequiredRoles) != 0 || unit.Step.Role != "worker" || !unit.Step.Mutable {
+		if unit.Step.ReviewDeferred || len(unit.Step.Checks) != 1 || unit.Step.Checks[0].ID != "fast" || len(unit.Step.RequiredRoles) != 0 || unit.Step.Role != "worker" || !unit.Step.Mutable {
 			t.Fatal("slice escalated to full or AI review", unit)
 		}
 	}
 	if !slices.Equal(units[0].Paths, []string{"a.go"}) || !slices.Equal(units[1].Paths, []string{"b.go"}) || !slices.Equal(units[2].Paths, []string{"a.go", "b.go"}) || units[2].CheckpointID != "area" || units[2].Step.Mutable || units[2].Step.Checks[0].ID != "area" {
 		t.Fatal("lost local scope", units)
 	}
-	if units[4].SliceID != "d" || len(units[4].Step.Checks) != 0 || len(units[4].Step.RequiredRoles) != 0 {
+	if !units[4].Step.ReviewDeferred || units[4].SliceID != "d" || len(units[4].Step.Checks) != 0 || len(units[4].Step.RequiredRoles) != 0 {
 		t.Fatal("review-only slice forced expensive checks", units[4])
 	}
 	final := units[5]

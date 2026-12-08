@@ -46,6 +46,7 @@ func ExpandDevelopment(b domain.Blueprint, boundary BlueprintBoundary, settings 
 	for _, id := range layout.SliceOrder {
 		slice := byID[id]
 		step := expandStep(settings.Steps[3], "slice:"+id, slice.VRIDs, selectedChecks(slice.FastChecks, checks))
+		step.ReviewDeferred = !hasRequiredBlueprintCheck(slice.FastChecks, checks)
 		units = append(units, DevelopmentUnit{Step: step, Paths: slices.Clone(slice.Paths), SliceID: id})
 		if slice.CheckpointAfter != "" {
 			group := groups[slice.CheckpointAfter]

@@ -83,6 +83,9 @@ func documentPath(p string) bool {
 	return slices.Contains([]string{".md", ".txt", ".rst"}, path.Ext(lower))
 }
 func ValidateSettings(w domain.WorkflowSettings) error {
+	if slices.ContainsFunc(w.Steps, func(step domain.WorkflowStep) bool { return step.ReviewDeferred }) {
+		return domain.ErrInvalidRequest
+	}
 	if err := (domain.SettingsSnapshot{SchemaVersion: "v2", Kind: "settings", Scope: "global", Workflows: []domain.WorkflowSettings{w}}).Validate(); err != nil {
 		return err
 	}

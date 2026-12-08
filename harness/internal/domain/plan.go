@@ -3,15 +3,16 @@ package domain
 import "slices"
 
 type StepSpec struct {
-	Checks        []CheckSpec `json:"checks"`
-	Requirements  []string    `json:"requirements"`
-	Name          string      `json:"name"`
-	Kind          StepKind    `json:"kind"`
-	Role          string      `json:"role"`
-	Mutable       bool        `json:"mutable"`
-	WorkspaceID   WorkspaceID `json:"workspace_id"`
-	TimeoutMillis int64       `json:"timeout_millis"`
-	RequiredRoles []string    `json:"required_roles"`
+	ReviewDeferred bool        `json:"review_deferred,omitempty"`
+	Checks         []CheckSpec `json:"checks"`
+	Requirements   []string    `json:"requirements"`
+	Name           string      `json:"name"`
+	Kind           StepKind    `json:"kind"`
+	Role           string      `json:"role"`
+	Mutable        bool        `json:"mutable"`
+	WorkspaceID    WorkspaceID `json:"workspace_id"`
+	TimeoutMillis  int64       `json:"timeout_millis"`
+	RequiredRoles  []string    `json:"required_roles"`
 }
 type Plan struct {
 	Development                *DevelopmentSource `json:"development,omitempty"`
@@ -31,6 +32,9 @@ type Plan struct {
 }
 
 func (p Plan) Validate() error {
+	if !p.validDeferredReview() {
+		return ErrInvalidRequest
+	}
 	if !p.validPlanningPhase() {
 		return ErrInvalidRequest
 	}
@@ -170,4 +174,20 @@ func (p Plan) validPlanningPhase() bool {
 		return p.Phase == "execution" && p.Development.Valid(p.BlueprintBoundary.PlanRevision)
 	}
 	return p.Phase == "" && p.BlueprintBoundary == nil && p.Development == nil
+}
+
+func (p Plan) validDeferredReview() bool {
+	for i, s := range p.Steps {
+		if !s.ReviewDeferred {
+			continue
+		}
+		if p.Workflow != "dev-feature" || p.Phase != "execution" || p.Development == nil || s.Kind != StepWork || !s.Mutable || len(s.RequiredRoles) != 0 || i == len(p.Steps)-1 || slices.ContainsFunc(s.Checks, func(c CheckSpec) bool { return c.Required }) {
+			return false
+		}
+		final := p.Steps[len(p.Steps)-1]
+		if final.Kind != StepGate || final.Mutable || final.ReviewDeferred || len(final.RequiredRoles) != 2 || !slices.ContainsFunc(final.Checks, func(c CheckSpec) bool { return c.Required }) {
+			return false
+		}
+	}
+	return true
 }
