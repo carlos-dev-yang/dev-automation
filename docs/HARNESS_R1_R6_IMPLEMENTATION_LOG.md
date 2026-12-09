@@ -14,7 +14,7 @@
 | R4 | 자연어 → typed proposal/등급·단계 강도 → 확인/공통 접수. 분류가 권한을 생성하지 않음 | PASS · 리뷰 2/3 · 교정 실패 0/3 |
 | R5 | 계획 gate 실패 → 유한 새 계획 revision 또는 대기. 같은 Run/비용/실패 이력 유지 | PASS · 리뷰 3/3 · 구현 교정 1/3 |
 | R6 | 실패 확인된 쓰기 → 새 명시 승인 → 한도 내 새 시도. unknown은 재발송 금지 | PASS · 리뷰 3/3 · 교정 실패 0/3 |
-| 최종 | 전체 구현 후 full 한 종료 주기 / 실패 국소 교정 / 전체 리뷰 / 보고·push | 진행: 정적 지적 교정, 전체 race 실행 중 |
+| 최종 | 전체 구현 후 full 한 종료 주기 / 실패 국소 교정 / 전체 리뷰 / 보고·push | PASS · 완료 리뷰 총3/3 · 정적 교정 실패2/3, 조회 교정 실패0/3 |
 
 
 ## 지원 범위
@@ -69,7 +69,10 @@
 | 42 | R6 리뷰 2/3 지적 | 최초 GoalSynced의 첫 확정 Sync 실패는 waiting/sync_failed인데 재승인/claim이 sync_approval만 허용하는 차단 발견. 같은 Run의 실패→새 승인→성공→terminal/정리 핵심 반례 먼저 작성해 conflict Red |
 | 43 | R6 교정 Green | sync_failed를 승인 가능한 대기 경계에 포함. 실제 새 effect의 발급은 기존 failed-only·새 command·후보/version·총3회 가드 유지. 새 반례와 직접 영향 unknown 관측/취소/재시도 상한 4개 지정 시나리오 race Green9.713초. 지적 교정 실패0, R6 최종 리뷰3/3 예정. 진행 중 전체 race는 5e90163 내용 기준이며 이 교정은 부분 근거로 별도 기록 |
 | 44 | R6 종료 | 교정 리뷰3/3 PASS. 준비·claim에서 sync_failed 허용, 기존 failed-only/권한/unknown 차단 유지 확인. 추가 전면 감사 없음 |
-| 45 | 완료 연결 리뷰1/3 | PASS WITH ADVICE. 공개 HTTP·CLI/kernel 조립과 기능 간 연결 확인, 새 차단 없음. MCP 관리 경로 지원으로 오해될 문장만 실제 guide/read/check/submit/report 노출에 맞춰 교정 |
+| 45 | 완료 연결 리뷰(통합2/3) | PASS WITH ADVICE. 공개 HTTP·CLI/kernel 조립과 기능 간 연결 확인, 새 차단 없음. MCP 관리 경로 지원으로 오해될 문장만 실제 guide/read/check/submit/report 노출에 맞춰 교정 |
 | 46 | 전체 race 결과 | 5e90163 내용 기준 최초 race1회: app의 두 Slice daemon 여정1건 status conflict 실패, 나머지 패키지 통과(integration323.570초, planning99.411초, protocol12.451초). 전체를 재시작하지 않음. build 통과, domain/skillset 기존 fuzz각1초 통과 |
 | 47 | 조회 일관성 반례/교정 | 2026-12-10. 기존 R5 여정에 첫 status transaction 직전 Run version 전진을 주입해 결정론적 conflict Red. Run/실패/결정/후처리 조회를 같은 transaction에 모아 Green race2.393초. 쓰기 CAS·원인·검증 가드는 유지. 교정 실패0/3. 원래 실패 daemon 여정과 직접 영향3개만 추가 확인 중 |
 | 48 | 최종 실패 국소 확인 | 상태 조회 교정의 직접 영향 복구/재개3개 지정 시나리오 race16.560초, 원래 실패한 TestDaemonDevelopsRepairsAndIntegratesTwoSlicesThroughHTTP만 race35.123초 통과. 전체 재실행0. I04에 일관된 조회와 쓰기 CAS 구분을 기록 |
+| 49 | 최종 smoke/기계 검사 | 52f7ecf의 조회 교정 변경 패키지 lint0·compile-only 통과. 실제 바이너리 build를 포함한 guide/read preview smoke 통과. 관리 runtime은 별도 app race 근거를 사용 |
+| 50 | 완료 리뷰 종료 | 상태 조회 교정의 별도 확인 PASS. 최종 셀프 범위 확인1 + 별도 연결 리뷰1 + 교정 확인1 = 총3/3으로 보수적 합산. 리뷰 채팅 자체 표기1/3·2/3과 혼동하지 않음. 추가 전체 감사/재실행 없음 |
+| 51 | 보고/인계 정리 | 2026-12-10. 결과 보고서·현황·진행·과거 회고의 현재 안내를 갱신. I09의 오래된 미구현 표현을 실제 R1–R3 계약/미지원 확장과 구분. 문서 변경은 링크·diff만 확인하며 코드 검사 재실행 없음 |

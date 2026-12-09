@@ -60,7 +60,7 @@ Finding과 Proposal은 다대다다. 하나의 ERROR가 여러 원인일 수 있
 
 여기서 ‘범위 제한’은 첫 로컬 버전의 사후 수락 경계다. 실제 도구 쓰기를 전부 차단한다는 뜻은 아니다. `harness/` 변경이 섞이면 그 결과를 이 workflow로 발행하지 않는다. 별도 control-change가 필요하다.
 
-D-07의 스킬 결함(Type S)이 확정됐다면 승인된 교정 이전에 원래 작업 코드를 먼저 고쳐 재시도하지 않는다. 하위 개선 Run 비용은 원래 목표에 귀속하며 상위 한도를 우회하지 않는다. I02의 명시 `budget_parent`와 아래 승인된 개선 접수 경로를 사용한다. 원래 Run의 다음 변경 발급은 아래 skill_review 경계에서 대기한다. 승인된 발행·새 plan revision을 받아들이는 재개 경로는 아직 후속 구현이다.
+D-07의 스킬 결함(Type S)이 확정됐다면 승인된 교정 이전에 원래 작업 코드를 먼저 고쳐 재시도하지 않는다. 하위 개선 Run 비용은 원래 목표에 귀속하며 상위 한도를 우회하지 않는다. I02의 명시 `budget_parent`와 아래 승인된 개선 접수 경로를 사용한다. 원래 Run의 다음 변경 발급은 아래 skill_review 경계에서 대기한다. 승인된 발행·새 plan revision을 받아들이는 경로는 아래 R2/R3의 명시 발행·적용·재개 계약을 따른다.
 
 ## 6. control-change workflow
 
@@ -88,9 +88,9 @@ skill/control change의 변경 경로는 최종 diff manifest와 비교한다. s
 
 ## 첫 구현: 제보 기반 검토 원장
 
-`evolution.Service`는 기존 StateStore/StateTx와 evidence port만 사용한다. 새 executor·dispatcher·활성화 경로는 없다. 첫 source adapter는 저장된 `feedback`이며, 자동 event 승격·후속 Git 이력 수집·Case/Replay/발행은 후속이다. gate Report 안의 일회성 `domain.Finding`과 구분해 영속 조사 기록은 `domain.EvolutionFinding`으로 명명한다.
+`evolution.Service`는 기존 StateStore/StateTx와 evidence port만 사용한다. 새 executor·dispatcher·활성화 경로는 없다. 첫 source adapter는 저장된 `feedback`이며, 자동 event 승격·후속 Git 이력 수집은 후속이다. Case/Replay/발행은 아래 단계의 별도 원장과 승인 경로를 따른다. gate Report 안의 일회성 `domain.Finding`과 구분해 영속 조사 기록은 `domain.EvolutionFinding`으로 명명한다.
 
-030 migration의 `findings`는 `(source_kind, source_id)` unique와 source FK, `finding_reviews`는 command ID 및 결과 version unique를 가진다. `proposals`/`proposal_findings`는 다대다와 각 Finding의 검토 당시 version을 보존한다. 아직 사용하지 않는 Case/Replay/Publication 테이블은 만들지 않는다. 원본 feedback을 바꾸어 원인을 꾸미지 않으며, Finding 생성과 inbox의 `triaged` 표시는 같은 tx다. source snapshot은 제보 당시 분류·본문·claimed evidence와 Run/Attempt/input 참조를 보존한다. `triaged`는 조사 대상으로 연결됐다는 뜻이며 결함 확정이 아니다.
+030 migration의 `findings`는 `(source_kind, source_id)` unique와 source FK, `finding_reviews`는 command ID 및 결과 version unique를 가진다. `proposals`/`proposal_findings`는 다대다와 각 Finding의 검토 당시 version을 보존한다. Case/Replay/Publication 원장은 해당 기능 도입 migration에서 별도로 추가한다. 원본 feedback을 바꾸어 원인을 꾸미지 않으며, Finding 생성과 inbox의 `triaged` 표시는 같은 tx다. source snapshot은 제보 당시 분류·본문·claimed evidence와 Run/Attempt/input 참조를 보존한다. `triaged`는 조사 대상으로 연결됐다는 뜻이며 결함 확정이 아니다.
 
 관리자 CLI·HTTP는 project owner이면서 등록 operator인 principal에게 다음 명령을 제공한다. worker token은 사용할 수 없다. 공통 `AdminRequest`의 `evolution` payload를 사용하고 다른 command payload를 섞지 않는다.
 
@@ -144,11 +144,11 @@ Go의 `domain.CompareReplay`는 I/O 없는 비교 함수다. `ReplaySpec`은 최
 
 각 arm은 모델/effort/fresh session, adapter/version, workflow/version, policy/skill/template version, 환경 식별을 고정한다. arm 간 의도한 변경은 계획에 그대로 드러난다. 각 실행에서 실제 확인한 조건이 해당 arm과 같아야 하며, 다른 모델/환경이나 실효 설정 미관측을 같은 조건의 반복으로 합치지 않는다. 기대값은 확정 가능한 PASS/FAIL이며 부정 사례의 기대 FAIL도 그대로 비교한다. 관측 ERROR/INCONCLUSIVE는 불일치 횟수로 세지 않고 비교 상태로 전파해 허용 오차에 흡수되지 않게 한다. Case 원장에 판정 불능 기대값을 기록할 수는 있지만 그 상태로 ReplaySpec을 만들 수 없다. 오류 코드 같은 시험 대상 출력과 평가 자체의 완료 상태를 혼동하지 않는다. 새 평가기의 자기 PASS를 전체 기대 PASS로 해석하지 않는다.
 
-관측은 Case/arm/iteration과 고유 execution ID로 한 번만 계산한다. 누락 반복·누락 coverage·실효 조건 미관측·증거 유실은 INCONCLUSIVE, 중복/미선택 실행·예상 밖 criterion은 ERROR다. 증거 검증 결과는 실제 hash/size 확인을 수행한 수집자가 전달해야 한다. **현재 순수 함수 자체는 execution ID·모델 진술·결과 내용의 진위를 증명하지 않는다.** 공개 worker 제출에서 임의 observation/verified boolean을 받아 통과시키는 API는 없다. 기존 실행 입력·결과·예산 기록에 결합하는 trusted collector가 후속 연결 조건이다.
+관측은 Case/arm/iteration과 고유 execution ID로 한 번만 계산한다. 누락 반복·누락 coverage·실효 조건 미관측·증거 유실은 INCONCLUSIVE, 중복/미선택 실행·예상 밖 criterion은 ERROR다. 증거 검증 결과는 실제 hash/size 확인을 수행한 수집자가 전달해야 한다. **현재 순수 함수 자체는 execution ID·모델 진술·결과 내용의 진위를 증명하지 않는다.** 공개 worker 제출에서 임의 observation/verified boolean을 받아 통과시키는 API는 없다. 기존 실행 입력·결과·예산 기록에 결합하는 trusted collector는 아래 R1의 지원 범위에서 제공한다.
 
 품질 `quality`와 비용 `budget_status`(within/exceeded/unknown)를 분리한다. 모든 반복의 호출·모델 실행시간 합을 계산하며 정수 overflow로 한도를 우회하지 않는다. 미관측 금액은 0이 아니고 서로 다른 통화를 합산하지 않는다. 금액 한도를 명시했는데 비용을 모르면 unknown이다. 금액 한도가 없으면 유한 호출/시간 기준을 적용하고 금액 미관측은 그대로 표시한다. 허용된 비용 증가로 품질이 좋아지는 결과를 자동 기각하지 않으며, 비교 PASS만으로 발행하지 않는다.
 
-이 단위는 비교 계획/계산이며 실제 Replay 실행을 제공하지 않는다. `prepare-replay`는 계속 unsupported다. 기존 CLI의 sandbox 요청만으로 모든 provider의 도구·MCP·외부 효과가 차단됐다고 간주하지 않는다. 후속 연결은 검증된 외부 효과 대체 capability, 기존 커널과 I02 상위 예산을 통한 실행·취소/정리와 수집자를 제공해야 한다. 일반 개발 workflow에 새 격리 의무를 추가하지 않는다.
+이 단위는 비교 계획/계산이다. 실제 실행은 아래 R1의 `start-replay`에서 별도 승인한다. `prepare-replay`만으로 실행을 발급하지 않는다. 기존 CLI의 sandbox 요청만으로 모든 provider의 도구·MCP·외부 효과가 차단됐다고 간주하지 않는다. 후속 연결은 검증된 외부 효과 대체 capability, 기존 커널과 I02 상위 예산을 통한 실행·취소/정리와 수집자를 제공해야 한다. 일반 개발 workflow에 새 격리 의무를 추가하지 않는다.
 
 ## 승인된 개선 후보 Run 접수
 
@@ -164,7 +164,7 @@ skill 후보의 변경 역할은 `ops-skill-evolution`을 필수 bundle에 포�
 
 호출 한도는 승인 settings와 Proposal.MaxCalls 중 작은 값이며 최종 게이트 reserve를 없애서 맞추지 않는다. SetPlan과 추가 grant도 해당 제안 상한을 넘을 수 없다. 원래 목표의 공통 비용 상한이 추가로 적용된다. 제안 상한은 이 후보 Run의 한도이며 여러 후보·재생의 총량은 상위 Run 원장이 제한한다. 더 큰 개정 계약은 새 제안과 명시 승인으로 만든다.
 
-이 Run의 `validated`는 후보 검증이며 발행 완료가 아니다. 일반 `integrate_local`은 모든 개선 Run에서 unsupported로 막아 official 개정의 PR·사람 검토 또는 control publication을 우회하지 못하게 한다. 명시 `sync`는 기존 `codex/<run_id>` 작업 branch만 전송하며 stable 반영/발행/활성화로 취급하지 않는다. 미병합 worktree/branch는 기존 후처리의 보존 규칙을 따른다. 실제 관련 Case 재생 수집·publication·발행 후 활성화·D-07 발행 수락/새 revision 재개는 별도 미완료 경계다. 후보 작업 접수를 P4 전체 완료로 표시하지 않는다.
+이 Run의 `validated`는 후보 검증이며 발행 완료가 아니다. 일반 `integrate_local`은 모든 개선 Run에서 unsupported로 막아 official 개정의 PR·사람 검토 또는 control publication을 우회하지 못하게 한다. 명시 `sync`는 기존 `codex/<run_id>` 작업 branch만 전송하며 stable 반영/발행/활성화로 취급하지 않는다. 미병합 worktree/branch는 기존 후처리의 보존 규칙을 따른다. 관련 Case 재생 수집·publication·발행 후 활성화·D-07 새 revision 재개는 아래 R1–R3의 별도 승인 경로다. 첫 지원은 read-only inquiry 재생과 skills/settings 발행이며 범용 코드 재생·바이너리 배포까지 P4 전체 완료로 표시하지 않는다.
 
 ## 확정 스킬 결함의 실행 대기
 
@@ -176,7 +176,7 @@ Finding을 `confirmed/skill`로 바꾸는 검토는 원래 Run이 실행을 회�
 
 원인 재검토로 skill 확정이 해제돼도 자동 재개하지 않는다. dispatcher가 skill_review 상태를 저장하기 전에 원인을 교정한 경우도 동일하다. immutable 검토 이력과 재개 event는 실행 제어의 근거이므로 후처리로 삭제하지 않는다. owner는 최신 Run version으로 `run resume_skill_review`를 명시한다. 모든 확정 skill 원인이 사라졌는지, 회수 완료·현재 revision의 다음 mutable ready Step·보존 workspace를 같은 tx에서 확인하고 기존 Run/계획/예산을 유지한 채 재개한다. worker/타 owner·오래된 version은 거부하며, 원인이 남아 있으면 `skill_review_required`(HTTP 409)다. budget grant, 후보 PASS 또는 활성 source 변경만으로 이 대기를 해제하지 않는다.
 
-이 재개는 **원인 판단 교정**을 처리한다. 원인이 실제 skill 결함인 경우에는 이를 지워 우회하지 말고 후속 Publication/검증된 새 revision 수락 경로를 사용해야 한다. 해당 발행 수락 경로는 아직 미구현이므로 현재는 원인을 유지한 대기/취소와 승인된 교정 후보 작업을 지원한다. 교정 완료를 자동 추정하거나 새 스킬을 진행 중 Run에 몰래 주입하지 않는다.
+이 재개는 **원인 판단 교정**을 처리한다. 원인이 실제 skill 결함인 경우에는 이를 지워 우회하지 말고 후속 Publication/검증된 새 revision 수락 경로를 사용해야 한다. 발행 수락은 아래 R3의 `resume-publication`을 사용하며 일반 `resume_skill_review`로 실제 결함 원인을 지워 우회하지 않는다. 교정 완료를 자동 추정하거나 새 스킬을 진행 중 Run에 몰래 주입하지 않는다.
 
 ## 8. 구현 Slice·인수
 

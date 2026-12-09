@@ -2,17 +2,19 @@
 
 기준: [V2.4](HARNESS_V2_4_DESIGN.md), [I00~I13](harness-v2.4-implementation/README.md), [구현 스킬](../skills/impl-design-driven/SKILL.md).
 
-전체 상태를 빠르게 읽으려면 [중간 현황 보고서](HARNESS_IMPLEMENTATION_STATUS_REPORT.md)를 참고한다. 보고서 기준 이후 변경은 이 진행 기록과 커밋 이력을 따른다.
+전체 상태를 빠르게 읽으려면 [현황 보고서](HARNESS_IMPLEMENTATION_STATUS_REPORT.md)를 참고한다. 보고서 기준 이후 변경은 이 진행 기록과 커밋 이력을 따른다.
 
 ## 실행 지침과 현재 상태
 
 - 메인 에이전트가 구현. 서브에이전트 없음. 주요 phase별 읽기 전용 리뷰는 별도 채팅.
 - 테스트 선작성→핵심 Red→구현→지정 시나리오 확인→작은 커밋. 기능 checkpoint에서 범위 리뷰, 전체 구현 종료 후 full 1회. 리뷰/동일 교정 실패 상한 3/3은 현재 리뷰 스킬을 따른다.
-- 현재: P0 계약, P1 접수/실행권/제출·검증·terminal, P2 스킬 조회 CLI·MCP preview, 실제 macOS 프로세스/로컬 CLI 입력·후보 회수, Run worktree 소유·결과 보존·후처리와 프로젝트 stable_view 고정 출처 조회를 구현했다. 단일 daemon에 조회와 명시 분류된 변경 작업의 자동 경로를 연결했다. managed worker MCP의 실제 SDK/OS helper 경로도 연결했다. 개발 workflow도 실제 daemon에서 Frame/Blueprint·Gate 0·다중 Slice·국소 복구·full/A-B·로컬 통합/정리를 연결했다. 등록된 remote로 검증 후보를 별도 승인 전송하는 HTTP/daemon 경로와 불명 결과 재관측도 임시 bare Git에서 인수했다. 실제 유료 AI·외부 서버 보호/PR 인수는 진행 전이다. 전체 구현 완료 전이다.
-- 기존 Go 1.26.3 최소 버전, 로컬 Go 1.27.4 / golangci-lint 2.15.0. Node 스킬 검증기는 유지.
-- 외부 runtime·임시 테스트 자원만 사용. 운영 DB/원격 설정/실제 작업 브랜치를 변경하지 않는다.
+- 현재: R1–R6의 첫 지원 제품 경로를 구현했다. Replay child Run/실제 증거 수집, skills/settings 발행·적용·원래 Run 재개, 경량 요청 제안, 유한 계획 재구성/원격 재승인을 연결했다. 최종 검증은 마지막 checkpoint와 [결과 보고서](HARNESS_R1_R6_COMPLETION_REPORT.md)를 따른다. 범용 코드 Replay·외부 효과 대체·실제 provider 운영 인수는 완료로 표시하지 않는다.
+- Go 단일 런타임/필수 validator를 사용한다. Node validator는 C5에서 제거했다. 선택적 과거 프로젝트 연결 스크립트는 필수 경로 밖에 남아 있다.
+- 운영 DB·활성 source·운영 바이너리는 변경하지 않는다. 사용자 승인에 따라 개발 브랜치의 기존 기준을 먼저 push했으며, 검증한 구현을 같은 브랜치로 반영한다.
 
-## 단계와 완료 근거
+## 초기 단계의 당시 완료 근거
+
+아래 표는 초기 phase 기록이며 현재 완료/제한은 마지막 checkpoint와 현황 보고서를 우선한다.
 
 | 단계 | 상태 | 핵심 검증 |
 |---|---|---|
@@ -1764,3 +1766,13 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - S1/S2 각각 셀프+읽기 전용 별도 리뷰 2/3, 교정 실패 0/3으로 종료. S3는 현재 문서 연결을 교정, 사라진 과거 anchor 1건으로 문서 교정 실패 1/3 기록 후 해당 링크만 재확인. 스킬/훅의 변경 없는 기존 근거 재사용. 전체 검사/과거 전체 코드 감사 없음.
 - 제품 런타임의 Blueprint 발급 상한과 개발 작업의 리뷰/동일 교정 실패 3/3은 별개다. 이번 검증에서 서비스 재구성·revision 변경 후 발급 소진 유지와 우회 불가를 확인했다. 개발 에이전트가 실제 실패 3회에 도달한 사례는 없으며 자동 집행 구현을 주장하지 않는다.
 - 회고의 오래된 2회·스킬 분리 반대·pre-push full 문구와 현재 상태/다음 작업을 최신 결정으로 교정했다. R1~R6 기능 구현은 여전히 미완료이고 다음 제품 단위는 R1~R3의 첫 개선 순환이다. 로컬 구현을 외부 승인 대기로 돌리지 않는다. 이번 보강 완료는 전체 구현 완료가 아니다.
+
+
+### 2026-12-10 — R1–R6 제품 구현과 최종 검증 종료
+
+- 시작 기준 `57b6895`를 먼저 원격에 보존한 뒤 작은 구현/교정 커밋14개로 진행했다. 마지막 코드 `52f7ecf`. 상세 결과와 지원 한계는 [R1–R6 결과 보고](HARNESS_R1_R6_COMPLETION_REPORT.md), 실패·재시도 카운터는 [이벤트 로그](HARNESS_R1_R6_IMPLEMENTATION_LOG.md)가 현재 기준이다.
+- R1 공통 child Run 재생/실제 증거 수집, R2 정확한 후보의 승인 발행 기록, R3 scope 활성화/원래 Run 새 revision 재개, R4 경량 요청 제안/확인 채널 접수, R5 실패 계획의 유한 재구성/실제 Prompt 증거, R6 확정 실패 원격 행동의 유한 재승인을 연결했다.
+- 지원 범위: Replay는 등록된 외부 효과 없는 inquiry/output-equals, 발행은 skills/settings, 분류는 보수적 규칙이다. 임의 코드 재생/외부 효과 substituted adapter/제어 바이너리 배포/유료 provider·보호 저장소·Telegram 운영 인수는 미지원·미실행 경계를 유지한다.
+- impl-design-driven3.0/test-spec-driven1.0/eval-checkpoint-review1.0 적용. 메인 구현, 서브에이전트 없음, 승인된 별도 리뷰 읽기 전용. R1/2/3/5/6 리뷰3회, R4 2회 종료. 최종 셀프/별도 연결/교정 합계3회. 같은 교정 실패3회 도달은 없었다.
+- 개발 중 full0회, 종료 시 전체 race1회. 정적 복잡도 지적은 해당 함수 분리로 해소. 전체 race의 app status 경합1건은 결정론적 반례→단일 transaction 조회로 교정했다. 원래 실패 daemon만 race35.123초, 직접 영향3개16.560초, 반례2.393초 통과. 나머지 전체 패키지 근거 재사용, 전체 재실행0회. build/fuzz2개/smoke 통과. 최초 full 명령이 exit0이었다고 보고하지 않는다.
+- 최종 리뷰에서 새 차단 없음. MCP 관리 명령 지원으로 오해되는 표현은 HTTP·CLI로 교정했다. 과거 V1 복원/호환·운영 DB 변경 없음. 현재 문서/로그 마무리 후 승인된 동일 개발 브랜치 push로 인계한다.
