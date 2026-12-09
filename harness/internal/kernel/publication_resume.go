@@ -62,6 +62,7 @@ func resumePublicationState(ctx context.Context, tx ports.StateTx, actor string,
 	}
 	x.run, x.next, x.plan = r, r, record.Plan
 	x.next.PlanRevision++
+	x.next.Status, x.next.WaitReason = domain.RunPlanning, ""
 	x.next.TrustSources = slices.Clone(r.TrustSources)
 	replaced := false
 	for i, a := range x.next.TrustSources {

@@ -56,3 +56,7 @@
 | 22 | R3 fixture 경계 교정 | Finding 확인은 Run version을 바꾸지만 dispatcher가 실제 skill_review 대기를 기록한다는 기존 계약을 누락해 최초 conflict. 실제 RunDriver.Advance를 거쳐 대기한 뒤 재개하도록 준비 교정. 연결 여정 Green 0.639초. 동일 fixture 오류 1/3, 제품 교정 실패 0 |
 | 23 | R3 기계 검사 실패 | daemon 조립에 PlanBuilder가 아닌 Compiler를 전달하여 compile-only 실패. 기존 Router가 실제 PlanBuilder인 계약으로 조립 순서 교정. R3 조립 교정 실패 1/3. 전체 검사는 수행하지 않음 |
 | 24 | R3 기계 검사 교정 | resume 함수 복잡도 상한 초과. 권한/관련 Finding 읽기, 계획 준비, tx 내 해결을 각 경계 helper로 분리. R3 구현 기계 실패 누적 2/3으로 기록; 런타임 동일 실패 반복은 아님 |
+| 25 | R2 종료 | 마지막 교정 리뷰 PASS, 3/3 종료. 새 전체 감사 없음 |
+| 26 | R3 리뷰 2/3 | 실제 Router/Compiler는 planning 상태만 받는데 재개 복사본이 waiting으로 전달되는 지적 수용. 기존 fixture planner를 실제 Router/Compiler로 교체해 conflict Red 재현 |
+| 27 | R3 실제 compiler 교정 | 컴파일용 복사본만 planning으로 전환하고 DB 대기는 최종 tx까지 보존. 이후 synthetic 원래 계획에 시간 예산이 없던 fixture 때문에 budget_exhausted 1회. 실제 settings와 일치하는 초기 5000ms/예약2000ms를 준비하여 Green0.682초. 한도 가드 약화 없음. 새 제품 지적 교정 실패 0, 실제 compiler fixture 시간 예산 오류 1/3 |
+| 28 | R4 계약/연결 | 자연어 질문은 lean inquiry 제안, 변경/모호/외부효과는 확인이 필요한 typed proposal. 별도 모델 호출 없음. 명시 /work grade paths 요청만 기존 변경 접수로 연결. 최초 API Red→명명 domain 시나리오 Green0.366초, 채팅 공통 intake 여정 Green0.502초. 별도 queue/원격 승인 생성 없음 |

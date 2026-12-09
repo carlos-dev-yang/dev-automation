@@ -23,6 +23,9 @@ func plannedRunWithSteps(t *testing.T, specs []domain.StepSpec, configure ...fun
 	return plannedRunForGoal(t, domain.GoalValidated, specs, configure...)
 }
 func plannedRunForGoal(t *testing.T, goal domain.CompletionGoal, specs []domain.StepSpec, configure ...func(domain.Run, *domain.Plan)) (*sqlite.Store, *kernel.Service, domain.Run) {
+	return plannedRunForRequest(t, domain.IntakeRequest{Actor: "owner", Source: "cli", ExternalKey: "one", ProjectID: "p", RepoID: "r", Text: "change", Goal: goal}, specs, configure...)
+}
+func plannedRunForRequest(t *testing.T, request domain.IntakeRequest, specs []domain.StepSpec, configure ...func(domain.Run, *domain.Plan)) (*sqlite.Store, *kernel.Service, domain.Run) {
 	t.Helper()
 	ctx := context.Background()
 	store, err := sqlite.Open(ctx, filepath.Join(t.TempDir(), "state.sqlite"))
@@ -32,7 +35,7 @@ func plannedRunForGoal(t *testing.T, goal domain.CompletionGoal, specs []domain.
 	t.Cleanup(func() { store.Close() })
 	registerProject(t, store, "owner", "p", "r")
 	svc := testService(store)
-	run, err := svc.Submit(ctx, domain.IntakeRequest{Actor: "owner", Source: "cli", ExternalKey: "one", ProjectID: "p", RepoID: "r", Text: "change", Goal: goal})
+	run, err := svc.Submit(ctx, request)
 	if err != nil {
 		t.Fatal(err)
 	}

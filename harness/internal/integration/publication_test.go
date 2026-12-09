@@ -7,6 +7,7 @@ import (
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/domain"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/evolution"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/kernel"
+	"github.com/carlos-dev-yang/dev-automation/harness/internal/planning"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/ports"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/skillset"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/trust"
@@ -25,7 +26,10 @@ func (p *publicationFiles) ReadPublicationFiles(context.Context, domain.Project,
 // adoption and restart idempotency are one journey; activation is separate.
 func TestPublicationAdoptsOnlyReviewedCandidateAndPreservesInactiveSources(t *testing.T) {
 	ctx := context.Background()
-	state, original, parent := plannedRun(t)
+	state, original, parent := plannedRunForRequest(t, domain.IntakeRequest{Actor: "owner", Source: "cli", ExternalKey: "original", ProjectID: "p", RepoID: "r", Text: "fix main.go", Goal: domain.GoalValidated, Routing: &domain.RoutingRequest{Grade: "lean", RiskReviewed: true, Assessment: domain.TaskAssessment{Intent: "code", RequirementsClear: true, SingleSlice: true, Paths: []string{"main.go"}}}}, []domain.StepSpec{{Name: "implement", Kind: domain.StepWork, Role: "worker", Mutable: true, WorkspaceID: "w", TimeoutMillis: 1000, RequiredRoles: []string{"a", "b"}}}, func(_ domain.Run, p *domain.Plan) {
+		p.ModelTimeBudgetMillis = 5000
+		p.ModelTimeGateReserveMillis = 2000
+	})
 	fs, err := evidencefs.Open(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -162,7 +166,34 @@ func TestPublicationAdoptsOnlyReviewedCandidateAndPreservesInactiveSources(t *te
 	}); err != nil {
 		t.Fatal(err)
 	}
-	resumeService := testService(state, append(options, kernel.WithRevisionPlanner(publicationPlanner{old.Plan}))...)
+	role := domain.RolePolicy{Role: "worker", Mode: "work", Adapter: "fixture", Model: "fixture", Effort: "low", SessionPolicy: "fresh", ReportSchema: "worker-v2", RequiredSkills: []string{"example"}, ContextBudgetBytes: 16384, TimeoutMillis: 1000}
+	roles := []domain.RolePolicy{role}
+	for _, name := range []string{"a", "b"} {
+		r := role
+		r.Role = name
+		r.Mode = "evaluate"
+		r.ReportSchema = "evaluation-v2"
+		roles = append(roles, r)
+	}
+	settings := domain.SettingsSnapshot{SchemaVersion: "v2", Kind: "settings", Scope: "p", Workflows: []domain.WorkflowSettings{{Name: "quick-code", Version: "v2.4", Grade: "lean", BudgetCalls: 5, GateReserve: 2, Roles: roles, Steps: []domain.WorkflowStep{{Name: "implement", Kind: domain.StepWork, Role: "worker", Mutable: true, RequiredRoles: []string{"a", "b"}, Requirements: []string{"fix"}, Checks: []domain.CheckSpec{{ID: "test", Version: "1", Command: "test", Required: true, TimeoutMillis: 1000, DefinitionHash: "approved"}}}}}}}
+	rawSettings, err := domain.EncodeStrict(settings)
+	if err != nil {
+		t.Fatal(err)
+	}
+	settingsRef := evidence(t, fs, string(rawSettings))
+	// The original synthetic fixture omitted approved sources; seed its existing
+	// settings source before testing the real compiler boundary (no Run mutation API).
+	if err := state.Transact(ctx, func(tx ports.StateTx) error {
+		return tx.ReplaceRunSources(ctx, parent.ID, parent.Version, []domain.TrustSourceRef{{Kind: "settings", Scope: "p", Generation: 1, Snapshot: settingsRef}})
+	}); err != nil {
+		t.Fatal(err)
+	}
+	compiler := planning.New(fs, []domain.ExecutorCapability{{Adapter: "fixture", Version: "1", Models: []string{"fixture"}, Efforts: []string{"low"}, ReportSchemas: []string{"worker-v2", "evaluation-v2"}, FreshSession: true}})
+	router, err := planning.NewRouter(compiler, "lean", planning.WithQuickWorkflows())
+	if err != nil {
+		t.Fatal(err)
+	}
+	resumeService := testService(state, append(options, kernel.WithRevisionPlanner(router), kernel.WithExecutionInputs(compiler))...)
 	resume := domain.PublicationResumeCommand{CommandID: "resume", PublicationID: pub.ID, RunID: parent.ID, ExpectedRunVersion: parent.Version, ActivationGeneration: activation.Activation.Generation, Reason: "reviewed impact; retry with fixed skill"}
 	receipt, err := resumeService.ResumePublication(ctx, "owner", resume)
 	if err != nil {
@@ -176,7 +207,7 @@ func TestPublicationAdoptsOnlyReviewedCandidateAndPreservesInactiveSources(t *te
 	if err != nil {
 		t.Fatal(err)
 	}
-	if resumed.ID != parent.ID || resumed.PlanRevision != parent.PlanRevision+1 || resumed.Status != domain.RunActive || !reflect.DeepEqual(before, after) || len(resumed.TrustSources) != 1 || resumed.TrustSources[0].Snapshot != snapshot {
+	if resumed.ID != parent.ID || resumed.PlanRevision != parent.PlanRevision+1 || resumed.Status != domain.RunActive || !reflect.DeepEqual(before, after) || len(resumed.TrustSources) != 2 || resumed.TrustSources[1].Snapshot != snapshot {
 		t.Fatal("resume lost identity/budget/source", resumed, before, after)
 	}
 	againResume, err := resumeService.ResumePublication(ctx, "owner", resume)
@@ -200,11 +231,4 @@ func TestPublicationAdoptsOnlyReviewedCandidateAndPreservesInactiveSources(t *te
 		t.Fatal("previous plan lost", err)
 	}
 
-}
-
-type publicationPlanner struct{ plan domain.Plan }
-
-func (publicationPlanner) Supports(domain.Run) bool { return true }
-func (p publicationPlanner) ProposePlan(context.Context, domain.Run, domain.WorkspaceID, domain.SourceBinding) (domain.Plan, error) {
-	return p.plan, nil
 }
