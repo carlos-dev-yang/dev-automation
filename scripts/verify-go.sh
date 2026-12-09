@@ -134,14 +134,18 @@ case "${MODE}" in
     case "$package" in ./...|*...*|-*|'') echo 'checkpoint requires an exact package' >&2; exit 2 ;; esac
     case "$pattern" in *Test*) ;; *) echo 'checkpoint requires named Test scenarios' >&2; exit 2 ;; esac
     if [ "$#" -eq 3 ] && [ "$3" != race ]; then echo 'unknown checkpoint option' >&2; exit 2; fi
-    selected="$(go test -list "$pattern" "$package")"
-    if ! printf '%s\n' "$selected" | grep -q '^Test'; then
-      echo 'checkpoint selected no tests' >&2; exit 2
-    fi
+    # -list only knows top-level tests. Let Go select subtests itself and use
+    # its actual execution summary to reject an empty selection. Do not run
+    # a parent separately: that would execute unrelated sibling scenarios.
+    output="$(mktemp "${TMPDIR:-/tmp}/rd-checkpoint.XXXXXX")"
+    trap 'rm -f "$output"' EXIT
+    test_flags=()
     if [ "${3:-}" = race ]; then
-      go test -race -run "$pattern" "$package"
-    else
-      go test -run "$pattern" "$package"
+      test_flags[0]=-race
+    fi
+    go test ${test_flags[@]+"${test_flags[@]}"} -run "$pattern" "$package" | tee "$output"
+    if ! grep -q '^ok[[:space:]]' "$output" || grep -q '\[no tests to run\]$' "$output"; then
+      echo 'checkpoint selected no tests' >&2; exit 2
     fi
     ;;
   fast)

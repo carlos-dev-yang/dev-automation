@@ -67,7 +67,7 @@ git show 03e7be3:harness/internal/core/engine_test.go
 검사 범위와 횟수는 [리뷰 정책](../skills/eval-checkpoint-review/SKILL.md), 테스트 작성 기준은 [요구 기반 테스트](../skills/test-spec-driven/SKILL.md)를 따릅니다.
 
 - 작은 커밋: `bash scripts/verify-go.sh staged`의 직접 변경 기계 검사.
-- 개발 중 기능 checkpoint: `bash scripts/verify-go.sh checkpoint <package> <Test-expression> [race]`. 무관한 패키지를 실행하지 않습니다.
+- 개발 중 기능 checkpoint: `bash scripts/verify-go.sh checkpoint <package> <Test-expression> [race]`. `'^TestParent$/^Subcase$'`처럼 Go의 하위 테스트 선택도 지원하며 실제 빈 선택은 실패합니다. 부모 전체를 먼저 실행하지 않습니다. 무관한 패키지를 실행하지 않습니다.
 - 전체 개발 종료: `full` 1회. 전체 lint/vet·경계 반례·race·build·관련 fuzz·실제 바이너리 smoke를 포함합니다.
 - 개발 완료 후 독립 검증: 요구·운영 시나리오와 기존 근거를 확인하고 목적/환경에 따라 full을 수행할 수 있습니다. 교정 확인은 부분 검사를 기본으로 합니다.
 - pre-push의 기본은 보호 ref 확인입니다. 명시 `RD_PUSH_VERIFY=independent-full`/`RD_PUSH_VERIFY_REASON`만 full을 호출하며 기본 push 통과가 release 검증 완료는 아닙니다.

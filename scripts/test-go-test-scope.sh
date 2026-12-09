@@ -119,11 +119,22 @@ cat > "$FIXTURE/checkpoint/harness/a/checkpoint_test.go" <<'GO'
 package a
 import "testing"
 func TestCheckpoint(t *testing.T) {}
+func TestParent(t *testing.T) {
+ t.Run("Selected", func(t *testing.T) {})
+ t.Run("Unrelated", func(t *testing.T) { t.Fatal("sibling must not run") })
+}
 func TestUnrelated(t *testing.T) { t.Fatal("unrelated test must not run") }
 GO
 bash "$FIXTURE/checkpoint/scripts/verify-go.sh" checkpoint ./a '^TestCheckpoint$'
-if bash "$FIXTURE/checkpoint/scripts/verify-go.sh" checkpoint ./a '^Missing$' >/dev/null 2>&1; then
+bash "$FIXTURE/checkpoint/scripts/verify-go.sh" checkpoint ./a '^TestParent$/^Selected$'
+if bash "$FIXTURE/checkpoint/scripts/verify-go.sh" checkpoint ./a '^TestParent$/^Missing$' >/dev/null 2>&1; then
+  echo 'checkpoint accepted a parent without the selected subtest' >&2; exit 1
+fi
+if bash "$FIXTURE/checkpoint/scripts/verify-go.sh" checkpoint ./a '^TestMissing$' >/dev/null 2>&1; then
   echo 'checkpoint accepted an empty test selection' >&2; exit 1
+fi
+if bash "$FIXTURE/checkpoint/scripts/verify-go.sh" checkpoint ./a '^TestParent$/^Unrelated$' >/dev/null 2>&1; then
+  echo 'checkpoint hid a selected failing subtest' >&2; exit 1
 fi
 if bash "$FIXTURE/checkpoint/scripts/verify-go.sh" checkpoint ./... '.*' >/dev/null 2>&1; then
   echo 'checkpoint accepted a full-suite selector' >&2; exit 1
