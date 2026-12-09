@@ -10,7 +10,12 @@ import (
 	"path/filepath"
 )
 
+type GoalProposalRequest struct {
+	ProjectID string `json:"project_id"`
+	Text      string `json:"text"`
+}
 type AdminRequest struct {
+	GoalProposal           *GoalProposalRequest               `json:"goal_proposal,omitempty"`
 	ChannelReply           *ChannelReplyRequest               `json:"channel_reply,omitempty"`
 	ChannelDelivery        *ChannelDeliveryRequest            `json:"channel_delivery,omitempty"`
 	ChannelControl         *domain.ChannelControlRequest      `json:"channel_control,omitempty"`
@@ -52,6 +57,11 @@ func (s *Service) Admin(ctx context.Context, action string, req AdminRequest, p 
 		return nil, domain.ErrInvalidRequest
 	}
 	switch action {
+	case "propose-goal":
+		if req.GoalProposal == nil {
+			return nil, domain.ErrInvalidRequest
+		}
+		return s.kernel.ProposeGoal(ctx, p.Actor, req.GoalProposal.ProjectID, req.GoalProposal.Text)
 	case "read-channel-reply", "channel-reply-history", "dispatch-channel-reply", "recover-channel-reply", "cancel-channel-reply":
 		return s.channelReplyAdmin(ctx, action, req.ChannelReply, p.Actor)
 	case "prepare-channel-delivery", "read-channel-delivery", "dispatch-channel-delivery", "begin-channel-delivery", "record-channel-delivery", "recover-channel-delivery", "cancel-channel-delivery":
@@ -110,7 +120,7 @@ func (s *Service) Admin(ctx context.Context, action string, req AdminRequest, p 
 
 func validAdminPayload(req AdminRequest) bool {
 	count := 0
-	for _, present := range []bool{req.ChannelReply != nil, req.ChannelDelivery != nil, req.ChannelControl != nil, req.ChannelBinding != nil, req.ChannelIdentity != nil, req.ChannelGoal != nil, req.ProtectionObserve != nil, req.ProtectionObservation != nil, req.IntegrationPolicy != nil, req.IntegrationPolicyQuery != nil, req.PRRepository != nil, req.Evolution != nil, req.SyncRemote != nil, req.Project != nil, req.Activation != nil, req.Settings != nil, len(req.Skills) > 0} {
+	for _, present := range []bool{req.GoalProposal != nil, req.ChannelReply != nil, req.ChannelDelivery != nil, req.ChannelControl != nil, req.ChannelBinding != nil, req.ChannelIdentity != nil, req.ChannelGoal != nil, req.ProtectionObserve != nil, req.ProtectionObservation != nil, req.IntegrationPolicy != nil, req.IntegrationPolicyQuery != nil, req.PRRepository != nil, req.Evolution != nil, req.SyncRemote != nil, req.Project != nil, req.Activation != nil, req.Settings != nil, len(req.Skills) > 0} {
 		if present {
 			count++
 		}

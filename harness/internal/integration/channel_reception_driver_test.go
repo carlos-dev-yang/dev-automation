@@ -223,3 +223,68 @@ func TestChannelPollAnswersOnlyExactDecisionAndKeepsOneAttempt(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestNaturalQuestionAndConfirmedWorkUseSameChannelIntake(t *testing.T) {
+	state, err := sqlite.Open(t.Context(), filepath.Join(t.TempDir(), "state.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer state.Close()
+	registerProject(t, state, "owner", "project", "repo")
+	svc := testService(state, kernel.WithOperators([]string{"owner"}))
+	bindChannel(t, svc, channelScope())
+	first := receptionUpdate()
+	first.Envelope.Text = "현재 구조를 설명해줘"
+	second := first
+	e := *first.Envelope
+	e.MessageID = "work-message"
+	e.Text = "/work lean src/main.go 간단한 오류 수정"
+	second.Envelope = &e
+	second.Sequence++
+	driver, err := channels.NewReceptionDriver(svc, fixtureChannelReceiver{receive: func(context.Context, int64) ([]domain.ChannelUpdate, error) {
+		return []domain.ChannelUpdate{first, second}, nil
+	}}, "owner", first.AccountID, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	result, err := driver.Poll(t.Context())
+	if err != nil || result.Accepted != 2 {
+		t.Fatal(result, err)
+	}
+	for _, update := range []domain.ChannelUpdate{first, second} {
+		receipt, err := svc.RecordChannelReception(t.Context(), "owner", update)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = receipt
+	}
+	ids, err := state.DispatchRuns(t.Context(), "", 100)
+	if err != nil || len(ids) != 2 {
+		t.Fatal(ids, err)
+	}
+	goals := map[domain.CompletionGoal]bool{}
+	for _, id := range ids {
+		run, err := state.ReadRun(t.Context(), id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		goals[run.Request.Goal] = true
+		if run.Request.Routing == nil || run.Request.Routing.Grade != "lean" || run.Request.Payload != first.Payload {
+			t.Fatal("lost source/profile", run)
+		}
+		if run.Request.Goal == domain.GoalValidated && !run.Request.Routing.RiskReviewed {
+			t.Fatal("explicit work not confirmed")
+		}
+	}
+	if !goals[domain.GoalAnswer] || !goals[domain.GoalValidated] {
+		t.Fatal(goals)
+	}
+	proposal, err := svc.ProposeGoal(t.Context(), "owner", "project", "무엇을 바꿔야 하지?")
+	if err != nil || !proposal.NeedsConfirmation || proposal.Routing.RiskReviewed {
+		t.Fatal(proposal, err)
+	}
+	after, err := state.DispatchRuns(t.Context(), "", 100)
+	if err != nil || len(after) != 2 {
+		t.Fatal("proposal allocated execution", after, err)
+	}
+}

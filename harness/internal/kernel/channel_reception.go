@@ -143,7 +143,7 @@ func channelRejectionReason(ctx context.Context, tx ports.StateTx, actor string,
 }
 
 func channelTargetRejection(ctx context.Context, tx ports.StateTx, actor, project string, command domain.ChannelCommand) (string, error) {
-	if command.Action == "ask" {
+	if command.Action == "ask" || command.Action == "work" {
 		return "", domain.ErrConflict
 	}
 	run, err := tx.ReadRun(ctx, command.RunID)

@@ -349,3 +349,9 @@ daemon의 notify_enabled가 이 조립을 함께 활성화한다. receive_enable
 조회 명령에 version을 섞거나 변경 명령에 version을 생략하면 invalid request다. recover는 재전송이나 성공 판정이 아니며 결과 불명을 명시한다. 이후 실제 늦은 matching claim 관측은 내부 provider 경로에서 해소할 수 있다. unknown/failed/sent를 pending으로 돌리는 명령은 없다. 안내 취소는 Run 취소가 아니고 dispatcher wake·Run version·예산을 바꾸지 않는다.
 
 channel provider가 구성된 daemon은 notify_enabled 여부와 별개로 명시 reply dispatcher를 조립한다. 미구성 dispatcher는 unsupported다. 새 reply를 임의 내용/목적지로 생성하거나 caller가 Begin/관측 사실을 입력하는 공개 API는 추가하지 않는다. 실제 인증 HTTP에서 unknown 비재발급·중단 claim 복구·pending 취소·이력·권한/필드 혼합 거부·Run 불변을 확인했고, daemon 조립에서 두 종류의 명시 dispatch가 실제 커널에 도달하는 것을 검증했다. 반복기의 중단 상태 조회/재개 자체는 후속 운영 capability다.
+
+### R4 자연어 제안과 명시 변경 접수
+
+`propose-goal` admin 요청의 `goal_proposal: {project_id,text}`는 원문·목표·업무 유형·등급·확인 질문을 반환한다. 모델 호출 없이 보수적인 한/영 규칙으로 명확한 조회를 lean inquiry로 제안한다. 변경/외부효과/모호한 요청에는 확인을 요구하며 `risk_reviewed`를 추론으로 true로 바꾸지 않는다. 등록된 settings에 같은 workflow/grade가 있으면 실제 역할별 model/effort를 stages와 settings_snapshot으로 반환한다. 프로필이 없으면 빈 제안으로 남기며 실행 가능하다고 주장하지 않는다. 자유로운 모든 자연어를 이해하는 LLM 분류기는 아니다.
+
+채팅의 명확한 자연어 조회는 공통 inquiry 접수로 연결한다. 변경은 `/work <lean|standard|deep> <쉼표로 구분한 경로> <요청>`으로 대상·강도를 확인한다. lean은 한 Slice, 나머지는 개발 planning을 제안하며 목표는 로컬 validated다. 기존 보호 경로·권한·workflow/설정 검사는 그대로 적용한다. `/work`는 sync/PR/merge 승인이 아니다. 변경 자연어 자체로 실행하지 않으며, 지원되지 않는 모호한 입력은 기존 거절 안내를 통해 명시 형식/범위 확인으로 유도한다. HTTP/CLI에서는 typed proposal을 확인·보완한 뒤 기존 submit으로 접수한다.

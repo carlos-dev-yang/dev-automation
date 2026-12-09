@@ -9,6 +9,7 @@ import (
 
 // ChannelCommand is a deterministic proposal, never permission or a Run receipt.
 type ChannelCommand struct {
+	Routing    *RoutingRequest
 	Action     string
 	RunID      RunID
 	RunVersion int64
@@ -31,6 +32,19 @@ func ParseChannelCommand(text string) (ChannelCommand, error) {
 		return ChannelCommand{}, ErrInvalidRequest
 	}
 	command, rest := commandWord(text)
+	if command == "/work" {
+		return parseWorkCommand(rest)
+	}
+	if !strings.HasPrefix(command, "/") {
+		proposal, err := ProposeNaturalGoal(text)
+		if err != nil {
+			return ChannelCommand{}, err
+		}
+		if proposal.Goal == GoalAnswer && !proposal.NeedsConfirmation {
+			return ChannelCommand{Action: "ask", Routing: &proposal.Routing}, nil
+		}
+		return ChannelCommand{}, ErrUnsupported
+	}
 	if command == "/ask" {
 		if strings.TrimSpace(rest) == "" {
 			return ChannelCommand{}, ErrInvalidRequest

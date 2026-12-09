@@ -125,8 +125,12 @@ func (d *ReceptionDriver) receiveUpdate(ctx context.Context, update domain.Chann
 }
 
 func (d *ReceptionDriver) applyCommand(ctx context.Context, update domain.ChannelUpdate, binding domain.ChannelBindingRecord, command domain.ChannelCommand) error {
-	if command.Action == "ask" {
-		_, err := d.authority.SubmitChannelGoal(ctx, d.actor, domain.ChannelGoalRequest{Envelope: *update.Envelope, ExpectedBindingRevision: binding.Revision, Goal: domain.GoalAnswer})
+	if command.Action == "ask" || command.Action == "work" {
+		goal := domain.GoalAnswer
+		if command.Action == "work" {
+			goal = domain.GoalValidated
+		}
+		_, err := d.authority.SubmitChannelGoal(ctx, d.actor, domain.ChannelGoalRequest{Envelope: *update.Envelope, ExpectedBindingRevision: binding.Revision, Goal: goal, Routing: command.Routing})
 		return err
 	}
 	_, err := d.authority.ApplyChannelControl(ctx, d.actor, domain.ChannelControlRequest{Envelope: *update.Envelope, ExpectedBindingRevision: binding.Revision, Action: command.Action, RunID: command.RunID, ExpectedRunVersion: command.RunVersion, DecisionID: command.DecisionID, Answer: command.Answer})
