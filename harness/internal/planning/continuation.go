@@ -7,19 +7,21 @@ import (
 )
 
 type continuation struct {
-	Improvement      *domain.ImprovementAuthorization `json:"improvement,omitempty"`
-	DevelopmentTask  *developmentTask                 `json:"development_task,omitempty"`
-	PlanningTask     *planningTask                    `json:"planning_task,omitempty"`
-	PlanningContext  *domain.PlanningContext          `json:"planning_context,omitempty"`
-	PlanningBody     string                           `json:"planning_body,omitempty"`
-	AcceptedProgress *domain.Candidate                `json:"accepted_progress,omitempty"`
-	PreviousAttempt  domain.AttemptID                 `json:"previous_attempt"`
-	PreviousReport   string                           `json:"previous_report"`
-	ProgressRef      string                           `json:"progress_ref"`
-	DecisionID       string                           `json:"decision_id"`
-	Decision         *domain.DecisionDetails          `json:"decision,omitempty"`
-	Answer           string                           `json:"answer"`
-	Verification     *verificationSummary             `json:"verification,omitempty"`
+	PlanningRetry           *domain.PlanningRetrySource      `json:"planning_retry,omitempty"`
+	PlanningFailureEvidence []verificationEvidence           `json:"planning_failure_evidence,omitempty"`
+	Improvement             *domain.ImprovementAuthorization `json:"improvement,omitempty"`
+	DevelopmentTask         *developmentTask                 `json:"development_task,omitempty"`
+	PlanningTask            *planningTask                    `json:"planning_task,omitempty"`
+	PlanningContext         *domain.PlanningContext          `json:"planning_context,omitempty"`
+	PlanningBody            string                           `json:"planning_body,omitempty"`
+	AcceptedProgress        *domain.Candidate                `json:"accepted_progress,omitempty"`
+	PreviousAttempt         domain.AttemptID                 `json:"previous_attempt"`
+	PreviousReport          string                           `json:"previous_report"`
+	ProgressRef             string                           `json:"progress_ref"`
+	DecisionID              string                           `json:"decision_id"`
+	Decision                *domain.DecisionDetails          `json:"decision,omitempty"`
+	Answer                  string                           `json:"answer"`
+	Verification            *verificationSummary             `json:"verification,omitempty"`
 }
 
 type verificationSummary struct {
@@ -121,7 +123,17 @@ func (c *Compiler) failedContinuation(ctx context.Context, scope domain.InputSco
 }
 
 func (c *Compiler) progressSummary(ctx context.Context, scope domain.InputScope) (continuation, error) {
-	summary := continuation{AcceptedProgress: scope.Progress, PlanningContext: scope.PlanningContext}
+	summary := continuation{PlanningRetry: scope.Plan.PlanningRetry, AcceptedProgress: scope.Progress, PlanningContext: scope.PlanningContext}
+	for _, ref := range scope.Plan.PlanningRetry.EvidenceRefs() {
+		if ref == scope.Plan.PlanningRetry.ParentSnapshot {
+			continue
+		}
+		raw, err := c.store.Read(ctx, ref)
+		if err != nil {
+			return summary, err
+		}
+		summary.PlanningFailureEvidence = append(summary.PlanningFailureEvidence, verificationEvidence{Ref: ref, Text: string(raw)})
+	}
 	var err error
 	summary.DevelopmentTask, err = c.developmentTask(ctx, scope)
 	if err != nil {

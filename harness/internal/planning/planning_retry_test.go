@@ -6,6 +6,7 @@ import (
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/planning"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/workflow"
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -23,7 +24,8 @@ func TestPlanningRetryBindsFailedEvidenceIntoNewPlannerInput(t *testing.T) {
 		t.Fatal(err)
 	}
 	run.Status, run.WaitReason = domain.RunWaiting, "decision"
-	source := domain.PlanningRetrySource{Command: domain.PlanningRetryCommand{CommandID: "retry", ExpectedVersion: run.Version, StepID: "frame", Reason: "correct frame"}, Actor: "owner", Count: 1, ParentRevision: run.PlanRevision, ParentSnapshot: parent.Snapshot, Failure: domain.GateFailure{RunID: run.ID, StepID: "frame", PlanRevision: run.PlanRevision, BatchID: "failed", Result: domain.EvaluationResult{Result: domain.Fail}}}
+	failureEvidence := save(t, store, map[string]string{"reason": "unique missing acceptance criterion"})
+	source := domain.PlanningRetrySource{Command: domain.PlanningRetryCommand{CommandID: "retry", ExpectedVersion: run.Version, StepID: "frame", Reason: "correct frame"}, Actor: "owner", Count: 1, ParentRevision: run.PlanRevision, ParentSnapshot: parent.Snapshot, Failure: domain.GateFailure{Reports: []domain.ArtifactRef{failureEvidence}, RunID: run.ID, StepID: "frame", PlanRevision: run.PlanRevision, BatchID: "failed", Result: domain.EvaluationResult{Result: domain.Fail}}}
 	next, err := compiler.CompilePlanningRetry(ctx, run, parent, source)
 	if err != nil {
 		t.Fatal(err)
@@ -51,5 +53,8 @@ func TestPlanningRetryBindsFailedEvidenceIntoNewPlannerInput(t *testing.T) {
 	}
 	if !reflect.DeepEqual(contract.PlanningRetry, &source) || next.BlueprintBoundary.PlanRevision != run.PlanRevision || next.BudgetCalls != parent.BudgetCalls {
 		t.Fatal("failure or budget binding lost", contract, next)
+	}
+	if !strings.Contains(string(stored.Prompt), "unique missing acceptance criterion") || !strings.Contains(string(stored.Prompt), failureEvidence.ID) {
+		t.Fatal("planner prompt omitted failure evidence")
 	}
 }

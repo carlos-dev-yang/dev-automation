@@ -63,3 +63,8 @@
 | 29 | R3 종료 | 마지막 교정 리뷰 PASS 3/3. 실제 compiler 대조 후 다음 기능 진행 |
 | 30 | R5 선작성/교정 | 4개 실패 Frame을 연결한 여정으로 3개 새 revision 상한·command 멱등·누적 예산·실패 배치 보존을 먼저 지정. fixture import 경로 오류 1회 후 실제 미구현 Red. 구현 중 기존 input port 이름 오기 컴파일 실패 1회(교정 실패1/3) 후 Green0.775초 |
 | 31 | R5 실제 입력 확인 | 실제 Compiler 재계획과 planner 입력 contract에 이전 실패 source/증거가 포함됨을 명명 테스트로 확인 Green0.765초. 실패 검증 증거 재확인·coordinator/API 연결 및 tx helper 분리 후 영향 여정만 Green0.767초. full 없음 |
+| 32 | R4 종료 | 별도 리뷰 PASS 2/3에서 종료. 불필요한 3차 리뷰 없음 |
+| 33 | R5 리뷰 2/3 | 저장 contract에는 실패 정보가 있지만 실제 executor Prompt에는 빠진 지적 수용. 기존 compiler 테스트에 고유 실패 이유와 artifact ID의 최종 Prompt 포함 기대 추가, 실제 Red 재현 |
+| 34 | R5 교정 | continuation에 고정 실패 source와 실제 검사/보고서 증거 내용을 전달하고 입력 저장/로드 시 참조 무결성 확인. 동일 명명 테스트 Green0.810초. 지적 교정 실패0 |
+| 35 | R6 계약/연결 | 최초 미구현 Red 후 확정 not_sent 실패→새 승인/effect→재시작 멱등→3회 총 쓰기 상한, unknown PR 재발송 금지와 과거 effect 보존 여정 Green0.646초 |
+| 36 | R6 실제 Git 경계 | adapter가 최초 effect ID만 허용하던 실제 소비자 계약 차이를 발견. 승인된 retry ID로 로컬 bare 원격에 push하는 지정 반례 Red→동일 Run의 한정 retry ID 허용→Green1.570초. foreign Run ID는 거부. 실제 외부 서비스에는 쓰지 않음 |
