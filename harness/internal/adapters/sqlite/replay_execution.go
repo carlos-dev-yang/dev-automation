@@ -31,3 +31,24 @@ func (t *transaction) InsertReplayExecution(ctx context.Context, r domain.Replay
 	_, err = t.tx.ExecContext(ctx, "INSERT INTO replay_executions(id,plan_id,command_id,parent_run_id,record_json) VALUES(?,?,?,?,?)", r.ID, r.Command.PlanID, r.Command.CommandID, r.Command.Parent.RunID, string(raw))
 	return mapError(err)
 }
+
+func (t *transaction) ReadReplayResult(ctx context.Context, id string) (domain.ReplayResult, error) {
+	var r domain.ReplayResult
+	var raw string
+	if err := t.tx.QueryRowContext(ctx, "SELECT record_json FROM replay_results WHERE execution_id=?", id).Scan(&raw); err != nil {
+		return r, mapError(err)
+	}
+	err := domain.DecodeStrict([]byte(raw), &r)
+	return r, err
+}
+func (t *transaction) InsertReplayResult(ctx context.Context, r domain.ReplayResult) error {
+	raw, err := domain.EncodeStrict(r)
+	if err != nil {
+		return err
+	}
+	if len(raw) > 4<<20 {
+		return domain.ErrInvalidRequest
+	}
+	_, err = t.tx.ExecContext(ctx, "INSERT INTO replay_results(execution_id,record_json) VALUES(?,?)", r.ExecutionID, string(raw))
+	return mapError(err)
+}

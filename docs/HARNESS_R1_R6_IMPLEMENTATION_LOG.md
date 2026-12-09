@@ -28,3 +28,13 @@
 ## 설계 구체화
 
 첫 재생은 등록된 재생 환경에서 read-only inquiry 실행을 지원한다. 입력/조건과 baseline/candidate source snapshot을 승인 시 고정하고 기존 공통 Run/dispatcher를 사용한다. 자동 외부 쓰기와 임의 과거 workspace 재현은 지원하지 않는다. 실제 관측 모델/effort가 없는 결과는 비교 불능이며 요청값으로 채우지 않는다. 첫 독립 판정은 Case에 고정한 출력 기대값과 실제 answer artifact의 결정론적 비교로 제공한다. 임의 자연어 기대값을 자동 PASS로 해석하지 않는다. 지원 범위 밖 사례는 명시 unsupported다.
+
+| 05 | R1 작은 커밋 | `bb70af8`: 공통 child Run 접수/원장/고정 assertion·호출/시간 한도. staged 직접 패키지 lint 0 issues·compile-only 통과, 행동 테스트 반복 없음. R1 리뷰 아직 0회 |
+| 06 | R1 연결 시나리오 확장 | 같은 여정 fixture를 실제 compiler/skill snapshot·입력 조립으로 교체하고 실행 관측→비교/멱등 수집 계약 선작성. collector/API 부재 초기 컴파일 Red |
+| 07 | R1 수집 교정 실패 | collector에서 CandidateObservation의 Body 필드를 영속 Candidate에 잘못 적용해 컴파일 실패. R1 collector 동일 교정 실패 1/3. 저장된 artifact target 참조로 교정; 기대값 변경 없음 |
+
+| 08 | R1 실제 실행 계약 대조 | fixture가 effect key `start:`를 transcript operation key로 쓰던 차이 발견. 실제 localexec/driver 계약 `attempt:`로 fixture 교정 후 기존 collector conflict Red 재현, collector binding 교정. 기존 수집 교정 실패 1/3 유지(새 프로토콜 반례의 최초 Red) |
+| 09 | R1 관측 adapter | host opt-in `rd.execution.observed` v1 top-level event만 모델/effort 근거로 허용. 미등록/누락/중복/부분·중첩 출력은 unknown. 명명 단위 시나리오 최초 미구현 Red→Green 0.286초. 표준 Codex가 이 이벤트를 낸다고 가정하지 않음 |
+| 10 | R1 연결 확인 | 실제 compiler/SQLite/입력 조립/시뮬레이션 executor/결정론적 answer 비교·재수집 멱등과 API wake 연결의 지정 여정 재확인. 다음은 R1 범위 리뷰와 R2 발행 연결; 전체 검사 없음 |
+
+| 11 | R1 커밋 기계 검사 실패 | collector 복잡도 45/28, 테스트의 이미 확인된 nil 재검사, export 주석 3건. R1 수집 교정 실패 누적 2/3으로 보수적 기록. 입력/실행 증거 검증을 helper로 분리하고 의미 없는 조건/주석 교정. 전체 테스트로 확대하지 않음 |

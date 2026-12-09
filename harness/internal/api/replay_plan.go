@@ -8,7 +8,7 @@ import (
 )
 
 func (s *Service) replayPlanAdmin(ctx context.Context, action string, r *EvolutionRequest, actor string) (any, error) {
-	if r.Case != nil || r.Review != nil || r.Proposal != nil || r.AfterID != "" || r.AfterVersion != 0 {
+	if r.ReplayStart != nil || r.Case != nil || r.Review != nil || r.Proposal != nil || r.AfterID != "" || r.AfterVersion != 0 {
 		return nil, domain.ErrInvalidRequest
 	}
 	if action == "create-replay-plan" {

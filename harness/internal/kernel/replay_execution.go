@@ -275,3 +275,18 @@ func (s *Service) verifyReplayEnvironment(project string, c domain.ReplayConditi
 	}
 	return nil
 }
+
+// CancelReplay reuses ordinary Run stop/collection/finalization. Repeating a
+// partial cancellation never starts a new replay or resets its budget.
+func (s *Service) CancelReplay(ctx context.Context, actor, id string) (domain.ReplayExecution, error) {
+	result, err := s.ReadReplayExecution(ctx, actor, id)
+	if err != nil {
+		return result, err
+	}
+	for _, slot := range result.Slots {
+		if err := s.Cancel(ctx, slot.RunID, actor); err != nil {
+			return domain.ReplayExecution{}, err
+		}
+	}
+	return result, nil
+}

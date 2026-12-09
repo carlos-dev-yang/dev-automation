@@ -36,6 +36,7 @@ type Source interface {
 	Inspect(context.Context, domain.Resource) (gitadapter.Snapshot, error)
 }
 type Config struct {
+	ObservedConditionsV1 bool
 	ManagedMCP           bool
 	Executable, Version  string
 	Models, Efforts, Env []string

@@ -128,7 +128,7 @@ source에는 Run/repository/revision/workflow, **plan snapshot과 개별 실행 
 
 조회 source의 고정 OID 또는 Run worktree의 최초 base OID를 `base_kind`와 함께 기록한다. **Run 최초 base는 모든 Attempt 진입 시 파일 상태와 같지 않다.** 실제 재생에는 accepted progress·복구 입력과 보존 object를 추가로 해석해야 한다. 완료 후 worktree/branch를 제거해도 영속 resource identity와 실행 artifact로 출처를 복원한다. 실제 daemon의 로컬 FF/정리 완료 뒤 이 경로를 인수했다.
 
-source Run/plan/input/base가 없거나 증거를 복원할 수 없는 사례도 정제 입력과 기대값을 잃지 않도록 등록할 수 있으며 `source.missing`에 부족한 항목을 남긴다. 기록한 source가 완전하다는 사실과 현재 환경이 재생 가능한지는 별개다. `prepare-replay`는 현재 모두 unsupported로 멈춘다. 실행 가능한 격리/대체 환경, 상위 비용 귀속, 독립 기대값 비교와 반복 상한을 연결하기 전에는 자동 재생을 열지 않는다.
+source Run/plan/input/base가 없거나 증거를 복원할 수 없는 사례도 정제 입력과 기대값을 잃지 않도록 등록할 수 있으며 `source.missing`에 부족한 항목을 남긴다. 기록한 source가 완전하다는 사실과 현재 환경이 재생 가능한지는 별개다. `prepare-replay`는 아래 첫 지원 범위의 Case/등록 환경을 확인하며 실행 승인은 아니다. 지원 밖 사례는 unsupported다. 실행은 명시 `start-replay`와 상위 비용 승인으로만 접수한다.
 
 관련 사례 조회는 가벼운 catalog 탐색으로, 전체 골든셋 실행이나 고정된 발행 인수 집합이 아니다. 같은 Finding/version만 자동 관련으로 선택한다. 소유자가 아래 비교 계획에서 추가 영향 회귀 사례를 명시 선택할 수 있다. Proposal이 과거 Finding version을 참조하는 경우 catalog는 그 과거 사례를 표시할 수 있지만, 원인 교정 후에도 그 제안이 여전히 유효하다고 승인하지 않는다.
 
@@ -189,3 +189,20 @@ Finding을 `confirmed/skill`로 바꾸는 검토는 원래 Run이 실행을 회�
 | I09-S5 | 반복 비교·발행/적용 | 비용 증가 개선 허용, 회귀·무제한 child loop 방지 |
 
 완료: 스킬 하나의 실제 결함과 하네스/환경 결함 하나를 서로 다른 경로로 고치고, 발행 버전·원인·사례·적용 Run을 추적할 수 있다. 승인 없이 official 스킬 또는 활성 gate를 자동 변경하지 않는다.
+
+
+## R1: 기존 Run을 사용하는 첫 재생 실행
+
+`CaseCommand.assertions`에 `{id, kind: "output-equals", value}`를 선택적으로 고정한다. 값은 worker에 주지 않는 독립 기대 출력이다. 기존 expected verdict와 함께 Case hash에 포함한다. assertion 없는 자연어 사례는 계속 보존하지만 자동 PASS로 해석하지 않는다. 첫 지원은 read-only inquiry와 byte 단위 answer 비교다. 변경 workspace 재현·임의 명령/외부 쓰기·substituted 환경은 아직 이 재생 경로에서 지원하지 않는다.
+
+운영자는 runtime config `replay_environments`에 `{id, project_id, adapter: "local", adapter_version, external_mode: "none"}`를 등록한다. 이는 호스트가 별도로 마련한 외부 효과 없는 provider/fixture 환경의 신뢰 계약이다. 일반 모델 실행기에 OS/network sandbox를 자동 부여하지 않는다. 환경 등록만으로 임의 provider가 안전해지는 것은 아니며 실행 프로젝트/adapter version을 접수와 발급 때 대조한다.
+
+`admin start-replay`의 `evolution.replay_start`는 command_id, plan_id, parent(run_id/expected_version/reason), grade, baseline_sources, candidate_sources, reason을 받는다. 각 source는 기존 TrustSourceRef 형식이며 실제 snapshot 검증과 owner/operator 승인을 거친다. 비교 조건의 policy_version/skill_version은 해당 snapshot ID, template_version은 실제 assembler ID(`context-v5`)다. 한 tx에서 immutable 실행 receipt와 case×arm×iteration의 일반 child Run을 만든다. 원래 Run의 예산·취소·dispatcher·정리 경로를 재사용하며 별도 큐는 없다. 같은 명령은 같은 receipt, 변경한 명령은 conflict다. 공개 일반 Submit은 내부 replay binding을 거부한다.
+
+호출·모델 실행 시간은 슬롯 수로 분할한 고정 상한이다. 컴파일된 inquiry 계획에 하향 적용하고 SetPlan/Claim에서 다시 제한한다. replay child의 임의 예산 증액은 허용하지 않는다. 원래 목표의 한도도 동시에 적용한다. 금액/실효 조건 unknown은 비교에 그대로 남기며 강제 금액 제한을 지원한다고 주장하지 않는다. `admin cancel-replay`는 기존 child Run 취소·회수·후처리를 호출한다.
+
+`admin read-replay-execution`, `admin collect-replay`는 `evolution.id`를 받는다. collector는 terminal child Run의 실제 Attempt, 저장된 입력/contract, 실행기 transcript, answer artifact를 결합한다. worker가 주장한 PASS를 관측 결과로 받지 않는다. 서로 다른 source commit은 비교 불능이다. 증거 유실/저장 실패는 수집 성공이 아니며 같은 완료 수집은 immutable receipt다. 발행 때는 이력 receipt뿐 아니라 증거의 현재 유효성도 확인해야 한다.
+
+기본 localexec의 미관측 모델/effort는 unknown이다. 호스트가 검토한 provider wrapper만 `provider.observed_conditions_v1: true`를 켤 수 있다. 그 wrapper가 실제 provider 응답에서 관측한 top-level JSONL 이벤트 `{"type":"rd.execution.observed","schema_version":"v1","model":"실제 모델","effort":"실제 effort"}`를 한 번 출력해야 한다. 요청 플래그를 복사하거나 worker report에 필드를 넣는 것은 이 계약이 아니다. 이벤트 누락·중복·잘린 실행·중첩 agent 메시지는 unknown으로 남고 비교를 통과시키지 않는다. 표준 Codex 출력의 보장으로 간주하지 않는다.
+
+로컬 인수는 실제 SQLite·compiler·증거 저장과 simulated executor의 연결 시나리오다. 실제 유료 모델/네트워크 격리 환경 인수는 별도이며 이를 수행했다고 표시하지 않는다.

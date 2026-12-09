@@ -10,6 +10,7 @@ import (
 // EvolutionRequest binds its ID to the explicit action (feedback, finding or
 // proposal). Review and proposal payloads cannot be smuggled into a read action.
 type EvolutionRequest struct {
+	ReplayStart  *domain.ReplayStartCommand         `json:"replay_start,omitempty"`
 	ReplayPlan   *domain.ReplayPlanCommand          `json:"replay_plan,omitempty"`
 	AfterID      string                             `json:"after_id,omitempty"`
 	Case         *domain.CaseCommand                `json:"case,omitempty"`
@@ -25,12 +26,14 @@ func (s *Service) evolutionAdmin(ctx context.Context, action string, r *Evolutio
 		return nil, domain.ErrInvalidRequest
 	}
 	switch action {
+	case "start-replay", "read-replay-execution", "collect-replay", "cancel-replay":
+		return s.replayExecutionAdmin(ctx, action, r, actor)
 	case "create-replay-plan", "read-replay-plan":
 		return s.replayPlanAdmin(ctx, action, r, actor)
 	case "create-case", "read-case", "related-cases", "prepare-replay":
 		return s.caseAdmin(ctx, action, r, actor)
 	}
-	if r.Case != nil || r.ReplayPlan != nil || r.AfterID != "" {
+	if r.ReplayStart != nil || r.Case != nil || r.ReplayPlan != nil || r.AfterID != "" {
 		return nil, domain.ErrInvalidRequest
 	}
 	if action != "finding-history" && r.AfterVersion != 0 {

@@ -26,6 +26,8 @@ type StateStore interface {
 	PendingDecision(context.Context, domain.RunID) (domain.Decision, error)
 }
 type StateTx interface {
+	ReadReplayResult(context.Context, string) (domain.ReplayResult, error)
+	InsertReplayResult(context.Context, domain.ReplayResult) error
 	FindReplayExecution(context.Context, string, string) (domain.ReplayExecution, error)
 	ReadReplayExecution(context.Context, string) (domain.ReplayExecution, error)
 	InsertReplayExecution(context.Context, domain.ReplayExecution) error

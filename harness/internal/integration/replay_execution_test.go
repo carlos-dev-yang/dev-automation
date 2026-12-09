@@ -3,10 +3,16 @@ package integration_test
 import (
 	"context"
 	"errors"
+	"github.com/carlos-dev-yang/dev-automation/harness/internal/planning"
+	"github.com/carlos-dev-yang/dev-automation/harness/internal/skillset"
+	"github.com/carlos-dev-yang/dev-automation/harness/internal/trust"
 	"reflect"
 	"testing"
+	"testing/fstest"
 
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/adapters/evidencefs"
+	"github.com/carlos-dev-yang/dev-automation/harness/internal/api"
+	"github.com/carlos-dev-yang/dev-automation/harness/internal/contextassembly"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/domain"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/evolution"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/kernel"
@@ -41,9 +47,22 @@ func TestReplayExecutionUsesCommonIntakeAndFrozenBoundedSlots(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Snapshot validity is supplied by the registered trust validator; the real
-	// compiler is separately responsible for supported role/skill selection.
-	settings, skills := evidence(t, fs, "settings"), evidence(t, fs, "skills")
+	catalog, err := skillset.Load(ctx, skillset.FromFS(fstest.MapFS{"core/SKILL.md": {Data: []byte("---\nname: core\ndescription: core\nmetadata:\n  status: official\n  version: '1.0'\n  scopes: [core]\n---\nAnswer the question.\n")}}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	skills, err := catalog.SaveSnapshot(ctx, fs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	role := domain.RolePolicy{Role: "reader", Mode: "inquiry", Adapter: "fixture", Model: "fixture", Effort: "low", SessionPolicy: "fresh", ReportSchema: "worker-v2", RequiredSkills: []string{"core"}, ContextBudgetBytes: 16384, TimeoutMillis: 1000}
+	settingsBody := domain.SettingsSnapshot{SchemaVersion: "v2", Kind: "settings", Scope: "p", Workflows: []domain.WorkflowSettings{{Name: "inquiry", Version: "v2.4", Grade: "lean", BudgetCalls: 2, Roles: []domain.RolePolicy{role}, Steps: []domain.WorkflowStep{{Name: "answer", Kind: domain.StepWork, Role: "reader", Requirements: []string{"answer"}, Checks: []domain.CheckSpec{}, RequiredRoles: []string{}}}}}}
+	raw, err := domain.EncodeStrict(settingsBody)
+	if err != nil {
+		t.Fatal(err)
+	}
+	settings := evidence(t, fs, string(raw))
+	compiler := planning.New(fs, []domain.ExecutorCapability{{Adapter: "fixture", Version: "1", Models: []string{"fixture"}, Efforts: []string{"low"}, ReportSchemas: []string{"worker-v2"}, FreshSession: true}})
 	sources := []domain.TrustSourceRef{{Kind: "settings", Scope: "p", Generation: 1, Snapshot: settings}, {Kind: "skills", Scope: "p", Generation: 1, Snapshot: skills}}
 	conditions := domain.ReplayConditions{Model: "fixture", Effort: "low", SessionPolicy: "fresh", Adapter: "fixture", AdapterVersion: "1", Workflow: "inquiry", WorkflowVersion: "v2.4", PolicyVersion: settings.ID, SkillVersion: skills.ID, TemplateVersion: "context-v5", Environment: "isolated-fixture"}
 	plan, err := evolve.CreateReplayPlan(ctx, "owner", "p", domain.ReplayPlanCommand{CommandID: "plan", ProposalID: proposal.ID, Cases: []domain.ReplayCaseSelection{{CaseID: c.ID, Reason: "failure", Iterations: 1, MinimumMatches: 1}}, Baseline: conditions, Candidate: conditions, MaxCalls: 2, MaxElapsedMillis: 10000, Reason: "compare one case"})
@@ -51,7 +70,7 @@ func TestReplayExecutionUsesCommonIntakeAndFrozenBoundedSlots(t *testing.T) {
 		t.Fatal(err)
 	}
 	command := domain.ReplayStartCommand{CommandID: "start", PlanID: plan.ID, Parent: domain.BudgetParent{RunID: parent.ID, ExpectedVersion: parent.Version, Reason: "original goal"}, Grade: "lean", BaselineSources: sources, CandidateSources: sources, Reason: "approve exact comparison"}
-	options := []kernel.Option{kernel.WithEvidence(fs), kernel.WithOperators([]string{"owner"}), kernel.WithTrustValidator(replayTrustFixture{}), kernel.WithReplayEnvironments([]domain.ReplayEnvironment{{ID: "isolated-fixture", ProjectID: "p", Adapter: "fixture", AdapterVersion: "1", ExternalMode: "none"}})}
+	options := []kernel.Option{kernel.WithEvidence(fs), kernel.WithOperators([]string{"owner"}), kernel.WithTrustValidator(trust.New(fs)), kernel.WithExecutionInputs(compiler), kernel.WithReplayEnvironments([]domain.ReplayEnvironment{{ID: "isolated-fixture", ProjectID: "p", Adapter: "fixture", AdapterVersion: "1", ExternalMode: "none"}})}
 	svc := testService(state, options...)
 	if _, err := svc.StartReplay(ctx, "other", command); !errors.Is(err, domain.ErrUnauthorized) {
 		t.Fatal("foreign replay authorized", err)
@@ -59,7 +78,16 @@ func TestReplayExecutionUsesCommonIntakeAndFrozenBoundedSlots(t *testing.T) {
 	if _, err := testService(state, kernel.WithEvidence(fs), kernel.WithOperators([]string{"owner"})).StartReplay(ctx, "owner", command); !errors.Is(err, domain.ErrUnsupported) {
 		t.Fatal("unregistered external environment accepted", err)
 	}
-	execution, err := svc.StartReplay(ctx, "owner", command)
+	wakeups := 0
+	transport := api.NewManaged(svc, func() { wakeups++ }, api.WithAdministration(fs, "/fixture"))
+	accepted, err := transport.Admin(ctx, "start-replay", api.AdminRequest{SchemaVersion: "v2", Evolution: &api.EvolutionRequest{ReplayStart: &command}}, api.Principal{Actor: "owner"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	execution, ok := accepted.(domain.ReplayExecution)
+	if !ok || wakeups != 1 {
+		t.Fatal("common admin dispatch/wake missing", accepted, wakeups)
+	}
 	if err != nil || len(execution.Slots) != 2 {
 		t.Fatal(execution, err)
 	}
@@ -102,10 +130,113 @@ func TestReplayExecutionUsesCommonIntakeAndFrozenBoundedSlots(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-}
+	// Extend the same journey: real compiler/SQLite/evidence, simulated executor
+	// observations, and fixed independent output comparison. No worker PASS input.
+	parent, err = state.ReadRun(ctx, parent.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.GrantRunBudget(ctx, parent.ID, "owner", domain.BudgetGrantCommand{CommandID: "replay-capacity", ExpectedVersion: parent.Version, AdditionalCalls: 4, Reason: "fund two replay slots"}); err != nil {
+		t.Fatal(err)
+	}
+	for _, slot := range execution.Slots {
+		child, err := state.ReadRun(ctx, slot.RunID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		plan, err := compiler.Compile(ctx, child, child.Request.Routing.Assessment, "lean", "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := svc.SetPlan(ctx, child.ID, "owner", child.Version, plan); err != nil {
+			t.Fatal(err)
+		}
+		var steps []domain.Step
+		if err := state.Transact(ctx, func(tx ports.StateTx) error { var err error; steps, err = tx.ReadSteps(ctx, child.ID, 1); return err }); err != nil {
+			t.Fatal(err)
+		}
+		claim, err := svc.Claim(ctx, steps[0].ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		effects, err := state.PendingEffects(ctx, 100)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var start domain.Effect
+		for _, e := range effects {
+			if e.AttemptID == claim.Attempt.ID && e.Kind == "start_attempt" {
+				start = e
+			}
+		}
+		if _, err := svc.BeginStart(ctx, start.ID); err != nil {
+			t.Fatal(err)
+		}
+		if err := svc.RecordStart(ctx, start.ID, domain.StartObservation{Outcome: "started", Handle: domain.ExecutionHandle{Adapter: "fixture", StartIdentity: string(claim.Attempt.ID)}}); err != nil {
+			t.Fatal(err)
+		}
+		if err := svc.RecordStopped(ctx, claim.Attempt.ID); err != nil {
+			t.Fatal(err)
+		}
+		report := domain.WorkerReport{SchemaVersion: "v2", Intent: "completed", Summary: "answer", ProgressRef: "answer", Checks: []string{}, Risks: []string{}, EvidenceRefs: []string{}, Artifact: &domain.ArtifactDelivery{Format: "markdown", Content: "expected answer"}}
+		raw, err := domain.EncodeStrict(report)
+		if err != nil {
+			t.Fatal(err)
+		}
+		output := evidence(t, fs, string(raw))
+		body := evidence(t, fs, report.Artifact.Content)
+		usage := domain.ExecutionUsage{ElapsedMillis: domain.KnownInt64{Known: true, Value: 10}, SourceKey: string(claim.Attempt.ID)}
+		transcript := domain.ExecutionTranscript{SchemaVersion: "v2", OperationKey: "attempt:" + string(claim.Attempt.ID), Input: domain.ArtifactRef{}, Output: output, Requested: role, EffectiveModel: domain.KnownString{Known: true, Value: "fixture"}, EffectiveEffort: domain.KnownString{Known: true, Value: "low"}, Usage: usage, ExitKnown: true}
+		if err := state.Transact(ctx, func(tx ports.StateTx) error {
+			var err error
+			transcript.Input, err = tx.ReadArtifact(ctx, claim.Attempt.InputRef)
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+		prepared, err := contextassembly.LoadStored(ctx, fs, transcript.Input)
+		if err != nil {
+			t.Fatal(err)
+		}
+		transcript.Requested = prepared.Manifest.Requested
+		raw, err = domain.EncodeStrict(transcript)
+		if err != nil {
+			t.Fatal(err)
+		}
+		proof := evidence(t, fs, string(raw))
+		for _, ref := range []domain.ArtifactRef{output, proof} {
+			if err := svc.RegisterEvidence(ctx, ref); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := svc.RecordCollected(ctx, claim.Attempt.ID, domain.CollectedResult{CleanupComplete: true, OutputRef: output.ID, TranscriptRef: proof.ID, Usage: usage, ExitCode: domain.KnownInt64{Known: true}}); err != nil {
+			t.Fatal(err)
+		}
+		target := domain.Target{Kind: domain.TargetArtifact, Artifact: &domain.ArtifactTarget{ID: body.ID, ContentHash: body.Hash}}
+		if err := svc.CaptureCandidate(ctx, claim.Attempt.ID, domain.CandidateObservation{OwnershipKnown: true, Target: target, Body: body, Manifest: evidence(t, fs, "candidate"), Report: output}); err != nil {
+			t.Fatal(err)
+		}
+		if err := svc.AcceptInquiry(ctx, steps[0].ID); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := svc.FinishRun(ctx, child.ID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	collected, err := transport.Admin(ctx, "collect-replay", api.AdminRequest{SchemaVersion: "v2", Evolution: &api.EvolutionRequest{ID: execution.ID}}, api.Principal{Actor: "owner"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	result, ok := collected.(domain.ReplayResult)
+	if !ok {
+		t.Fatal("wrong comparison envelope", collected)
+	}
+	if result.Comparison.Quality != domain.Pass || result.Comparison.Calls != 2 || result.Comparison.BudgetStatus != "within" {
+		t.Fatal("actual replay was not compared", result, err)
+	}
+	repeated, err := testService(state, options...).CollectReplay(ctx, "owner", execution.ID)
+	if err != nil || !reflect.DeepEqual(repeated, result) {
+		t.Fatal("comparison not idempotent", repeated, err)
+	}
 
-type replayTrustFixture struct{}
-
-func (replayTrustFixture) Validate(context.Context, string, string, domain.ArtifactRef) error {
-	return nil
 }

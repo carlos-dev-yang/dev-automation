@@ -8,7 +8,7 @@ import (
 )
 
 func (s *Service) caseAdmin(ctx context.Context, action string, r *EvolutionRequest, actor string) (any, error) {
-	if r.AfterVersion != 0 || r.Review != nil || r.Proposal != nil || r.ReplayPlan != nil {
+	if r.ReplayStart != nil || r.AfterVersion != 0 || r.Review != nil || r.Proposal != nil || r.ReplayPlan != nil {
 		return nil, domain.ErrInvalidRequest
 	}
 	if action == "create-case" {

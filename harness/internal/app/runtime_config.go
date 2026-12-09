@@ -12,12 +12,13 @@ import (
 )
 
 type ProviderConfig struct {
-	ManagedMCP bool     `json:"managed_mcp,omitempty"`
-	Executable string   `json:"executable"`
-	Version    string   `json:"version"`
-	Models     []string `json:"models"`
-	Efforts    []string `json:"efforts"`
-	EnvNames   []string `json:"env_names"`
+	ObservedConditionsV1 bool     `json:"observed_conditions_v1,omitempty"`
+	ManagedMCP           bool     `json:"managed_mcp,omitempty"`
+	Executable           string   `json:"executable"`
+	Version              string   `json:"version"`
+	Models               []string `json:"models"`
+	Efforts              []string `json:"efforts"`
+	EnvNames             []string `json:"env_names"`
 }
 type CheckCommandConfig struct {
 	Executable string   `json:"executable"`
@@ -28,6 +29,7 @@ type PRProviderConfig struct {
 	TokenEnv string `json:"token_env,omitempty"`
 }
 type RuntimeConfig struct {
+	ReplayEnvironments    []domain.ReplayEnvironment    `json:"replay_environments,omitempty"`
 	ChannelProvider       *ChannelProviderConfig        `json:"channel_provider,omitempty"`
 	PRProvider            *PRProviderConfig             `json:"pr_provider,omitempty"`
 	CheckCommands         map[string]CheckCommandConfig `json:"check_commands,omitempty"`
@@ -58,6 +60,14 @@ func ReadRuntimeConfig(input io.Reader) (RuntimeConfig, error) {
 	return config, config.Validate()
 }
 func (c RuntimeConfig) Validate() error {
+	seenReplay := map[string]bool{}
+	for _, e := range c.ReplayEnvironments {
+		if e.ID == "" || len(e.ID) > 256 || !domain.ValidProjectID(e.ProjectID) || e.Adapter != "local" || e.AdapterVersion != c.Provider.Version || e.ExternalMode != "none" || seenReplay[e.ID] {
+			return domain.ErrInvalidRequest
+		}
+		seenReplay[e.ID] = true
+	}
+
 	if c.DefaultGrade != "" && !slices.Contains([]string{"lean", "standard", "deep"}, c.DefaultGrade) {
 		return domain.ErrInvalidRequest
 	}
