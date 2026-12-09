@@ -26,6 +26,9 @@ type StateStore interface {
 	PendingDecision(context.Context, domain.RunID) (domain.Decision, error)
 }
 type StateTx interface {
+	FindReplayExecution(context.Context, string, string) (domain.ReplayExecution, error)
+	ReadReplayExecution(context.Context, string) (domain.ReplayExecution, error)
+	InsertReplayExecution(context.Context, domain.ReplayExecution) error
 	RunEventPage(context.Context, domain.RunID, int64) (domain.RunEventPage, error)
 	ChannelState
 	CheckCoverageState

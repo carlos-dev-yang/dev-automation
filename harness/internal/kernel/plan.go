@@ -26,6 +26,9 @@ func (s *Service) SetPlan(ctx context.Context, id domain.RunID, actor string, ex
 	if snapshot.Version != expected || snapshot.Status != domain.RunPlanning || snapshot.CancelRequested {
 		return domain.Run{}, domain.ErrConflict
 	}
+	if err := snapshot.CheckReplayPlan(plan); err != nil {
+		return domain.Run{}, err
+	}
 	if err := snapshot.CheckImprovementBudget(plan.BudgetCalls); err != nil {
 		return domain.Run{}, err
 	}

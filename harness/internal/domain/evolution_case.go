@@ -20,6 +20,7 @@ type CaseFixture struct {
 	Body ArtifactRef `json:"body"`
 }
 type CaseCommand struct {
+	Assertions    []ReplayAssertion  `json:"assertions,omitempty"`
 	CommandID     string             `json:"command_id"`
 	Finding       FindingVersion     `json:"finding"`
 	AttemptID     AttemptID          `json:"attempt_id,omitempty"`
@@ -33,6 +34,9 @@ type CaseCommand struct {
 }
 
 func (c CaseCommand) Validate() error {
+	if !ValidReplayAssertions(c.Assertions, c.Expected) {
+		return ErrInvalidRequest
+	}
 	if !validEvolutionText(c.CommandID, 256) || !validEvolutionText(c.Finding.ID, 256) || c.Finding.Version <= 0 || !validEvolutionText(c.Name, 256) || !validEvolutionText(c.Input, 65536) || !validEvolutionText(c.RedactionNote, 4096) || !validEvolutionText(c.Environment, 4096) || len(c.AttemptID) > 256 || len(c.Expected) == 0 || len(c.Expected) > 32 || c.Fixtures == nil || len(c.Fixtures) > 8 {
 		return ErrInvalidRequest
 	}
@@ -87,6 +91,7 @@ type CaseSource struct {
 	Missing         []string                `json:"missing"`
 }
 type EvolutionCase struct {
+	Assertions    []ReplayAssertion `json:"assertions,omitempty"`
 	ID            string            `json:"id"`
 	ProjectID     string            `json:"project_id"`
 	Actor         string            `json:"actor"`

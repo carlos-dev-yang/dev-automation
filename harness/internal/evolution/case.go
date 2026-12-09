@@ -80,7 +80,7 @@ func (s *Service) CreateCase(ctx context.Context, actor, project string, c domai
 		}
 		fixtures = append(fixtures, domain.CaseFixture{Name: fixture.Name, Body: ref})
 	}
-	result = domain.EvolutionCase{ID: rand.Text(), ProjectID: project, Actor: actor, CommandID: c.CommandID, CommandHash: hash, Finding: c.Finding, Name: c.Name, Input: input, RedactionNote: c.RedactionNote, Expected: c.Expected, Environment: c.Environment, ExternalMode: c.ExternalMode, Fixtures: fixtures, Source: source, CreatedAt: time.Now().UTC().UnixMilli()}
+	result = domain.EvolutionCase{Assertions: c.Assertions, ID: rand.Text(), ProjectID: project, Actor: actor, CommandID: c.CommandID, CommandHash: hash, Finding: c.Finding, Name: c.Name, Input: input, RedactionNote: c.RedactionNote, Expected: c.Expected, Environment: c.Environment, ExternalMode: c.ExternalMode, Fixtures: fixtures, Source: source, CreatedAt: time.Now().UTC().UnixMilli()}
 	err = s.store.Transact(ctx, func(tx ports.StateTx) error {
 		f, prior, err := caseBasis(ctx, tx, actor, project, hash, c)
 		if err != nil {

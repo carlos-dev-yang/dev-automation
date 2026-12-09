@@ -22,6 +22,9 @@ func (s *Service) GrantRunBudget(ctx context.Context, id domain.RunID, actor str
 		if actor == "" || r.Request.Actor != actor {
 			return domain.ErrUnauthorized
 		}
+		if r.Request.Replay != nil {
+			return domain.ErrUnsupported
+		}
 		existing, err := tx.FindBudgetGrant(ctx, id, c.CommandID)
 		if err == nil {
 			if existing.Command != c || existing.Actor != actor {

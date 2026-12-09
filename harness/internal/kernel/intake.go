@@ -11,6 +11,7 @@ import (
 )
 
 type Service struct {
+	replayEnvironments      []domain.ReplayEnvironment
 	prMerger                ports.PRMerger
 	serverCheckTargetReader ports.PRCheckTargetReader
 	remoteCommitReader      ports.RemoteCommitReader
@@ -82,6 +83,13 @@ func (s *Service) Submit(ctx context.Context, req domain.IntakeRequest) (domain.
 // Every transport enters this common transaction boundary. Channel admission
 // adds its receipt here, never a separate worker dispatch or Run state model.
 func (s *Service) submitRun(ctx context.Context, tx ports.StateTx, req domain.IntakeRequest) (domain.Run, error) {
+	if req.Replay != nil {
+		return domain.Run{}, domain.ErrUnauthorized
+	}
+	return s.submitAdmittedRun(ctx, tx, req, nil)
+}
+
+func (s *Service) submitAdmittedRun(ctx context.Context, tx ports.StateTx, req domain.IntakeRequest, replaySources []domain.TrustSourceRef) (domain.Run, error) {
 	project, err := tx.ReadProject(ctx, req.ProjectID)
 	if err != nil {
 		return domain.Run{}, err
@@ -116,6 +124,9 @@ func (s *Service) submitRun(ctx context.Context, tx ports.StateTx, req domain.In
 	run.TrustSources, err = tx.ActiveSources(ctx, req.ProjectID)
 	if err != nil {
 		return domain.Run{}, err
+	}
+	if req.Replay != nil {
+		run.TrustSources = replaySources
 	}
 	if err := tx.InsertRun(ctx, run); err != nil {
 		return domain.Run{}, err

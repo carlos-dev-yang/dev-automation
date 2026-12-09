@@ -43,6 +43,10 @@ func (c *Compiler) loadPlan(ctx context.Context, run domain.Run, plan domain.Pla
 	if err != nil {
 		return p, settings, err
 	}
+	settings, err = replaySettings(run, settings)
+	if err != nil {
+		return p, settings, err
+	}
 	settings, err = improvementSettings(run, settings)
 	if err != nil {
 		return p, settings, err

@@ -162,6 +162,10 @@ func (c *Compiler) compile(ctx context.Context, run domain.Run, a workflow.Asses
 	if err != nil {
 		return domain.Plan{}, err
 	}
+	settings, err = replaySettings(run, settings)
+	if err != nil {
+		return domain.Plan{}, err
+	}
 	settings, err = improvementSettings(run, settings)
 	if err != nil {
 		return domain.Plan{}, err

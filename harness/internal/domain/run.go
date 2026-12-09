@@ -11,6 +11,7 @@ type Attachment struct {
 	Hash string `json:"hash"`
 }
 type IntakeRequest struct {
+	Replay       *ReplayBinding      `json:"replay,omitempty"`
 	Improvement  *ImprovementRequest `json:"improvement,omitempty"`
 	BudgetParent *BudgetParent       `json:"budget_parent,omitempty"`
 	Routing      *RoutingRequest     `json:"routing,omitempty"`
@@ -26,6 +27,9 @@ type IntakeRequest struct {
 }
 
 func (r IntakeRequest) Validate() error {
+	if r.Replay != nil && (!r.Replay.Valid() || r.BudgetParent == nil || r.Improvement != nil || r.Goal != GoalAnswer) {
+		return ErrInvalidRequest
+	}
 	if r.Improvement != nil && (!r.Improvement.Valid() || r.BudgetParent == nil) {
 		return ErrInvalidRequest
 	}

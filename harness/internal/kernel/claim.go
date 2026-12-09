@@ -60,6 +60,9 @@ func (s *Service) Claim(ctx context.Context, id domain.StepID) (domain.Claim, er
 		if err := checkRecoveryCapacity(ctx, tx, run, record.Plan, recoveryLimit); err != nil {
 			return err
 		}
+		if err := s.checkReplayCapacity(ctx, tx, run); err != nil {
+			return err
+		}
 		generation, err := reserveExecution(ctx, tx, run, step)
 		if err != nil {
 			return err
