@@ -41,7 +41,7 @@ func (c *Compiler) CompileDevelopment(ctx context.Context, run domain.Run, paren
 		if err := c.supportedChecks(unit.Step.Checks); err != nil {
 			return domain.Plan{}, err
 		}
-		bound, err := c.bindStep(ctx, next, w, unit.Step, unit.Paths, parent.Steps[0].WorkspaceID, p.Input, skills, catalog, nil, &source, nil)
+		bound, err := c.bindStep(ctx, next, w, unit.Step, unit.Paths, parent.Steps[0].WorkspaceID, p.Input, skills, catalog, nil, &source, nil, p.PlanningRetry)
 		if err != nil {
 			return domain.Plan{}, err
 		}

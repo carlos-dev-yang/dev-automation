@@ -12,3 +12,7 @@ type PlanBuilder interface {
 type StableSourceResolver interface {
 	ResolveStableCommit(context.Context, domain.Project) (string, error)
 }
+
+type PlanningRetryBuilder interface {
+	CompilePlanningRetry(context.Context, domain.Run, domain.Plan, domain.PlanningRetrySource) (domain.Plan, error)
+}

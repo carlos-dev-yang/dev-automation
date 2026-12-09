@@ -60,3 +60,6 @@
 | 26 | R3 리뷰 2/3 | 실제 Router/Compiler는 planning 상태만 받는데 재개 복사본이 waiting으로 전달되는 지적 수용. 기존 fixture planner를 실제 Router/Compiler로 교체해 conflict Red 재현 |
 | 27 | R3 실제 compiler 교정 | 컴파일용 복사본만 planning으로 전환하고 DB 대기는 최종 tx까지 보존. 이후 synthetic 원래 계획에 시간 예산이 없던 fixture 때문에 budget_exhausted 1회. 실제 settings와 일치하는 초기 5000ms/예약2000ms를 준비하여 Green0.682초. 한도 가드 약화 없음. 새 제품 지적 교정 실패 0, 실제 compiler fixture 시간 예산 오류 1/3 |
 | 28 | R4 계약/연결 | 자연어 질문은 lean inquiry 제안, 변경/모호/외부효과는 확인이 필요한 typed proposal. 별도 모델 호출 없음. 명시 /work grade paths 요청만 기존 변경 접수로 연결. 최초 API Red→명명 domain 시나리오 Green0.366초, 채팅 공통 intake 여정 Green0.502초. 별도 queue/원격 승인 생성 없음 |
+| 29 | R3 종료 | 마지막 교정 리뷰 PASS 3/3. 실제 compiler 대조 후 다음 기능 진행 |
+| 30 | R5 선작성/교정 | 4개 실패 Frame을 연결한 여정으로 3개 새 revision 상한·command 멱등·누적 예산·실패 배치 보존을 먼저 지정. fixture import 경로 오류 1회 후 실제 미구현 Red. 구현 중 기존 input port 이름 오기 컴파일 실패 1회(교정 실패1/3) 후 Green0.775초 |
+| 31 | R5 실제 입력 확인 | 실제 Compiler 재계획과 planner 입력 contract에 이전 실패 source/증거가 포함됨을 명명 테스트로 확인 Green0.765초. 실패 검증 증거 재확인·coordinator/API 연결 및 tx helper 분리 후 영향 여정만 Green0.767초. full 없음 |

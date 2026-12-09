@@ -55,6 +55,7 @@ type boundStep struct {
 	Bundles  []roleBundle       `json:"bundles"`
 }
 type planSnapshot struct {
+	PlanningRetry              *domain.PlanningRetrySource       `json:"planning_retry,omitempty"`
 	Improvement                *domain.ImprovementAuthorization  `json:"improvement,omitempty"`
 	Recovery                   *domain.DevelopmentRecoverySource `json:"recovery,omitempty"`
 	Development                *domain.DevelopmentSource         `json:"development,omitempty"`
@@ -78,7 +79,7 @@ type planSnapshot struct {
 }
 
 func (p planSnapshot) plan(ref domain.ArtifactRef) domain.Plan {
-	result := domain.Plan{Recovery: p.Recovery, Development: p.Development, Phase: p.Phase, BlueprintBoundary: p.BlueprintBoundary, ModelTimeBudgetMillis: p.ModelTimeBudgetMillis, ModelTimeGateReserveMillis: p.ModelTimeGateReserveMillis, Source: p.Source.Clone(), Snapshot: ref, Workflow: p.Workflow, Version: p.Version, ContractHash: ref.ID, InputRef: ref.ID, BudgetCalls: p.BudgetCalls, GateReserve: p.GateReserve}
+	result := domain.Plan{PlanningRetry: p.PlanningRetry, Recovery: p.Recovery, Development: p.Development, Phase: p.Phase, BlueprintBoundary: p.BlueprintBoundary, ModelTimeBudgetMillis: p.ModelTimeBudgetMillis, ModelTimeGateReserveMillis: p.ModelTimeGateReserveMillis, Source: p.Source.Clone(), Snapshot: ref, Workflow: p.Workflow, Version: p.Version, ContractHash: ref.ID, InputRef: ref.ID, BudgetCalls: p.BudgetCalls, GateReserve: p.GateReserve}
 	for _, s := range p.Steps {
 		result.Steps = append(result.Steps, s.Spec)
 	}
@@ -199,7 +200,7 @@ func (c *Compiler) compile(ctx context.Context, run domain.Run, a workflow.Asses
 				return domain.Plan{}, domain.ErrUnsupported
 			}
 		}
-		bound, err := c.bindStep(ctx, run, settings, step, a.Paths, workspace, input, skills, catalog, pinned, nil, nil)
+		bound, err := c.bindStep(ctx, run, settings, step, a.Paths, workspace, input, skills, catalog, pinned, nil, nil, nil)
 		if err != nil {
 			return domain.Plan{}, err
 		}
@@ -221,9 +222,9 @@ func stepSpec(step domain.WorkflowStep, roles []domain.RolePolicy, workspace dom
 	}
 	return domain.StepSpec{ReviewDeferred: step.ReviewDeferred, Name: step.Name, Kind: step.Kind, Role: step.Role, Mutable: step.Mutable, WorkspaceID: workspace, TimeoutMillis: timeout, RequiredRoles: step.RequiredRoles, Checks: step.Checks, Requirements: step.Requirements}
 }
-func (c *Compiler) bindStep(ctx context.Context, run domain.Run, w domain.WorkflowSettings, step domain.WorkflowStep, paths []string, workspace domain.WorkspaceID, input, source domain.ArtifactRef, catalog *skillset.Catalog, pinned *domain.SourceBinding, development *domain.DevelopmentSource, recovery *domain.DevelopmentRecoverySource) (boundStep, error) {
+func (c *Compiler) bindStep(ctx context.Context, run domain.Run, w domain.WorkflowSettings, step domain.WorkflowStep, paths []string, workspace domain.WorkspaceID, input, source domain.ArtifactRef, catalog *skillset.Catalog, pinned *domain.SourceBinding, development *domain.DevelopmentSource, recovery *domain.DevelopmentRecoverySource, planningRetry *domain.PlanningRetrySource) (boundStep, error) {
 	bound := boundStep{Spec: stepSpec(step, w.Roles, workspace), Bundles: []roleBundle{}}
-	contract := domain.ExecutionContract{Recovery: recovery, ReviewDeferred: step.ReviewDeferred, Development: development, Source: pinned.Clone(), DeclaredPaths: slices.Clone(paths), SchemaVersion: "v2", RunID: run.ID, PlanRevision: run.PlanRevision, Workflow: w.Name, WorkflowVersion: w.Version, Grade: w.Grade, Input: input, Sources: run.TrustSources, Requirements: step.Requirements, Checks: step.Checks}
+	contract := domain.ExecutionContract{PlanningRetry: planningRetry, Recovery: recovery, ReviewDeferred: step.ReviewDeferred, Development: development, Source: pinned.Clone(), DeclaredPaths: slices.Clone(paths), SchemaVersion: "v2", RunID: run.ID, PlanRevision: run.PlanRevision, Workflow: w.Name, WorkflowVersion: w.Version, Grade: w.Grade, Input: input, Sources: run.TrustSources, Requirements: step.Requirements, Checks: step.Checks}
 	contract.Improvement = run.Improvement
 	if contract.Checks == nil {
 		contract.Checks = []domain.CheckSpec{}

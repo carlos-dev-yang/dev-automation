@@ -206,3 +206,11 @@ Integration 대기로 생긴 수정 Step도 같은 kernel claim/AgentExecutor를
 | I08-S5 | quick 전환·승인·하위 교정 대기 | 같은 Run ID, 비용 유지, 새 gate 우회 없음 |
 
 완료: 실제 여러 Slice의 프로젝트 fixture에서 한 영역을 실패시키고, 전체를 처음부터 반복하지 않으며 같은 Run에서 검증된 결과까지 복구한다. 매 Slice 전체 Golden을 돌리는 구현은 완료 조건과 맞지 않는다.
+
+### R5 계획 실패의 유한 재구성
+
+Frame/Blueprint/Gate 0 실패는 기존 증거 수집·종료 뒤 같은 Run에서 decision 대기에 둔다. coordinator는 원래 planning 계약 내 최대 3개의 새 planning revision을 만들 수 있다. SQLite planning_revisions 원장은 스킬 발행 재개나 커밋/프로세스 재시작으로 초기화되지 않는다. 동일 승인 command는 기존 계획 receipt이며 다른 의미 재사용은 conflict다.
+
+`retry_planning` control의 planning_retry는 command_id·expected_version·step_id·reason을 받는다. 실패 batch/candidate/검사 증거와 실행 종료, skill_review 경계를 재확인한다. source 변경/근거 유실/예산 부족/한도 초과는 대기를 유지하고 자동 재시도하지 않는다. coordinator의 준비 실패는 planning.retry_blocked 이벤트로 남기며 재시작이 새 모델 호출을 발급하지 않는다.
+
+새 compiler snapshot/ExecutionContract는 이전 실패·증거 참조·revision·사용한 재계획 수를 포함한다. 새 Frame부터 영향 계획을 다시 작성하고 이전 PASS를 자동 승계하지 않는다. 기존 원문·Run ID·총/사용 예산·이전 계획과 증거는 보존한다. 실행 단계의 기존 국소 recovery와 별도 정책이지만 큐/실행권/비용 원장은 공유한다.

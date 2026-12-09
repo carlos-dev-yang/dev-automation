@@ -24,7 +24,7 @@ func (s *Service) WaitForVerificationDecision(ctx context.Context, stepID domain
 		if err != nil {
 			return err
 		}
-		if step.Spec.Kind == domain.StepGate || developmentWork(step, plan.Plan) {
+		if step.Spec.Kind == domain.StepGate || developmentWork(step, plan.Plan) || (plan.Plan.Workflow == "dev-feature" && plan.Plan.Phase == "planning") {
 			return s.waitForRecoveryBoundary(ctx, tx, step, "decision")
 		}
 		x, err := readExecution(ctx, tx, step.CurrentAttemptID)

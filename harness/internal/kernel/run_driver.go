@@ -176,6 +176,9 @@ func (d *RunDriver) advancePlan(ctx context.Context, run domain.Run) error {
 			}
 			return err
 		case domain.StepRejected, domain.StepErrored:
+			if plan.Plan.Workflow == "dev-feature" && plan.Plan.Phase == "planning" {
+				return d.retryPlanningBoundary(ctx, run, step)
+			}
 			if plan.Plan.Workflow == "dev-feature" && plan.Plan.Phase == "execution" {
 				return d.service.QueueDevelopmentRecovery(ctx, step.ID)
 			}
@@ -373,4 +376,24 @@ func (d *RunDriver) advanceStopping(ctx context.Context, run domain.Run, recover
 	}
 	_, err := d.service.FinishRun(ctx, run.ID)
 	return err
+}
+
+func (d *RunDriver) retryPlanningBoundary(ctx context.Context, run domain.Run, step domain.Step) error {
+	if err := d.service.WaitForVerificationDecision(ctx, step.ID); err != nil {
+		return err
+	}
+	current, err := d.service.store.ReadRun(ctx, run.ID)
+	if err != nil {
+		return err
+	}
+	_, err = d.service.RetryPlanning(ctx, run.ID, "", domain.PlanningRetryCommand{CommandID: "auto:" + step.CurrentBatchID, ExpectedVersion: current.Version, StepID: step.ID, Reason: "bounded correction of failed planning contract"})
+	if err == nil {
+		return nil
+	}
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+	return d.service.store.Transact(ctx, func(tx ports.StateTx) error {
+		return tx.AppendEvent(ctx, domain.Event{RunID: run.ID, Kind: "planning.retry_blocked", EntityID: step.CurrentBatchID, Payload: preparationBlockCode(err), CreatedAt: d.service.now().UnixMilli()})
+	})
 }

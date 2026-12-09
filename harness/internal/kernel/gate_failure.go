@@ -145,7 +145,7 @@ func validRecoveryFailureKind(step domain.Step, plan domain.Plan) bool {
 	if step.Spec.Kind == domain.StepGate {
 		return step.CurrentAttemptID == ""
 	}
-	return developmentWork(step, plan) && step.CurrentAttemptID != ""
+	return (developmentWork(step, plan) || (plan.Workflow == "dev-feature" && plan.Phase == "planning" && step.Spec.Kind == domain.StepPlan)) && step.CurrentAttemptID != ""
 }
 func recoveryFailureProducer(ctx context.Context, tx ports.StateTx, step domain.Step, candidate domain.Candidate) error {
 	if step.Spec.Kind == domain.StepWork && candidate.Target.Kind != domain.TargetCommit {

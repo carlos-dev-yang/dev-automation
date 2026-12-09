@@ -195,7 +195,7 @@ func openRuntimeWithChannelFactory(ctx context.Context, config RuntimeConfig, lo
 	}
 	collector := candidate.New(evidence, spaces, git)
 	compiler := planning.New(evidence, []domain.ExecutorCapability{executor.Capability()}, planning.WithCheckCommands(commandNames))
-	serviceOptions := []kernel.Option{kernel.WithPublicationSources(git), kernel.WithReplayEnvironments(config.ReplayEnvironments), kernel.WithEvidence(evidence), kernel.WithExecutionInputs(compiler), kernel.WithDevelopmentPlanner(compiler), kernel.WithDevelopmentRecovery(compiler, collector), kernel.WithOperators([]string{config.Operator}), kernel.WithTrustValidator(trust.New(evidence)), kernel.WithProjectInspector(workspace.NewProjectInspector(git)), kernel.WithSyncRemoteInspector(git)}
+	serviceOptions := []kernel.Option{kernel.WithPlanningRetries(compiler), kernel.WithPublicationSources(git), kernel.WithReplayEnvironments(config.ReplayEnvironments), kernel.WithEvidence(evidence), kernel.WithExecutionInputs(compiler), kernel.WithDevelopmentPlanner(compiler), kernel.WithDevelopmentRecovery(compiler, collector), kernel.WithOperators([]string{config.Operator}), kernel.WithTrustValidator(trust.New(evidence)), kernel.WithProjectInspector(workspace.NewProjectInspector(git)), kernel.WithSyncRemoteInspector(git)}
 	if pr != nil {
 		serviceOptions = append(serviceOptions, kernel.WithPRMerger(pr), kernel.WithPRManagement(pr), kernel.WithAcceptancePublisher(pr, git), kernel.WithCheckCoverageReader(pr), kernel.WithProtectionReader(pr), kernel.WithServerCheckTargetReader(pr), kernel.WithRemoteMergeConfirmation(pr, git))
 	}

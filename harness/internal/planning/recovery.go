@@ -42,7 +42,7 @@ func (c *Compiler) CompileRecovery(ctx context.Context, run domain.Run, parent d
 		if err := c.supportedChecks(unit.Step.Checks); err != nil {
 			return domain.Plan{}, err
 		}
-		bound, err := c.bindStep(ctx, next, w, unit.Step, unit.Paths, parent.Steps[0].WorkspaceID, p.Input, skills, catalog, nil, p.Development, &source)
+		bound, err := c.bindStep(ctx, next, w, unit.Step, unit.Paths, parent.Steps[0].WorkspaceID, p.Input, skills, catalog, nil, p.Development, &source, p.PlanningRetry)
 		if err != nil {
 			return domain.Plan{}, err
 		}

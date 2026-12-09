@@ -26,6 +26,9 @@ type StateStore interface {
 	PendingDecision(context.Context, domain.RunID) (domain.Decision, error)
 }
 type StateTx interface {
+	FindPlanningRetry(context.Context, domain.RunID, string) (domain.PlanRecord, error)
+	CountPlanningRetries(context.Context, domain.RunID) (int, error)
+	InsertPlanningRetry(context.Context, domain.RunID, string, int64) error
 	ReadPublicationApplication(context.Context, string, string, string) (string, error)
 	InsertPublicationApplication(context.Context, string, string, string, string) error
 	ReplaceRunSources(context.Context, domain.RunID, int64, []domain.TrustSourceRef) error

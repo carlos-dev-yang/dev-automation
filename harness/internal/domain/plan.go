@@ -15,6 +15,7 @@ type StepSpec struct {
 	RequiredRoles  []string    `json:"required_roles"`
 }
 type Plan struct {
+	PlanningRetry              *PlanningRetrySource       `json:"planning_retry,omitempty"`
 	Recovery                   *DevelopmentRecoverySource `json:"recovery,omitempty"`
 	Development                *DevelopmentSource         `json:"development,omitempty"`
 	Phase                      string                     `json:"phase,omitempty"`

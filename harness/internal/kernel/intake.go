@@ -11,6 +11,7 @@ import (
 )
 
 type Service struct {
+	planningRetries         ports.PlanningRetryBuilder
 	revisionPlanner         ports.PlanBuilder
 	publicationSources      ports.PublicationSourceReader
 	replayEnvironments      []domain.ReplayEnvironment

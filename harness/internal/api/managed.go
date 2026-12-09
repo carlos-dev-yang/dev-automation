@@ -45,6 +45,7 @@ type RunStatus struct {
 	Cleanup         *CleanupView             `json:"cleanup,omitempty"`
 }
 type ControlRequest struct {
+	PlanningRetry    *domain.PlanningRetryCommand     `json:"planning_retry,omitempty"`
 	PRMerge          *domain.AcceptancePublishCommand `json:"pr_merge,omitempty"`
 	Events           *domain.RunEventQuery            `json:"events,omitempty"`
 	CheckCoverage    *domain.CheckCoverageCommand     `json:"check_coverage,omitempty"`
@@ -157,6 +158,15 @@ func (s *Service) Control(ctx context.Context, action string, req ControlRequest
 		return nil, err
 	}
 	switch action {
+	case "retry_planning":
+		if req.PlanningRetry == nil || req.Version != 0 || req.DecisionID != "" || req.Answer != "" {
+			return nil, domain.ErrInvalidRequest
+		}
+		result, err := s.kernel.RetryPlanning(ctx, req.RunID, p.Actor, *req.PlanningRetry)
+		if err == nil {
+			s.signal()
+		}
+		return result, err
 	case "events":
 		return s.runEventsControl(ctx, req, p)
 	case "observe_checks", "observe_server_checks", "check_observation":
@@ -263,6 +273,9 @@ func (s *Service) retryCleanup(ctx context.Context, req ControlRequest, p Princi
 }
 
 func validateControlPayload(action string, req ControlRequest) error {
+	if action != "retry_planning" && req.PlanningRetry != nil {
+		return domain.ErrInvalidRequest
+	}
 	if action != "events" && req.Events != nil {
 		return domain.ErrInvalidRequest
 	}
