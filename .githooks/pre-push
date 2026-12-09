@@ -1,25 +1,28 @@
 #!/usr/bin/env bash
 set -euo pipefail
-
-# Full deterministic pre-push gate.
-# 1. Enforces PR workflow by blocking direct pushes to main (unless ALLOW_MAIN_PUSH=1).
-# 2. Runs the full repository gate (scaffold checks while empty; Go checks when source exists).
-
+# Intermediate pushes do not repeat tests. Independent final verification is
+# explicit, justified, and never a replacement for server-side branch protection.
 export PATH="/opt/homebrew/bin:/usr/local/bin:/usr/local/go/bin:${HOME}/go/bin:${PATH}"
-
 REPO_ROOT="$(git rev-parse --show-toplevel)"
 cd "${REPO_ROOT}"
-
-# Check pushed refs for direct push to main
-if [ "${ALLOW_MAIN_PUSH:-0}" != "1" ]; then
-  while read -r local_ref local_sha remote_ref remote_sha; do
-    if [ "${remote_ref}" = "refs/heads/main" ]; then
-      echo "[pre-push] BLOCKED: direct push to 'main' is disabled to enforce branch/PR workflow." >&2
-      echo "           Push a feature/fix branch and open a PR, or override once with: ALLOW_MAIN_PUSH=1 git push" >&2
-      exit 1
+while read -r local_ref local_sha remote_ref remote_sha; do
+  if [ "$remote_ref" = refs/heads/main ] && [ "${ALLOW_MAIN_PUSH:-0}" != 1 ]; then
+    echo '[pre-push] BLOCKED: main requires the branch/PR workflow.' >&2
+    exit 1
+  fi
+done
+case "${RD_PUSH_VERIFY:-none}" in
+  none)
+    echo '[pre-push] ref policy checked; no tests run. This is not a release-verification receipt.'
+    ;;
+  independent-full)
+    reason="${RD_PUSH_VERIFY_REASON:-}"
+    if [ -z "${reason//[[:space:]]/}" ]; then
+      echo '[pre-push] independent-full requires RD_PUSH_VERIFY_REASON.' >&2
+      exit 2
     fi
-  done
-fi
-
-echo "[pre-push] running full mechanical verification gate..."
-bash scripts/verify-go.sh full
+    printf '[pre-push] explicit independent verification: %s\n' "$reason"
+    bash scripts/verify-go.sh full
+    ;;
+  *) echo '[pre-push] invalid RD_PUSH_VERIFY (none|independent-full)' >&2; exit 2 ;;
+esac

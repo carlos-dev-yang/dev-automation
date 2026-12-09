@@ -70,6 +70,7 @@ run_static() {
   go vet ./...
   bash "${SCRIPT_DIR}/verify-boundaries.sh"
   bash "${SCRIPT_DIR}/test-go-test-scope.sh"
+  bash "${SCRIPT_DIR}/test-pre-push-policy.sh"
 }
 
 run_fuzz() {

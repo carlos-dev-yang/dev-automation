@@ -1,43 +1,36 @@
-# Go Guardrails Reference Blueprint
+# Go 검사 명령과 훅의 최소 구성
 
-`setup-go-guardrails` 적용 시 대상 Go 프로젝트에 배치하는 표준 파일 4종의 최소 기준입니다.
+이 참조는 명령의 역할을 정한다. 실제 구현의 해당 모드를 확인해 사용하며 새 범용 검증 프레임워크를 요구하지 않는다.
 
-## 1. `.golangci.yml` (golangci-lint v2 기준)
+## 린트와 경계
 
-- `version: "2"` 스키마와 `formatters.enable: [gofmt]` 사용.
-- `linters.default: none`으로 노이즈를 차단하고 검증된 고속 린터만 명시적으로 활성화:
-  - 정확성: `errcheck`, `govet` (`enable-all: true`, `fieldalignment` 제외), `staticcheck`, `unused`, `ineffassign`, `errorlint`, `nilerr`
-  - 리소스·컨텍스트: `bodyclose`, `sqlclosecheck`, `rowserrcheck`, `noctx`
-  - 보안·복잡도: `gosec`, `gocritic`, `cyclop`, `nestif`, `unparam`
-  - 아키텍처 경계 및 금지 우회: **`depguard`**(계층별 금지 import 선언) + **`forbidigo`**(전용 러너 패키지 외 `^exec\.Command(Context)?$` 직접 호출 금지)
-- 테스트 파일(`_test.go`)은 `errcheck`, `gosec`, `cyclop`, `nestif`, `unparam`, `bodyclose`, `noctx`를 완화해 테스트 작성 마찰을 줄이되, 프로덕션 코드는 엄격히 유지한다.
-- **`//nolint` 정책**: 무근거 `//nolint` 금지. 불가피한 예외는 린터명과 사유(`//nolint:gosec // reason`)를 반드시 명시하고 코드 리뷰/사람 승인을 거친다.
+프로젝트의 golangci-lint v2 설정에 오류 처리·자원 수명·필요한 보안/복잡도 규칙을 둔다. `depguard`로 실제 패키지 의존 경계를, `forbidigo`로 전용 process 경계 밖 직접 exec 등을 검사한다. 무근거 `nolint`를 추가하지 않는다. 테스트와 production의 규칙 차이는 실제 목적에 맞춰 명시한다.
 
-## 2. `scripts/verify-go.sh` 모드 규약
+## 명령 선택
 
-| 모드 | 목적 | 필수 단계 |
-| :--- | :--- | :--- |
-| `fast [pkg...]` | AI 매 편집 직후 / `pre-commit` | `gofmt -l` → `golangci-lint run --new-from-rev=HEAD` → `go test <pkgs>` |
-| `static` | 정적·아키텍처 일괄 점검 | `gofmt -l` → `golangci-lint run ./...` → `go vet ./...` |
-| `test` | 동시성·회귀 검증 | `go test -race -count=1 ./...` |
-| `smoke` | 컴파일 바이너리 실실행 | 임시 홈/임시 포트에서 빌드 바이너리 기동 → 헬스체크 + 핵심 명령 1바퀴 → 정상 종료 |
-| `full` | Stage 2 Exit Gate / `pre-push` | `static` + `test` + 핵심 `Fuzz` 1s 스모크 + `smoke` |
-| `audit` | PR 전·주기 감사 | `full` + `govulncheck ./...` + `deadcode ./cmd/<bin>` + 커버리지 요약 |
+| 모드 | 시점 | 범위 |
+|---|---|---|
+| `staged` | 작은 커밋 | 변경 파일 포맷·직접 패키지 lint/compile. 기능 테스트 재실행 없음 |
+| `checkpoint <package> <Test-expression> [race]` | 관련 변경이 모였을 때 | 지정 기능/직접 영향 시나리오. 빈 선택은 성공이 아님 |
+| `fast <packages...>` | 패키지 전체가 실제 영향 범위일 때만 | 명시 패키지 lint/tests. 큰 integration package에 관성적으로 사용하지 않음 |
+| `static`, `test`, `build`, `smoke`, `fuzz` | 명시한 검사 목적 | 해당 검사가 전체 범위인지 먼저 확인. 개발 중 full의 우회 호출로 쓰지 않음 |
+| `full` | 전체 개발 종료 또는 종료 후 명시 독립 검증 | 전체 정적 검사·필수 race/test·build·관련 fuzz·실제 binary smoke |
+| `audit` | 별도 감사 목적 | 가용한 취약점/죽은 코드·coverage 등. full을 포함하면 기존 실행과 중복 여부 확인 |
 
-## 3. Git 훅 규약 (`.githooks/`)
+검증은 단계별로 명명한다. 개발 완료 후 full 1회, 이후 독립 검증의 운영 시나리오/full 필요성 판단, 교정 후 국소 확인을 섞지 않는다. 작은 Slice 종료를 전체 개발 완료라고 재명명하지 않는다.
 
-- `scripts/install-hooks.sh`에서 `chmod +x` 및 `git config core.hooksPath .githooks` 실행.
-- `pre-commit`: 스테이징된 `.go` 파일만 추출해 `gofmt -l` + 영향 패키지만 `verify-go.sh fast` 실행(수 초 내 피드백).
-- `pre-push`: `refs/heads/main` 직접 푸시 차단(`ALLOW_MAIN_PUSH=1` 시 1회 우회 가능) + `verify-go.sh full` 전체 실행.
+## 훅
 
-## 4. `rd-project.yaml` 매핑 규약
+- pre-commit: staged 검사와 변경 자산의 필수 validator. 이미 수행한 checkpoint 테스트를 다시 호출하지 않는다.
+- pre-push: 보호 ref 정책을 확인하며 기본적으로 full을 실행하지 않는다. 기본 push 성공이 release 승인이라는 뜻은 아니다.
+- 이 저장소의 선택적 독립 full: 전체 구현 완료 후 필요성이 있는 검증자가 `RD_PUSH_VERIFY=independent-full`, `RD_PUSH_VERIFY_REASON`을 지정한다. 직접 `bash scripts/verify-go.sh full`로 수행하고 결과를 인계해도 된다. 둘을 같은 근거로 중복 실행하지 않는다.
+- 로컬 훅은 서버 보호 브랜치/필수 PR 검사/사람의 인수 승인을 대체하지 않는다. 기존 보호 ref 예외의 권한도 확대하지 않는다.
+
+## rd-project 매핑
 
 ```yaml
-project_id: <project-name>
-repo_lock_key: <repo-lock-key>
 commands:
-  status: "git status -sb"
-  lint_fast: "bash scripts/verify-go.sh fast"
+  lint_fast: "bash scripts/verify-go.sh staged"
   static_check: "bash scripts/verify-go.sh static"
   test: "bash scripts/verify-go.sh test"
   build_check: "bash scripts/verify-go.sh build"
@@ -45,3 +38,5 @@ commands:
   full_gate: "bash scripts/verify-go.sh full"
   audit: "bash scripts/verify-go.sh audit"
 ```
+
+명령 등록은 자동 실행 시점을 뜻하지 않는다. 실제 E2E는 핵심 사용자 여정을 하나의 테스트 안 여러 단계로 수행한다. race/fuzz/실기 검증은 요구와 변경된 경계에 맞춰 선택하고 미관측 범위는 명시한다.

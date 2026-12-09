@@ -22,7 +22,7 @@
 | **D-12** | 스킬 일원화·형제 배치·Git 링크 | 프로젝트별 별도 로컬 스킬 폴더, 비개발 스킬 물리 분리, 심볼릭 링크 `.gitignore` | **전 스킬(`core`/`stack:*`/`general`/`project:<repo>`) 단일 일원화** + **형제 디렉터리 고정(`../../dev-automation/skills`)** + **대상 프로젝트 Git(`120000`) 등록** |
 | **D-13** | Go 하네스 통합·역할 배치·Telegram | 별도 하네스 레포 분리, Webhook 서버, 벤더 강제 3분리만 허용 | **`dev-automation/harness/` 단일 레포 통합**(런타임은 `~/.dev-automation/` 격리) + **프로세스/세션 완전 분리 기반 `gemini`/`claude` 역할 배치** + **로컬 실행기 + Telegram Long-Polling** |
 | **D-14** | 외부 프로토콜·2계층 채팅/오케스트레이션·인증 격리 | 단일 채팅 모델(Gemini), Telegram 토큰 코어 `.env` 혼재, Claude 구독 CLI 봇 래핑, 로컬 Mac WIF 선도입 | **외부 송수신 프로토콜(`HTTP+JSON`+`SSE`) 1급 분리** + **앞단 채팅(`codex/gpt-6-luna`) ↔ 중앙 오케스트레이터(`anthropic-api/claude-haiku-5-5`) 2계층 분리** + **코어/어댑터 시크릿 분리** + **메인 비서(1)→오케스트레이터(1)→서브 스레드(N) & SQLite 영속 컨텍스트** |
-| **D-15** | AI 작업 라인 기계적 검증 가드레일·명세 기반 테스트 | 모든 검토를 스킬·AI 리뷰에 의존, 사후 해피패스 테스트, 별도 테스트 설계 스킬 분리 | **Stage 2 작업 라인 내 No-AI 2단 기계적 관문(초고속 린트/경계→전체 `-race`/스모크/감사) + Git 훅(`pre-commit`/`pre-push`, `main` 직접 push 차단)** 강제 + **기존 코어 스킬에 4축 검증 매트릭스(`VR-ID`) 통합 클린 재작성** + **스택별 셋업 스킬(`setup-go-guardrails`) 관리** |
+| **D-15** | AI 작업 라인 기계적 검증 가드레일·명세 기반 테스트 | 모든 검토를 스킬·AI 리뷰에 의존, 사후 해피패스 테스트, 별도 테스트 설계 스킬 분리 | **변경 기계 검사·명세 기반 테스트·범위 리뷰와 개발 종료/독립 검증 분리**. 2026-12-09 사용자 재검토로 테스트/리뷰 스킬 분리, 매 Slice·push full 폐기, 3/3 상한 적용 |
 | **D-16** | 외부 프로젝트 제공 인터페이스(CLI·MCP)·내부 스킬 딜리버리·피드백 격리 | 심볼릭 링크 단독 배포, 벡터 RAG 선도입, 스킬별 MCP 난립, 외부 직접 스킬 수정, MCP 프로토콜 수작업 구현 | **2-Track 격리(내부 `skills/` SSoT 유지 ↔ 외부 Black-Box Capability v1)** + **RAG 없는 4단계 결정론적 스킬 탐색·조합·Progressive Disclosure(`internal/skillset`, `dev`/`prod` 채널 분리, 기본 `dev`)** + **CLI 1급 인터페이스 + 공식 Go MCP SDK(`modelcontextprotocol/go-sdk`, `internal/mcp` 격리, 5개 도메인 툴, `stdio` & `/mcp`)** + **단방향 `evolve` 인박스(외부 쓰기 0)** |
 | **D-17** | V2.4 현재 구현 기준 | 과도기 문서 병렬 적용·초기 풀/강제 훅/다언어 확대 | **Go 통일·단일 커널·공간/점유/보존 분리·committed HEAD·이력 보존형 복구·단계적 강화** |
 
@@ -164,7 +164,7 @@
   * **구축 순서 유지**: 앞단 통신·2계층 채팅·오케스트레이터 영속/스레드 관리 환경이 안착된 뒤 Stage 2~4 하네스 핵심 보장 기능(동적 스킬 선택, Living Blueprint, Slice 분할 루프)을 순차 고도화.
 
 ### D-15. Stage 2 작업 라인 No-AI 기계적 검증 관문 + 4축 검증 매트릭스 통합 + 스택별 셋업 스킬
-* **현재 적용 교정 (2026-12-08)**: D-17과 최신 사용자 지침에 따라 부분 시나리오 검증/최종 full 1회를 적용한다. 스킬 필수 검증은 동등성 확인을 마친 Go 명령 `bash scripts/validate-skills.sh`로 교체했다.
+* **현재 적용 교정 (2026-12-09)**: 사용자 명시 재검토로 테스트 작성과 리뷰 정책을 별도 스킬로 분리한다. `test-spec-driven`은 명세 기반 단위/회귀/E2E 작성 기준, `eval-checkpoint-review`는 범위·재사용·리뷰 3회/동일 교정 실패 3회와 개발/독립 검증 주기의 단일 원본이다. 아래의 별도 테스트 스킬 기각과 매 Slice full 결정은 이 범위에서 대체된다. Go 스킬 검증 명령은 `bash scripts/validate-skills.sh`를 유지한다.
 * **검토했던 대안**:
   1. 모든 코드 품질·회귀 검증을 스킬 문구 보강과 AI 코드 리뷰(골든셋)에 의존
   2. 테스트 설계를 기존 코어 스킬과 별도 스킬(`design-test-plan`)로 분리
@@ -203,7 +203,7 @@
 
 - 결정일: 2026-12-07. 근거: 사용자의 Go 통일 및 V2.3/재조정안 통합·과도기 문서 정리 요청.
 - 현재 기준: [V2.4 설계](HARNESS_V2_4_DESIGN.md), [상세 구현 문서](harness-v2.4-implementation/README.md). V2.1~V2.3과 리뷰는 [보관](archive/harness/README.md)이며 현재 지시가 아니다.
-- 최신 구현 작업 지침(2026-12-08): 체크포인트별 변경 시나리오만 검증한다. 리뷰 기본 1회/최대 2회, 동일 작업 교정 실패 3회 중단. 전체 구현 종료 후 full 1회, 이후 국소 교정/검증. 이 저장소의 D-15 및 스킬의 Slice/phase 전체 검사 주기를 대체한다. 제거된 V1·폐기된 개발 중 형식의 호환/이전은 요구하지 않는다. 실행 규칙은 `skills/impl-design-driven/SKILL.md`를 따른다.
+- 최신 구현 작업 지침(2026-12-09): 작은 커밋과 기능 checkpoint를 분리한다. 개발 중에는 해당 변경/직접 영향만 지정 테스트로 검증하며 전체 구현 종료 전 full을 하지 않는다. 개발 종료 후 full 1회·전체 리뷰 한 주기와 그 뒤 독립 검증자의 요구/운영 시나리오 검증을 구분한다. 독립 full은 필요성/범위를 명시해 수행할 수 있고 교정은 부분 재검증이 기본이다. 리뷰 최대 3회·동일 교정 실패 3회, 근거 있는 추가 full 한도는 `skills/eval-checkpoint-review/SKILL.md`를 따른다. 테스트는 구현 전 명세에서 정하며 `skills/test-spec-driven/SKILL.md`에 단위/회귀/E2E의 작성·생략·보강·기준 변경을 정의한다. pre-push의 무조건 full은 제거하고 명시 독립 검증만 허용한다. 구 V1·폐기된 개발 형식의 호환/이전은 요구하지 않는다.
 - 결정: Go 단일 모듈/바이너리, SQLite·단일 커널/dispatcher. Rust/Python helper·범용 플러그인/DSL·분산 큐·강제 격리는 초기 미도입. 스킬 검증은 Go `rd-harness validate-skills`로 전환했다(개발용 `bash scripts/validate-skills.sh`). 실제 23개 스킬의 출력 동등성과 핵심 오류/경고 시나리오를 확인했고 AGENTS 4항·D-15 적용 내용·훅·rd-project.yaml·안내를 함께 갱신했다. 구 Node validator와 호환 경로는 제거한다. 작성 규칙 검사와 런타임 스킬 신뢰/입장 판정은 분리한다.
 - 결정: Workspace identity·현재 reservation·Run 결과 보존을 구분한다. 2026-12-07 추가 사용자 결정에 따라 변경 작업은 Run worktree, 조회는 stable 브랜치의 고정 OID와 프로젝트별 재사용 조회 공간으로 분리한다. 조회마다 worktree를 만들지 않으며 풀은 필수가 아니다. 종료 불명/미보존 진행 공간은 재사용하지 않는다.
 - 결정: 변경 결과는 committed HEAD를 후보로 받고 임의 파일 선별 자동 커밋을 하지 않는다. 자동 복구는 영향 범위를 새 커밋으로 적용한다. fresh 세션·구조화된 요약이 기본이며 resume은 후속 capability다.

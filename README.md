@@ -32,15 +32,18 @@ rd-project.yaml          저장소의 검증 명령 계약
 docs/                    의사결정·설계·검토·작업 이력
 ```
 
-## 현재 가능한 검증
+## 검증과 작업 스킬
+
+[구현](skills/impl-design-driven/SKILL.md), [테스트 작성](skills/test-spec-driven/SKILL.md), [리뷰·독립 검증](skills/eval-checkpoint-review/SKILL.md)의 책임을 구분합니다. 작은 커밋마다 전체 검사를 반복하지 않으며 리뷰/동일 교정 실패 상한은 3/3입니다.
 
 ```bash
 bash scripts/validate-skills.sh
+# 개발 중에는 실제 관련 package/Test만 선택
+bash scripts/verify-go.sh checkpoint ./internal/skillvalidate '^TestCatalog'
+# 전체 개발 종료 또는 종료 후 명시 독립 검증에만 사용
 bash scripts/verify-go.sh full
 ```
 
-Go 소스가 없는 동안 `full`은 스킬·스크립트·Go 모듈·린트 설정을 검증하고 `SCAFFOLD ONLY`를 표시합니다. Go 빌드·테스트·race·fuzz·런타임 스모크가 통과했다는 의미가 아닙니다. `build`, `test`, `smoke`, `fuzz`를 직접 요청하면 미구현 오류로 종료합니다.
-
-Go 소스가 추가되면 린트·vet·race 테스트·빌드가 자동으로 다시 적용됩니다. 실행 패키지가 추가되면 `scripts/smoke-harness.sh`도 작성해야 `full`을 통과할 수 있습니다.
+pre-push는 기본으로 보호 ref만 확인하며 테스트/출시 승인을 주장하지 않습니다. 전체 구현 완료 후 독립 검증을 push 경로에서 수행할 필요가 있으면 `RD_PUSH_VERIFY=independent-full`과 `RD_PUSH_VERIFY_REASON`을 지정합니다. 동일 근거로 직접 full과 훅 full을 중복 실행하지 않습니다. 서버 보호 브랜치·PR 인수 경계는 그대로 유지합니다.
 
 기존 `~/.dev-automation/`의 바이너리·DB·증거·인증 정보는 이번 소스 정리의 대상이 아닙니다. 데이터 이전과 운영 전환은 별도 작업입니다.

@@ -1,57 +1,43 @@
 ---
 name: setup-go-guardrails
 description: >-
-  [DRAFT][Setup/Stack:Go] Go 프로젝트에 AI 호출 없이 초고속으로 동작하는 결정론적 기계 검증
-  가드레일(golangci-lint v2, depguard 패키지 경계, 2단 verify-go 스크립트, Git 훅, -race/Fuzz/CLI
-  스모크, govulncheck/deadcode)을 표준 셋업하고, 린터가 못 잡는 Go 핵심 런타임·동시성·인코딩
-  함정을 제어할 때 사용. Go 코드가 없는 프로젝트나 단순 오타 수정에는 사용하지 않는다.
+  [DRAFT][Setup/Stack:Go] Go 프로젝트의 포맷·린트·의존 경계·지정 테스트와 최종 검증
+  명령 및 훅을 구성할 때 사용한다. 변경/체크포인트/독립 검증의 범위를 구분하며
+  전체 검사 자동 반복을 막는다. Go 코드가 없는 단순 문서 작업에는 사용하지 않는다.
 metadata:
   status: draft
-  version: "1.0"
+  version: "2.0"
   stages: [stage-1, stage-2, stage-3-a, stage-3-b]
   scopes: [stack:go]
   roles: [architect, implementer, reviewer-a, reviewer-b]
 ---
 
-# Go Project Deterministic Guardrails Setup & Architecture Pitfalls
+# Go 기계 검사와 범위 선택
 
-Go 프로젝트에서 AI가 작업할 때마다 **AI 리뷰를 소환하지 않고도 1~2초 내에 기계적 결함을 즉시 차단**하는 검증 하네스를 프로젝트에 표준 셋업한다. 문법·스타일은 기계(`golangci-lint`, `gofmt`)에 전임하고, 이 스킬은 **① 추천 도구/가드레일 셋업 기준**과 **② 기계가 못 잡는 Go 구조·런타임 함정**만 다룬다.
+도구는 문법·타입·의존 경계·자원 오류를 기계적으로 확인한다. 테스트 수나 전체 검사 횟수를 늘리는 것이 목표가 아니다. 실행 주기는 [범위 기반 리뷰](../eval-checkpoint-review/SKILL.md), 테스트 선택은 [요구사항 기반 테스트](../test-spec-driven/SKILL.md)를 따른다. 파일 구성은 [설정 참조](./references/go-guardrails-blueprint.md)를 사용한다.
 
-## 1. Go 프로젝트 필수 기계적 가드레일 셋업 (5종 세트)
+## 구성할 경계
 
-신규 Go 프로젝트 온보딩 또는 기존 Go 프로젝트 보강 시 아래 5가지를 표준 구성한다(상세 설정 템플릿은 [go-guardrails-blueprint.md](./references/go-guardrails-blueprint.md) 참조):
+- 프로젝트의 실제 계층에 맞는 golangci-lint v2 설정과 gofmt. 정확성/오류 처리, HTTP·SQL 자원, 필요한 보안·복잡도 규칙을 선택한다. `depguard`로 의존 역전, `forbidigo`로 전용 spawn 경계 밖 직접 exec 같은 실제 우회를 차단한다.
+- 변경 파일의 직접 패키지 lint/compile과 기능별 `go test -run`을 분리한다. 문서가 패키지 소속이 없다는 이유로 `./...`로 확대하지 않는다. embed 입력/fixture 변경은 실제 소비자만 선택한다.
+- 공유 타입/의존성/스키마 변경은 직접 영향을 설명해 검사 범위를 넓힌다. 경계·빈 selector·잘못된 scope 선택 자체도 작은 fixture로 확인한다. “전체를 검사했으니 안전”으로 범위 도구 버그를 덮지 않는다.
+- `full`은 전체 개발 완료 또는 완료 후 명시 독립 검증 명령이다. 중간 Slice나 push마다 자동 호출하지 않는다. `audit` 역시 명시한 감사 목적이 있을 때 선택한다.
 
-1. **초고속 정적·아키텍처 린터 (`.golangci.yml`, `golangci-lint` v2)**
-   - 단일 타입체킹 캐시 공유로 증분 실행(`--new-from-rev=HEAD`) 1~2초 내 완료.
-   - 필수 군: 정확성(`errcheck`, `govet`, `staticcheck`, `errorlint`, `nilerr`, `unused`, `ineffassign`), 리소스/SQL/HTTP(`bodyclose`, `sqlclosecheck`, `rowserrcheck`), 보안·복잡도(`gosec`, `gocritic`, `cyclop`, `nestif`, `unparam`), **아키텍처 계층 경계(`depguard`)**, **금지 우회 호출 차단(`forbidigo`)**.
-   - 프로젝트 패키지 계층에 맞춰 `depguard`에 금지 의존 방향(예: `gateway ↛ core/store`, `protocol ↛ core`)을, **`forbidigo`에 직접 호출 금지 패턴(예: 전용 러너 파일 외 `exec.Command` 직접 호출 금지)**을 명시해 컴파일 전 단계에서 차단한다.
-2. **2단 속도 검증 스크립트 (`scripts/verify-go.sh`) + `rd-project.yaml`**
-   - `fast` (Inner Loop, <2초): `gofmt -l` + `golangci-lint run --new-from-rev=HEAD` + 변경 패키지 `go test`
-   - `full` (Stage 2 Exit Gate / `pre-push`): 전체 `golangci-lint` + `go vet` + `go test -race -count=1 ./...` + 빌드 및 **CLI/HTTP 실실행 스모크**
-   - `audit` (PR 전/주기): `full` + `govulncheck ./...` + `deadcode ./cmd/<bin>` + 커버리지 가시화(강제 하한선 미적용)
-3. **강제 Git 훅 (`.githooks/pre-commit`, `.githooks/pre-push` + `core.hooksPath`)**
-   - `pre-commit`: 스테이징된 `.go` 파일 `gofmt` + 영향 패키지 `verify-go.sh fast` 통과 못하면 커밋 차단.
-   - `pre-push`: `main` 직접 push 차단(PR 워크플로 강제, 긴급 시 `ALLOW_MAIN_PUSH=1`) + `verify-go.sh full` 통과 못하면 푸시 차단.
-4. **Go 내장 퍼즈(`testing.F`) & 동시성 레이스(`-race`) 검증**
-   - 문자열 분할기·파서·직렬화 함수(UTF-8/JSON/YAML/dotenv/git output)는 Go 내장 `FuzzXxx(f *testing.F)` 테스트를 필수 동반한다.
-   - 락·상태 머신·고루틴 풀은 반드시 다중 고루틴 동시 경합 테스트 + `go test -race -count=1`로 검증한다.
-5. **실행 스모크 계약 (No-AI E2E)**
-   - “컴파일·단위 테스트 통과 ≠ 실동작”: 임시 격리 디렉터리에서 컴파일된 실제 바이너리를 띄워 헬스체크·핵심 명령 1바퀴를 실행하고 종료하는 스모크를 `verify-go.sh full`에 포함한다.
+## 훅과 속도
 
-## 2. 린터가 못 잡는 Go 핵심 아키텍처·런타임 함정 (설계·리뷰 집중 대상)
+pre-commit은 포맷·직접 변경 패키지 lint/compile을 수행하고 이미 실행한 checkpoint 시나리오를 반복하지 않는다. 스킬 등의 필수 validator는 별도 유지한다. pre-push는 보호 ref 정책을 확인하며 기본으로 전체 테스트를 돌리지 않는다. 개발 완료 후 별도 검증자가 필요성을 명시하면 독립 full을 실행할 수 있다. 기본 경로의 push 허용은 release 검증 완료 증명이 아니며 서버 보호 브랜치/PR 인수 기준을 대체하지 않는다.
 
-기계적 린트를 통과해도 아래 5가지는 AI가 반복 실수하므로 설계(Gate 0)·구현(Stage 2)·시니어 리뷰(Stage 3-B)에서 집중 확인한다:
+1~2초는 작은 증분 검사의 목표일 수 있지만 모든 프로젝트의 보장값이 아니다. 명령·selector·패키지 실행 시간을 확인하고 느린 E2E/빌드가 작은 편집마다 호출되는지 먼저 본다. 캐시 우회나 무조건 병렬화로 비용을 늘리지 않는다.
 
-1. **바이트 슬라이싱으로 인한 UTF-8 깨짐**: `len(s)`·`s[:limit]`는 바이트 기준이다. 한글·이모지 텍스트 절단/분할은 반드시 `[]rune` 또는 `utf8.DecodeRune` 기준으로 처리하고 `utf8.ValidString`으로 검증한다.
-2. **Check-Then-Act 비원자적 상태 전이(TOCTOU)**: DB/파일에서 락·상태를 `SELECT`한 뒤 별도 트랜잭션으로 `UPDATE`하지 않는다. 경합 지점은 단일 SQLite/DB 트랜잭션(조건부 `UPDATE ... WHERE` 또는 `BEGIN IMMEDIATE`)으로 원자화한다.
-3. **상태 루프·재시도 카운터 불일치**: DB 카운터를 증가(`IncrementRetryCount`)시킨 뒤 메모리의 구 구조체를 그대로 후속 아티팩트 경로·프롬프트 생성에 넘기지 않는다. 쓰기·읽기 키를 단일 함수로 공유하고 루프백 핸드오프를 테스트로 고정한다.
-4. **외부 프로세스/CLI 안전성**: 대형 프롬프트·diff는 OS `ARG_MAX` 한계 및 `ps` 노출을 피하기 위해 CLI 인자 대신 **stdin 파이프**로 전달하고, `Setpgid: true` + 음수 PID 시그널로 자식 프로세스 트리 전체를 회수한다.
-5. **Git 가드 사각지대**: Read-Only 검증 시 `git status --porcelain`만 비교하면 이미 수정(`M`)된 파일의 재변조를 놓친다(`git diff` 해시 대조 필요). Diff 수집 시 `git diff HEAD`만 쓰면 신규 untracked 파일이 누락된다.
+## 필요한 동적 검증
 
-## 3. 셋업 완료 검증 체크리스트
+- 핵심 상태 전이·예산·권한 판정은 빠른 단위/회귀 테스트로 확인한다.
+- 실제 경합/소유권/종료 계약이 바뀔 때 관련 다중 실행 시나리오와 `-race`를 사용한다. 모든 수정에 전체 race를 요구하지 않는다.
+- parser/인코딩의 중요 입력 계약이나 재현 결함이 있으면 fuzz/속성 검증을 선택한다. parser마다 의무적으로 새 fuzz를 만들지 않는다.
+- CLI/HTTP/프로세스 경계가 바뀌면 관련 사용자 여정의 실제 바이너리 smoke/E2E로 확인한다. 함수별·API별로 같은 daemon 여정을 복제하지 않는다.
 
-- [ ] `go`·`golangci-lint`·`govulncheck`·`deadcode`가 로컬 PATH에서 실행 가능한가?
-- [ ] `.golangci.yml`의 `depguard`가 프로젝트 고유 패키지 계층을 반영하는가?
-- [ ] `scripts/verify-go.sh fast`가 2초 안팎, `full`이 오류 0건으로 통과하는가?
-- [ ] `git config core.hooksPath`가 `.githooks`로 연결되어 커밋·푸시 차단이 동작하는가?
-- [ ] `rd-project.yaml`에 `lint_fast`, `static_check`, `test`, `build_check`, `e2e`, `full_gate`가 등록되었는가?
+## 코드에서 주의할 실제 계약
+
+UTF-8 바이트 절단, DB check-then-act의 비원자성, 재시도 후 stale 카운터, 큰 입력의 argv 노출/길이, 자식 프로세스 stop/collect, 이미 dirty한 파일의 재변조·untracked 누락은 린트만으로 보장되지 않는다. 이번 요구와 관련된 경계만 테스트/리뷰에 포함한다.
+
+셋업 완료 시 명령 선택·보호 ref 거부·빈 선택 거부·실제 검사 실패 전파를 확인한다. 전체 제품 검증이 아닌 훅/도구 변경 검증은 작은 임시 fixture로 끝낸다.

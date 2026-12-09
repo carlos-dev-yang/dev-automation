@@ -64,15 +64,15 @@ git show 03e7be3:harness/internal/core/engine_test.go
 
 ## 검증 계약
 
-```bash
-bash scripts/verify-go.sh full
-```
+검사 범위와 횟수는 [리뷰 정책](../skills/eval-checkpoint-review/SKILL.md), 테스트 작성 기준은 [요구 기반 테스트](../skills/test-spec-driven/SKILL.md)를 따릅니다.
 
-- `fast`: 변경 lint/format·테스트와 필수 저장소 검사.
-- `full`: 전체 lint/vet·실제 SQL/exec 경계 반례·race·build·JSON/YAML fuzz·실제 바이너리 smoke.
-- smoke는 임시 binary/입출력만 사용하며 운영 runtime을 변경하지 않습니다. preview 성공과 managed capability 미지원 오류를 함께 확인합니다.
-- `audit`는 가용한 govulncheck/deadcode를 추가하며 도구가 없으면 미실행으로 표시합니다.
-- Node는 기존 스킬 검증 도구에만 남아 있고 하네스 runtime은 Go입니다. 검증기 전환은 동등성 확인 및 AGENTS/ADR/훅 동시 교정 이후에 수행합니다.
+- 작은 커밋: `bash scripts/verify-go.sh staged`의 직접 변경 기계 검사.
+- 개발 중 기능 checkpoint: `bash scripts/verify-go.sh checkpoint <package> <Test-expression> [race]`. 무관한 패키지를 실행하지 않습니다.
+- 전체 개발 종료: `full` 1회. 전체 lint/vet·경계 반례·race·build·관련 fuzz·실제 바이너리 smoke를 포함합니다.
+- 개발 완료 후 독립 검증: 요구·운영 시나리오와 기존 근거를 확인하고 목적/환경에 따라 full을 수행할 수 있습니다. 교정 확인은 부분 검사를 기본으로 합니다.
+- pre-push의 기본은 보호 ref 확인입니다. 명시 `RD_PUSH_VERIFY=independent-full`/`RD_PUSH_VERIFY_REASON`만 full을 호출하며 기본 push 통과가 release 검증 완료는 아닙니다.
+- `audit`는 별도 감사 목적의 명령입니다. 내부 full과 이미 수행한 검증의 중복을 확인합니다. 도구 미설치는 미실행으로 표시합니다.
+- 스킬 validator는 Go `rd-harness validate-skills`이며 개발용 래퍼는 `bash scripts/validate-skills.sh`입니다. smoke/fixture는 운영 runtime을 변경하지 않습니다.
 
 현재 구현 기준은 [V2.4 설계](../docs/HARNESS_V2_4_DESIGN.md)와 [상세 구현 오버뷰](../docs/harness-v2.4-implementation/README.md)입니다. 과도기 제안은 [보관 목록](../docs/archive/harness/README.md)으로 이동했습니다. 스냅샷의 테스트는 새 기준에 맞는 인수 사례만 이식하며 구버전 정책을 복원하지 않습니다.
 
