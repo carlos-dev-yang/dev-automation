@@ -33,28 +33,23 @@ func (s *Service) blockDevelopmentActivation(ctx context.Context, expected domai
 	})
 }
 
-func (s *Service) pendingActivationBlock(ctx context.Context, run domain.Run) (*domain.PreparationBlock, error) {
+func pendingActivationBlock(ctx context.Context, tx ports.StateTx, run domain.Run) (*domain.PreparationBlock, error) {
 	if run.Status != domain.RunWaiting || run.WaitReason != "approval" {
 		return nil, nil
 	}
-	var result *domain.PreparationBlock
-	err := s.store.Transact(ctx, func(tx ports.StateTx) error {
-		x, err := readDevelopmentState(ctx, tx, run.ID)
-		if err != nil {
-			return err
-		}
-		if x.Run.Version != run.Version {
-			return domain.ErrConflict
-		}
-		block, err := tx.ReadPreparationBlock(ctx, run.ID, "activation", x.Gate.ID)
-		if errors.Is(err, domain.ErrNotFound) {
-			return nil
-		}
-		if err != nil {
-			return err
-		}
-		result = &block
-		return nil
-	})
-	return result, err
+	x, err := readDevelopmentState(ctx, tx, run.ID)
+	if err != nil {
+		return nil, err
+	}
+	if x.Run.Version != run.Version {
+		return nil, domain.ErrConflict
+	}
+	block, err := tx.ReadPreparationBlock(ctx, run.ID, "activation", x.Gate.ID)
+	if errors.Is(err, domain.ErrNotFound) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &block, nil
 }

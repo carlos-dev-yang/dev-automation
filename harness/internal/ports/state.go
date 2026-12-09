@@ -163,6 +163,7 @@ type StateTx interface {
 	InsertReceipt(context.Context, domain.Receipt) error
 	InsertDecision(context.Context, domain.Decision) error
 	ReadDecision(context.Context, string) (domain.Decision, error)
+	PendingDecision(context.Context, domain.RunID) (domain.Decision, error)
 	DecisionForAttempt(context.Context, domain.AttemptID) (domain.Decision, error)
 	AnswerDecision(context.Context, string, string) error
 }

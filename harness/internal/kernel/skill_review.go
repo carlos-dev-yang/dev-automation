@@ -111,15 +111,9 @@ func skillReviewReadyStep(steps []domain.Step) (domain.Step, error) {
 	return domain.Step{}, domain.ErrConflict
 }
 
-func (s *Service) pendingSkillReview(ctx context.Context, run domain.Run) (*domain.EvolutionFinding, error) {
+func pendingSkillReview(ctx context.Context, tx ports.StateTx, run domain.Run) (*domain.EvolutionFinding, error) {
 	if run.Status != domain.RunWaiting || run.WaitReason != "skill_review" {
 		return nil, nil
 	}
-	var finding *domain.EvolutionFinding
-	err := s.store.Transact(ctx, func(tx ports.StateTx) error {
-		var err error
-		finding, err = blockingSkillReview(ctx, tx, run)
-		return err
-	})
-	return finding, err
+	return blockingSkillReview(ctx, tx, run)
 }

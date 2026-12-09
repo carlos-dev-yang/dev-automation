@@ -102,40 +102,45 @@ func (s *Service) waitForRecoveryBoundary(ctx context.Context, tx ports.StateTx,
 }
 
 func (s *Service) pendingGateFailure(ctx context.Context, run domain.Run) (*domain.GateFailure, error) {
+	var result *domain.GateFailure
+	err := s.store.Transact(ctx, func(tx ports.StateTx) error {
+		var err error
+		result, err = readPendingGateFailure(ctx, tx, run)
+		return err
+	})
+	return result, err
+}
+
+func readPendingGateFailure(ctx context.Context, tx ports.StateTx, run domain.Run) (*domain.GateFailure, error) {
 	if run.Status != domain.RunWaiting || (run.WaitReason != "decision" && run.WaitReason != "recovery") {
 		return nil, nil
 	}
-	var result *domain.GateFailure
-	err := s.store.Transact(ctx, func(tx ports.StateTx) error {
-		current, err := tx.ReadRun(ctx, run.ID)
+	current, err := tx.ReadRun(ctx, run.ID)
+	if err != nil {
+		return nil, err
+	}
+	if current.Version != run.Version {
+		return nil, domain.ErrConflict
+	}
+	steps, err := tx.ReadSteps(ctx, run.ID, run.PlanRevision)
+	if err != nil {
+		return nil, err
+	}
+	plan, err := tx.ReadPlan(ctx, run.ID, run.PlanRevision)
+	if err != nil {
+		return nil, err
+	}
+	for _, step := range steps {
+		if !validRecoveryFailureKind(step, plan.Plan) || (step.Status != domain.StepRejected && step.Status != domain.StepErrored) {
+			continue
+		}
+		failure, err := readGateFailure(ctx, tx, current, step)
 		if err != nil {
-			return err
+			return nil, err
 		}
-		if current.Version != run.Version {
-			return domain.ErrConflict
-		}
-		steps, err := tx.ReadSteps(ctx, run.ID, run.PlanRevision)
-		if err != nil {
-			return err
-		}
-		plan, err := tx.ReadPlan(ctx, run.ID, run.PlanRevision)
-		if err != nil {
-			return err
-		}
-		for _, step := range steps {
-			if !validRecoveryFailureKind(step, plan.Plan) || (step.Status != domain.StepRejected && step.Status != domain.StepErrored) {
-				continue
-			}
-			failure, err := readGateFailure(ctx, tx, current, step)
-			if err != nil {
-				return err
-			}
-			result = &failure
-			break
-		}
-		return nil
-	})
-	return result, err
+		return &failure, nil
+	}
+	return nil, nil
 }
 
 func developmentWork(step domain.Step, plan domain.Plan) bool {

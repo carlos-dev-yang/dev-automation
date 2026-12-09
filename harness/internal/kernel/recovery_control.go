@@ -9,30 +9,18 @@ import (
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/ports"
 )
 
-func (s *Service) pendingRecoveryBlock(ctx context.Context, run domain.Run, failure *domain.GateFailure) (*domain.PreparationBlock, error) {
+func pendingRecoveryBlock(ctx context.Context, tx ports.StateTx, run domain.Run, failure *domain.GateFailure) (*domain.PreparationBlock, error) {
 	if failure == nil || run.Status != domain.RunWaiting || run.WaitReason != "decision" {
 		return nil, nil
 	}
-	var result *domain.PreparationBlock
-	err := s.store.Transact(ctx, func(tx ports.StateTx) error {
-		current, err := tx.ReadRun(ctx, run.ID)
-		if err != nil {
-			return err
-		}
-		if current.Version != run.Version {
-			return domain.ErrConflict
-		}
-		block, err := tx.ReadPreparationBlock(ctx, run.ID, "recovery", failure.BatchID)
-		if errors.Is(err, domain.ErrNotFound) {
-			return nil
-		}
-		if err != nil {
-			return err
-		}
-		result = &block
-		return nil
-	})
-	return result, err
+	block, err := tx.ReadPreparationBlock(ctx, run.ID, "recovery", failure.BatchID)
+	if errors.Is(err, domain.ErrNotFound) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &block, nil
 }
 
 // RetryDevelopmentRecovery only requeues preparation. The current failure,

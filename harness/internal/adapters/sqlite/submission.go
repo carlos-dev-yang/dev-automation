@@ -132,6 +132,9 @@ func (t *transaction) DecisionForAttempt(ctx context.Context, id domain.AttemptI
 func (s *Store) PendingDecision(ctx context.Context, id domain.RunID) (domain.Decision, error) {
 	return scanDecision(s.db.QueryRowContext(ctx, decisionColumns+" WHERE run_id=? AND status='open' ORDER BY id LIMIT 1", id))
 }
+func (t *transaction) PendingDecision(ctx context.Context, id domain.RunID) (domain.Decision, error) {
+	return scanDecision(t.tx.QueryRowContext(ctx, decisionColumns+" WHERE run_id=? AND status='open' ORDER BY id LIMIT 1", id))
+}
 func (t *transaction) AnswerDecision(ctx context.Context, id, answer string) error {
 	result, err := t.tx.ExecContext(ctx, "UPDATE decisions SET answer=?,status='answered',resume_purpose='decision_resume' WHERE id=? AND status='open'", answer, id)
 	return changed(result, err)

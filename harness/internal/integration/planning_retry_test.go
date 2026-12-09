@@ -81,6 +81,18 @@ func TestPlanningRetryPreservesFailureAndBudgetAndStopsAfterThreeRevisions(t *te
 		if err != nil {
 			t.Fatal(err)
 		}
+		if attempt == 0 {
+			// A revision change between the old separate status reads used to
+			// produce conflict. A coherent read must begin in the transaction.
+			interleaved := &beforeInspectionStore{StateStore: state, before: func() error {
+				return state.Transact(ctx, func(tx ports.StateTx) error { return tx.CASRun(ctx, run, run.Version) })
+			}}
+			inspected, err := testService(interleaved, kernel.WithEvidence(fs)).InspectRun(ctx, run.ID, "owner")
+			if err != nil || inspected.GateFailure == nil || inspected.GateFailure.BatchID != batch.ID || inspected.Run.Version != run.Version+1 {
+				t.Fatal("status split across revisions", inspected, err)
+			}
+			run = inspected.Run
+		}
 		before, err := state.ReadBudget(ctx, run.ID)
 		if err != nil {
 			t.Fatal(err)
@@ -116,4 +128,19 @@ func TestPlanningRetryPreservesFailureAndBudgetAndStopsAfterThreeRevisions(t *te
 			t.Fatal("lost failure history", record, run)
 		}
 	}
+}
+
+type beforeInspectionStore struct {
+	ports.StateStore
+	before func() error
+}
+
+func (s *beforeInspectionStore) Transact(ctx context.Context, fn func(ports.StateTx) error) error {
+	if before := s.before; before != nil {
+		s.before = nil
+		if err := before(); err != nil {
+			return err
+		}
+	}
+	return s.StateStore.Transact(ctx, fn)
 }
