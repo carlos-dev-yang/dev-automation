@@ -26,7 +26,7 @@ func syncRecordBinding(r domain.SyncRecord) error {
 	if err := r.Command.Validate(); err != nil {
 		return err
 	}
-	if r.RunID == "" || r.EffectID != domain.EffectID("git_sync:"+string(r.RunID)) || r.Actor == "" || r.Actor != r.Remote.Owner || r.Actor != r.Project.Owner || r.Remote.PolicyVersion != "sync-v1" || r.Command.RemoteID != r.Remote.Registration.ID || r.TargetRef != "refs/heads/codex/"+string(r.RunID) || r.TargetRef == r.Remote.Registration.StableRef || r.TargetRef == r.Project.StableRef {
+	if r.RunID == "" || !domain.ValidRemoteEffectID(r.RunID, "git_sync", r.EffectID) || r.Actor == "" || r.Actor != r.Remote.Owner || r.Actor != r.Project.Owner || r.Remote.PolicyVersion != "sync-v1" || r.Command.RemoteID != r.Remote.Registration.ID || r.TargetRef != "refs/heads/codex/"+string(r.RunID) || r.TargetRef == r.Remote.Registration.StableRef || r.TargetRef == r.Project.StableRef {
 		return domain.ErrConflict
 	}
 	return nil

@@ -13,7 +13,7 @@ func WithPRMerger(m ports.PRMerger) Option   { return func(s *Service) { s.prMer
 func mergeRequestKey(id domain.RunID) string { return "merge_pr:" + string(id) }
 func readPRMerge(ctx context.Context, tx ports.StateTx, id domain.RunID) (domain.PRMergeRecord, domain.Effect, error) {
 	var r domain.PRMergeRecord
-	e, err := tx.ReadEffectByKey(ctx, mergeRequestKey(id))
+	e, err := tx.ReadRemoteActionEffect(ctx, id, "merge_pr")
 	if err != nil {
 		return r, e, err
 	}

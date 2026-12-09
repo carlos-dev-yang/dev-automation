@@ -14,7 +14,7 @@ func WithPRManagement(provider ports.PRManagement) Option {
 func prCreationKey(id domain.RunID) string { return "create_pr:" + string(id) }
 func readPRCreation(ctx context.Context, tx ports.StateTx, id domain.RunID) (domain.PRCreation, domain.Effect, error) {
 	var r domain.PRCreation
-	e, err := tx.ReadEffectByKey(ctx, prCreationKey(id))
+	e, err := tx.ReadRemoteActionEffect(ctx, id, "create_pr")
 	if err != nil {
 		return r, e, err
 	}

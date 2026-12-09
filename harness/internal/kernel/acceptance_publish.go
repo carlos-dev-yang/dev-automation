@@ -15,7 +15,7 @@ func WithAcceptancePublisher(provider ports.AcceptancePublisher, inspector ports
 func acceptanceKey(id domain.RunID) string { return "publish_acceptance:" + string(id) }
 func readAcceptance(ctx context.Context, tx ports.StateTx, id domain.RunID) (domain.AcceptancePublication, domain.Effect, error) {
 	var r domain.AcceptancePublication
-	e, err := tx.ReadEffectByKey(ctx, acceptanceKey(id))
+	e, err := tx.ReadRemoteActionEffect(ctx, id, "publish_acceptance")
 	if err != nil {
 		return r, e, err
 	}

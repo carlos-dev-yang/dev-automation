@@ -12,7 +12,7 @@ import (
 func syncKey(id domain.RunID) string { return "git_sync:" + string(id) }
 func readSync(ctx context.Context, tx ports.StateTx, id domain.RunID) (domain.SyncRecord, domain.Effect, error) {
 	var r domain.SyncRecord
-	e, err := tx.ReadEffectByKey(ctx, syncKey(id))
+	e, err := tx.ReadRemoteActionEffect(ctx, id, "git_sync")
 	if err != nil {
 		return r, e, err
 	}

@@ -238,3 +238,25 @@ func (r *unsettledSyncRunner) Run(ctx context.Context, spec process.Spec) (proce
 func (*unsettledSyncRunner) ReconcileCommand(context.Context, string) error {
 	return domain.ErrEvidenceUnavailable
 }
+
+func TestSyncRetryUsesDistinctBoundOperationForSameReviewedCandidate(t *testing.T) {
+	_, repo, remote, manager, command := syncFixture(t)
+	client, err := gitadapter.New("/usr/bin/git", process.NewCommandRunner(manager))
+	if err != nil {
+		t.Fatal(err)
+	}
+	snapshot, err := client.Snapshot(t.Context(), repo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	oid := command("rev-parse", "HEAD")
+	record := domain.SyncRecord{RunID: "run-one", EffectID: "git_sync:run-one:retry:approved-second", Actor: "owner", TargetRef: "refs/heads/codex/run-one", Command: domain.SyncCommand{CommandID: "second", RemoteID: "origin", ExpectedRunVersion: 1, CandidateOID: oid, Reason: "explicit retry"}, Project: domain.Project{ID: "p", RepoPath: snapshot.Path, CommonDir: snapshot.CommonDir, Owner: "owner", StableRef: "refs/heads/main"}, Remote: domain.SyncRemote{Owner: "owner", PolicyVersion: "sync-v1", Registration: domain.SyncRemoteRegistration{ID: "origin", ProjectID: "p", Endpoint: remote, StableRef: "refs/heads/main"}}}
+	got, err := client.SyncCommit(t.Context(), record)
+	if err != nil || !got.Exists || got.OID != oid {
+		t.Fatal("approved retry rejected", got, err)
+	}
+	record.EffectID = "git_sync:another-run:retry:wrong"
+	if _, err := client.SyncCommit(t.Context(), record); err == nil {
+		t.Fatal("foreign operation accepted")
+	}
+}

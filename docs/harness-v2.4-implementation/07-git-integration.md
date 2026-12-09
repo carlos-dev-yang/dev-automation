@@ -486,3 +486,9 @@ target 관측을 검사 전후에 대조한다. head/base/test-merge/선택 대�
 현재 구현은 server-status-checks-v2만 지원한다. 개발 중 폐기된 v1 형식의 판정·역사 조회·호환 테스트는 제거한다. 운영 이전은 이번 신규 구현 범위가 아니다.
 
 외부 수집은 전체 60초, 분리된 저장은 최대 5초다. 명시 action에만 HTTP client/header·서버 response deadline 70초를 적용하고 더 짧은 호출자 취소를 따른다. 기존 일반 요청의 10초 header/30초 client·서버 제한은 유지한다. 실제 11초 응답/짧은 서버 write deadline 시나리오에서 기존 연결이 10초에 끊기는 Red를 재현해 교정했다. payload/receipt는 기존 strict JSON 1 MiB 제한을 유지한다. 큰/느린 조합은 확인 불가나 저장 오류로 나타나며 절반의 receipt를 성공 반환하지 않는다.
+
+### R6 실패 확인 뒤 새 원격 행동 승인
+
+`retry_remote` control은 remote_retry에 command_id·kind(git_sync/create_pr/publish_acceptance/merge_pr)·previous_effect_id·expected_run_version·candidate_oid·reason을 받는다. owner/operator의 새 명시 승인으로 동일 후보·대상·정책을 재확인하며, 현재 effect가 failed인 경우에만 새 effect ID를 발급한다. 최초 행동을 포함해 Run/종류별 총 3회 상한이며 SQLite 원장으로 보존한다. 기존 command replay는 새로운 발송을 만들지 않고 새 retry command replay는 원래 receipt다.
+
+unknown/executing/pending/succeeded/cancelled는 이 경로로 재발송할 수 없다. unknown은 기존 명시 관측을 사용한다. 새 effect는 기존 driver의 후보/권한/원격/보호/검사·발송 직전 확인을 다시 거치며 승인 receipt 자체가 성공·병합 증명은 아니다. Sync의 로컬 process operation도 새 effect에 묶인다. 이전 effect와 관측/실패 이력은 덮어쓰지 않으며 `remote_retry_history`에서 승인 연결을 조회한다. 새 정책/다른 후보를 이전 실패의 재시도로 몰래 대체하지 않는다.

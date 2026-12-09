@@ -68,3 +68,4 @@
 | 34 | R5 교정 | continuation에 고정 실패 source와 실제 검사/보고서 증거 내용을 전달하고 입력 저장/로드 시 참조 무결성 확인. 동일 명명 테스트 Green0.810초. 지적 교정 실패0 |
 | 35 | R6 계약/연결 | 최초 미구현 Red 후 확정 not_sent 실패→새 승인/effect→재시작 멱등→3회 총 쓰기 상한, unknown PR 재발송 금지와 과거 effect 보존 여정 Green0.646초 |
 | 36 | R6 실제 Git 경계 | adapter가 최초 effect ID만 허용하던 실제 소비자 계약 차이를 발견. 승인된 retry ID로 로컬 bare 원격에 push하는 지정 반례 Red→동일 Run의 한정 retry ID 허용→Green1.570초. foreign Run ID는 거부. 실제 외부 서비스에는 쓰지 않음 |
+| 37 | R6 추가 연결 | 원격 acceptance 사전 검사 실패→새 승인→실제 driver 성공, merge 사전 검사 실패→새 승인→unknown 관측 유지까지 같은 후보·정책 경계로 확인. R6 두 핵심 여정 Green0.682초. provider는 fixture이며 실제 GitHub 쓰기 없음 |
