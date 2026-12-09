@@ -57,10 +57,7 @@ func (s *Service) Claim(ctx context.Context, id domain.StepID) (domain.Claim, er
 		if err != nil {
 			return err
 		}
-		if err := checkRecoveryCapacity(ctx, tx, run, record.Plan, recoveryLimit); err != nil {
-			return err
-		}
-		if err := s.checkReplayCapacity(ctx, tx, run); err != nil {
+		if err := s.checkWorkCapacity(ctx, tx, run, record.Plan, recoveryLimit); err != nil {
 			return err
 		}
 		generation, err := reserveExecution(ctx, tx, run, step)
@@ -155,4 +152,11 @@ func claimedStep(step domain.Step, id domain.AttemptID) (domain.Step, error) {
 	step.Status = domain.StepRunning
 	step.CurrentAttemptID = id
 	return step, nil
+}
+
+func (s *Service) checkWorkCapacity(ctx context.Context, tx ports.StateTx, run domain.Run, plan domain.Plan, recoveryLimit int) error {
+	if err := checkRecoveryCapacity(ctx, tx, run, plan, recoveryLimit); err != nil {
+		return err
+	}
+	return s.checkReplayCapacity(ctx, tx, run)
 }

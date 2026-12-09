@@ -60,12 +60,8 @@ func ReadRuntimeConfig(input io.Reader) (RuntimeConfig, error) {
 	return config, config.Validate()
 }
 func (c RuntimeConfig) Validate() error {
-	seenReplay := map[string]bool{}
-	for _, e := range c.ReplayEnvironments {
-		if e.ID == "" || len(e.ID) > 256 || !domain.ValidProjectID(e.ProjectID) || e.Adapter != "local" || e.AdapterVersion != c.Provider.Version || e.ExternalMode != "none" || seenReplay[e.ID] {
-			return domain.ErrInvalidRequest
-		}
-		seenReplay[e.ID] = true
+	if err := c.validateReplayEnvironments(); err != nil {
+		return err
 	}
 
 	if c.DefaultGrade != "" && !slices.Contains([]string{"lean", "standard", "deep"}, c.DefaultGrade) {
@@ -171,5 +167,17 @@ func (c RuntimeConfig) validatePRProvider() error {
 			return domain.ErrInvalidRequest
 		}
 	}
+	return nil
+}
+
+func (c RuntimeConfig) validateReplayEnvironments() error {
+	seenReplay := map[string]bool{}
+	for _, e := range c.ReplayEnvironments {
+		if e.ID == "" || len(e.ID) > 256 || !domain.ValidProjectID(e.ProjectID) || e.Adapter != "local" || e.AdapterVersion != c.Provider.Version || e.ExternalMode != "none" || seenReplay[e.ID] {
+			return domain.ErrInvalidRequest
+		}
+		seenReplay[e.ID] = true
+	}
+
 	return nil
 }

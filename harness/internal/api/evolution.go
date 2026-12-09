@@ -42,6 +42,10 @@ func (s *Service) evolutionAdmin(ctx context.Context, action string, r *Evolutio
 	case "create-case", "read-case", "related-cases", "prepare-replay":
 		return s.caseAdmin(ctx, action, r, actor)
 	}
+	return s.findingAdmin(ctx, action, r, actor)
+}
+
+func (s *Service) findingAdmin(ctx context.Context, action string, r *EvolutionRequest, actor string) (any, error) {
 	if r.ReplayStart != nil || r.Case != nil || r.ReplayPlan != nil || r.AfterID != "" {
 		return nil, domain.ErrInvalidRequest
 	}

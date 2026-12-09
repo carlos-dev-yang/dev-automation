@@ -73,19 +73,7 @@ func (d *RunDriver) Advance(ctx context.Context, id domain.RunID, recovering boo
 	case domain.RunStopping:
 		return false, d.advanceStopping(ctx, run, recovering)
 	case domain.RunWaiting:
-		if remoteGoal(run.Request.Goal) && run.WaitReason == "remote_integration" {
-			return false, d.advanceRemoteWait(ctx, run, recovering)
-		}
-		if run.Request.Goal == domain.GoalSynced && (run.WaitReason == "sync_approval" || run.WaitReason == "sync_failed") {
-			return false, d.advanceSyncWait(ctx, run, recovering)
-		}
-		if run.WaitReason == "recovery" {
-			if !d.assembledWorkflow("dev-feature") {
-				return false, domain.ErrUnsupported
-			}
-			return false, d.service.AdvanceDevelopmentRecovery(ctx, id)
-		}
-		return false, nil
+		return false, d.advanceWaiting(ctx, run, recovering)
 	case domain.RunPlanning:
 		if d.drivers.Planning == nil {
 			return false, domain.ErrUnsupported
@@ -396,4 +384,20 @@ func (d *RunDriver) retryPlanningBoundary(ctx context.Context, run domain.Run, s
 	return d.service.store.Transact(ctx, func(tx ports.StateTx) error {
 		return tx.AppendEvent(ctx, domain.Event{RunID: run.ID, Kind: "planning.retry_blocked", EntityID: step.CurrentBatchID, Payload: preparationBlockCode(err), CreatedAt: d.service.now().UnixMilli()})
 	})
+}
+
+func (d *RunDriver) advanceWaiting(ctx context.Context, run domain.Run, recovering bool) error {
+	if remoteGoal(run.Request.Goal) && run.WaitReason == "remote_integration" {
+		return d.advanceRemoteWait(ctx, run, recovering)
+	}
+	if run.Request.Goal == domain.GoalSynced && (run.WaitReason == "sync_approval" || run.WaitReason == "sync_failed") {
+		return d.advanceSyncWait(ctx, run, recovering)
+	}
+	if run.WaitReason == "recovery" {
+		if !d.assembledWorkflow("dev-feature") {
+			return domain.ErrUnsupported
+		}
+		return d.service.AdvanceDevelopmentRecovery(ctx, run.ID)
+	}
+	return nil
 }

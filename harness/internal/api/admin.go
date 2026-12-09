@@ -93,26 +93,7 @@ func (s *Service) Admin(ctx context.Context, action string, req AdminRequest, p 
 		}
 		return catalog.SaveSnapshot(ctx, s.adminEvidence)
 	case "import-settings":
-		if req.Settings == nil {
-			return nil, domain.ErrInvalidRequest
-		}
-		if err := req.Settings.Validate(); err != nil {
-			return nil, err
-		}
-		for _, w := range req.Settings.Workflows {
-			if err := workflow.ValidateSettings(w); err != nil {
-				return nil, err
-			}
-		}
-		raw, err := domain.EncodeStrict(req.Settings)
-		if err != nil {
-			return nil, err
-		}
-		staged, err := s.adminEvidence.Stage(ctx, bytes.NewReader(raw), 1<<20)
-		if err != nil {
-			return nil, err
-		}
-		return s.adminEvidence.Finalize(ctx, staged)
+		return s.importSettings(ctx, req.Settings)
 	default:
 		return nil, domain.ErrUnsupported
 	}
@@ -152,4 +133,27 @@ func (s *Service) registerProjectAdmin(ctx context.Context, req AdminRequest, ac
 	}
 	registration.WorkspaceRoot = s.workspaceRoot
 	return s.kernel.RegisterProject(ctx, actor, registration)
+}
+
+func (s *Service) importSettings(ctx context.Context, settings *domain.SettingsSnapshot) (any, error) {
+	if settings == nil {
+		return nil, domain.ErrInvalidRequest
+	}
+	if err := settings.Validate(); err != nil {
+		return nil, err
+	}
+	for _, w := range settings.Workflows {
+		if err := workflow.ValidateSettings(w); err != nil {
+			return nil, err
+		}
+	}
+	raw, err := domain.EncodeStrict(settings)
+	if err != nil {
+		return nil, err
+	}
+	staged, err := s.adminEvidence.Stage(ctx, bytes.NewReader(raw), 1<<20)
+	if err != nil {
+		return nil, err
+	}
+	return s.adminEvidence.Finalize(ctx, staged)
 }

@@ -24,7 +24,7 @@ func (s *Service) WaitForVerificationDecision(ctx context.Context, stepID domain
 		if err != nil {
 			return err
 		}
-		if step.Spec.Kind == domain.StepGate || developmentWork(step, plan.Plan) || (plan.Plan.Workflow == "dev-feature" && plan.Plan.Phase == "planning") {
+		if usesRecoveryBoundary(step, plan.Plan) {
 			return s.waitForRecoveryBoundary(ctx, tx, step, "decision")
 		}
 		x, err := readExecution(ctx, tx, step.CurrentAttemptID)
@@ -64,4 +64,8 @@ func (s *Service) WaitForVerificationDecision(ctx context.Context, stepID domain
 		}
 		return tx.AppendEvent(ctx, domain.Event{RunID: x.run.ID, Kind: "verification.decision", EntityID: b.ID, Payload: id, CreatedAt: s.now().UTC().UnixMilli()})
 	})
+}
+
+func usesRecoveryBoundary(step domain.Step, plan domain.Plan) bool {
+	return step.Spec.Kind == domain.StepGate || developmentWork(step, plan) || (plan.Workflow == "dev-feature" && plan.Phase == "planning")
 }

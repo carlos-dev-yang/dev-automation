@@ -162,14 +162,7 @@ func (s *Service) Control(ctx context.Context, action string, req ControlRequest
 	case "retry_remote", "remote_retry_history":
 		return s.remoteRetryControl(ctx, action, req, p)
 	case "retry_planning":
-		if req.PlanningRetry == nil || req.Version != 0 || req.DecisionID != "" || req.Answer != "" {
-			return nil, domain.ErrInvalidRequest
-		}
-		result, err := s.kernel.RetryPlanning(ctx, req.RunID, p.Actor, *req.PlanningRetry)
-		if err == nil {
-			s.signal()
-		}
-		return result, err
+		return s.retryPlanning(ctx, req, p)
 	case "events":
 		return s.runEventsControl(ctx, req, p)
 	case "observe_checks", "observe_server_checks", "check_observation":
@@ -198,6 +191,13 @@ func (s *Service) Control(ctx context.Context, action string, req ControlRequest
 		return s.resumeBudget(ctx, req, p)
 	case "resume_skill_review":
 		return s.resumeSkillReview(ctx, req, p)
+	default:
+		return s.basicControl(ctx, action, req, p)
+	}
+}
+
+func (s *Service) basicControl(ctx context.Context, action string, req ControlRequest, p Principal) (any, error) {
+	switch action {
 	case "status":
 		if req.DecisionID != "" || req.Answer != "" || req.Version != 0 {
 			return nil, domain.ErrInvalidRequest
@@ -400,4 +400,15 @@ func validateRemoteControlPayload(action string, req ControlRequest) error {
 		return domain.ErrInvalidRequest
 	}
 	return nil
+}
+
+func (s *Service) retryPlanning(ctx context.Context, req ControlRequest, p Principal) (any, error) {
+	if req.PlanningRetry == nil || req.Version != 0 || req.DecisionID != "" || req.Answer != "" {
+		return nil, domain.ErrInvalidRequest
+	}
+	result, err := s.kernel.RetryPlanning(ctx, req.RunID, p.Actor, *req.PlanningRetry)
+	if err == nil {
+		s.signal()
+	}
+	return result, err
 }

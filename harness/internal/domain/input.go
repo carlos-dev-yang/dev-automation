@@ -86,6 +86,10 @@ func (c ExecutionContract) Validate() error {
 	if !validDeclaredPaths(c.DeclaredPaths) {
 		return ErrInvalidRequest
 	}
+	return c.validateRequirementsAndRoles()
+}
+
+func (c ExecutionContract) validateRequirementsAndRoles() error {
 	roles := map[string]bool{}
 	for _, role := range c.Roles {
 		if !role.Valid() || roles[role.Role] {

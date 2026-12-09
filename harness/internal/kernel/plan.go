@@ -35,13 +35,9 @@ func (s *Service) SetPlan(ctx context.Context, id domain.RunID, actor string, ex
 	if err := s.inputs.ValidatePlan(ctx, snapshot, plan); err != nil {
 		return domain.Run{}, err
 	}
-	steps := make([]domain.Step, len(plan.Steps))
-	for i, spec := range plan.Steps {
-		id, err := newID()
-		if err != nil {
-			return domain.Run{}, err
-		}
-		steps[i] = domain.Step{ID: domain.StepID(id), Version: 1, Ordinal: i, Spec: spec, Status: domain.StepPending, NextPurpose: "work"}
+	steps, err := prepareInitialSteps(plan)
+	if err != nil {
+		return domain.Run{}, err
 	}
 	var result domain.Run
 	err = s.store.Transact(ctx, func(tx ports.StateTx) error {
@@ -167,4 +163,16 @@ func (s *Service) cancelInTransaction(ctx context.Context, tx ports.StateTx, r d
 		return err
 	}
 	return tx.AppendEvent(ctx, domain.Event{RunID: r.ID, Kind: "run.cancel_requested", EntityID: string(r.ID), Payload: "{}", CreatedAt: s.now().UTC().UnixMilli()})
+}
+
+func prepareInitialSteps(plan domain.Plan) ([]domain.Step, error) {
+	steps := make([]domain.Step, len(plan.Steps))
+	for i, spec := range plan.Steps {
+		id, err := newID()
+		if err != nil {
+			return nil, err
+		}
+		steps[i] = domain.Step{ID: domain.StepID(id), Version: 1, Ordinal: i, Spec: spec, Status: domain.StepPending, NextPurpose: "work"}
+	}
+	return steps, nil
 }

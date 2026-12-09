@@ -91,7 +91,7 @@ func TestReplayExecutionUsesCommonIntakeAndFrozenBoundedSlots(t *testing.T) {
 	if !ok || wakeups != 1 {
 		t.Fatal("common admin dispatch/wake missing", accepted, wakeups)
 	}
-	if err != nil || len(execution.Slots) != 2 {
+	if len(execution.Slots) != 2 {
 		t.Fatal(execution, err)
 	}
 	again, err := testService(state, options...).StartReplay(ctx, "owner", command)

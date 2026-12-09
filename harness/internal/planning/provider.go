@@ -62,12 +62,8 @@ func (c *Compiler) loadPlan(ctx context.Context, run domain.Run, plan domain.Pla
 	if p.Version != settings.Version || p.BudgetCalls != settings.BudgetCalls || p.GateReserve != settings.GateReserve || len(p.Steps) != len(units) {
 		return p, settings, domain.ErrConflict
 	}
-	var request domain.IntakeRequest
-	if err := c.read(ctx, p.Input, &request); err != nil {
+	if err := c.validatePlanRequest(ctx, run, p.Input); err != nil {
 		return p, settings, err
-	}
-	if request.Hash() != run.InputHash || request.Hash() != run.Request.Hash() {
-		return p, settings, domain.ErrEvidenceUnavailable
 	}
 	for i, step := range p.Steps {
 		if !reflect.DeepEqual(stepSpec(units[i].Step, settings.Roles, step.Spec.WorkspaceID), step.Spec) {
@@ -221,4 +217,15 @@ func (p planSnapshot) matchesModelTimeBudget(settings domain.WorkflowSettings) b
 	}
 	budget, err := settings.ModelTimeBudget()
 	return err == nil && p.ModelTimeBudgetMillis == budget.Limit && p.ModelTimeGateReserveMillis == budget.GateReserve
+}
+
+func (c *Compiler) validatePlanRequest(ctx context.Context, run domain.Run, input domain.ArtifactRef) error {
+	var request domain.IntakeRequest
+	if err := c.read(ctx, input, &request); err != nil {
+		return err
+	}
+	if request.Hash() != run.InputHash || request.Hash() != run.Request.Hash() {
+		return domain.ErrEvidenceUnavailable
+	}
+	return nil
 }

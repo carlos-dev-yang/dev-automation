@@ -82,7 +82,7 @@ func queueObservation(ctx context.Context, tx ports.StateTx, id domain.RunID, ac
 		var r domain.PRMergeRecord
 		r, effect, err = readPRMerge(ctx, tx, id)
 		if err == nil {
-			if r.Actor != actor || r.Status != "unknown" || r.ObservationPending() || r.ObservationActive {
+			if !canQueueObservation(r.Actor, actor, r.Status, r.ObservationPending(), r.ObservationActive) {
 				return "", domain.ErrConflict
 			}
 			r.ObservationRequestID = commandID
@@ -93,7 +93,7 @@ func queueObservation(ctx context.Context, tx ports.StateTx, id domain.RunID, ac
 		var r domain.AcceptancePublication
 		r, effect, err = readAcceptance(ctx, tx, id)
 		if err == nil {
-			if r.Actor != actor || r.Status != "unknown" || r.ObservationPending() || r.ObservationActive {
+			if !canQueueObservation(r.Actor, actor, r.Status, r.ObservationPending(), r.ObservationActive) {
 				return "", domain.ErrConflict
 			}
 			r.ObservationRequestID = commandID
@@ -104,7 +104,7 @@ func queueObservation(ctx context.Context, tx ports.StateTx, id domain.RunID, ac
 		var r domain.PRCreation
 		r, effect, err = readPRCreation(ctx, tx, id)
 		if err == nil {
-			if r.Actor != actor || r.Status != "unknown" || r.ObservationPending() || r.ObservationActive {
+			if !canQueueObservation(r.Actor, actor, r.Status, r.ObservationPending(), r.ObservationActive) {
 				return "", domain.ErrConflict
 			}
 			r.ObservationRequestID = commandID
@@ -114,7 +114,7 @@ func queueObservation(ctx context.Context, tx ports.StateTx, id domain.RunID, ac
 		var r domain.SyncRecord
 		r, effect, err = readSync(ctx, tx, id)
 		if err == nil {
-			if r.Actor != actor || r.Status != "unknown" || r.ObservationPending() || r.ObservationActive {
+			if !canQueueObservation(r.Actor, actor, r.Status, r.ObservationPending(), r.ObservationActive) {
 				return "", domain.ErrConflict
 			}
 			r.ObservationRequestID = commandID
@@ -124,7 +124,7 @@ func queueObservation(ctx context.Context, tx ports.StateTx, id domain.RunID, ac
 		var r domain.LocalIntegration
 		r, effect, err = readLocalIntegration(ctx, tx, id)
 		if err == nil {
-			if r.Actor != actor || r.Status != "unknown" || r.ObservationPending() || r.ObservationActive {
+			if !canQueueObservation(r.Actor, actor, r.Status, r.ObservationPending(), r.ObservationActive) {
 				return "", domain.ErrConflict
 			}
 			r.ObservationRequestID = commandID
@@ -138,4 +138,8 @@ func queueObservation(ctx context.Context, tx ports.StateTx, id domain.RunID, ac
 	}
 	effect.Payload = string(payload)
 	return effect.ID, tx.WriteManagedEffect(ctx, effect, "unknown")
+}
+
+func canQueueObservation(owner, actor, status string, pending, active bool) bool {
+	return owner == actor && status == "unknown" && !pending && !active
 }

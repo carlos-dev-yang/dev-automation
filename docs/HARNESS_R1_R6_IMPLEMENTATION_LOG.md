@@ -8,44 +8,37 @@
 
 | 기능 | 연결할 사용자 결과 / 핵심 인수 | 현재 리뷰 / 교정 실패 |
 |---|---|---|
-| R1 | 고정 Case와 baseline/candidate 조건 → 기존 Run으로 유한 실행 → 실제 증거 비교. 입력/조건 누락·예산 초과·취소를 PASS로 바꾸지 않음 | 0/3 · 0/3 |
-| R2 | 비교 근거와 정확한 후보/버전에 대한 사람 승인 → immutable 발행 receipt. 미승인·다른 후보·반복 발행 차단 | 0/3 · 0/3 |
-| R3 | 발행 승인 → 해당 scope 활성화 → 원래 Run 새 revision 재개. 원인·누적 비용·유효 증거 보존 | 0/3 · 0/3 |
-| R4 | 자연어 → typed proposal/등급·단계 강도 → 확인/공통 접수. 분류가 권한을 생성하지 않음 | 0/3 · 0/3 |
-| R5 | 계획 gate 실패 → 유한 새 계획 revision 또는 대기. 같은 Run/비용/실패 이력 유지 | 0/3 · 0/3 |
-| R6 | 실패 확인된 쓰기 → 새 명시 승인 → 한도 내 새 시도. unknown은 재발송 금지 | 0/3 · 0/3 |
-| 최종 | 위 기능 완료 후 개발 full 1회 / 전체 리뷰 한 종료 주기 / 발견 실패 국소 교정 / 개선 결과 보고 | 미착수 |
+| R1 | 고정 Case와 baseline/candidate 조건 → 기존 Run으로 유한 실행 → 실제 증거 비교. 입력/조건 누락·예산 초과·취소를 PASS로 바꾸지 않음 | PASS · 리뷰 3/3 · 수집 교정 2/3, token fixture 2/3 |
+| R2 | 비교 근거와 정확한 후보/버전에 대한 사람 승인 → immutable 발행 receipt. 미승인·다른 후보·반복 발행 차단 | PASS · 리뷰 3/3 · 구현 교정 1/3 |
+| R3 | 발행 승인 → 해당 scope 활성화 → 원래 Run 새 revision 재개. 원인·누적 비용·유효 증거 보존 | PASS · 리뷰 3/3 · 기계 교정 2/3, fixture 각 1/3 |
+| R4 | 자연어 → typed proposal/등급·단계 강도 → 확인/공통 접수. 분류가 권한을 생성하지 않음 | PASS · 리뷰 2/3 · 교정 실패 0/3 |
+| R5 | 계획 gate 실패 → 유한 새 계획 revision 또는 대기. 같은 Run/비용/실패 이력 유지 | PASS · 리뷰 3/3 · 구현 교정 1/3 |
+| R6 | 실패 확인된 쓰기 → 새 명시 승인 → 한도 내 새 시도. unknown은 재발송 금지 | 구현 완료 · 리뷰 2/3 진행 · 교정 실패 0/3 |
+| 최종 | 전체 구현 후 full 한 종료 주기 / 실패 국소 교정 / 전체 리뷰 / 보고·push | 진행: 정적 지적 교정, 전체 race 실행 중 |
+
+
+## 지원 범위
+
+첫 재생은 등록된 재생 환경에서 read-only inquiry 실행을 지원한다. 입력/조건과 baseline/candidate source snapshot을 승인 시 고정하고 기존 공통 Run/dispatcher를 사용한다. 자동 외부 쓰기와 임의 과거 workspace 재현은 지원하지 않는다. 실제 관측 모델/effort가 없는 결과는 비교 불능이며 요청값으로 채우지 않는다. 첫 독립 판정은 Case에 고정한 출력 기대값과 실제 answer artifact의 결정론적 비교로 제공한다. 임의 자연어 기대값을 자동 PASS로 해석하지 않는다. 지원 범위 밖 사례는 명시 unsupported다.
 
 ## 이벤트
 
 | 순서 | 단계 | 사실·결과·다음 행동 |
 |---|---|---|
 | 01 | 기존 작업 push | `57b6895`까지 origin의 동일 브랜치로 push 성공. 훅은 ref 정책만 검사하고 테스트 미실행. 운영 배포/머지 없음 |
+| 02 | R1 착수 | I09의 기존 공통 Submit/child Run·상위 예산·외부 효과 대체·독립 비교 원칙 확인. Case/ReplayPlan/순수 비교는 있으며 실행 연결은 없음. 별도 큐/실행 엔진을 만들지 않음 |
 | 03 | R1 접수 테스트 선작성 | 공통 접수·정제 입력·두 arm·재전송 멱등·미등록 환경 거부를 한 시나리오로 작성. 미구현 API 컴파일 Red 후 구현 Green 0.910초. 교정 실패 0 |
 | 04 | R1 한도 반례 | 동일 시나리오에 계획 한도 확대 거부 추가. 미구현 guard Red 후 SetPlan 한도/compile 설정·공개 intake 내부 binding 거부 보강 Green 0.483초. 최초 계약 Red 2건, 교정 실패 0 |
-| 02 | R1 착수 | I09의 기존 공통 Submit/child Run·상위 예산·외부 효과 대체·독립 비교 원칙 확인. Case/ReplayPlan/순수 비교는 있으며 실행 연결은 없음. 별도 큐/실행 엔진을 만들지 않음 |
-
-## 설계 구체화
-
-첫 재생은 등록된 재생 환경에서 read-only inquiry 실행을 지원한다. 입력/조건과 baseline/candidate source snapshot을 승인 시 고정하고 기존 공통 Run/dispatcher를 사용한다. 자동 외부 쓰기와 임의 과거 workspace 재현은 지원하지 않는다. 실제 관측 모델/effort가 없는 결과는 비교 불능이며 요청값으로 채우지 않는다. 첫 독립 판정은 Case에 고정한 출력 기대값과 실제 answer artifact의 결정론적 비교로 제공한다. 임의 자연어 기대값을 자동 PASS로 해석하지 않는다. 지원 범위 밖 사례는 명시 unsupported다.
-
 | 05 | R1 작은 커밋 | `bb70af8`: 공통 child Run 접수/원장/고정 assertion·호출/시간 한도. staged 직접 패키지 lint 0 issues·compile-only 통과, 행동 테스트 반복 없음. R1 리뷰 아직 0회 |
 | 06 | R1 연결 시나리오 확장 | 같은 여정 fixture를 실제 compiler/skill snapshot·입력 조립으로 교체하고 실행 관측→비교/멱등 수집 계약 선작성. collector/API 부재 초기 컴파일 Red |
 | 07 | R1 수집 교정 실패 | collector에서 CandidateObservation의 Body 필드를 영속 Candidate에 잘못 적용해 컴파일 실패. R1 collector 동일 교정 실패 1/3. 저장된 artifact target 참조로 교정; 기대값 변경 없음 |
-
 | 08 | R1 실제 실행 계약 대조 | fixture가 effect key `start:`를 transcript operation key로 쓰던 차이 발견. 실제 localexec/driver 계약 `attempt:`로 fixture 교정 후 기존 collector conflict Red 재현, collector binding 교정. 기존 수집 교정 실패 1/3 유지(새 프로토콜 반례의 최초 Red) |
 | 09 | R1 관측 adapter | host opt-in `rd.execution.observed` v1 top-level event만 모델/effort 근거로 허용. 미등록/누락/중복/부분·중첩 출력은 unknown. 명명 단위 시나리오 최초 미구현 Red→Green 0.286초. 표준 Codex가 이 이벤트를 낸다고 가정하지 않음 |
 | 10 | R1 연결 확인 | 실제 compiler/SQLite/입력 조립/시뮬레이션 executor/결정론적 answer 비교·재수집 멱등과 API wake 연결의 지정 여정 재확인. 다음은 R1 범위 리뷰와 R2 발행 연결; 전체 검사 없음 |
-
 | 11 | R1 커밋 기계 검사 실패 | collector 복잡도 45/28, 테스트의 이미 확인된 nil 재검사, export 주석 3건. R1 수집 교정 실패 누적 2/3으로 보수적 기록. 입력/실행 증거 검증을 helper로 분리하고 의미 없는 조건/주석 교정. 전체 테스트로 확대하지 않음 |
 | 12 | R1 별도 리뷰 2/3 | `57b6895..60051ad`만 읽기 전용 검토. managed MCP 제출 보고서와 raw CLI 출력 분리, 1 MiB stdout의 base64 transcript 소비 크기 불일치 두 지적 수용. 테스트/빌드 실행 없는 리뷰 |
 | 13 | R1 지적 재현 준비 | 기존 두 arm 여정에서 baseline은 실제 제출 receipt와 raw 출력 분리, candidate는 800 KiB JSONL transcript로 보강. BeginStart가 token을 교체하는 fixture 계약을 놓쳐 unauthorized 2회. 첫 실패의 원인 확인 전 다른 준비 한도만 고치고 재실행한 1회는 불필요했음. 동일 fixture 원인 실패 2/3 후 실제 시작 token 사용으로 해소. 제품 기대값 약화 없음 |
 | 14 | R1 지적 교정 / Green | 실제 제출 뒤 collector conflict 최초 Red 확인. raw_output을 transcript와 대조하고 별도 제출 receipt로 후보 report 검증. transcript strict decode 한도를 producer와 같은 4 MiB로 정렬. 보강된 동일 여정 Green. 기존 수집 교정 실패 2/3, 새 지적 교정 후 실패 0, fixture token 실패 2/3 유지 |
-
-## 후속 이벤트
-
-| 순서 | 단계 | 사실·결과·다음 행동 |
-|---|---|---|
 | 15 | R1 리뷰 종료 | 별도 교정 확인 PASS. 셀프 포함 리뷰 3/3 종료, 새 감사 없음. 19f268c에 두 지적 교정 저장 |
 | 16 | R2 계약 Red→Green | 정확한 개선 Run/버전/후보·동일 제안 replay·관측 비용·snapshot·사람 승인 불변조건 단위 테스트 먼저 작성. 미구현 컴파일 Red 후 Green 0.403초 |
 | 17 | R2 구현 중 실패 | Finding에 Evidence 필드가 있다고 잘못 읽어 컴파일 1회 실패. 증거가 있는 immutable FindingReview를 조회하도록 교정. 같은 원인 교정 실패 1/3 |
@@ -69,3 +62,7 @@
 | 35 | R6 계약/연결 | 최초 미구현 Red 후 확정 not_sent 실패→새 승인/effect→재시작 멱등→3회 총 쓰기 상한, unknown PR 재발송 금지와 과거 effect 보존 여정 Green0.646초 |
 | 36 | R6 실제 Git 경계 | adapter가 최초 effect ID만 허용하던 실제 소비자 계약 차이를 발견. 승인된 retry ID로 로컬 bare 원격에 push하는 지정 반례 Red→동일 Run의 한정 retry ID 허용→Green1.570초. foreign Run ID는 거부. 실제 외부 서비스에는 쓰지 않음 |
 | 37 | R6 추가 연결 | 원격 acceptance 사전 검사 실패→새 승인→실제 driver 성공, merge 사전 검사 실패→새 승인→unknown 관측 유지까지 같은 후보·정책 경계로 확인. R6 두 핵심 여정 Green0.682초. provider는 fixture이며 실제 GitHub 쓰기 없음 |
+| 38 | R5 종료 | 별도 교정 리뷰 PASS 3/3. 최종 Prompt의 실패 내용/artifact ID까지 확인. 읽기 전용, 추가 테스트/빌드 없음 |
+| 39 | 개발 완료 full 시작 | 2e84023 이후 full 1회 착수. 스킬 validator 통과(기존 humanizer 길이 권고 1건). 정적 검사에서 복잡도 12건·불필요 nil 조건 1건으로 중단; race/build/fuzz/smoke는 아직 미실행 |
+| 40 | 정적 지적 국소 교정 | 해당 API/설정/계약/커널/계획 함수의 역할을 helper로 분리, 판정/상한 약화 없음. 직접 6개 패키지 lint에서 Control 복잡도 1건 잔여(교정 실패1/3). 후속 수정 경로를 잘못 지정하고 shell이 계속 lint를 실행한 불필요 실패1회(같은 교정2/3). 경로 수정과 set -e 적용 후 api lint0으로 해소. 다른 패키지 재실행 없음 |
+| 41 | full 미실행 단계 계속 | go vet·아키텍처 경계·test selector fixture·pre-push 정책 통과 후 go test -race -count=1 ./...를 최초 실행. full 명령 자체를 재시작하지 않고 이미 통과한 검사는 재사용 |
