@@ -66,3 +66,5 @@
 | 39 | 개발 완료 full 시작 | 2e84023 이후 full 1회 착수. 스킬 validator 통과(기존 humanizer 길이 권고 1건). 정적 검사에서 복잡도 12건·불필요 nil 조건 1건으로 중단; race/build/fuzz/smoke는 아직 미실행 |
 | 40 | 정적 지적 국소 교정 | 해당 API/설정/계약/커널/계획 함수의 역할을 helper로 분리, 판정/상한 약화 없음. 직접 6개 패키지 lint에서 Control 복잡도 1건 잔여(교정 실패1/3). 후속 수정 경로를 잘못 지정하고 shell이 계속 lint를 실행한 불필요 실패1회(같은 교정2/3). 경로 수정과 set -e 적용 후 api lint0으로 해소. 다른 패키지 재실행 없음 |
 | 41 | full 미실행 단계 계속 | go vet·아키텍처 경계·test selector fixture·pre-push 정책 통과 후 go test -race -count=1 ./...를 최초 실행. full 명령 자체를 재시작하지 않고 이미 통과한 검사는 재사용 |
+| 42 | R6 리뷰 2/3 지적 | 최초 GoalSynced의 첫 확정 Sync 실패는 waiting/sync_failed인데 재승인/claim이 sync_approval만 허용하는 차단 발견. 같은 Run의 실패→새 승인→성공→terminal/정리 핵심 반례 먼저 작성해 conflict Red |
+| 43 | R6 교정 Green | sync_failed를 승인 가능한 대기 경계에 포함. 실제 새 effect의 발급은 기존 failed-only·새 command·후보/version·총3회 가드 유지. 새 반례와 직접 영향 unknown 관측/취소/재시도 상한 4개 지정 시나리오 race Green9.713초. 지적 교정 실패0, R6 최종 리뷰3/3 예정. 진행 중 전체 race는 5e90163 내용 기준이며 이 교정은 부분 근거로 별도 기록 |

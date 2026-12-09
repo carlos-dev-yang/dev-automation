@@ -11,7 +11,7 @@ import (
 
 func canApproveSync(run domain.Run) bool {
 	return (remoteGoal(run.Request.Goal) && run.Status == domain.RunWaiting && run.WaitReason == "remote_integration") || (run.Request.Goal == domain.GoalValidated && run.Status == domain.RunDone) ||
-		(run.Request.Goal == domain.GoalSynced && run.Status == domain.RunWaiting && run.WaitReason == "sync_approval")
+		(run.Request.Goal == domain.GoalSynced && run.Status == domain.RunWaiting && (run.WaitReason == "sync_approval" || run.WaitReason == "sync_failed"))
 }
 
 // AwaitSyncApproval preserves the original goal and candidate. It does not

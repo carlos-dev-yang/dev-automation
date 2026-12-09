@@ -150,3 +150,48 @@ func TestAcceptanceAndMergeRetryRevalidateFrozenAuthorityBeforeDispatch(t *testi
 		t.Fatal(observed, err, merger.writes)
 	}
 }
+
+func TestSyncedGoalRetriesConfirmedFailureAndCompletesSameRun(t *testing.T) {
+	ctx := t.Context()
+	state, fs, _, run, oid := verifiedIntegrationRun(t, domain.GoalSynced)
+	adapter := &syncAdapter{notSent: true}
+	svc := testService(state, kernel.WithEvidence(fs), kernel.WithOperators([]string{"owner"}), kernel.WithSyncRemoteInspector(adapter))
+	waiting, err := svc.AwaitSyncApproval(ctx, run.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.RegisterSyncRemote(ctx, "owner", domain.SyncRemoteRegistration{ID: "origin", ProjectID: "p", Endpoint: "https://example.invalid/project.git", StableRef: "refs/heads/main"}); err != nil {
+		t.Fatal(err)
+	}
+	initial, err := svc.RequestSync(ctx, run.ID, "owner", domain.SyncCommand{CommandID: "first", ExpectedRunVersion: waiting.Version, RemoteID: "origin", CandidateOID: oid, Reason: "approve reviewed branch"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	driver := kernel.NewRunDriver(svc, kernel.RunDrivers{Sync: kernel.NewSyncDriver(svc, adapter), Execution: kernel.NewExecutionDriver(svc, nil), Verification: kernel.NewVerificationDriver(svc, nil, nil)})
+	if _, err := driver.Advance(ctx, run.ID, false); err == nil {
+		t.Fatal("missing not-sent failure")
+	}
+	failed, err := state.ReadRun(ctx, run.ID)
+	if err != nil || failed.Status != domain.RunWaiting || failed.WaitReason != "sync_failed" {
+		t.Fatal(failed, err)
+	}
+	retry, err := svc.RetryRemoteAction(ctx, run.ID, "owner", domain.RemoteRetryCommand{CommandID: "retry", Kind: "git_sync", PreviousEffectID: initial.EffectID, ExpectedRunVersion: failed.Version, CandidateOID: oid, Reason: "transport corrected, approve new attempt"})
+	if err != nil {
+		t.Fatal("confirmed synced goal failure cannot be retried", err)
+	}
+	adapter.notSent = false
+	if _, err := driver.Advance(ctx, run.ID, false); err != nil {
+		t.Fatal(err)
+	}
+	current, err := state.ReadRun(ctx, run.ID)
+	if err != nil || current.Status != domain.RunDone || current.ID != run.ID || current.InputHash != run.InputHash || adapter.calls != 2 {
+		t.Fatal(current, err, adapter.calls)
+	}
+	observed, err := svc.ReadSync(ctx, run.ID, "owner")
+	if err != nil || observed.EffectID != retry.EffectID || observed.Status != "succeeded" || observed.Observation.OID != oid {
+		t.Fatal(observed, err)
+	}
+	if _, err := state.ReadFinalization(ctx, run.ID); err != nil {
+		t.Fatal("missing completion cleanup", err)
+	}
+}
