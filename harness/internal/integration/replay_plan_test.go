@@ -41,7 +41,10 @@ func TestEvolutionReplayPlanFreezesSelectedCaseExpectationsWithoutExecution(t *t
 	conditions := domain.ReplayConditions{Model: "model-v1", Effort: "low", SessionPolicy: "fresh", Adapter: "local", AdapterVersion: "1", Workflow: "inquiry", WorkflowVersion: "1", PolicyVersion: "policy-v1", SkillVersion: "skill-v1", TemplateVersion: "template-v1", Environment: "fixture"}
 	cmd := domain.ReplayPlanCommand{CommandID: "comparison", ProposalID: p.ID, Reason: "related case only", Baseline: conditions, Candidate: conditions, MaxCalls: 4, MaxElapsedMillis: 60000, Cases: []domain.ReplayCaseSelection{{CaseID: c.ID, Reason: "reported failure", Iterations: 2, MinimumMatches: 2, MaxRegressions: 0}}}
 	cmd.Candidate.PolicyVersion = "policy-v2"
-	before, _ := state.ReadBudget(ctx, run.ID)
+	before, err := state.ReadBudget(ctx, run.ID)
+	if err != nil {
+		t.Fatal("read budget before planning", err)
+	}
 	if _, err := svc.CreateReplayPlan(ctx, "foreign", "p", cmd); !errors.Is(err, domain.ErrUnauthorized) {
 		t.Fatal(err)
 	}
@@ -120,8 +123,14 @@ func TestEvolutionReplayPlanFreezesSelectedCaseExpectationsWithoutExecution(t *t
 	if _, err := svc.CreateReplayPlan(ctx, "owner", "p", cmd); !errors.Is(err, domain.ErrConflict) {
 		t.Fatal("stale proposal accepted", err)
 	}
-	after, _ := state.ReadBudget(ctx, run.ID)
-	attempts, _ := state.Attempts(ctx, run.ID)
+	after, err := state.ReadBudget(ctx, run.ID)
+	if err != nil {
+		t.Fatal("read budget after planning", err)
+	}
+	attempts, err := state.Attempts(ctx, run.ID)
+	if err != nil {
+		t.Fatal("read attempts after planning", err)
+	}
 	if after != before || len(attempts) != 0 {
 		t.Fatal("planning silently launched work", before, after, attempts)
 	}
