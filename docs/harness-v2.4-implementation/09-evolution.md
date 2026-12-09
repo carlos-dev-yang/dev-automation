@@ -206,3 +206,9 @@ Finding을 `confirmed/skill`로 바꾸는 검토는 원래 Run이 실행을 회�
 기본 localexec의 미관측 모델/effort는 unknown이다. 호스트가 검토한 provider wrapper만 `provider.observed_conditions_v1: true`를 켤 수 있다. 그 wrapper가 실제 provider 응답에서 관측한 top-level JSONL 이벤트 `{"type":"rd.execution.observed","schema_version":"v1","model":"실제 모델","effort":"실제 effort"}`를 한 번 출력해야 한다. 요청 플래그를 복사하거나 worker report에 필드를 넣는 것은 이 계약이 아니다. 이벤트 누락·중복·잘린 실행·중첩 agent 메시지는 unknown으로 남고 비교를 통과시키지 않는다. 표준 Codex 출력의 보장으로 간주하지 않는다.
 
 로컬 인수는 실제 SQLite·compiler·증거 저장과 simulated executor의 연결 시나리오다. 실제 유료 모델/네트워크 격리 환경 인수는 별도이며 이를 수행했다고 표시하지 않는다.
+
+### R2 발행 승인 기록
+
+`publish-improvement`는 operator이면서 개선 Run owner인 사람이 정확한 Run/version·후보 OID·version·scope·snapshot·비교 실행 ID·사람 검토 참조를 지정한다. 후보의 독립 검증과 현재 비교 증거를 다시 확인하고, Git adapter가 해당 커밋에서 읽은 파일을 snapshot과 대조한다. working tree나 caller의 PASS는 발행 근거가 아니다. `read-publication`은 immutable receipt를 조회한다. 동일 command의 의미 변경은 conflict다.
+
+Publication의 approval_ref는 사람 검토 출처이며 PR 병합 증명이 아니다. 공식 스킬의 별도 PR/사람 검토 규칙은 유지한다. 발행 기록만으로 원격 병합·배포·활성화·Finding 해소가 일어나지 않는다. 이전 활성 참조를 rollback 대상으로 보존한다. skills snapshot은 커밋의 전체 skills 디렉터리와 일치해야 하며, settings는 지정된 단일 JSON 파일과 일치해야 한다. 제어 바이너리 배포는 별도 운영 전환이다.

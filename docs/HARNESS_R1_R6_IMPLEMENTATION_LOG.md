@@ -41,3 +41,13 @@
 | 12 | R1 별도 리뷰 2/3 | `57b6895..60051ad`만 읽기 전용 검토. managed MCP 제출 보고서와 raw CLI 출력 분리, 1 MiB stdout의 base64 transcript 소비 크기 불일치 두 지적 수용. 테스트/빌드 실행 없는 리뷰 |
 | 13 | R1 지적 재현 준비 | 기존 두 arm 여정에서 baseline은 실제 제출 receipt와 raw 출력 분리, candidate는 800 KiB JSONL transcript로 보강. BeginStart가 token을 교체하는 fixture 계약을 놓쳐 unauthorized 2회. 첫 실패의 원인 확인 전 다른 준비 한도만 고치고 재실행한 1회는 불필요했음. 동일 fixture 원인 실패 2/3 후 실제 시작 token 사용으로 해소. 제품 기대값 약화 없음 |
 | 14 | R1 지적 교정 / Green | 실제 제출 뒤 collector conflict 최초 Red 확인. raw_output을 transcript와 대조하고 별도 제출 receipt로 후보 report 검증. transcript strict decode 한도를 producer와 같은 4 MiB로 정렬. 보강된 동일 여정 Green. 기존 수집 교정 실패 2/3, 새 지적 교정 후 실패 0, fixture token 실패 2/3 유지 |
+
+## 후속 이벤트
+
+| 순서 | 단계 | 사실·결과·다음 행동 |
+|---|---|---|
+| 15 | R1 리뷰 종료 | 별도 교정 확인 PASS. 셀프 포함 리뷰 3/3 종료, 새 감사 없음. 19f268c에 두 지적 교정 저장 |
+| 16 | R2 계약 Red→Green | 정확한 개선 Run/버전/후보·동일 제안 replay·관측 비용·snapshot·사람 승인 불변조건 단위 테스트 먼저 작성. 미구현 컴파일 Red 후 Green 0.403초 |
+| 17 | R2 구현 중 실패 | Finding에 Evidence 필드가 있다고 잘못 읽어 컴파일 1회 실패. 증거가 있는 immutable FindingReview를 조회하도록 교정. 같은 원인 교정 실패 1/3 |
+| 18 | R2 연결 fixture 교정 | 확인 원인을 hypotheses에 포함하지 않은 fixture 오류 1회. 이후 usage source_key 누락으로 비교 ERROR인 fixture를 PASS로 가정해 conflict. 진단 1회 후 실제 usage 식별자 추가하고 비교 결과 자체 확인. 기대값 약화 없음; source_key 오류 교정 실패 0, 원인 진단 재실행 1회 |
+| 19 | R2 연결 Green | 실제 SQLite의 개선 접수→A/B 후보 검증→저장 비교→정확한 커밋 파일 대조→발행 receipt/재시작 멱등. 활성화·원인 해소는 발생하지 않음. 지정 여정 0.489초. replay 수집은 R1 근거 재사용, 여기서는 수집 완료 경계를 fixture로 준비 |

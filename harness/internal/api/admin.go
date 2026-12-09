@@ -62,7 +62,7 @@ func (s *Service) Admin(ctx context.Context, action string, req AdminRequest, p 
 		return s.protectionAdmin(ctx, action, req, p.Actor)
 	case "set-integration-policy", "read-integration-policy":
 		return s.integrationPolicyAdmin(ctx, action, req, p.Actor)
-	case "triage-feedback", "review-finding", "read-finding", "finding-history", "propose-improvement", "read-proposal", "create-case", "read-case", "related-cases", "prepare-replay", "create-replay-plan", "read-replay-plan", "start-replay", "read-replay-execution", "collect-replay", "cancel-replay":
+	case "publish-improvement", "read-publication", "triage-feedback", "review-finding", "read-finding", "finding-history", "propose-improvement", "read-proposal", "create-case", "read-case", "related-cases", "prepare-replay", "create-replay-plan", "read-replay-plan", "start-replay", "read-replay-execution", "collect-replay", "cancel-replay":
 		return s.evolutionAdmin(ctx, action, req.Evolution, p.Actor)
 	case "register-pr-repository", "register-sync-remote":
 		return s.registerRemote(ctx, action, req, p.Actor)

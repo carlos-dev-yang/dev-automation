@@ -8,3 +8,7 @@ import (
 type TrustSnapshotValidator interface {
 	Validate(context.Context, string, string, domain.ArtifactRef) error
 }
+
+type PublicationSourceReader interface {
+	ReadPublicationFiles(context.Context, domain.Project, string, string) ([]domain.PublicationFile, error)
+}

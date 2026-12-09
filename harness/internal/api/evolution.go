@@ -10,6 +10,7 @@ import (
 // EvolutionRequest binds its ID to the explicit action (feedback, finding or
 // proposal). Review and proposal payloads cannot be smuggled into a read action.
 type EvolutionRequest struct {
+	Publication  *domain.PublicationCommand         `json:"publication,omitempty"`
 	ReplayStart  *domain.ReplayStartCommand         `json:"replay_start,omitempty"`
 	ReplayPlan   *domain.ReplayPlanCommand          `json:"replay_plan,omitempty"`
 	AfterID      string                             `json:"after_id,omitempty"`
@@ -23,6 +24,12 @@ type EvolutionRequest struct {
 
 func (s *Service) evolutionAdmin(ctx context.Context, action string, r *EvolutionRequest, actor string) (any, error) {
 	if r == nil {
+		return nil, domain.ErrInvalidRequest
+	}
+	if action == "publish-improvement" || action == "read-publication" {
+		return s.publicationAdmin(ctx, action, r, actor)
+	}
+	if r.Publication != nil {
 		return nil, domain.ErrInvalidRequest
 	}
 	switch action {

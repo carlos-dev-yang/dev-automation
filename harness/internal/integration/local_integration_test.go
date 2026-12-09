@@ -25,7 +25,6 @@ func validatedIntegrationRun(t *testing.T) (*sqlite.Store, *evidencefs.Store, *k
 }
 func verifiedIntegrationRun(t *testing.T, goal domain.CompletionGoal) (*sqlite.Store, *evidencefs.Store, *kernel.Service, domain.Run, string) {
 	t.Helper()
-	ctx := context.Background()
 	state, _, run := plannedRunForGoal(t, goal, []domain.StepSpec{{Name: "implement", Kind: domain.StepWork, Role: "worker", Mutable: true, WorkspaceID: "w", TimeoutMillis: 1000, RequiredRoles: []string{"a", "b"}}})
 	fs, err := evidencefs.Open(t.TempDir())
 	if err != nil {
@@ -33,7 +32,25 @@ func verifiedIntegrationRun(t *testing.T, goal domain.CompletionGoal) (*sqlite.S
 	}
 	t.Cleanup(func() { fs.Close() })
 	svc := testService(state, kernel.WithEvidence(fs))
-	ids, _ := state.FindActionCandidates(ctx, 10)
+	run, oid := verifyCandidateJourney(t, state, fs, svc, run)
+	return state, fs, svc, run, oid
+}
+
+func verifyCandidateJourney(t *testing.T, state *sqlite.Store, fs *evidencefs.Store, svc *kernel.Service, run domain.Run) (domain.Run, string) {
+	t.Helper()
+	ctx := context.Background()
+	var err error
+	var ids []domain.StepID
+	if err := state.Transact(ctx, func(tx ports.StateTx) error {
+		steps, err := tx.ReadSteps(ctx, run.ID, run.PlanRevision)
+		if err != nil {
+			return err
+		}
+		ids = []domain.StepID{steps[0].ID}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
 	ref := evidence(t, fs, "durable candidate evidence")
 	worker := finishWorker(t, state, svc, ids[0], false, ref)
 	oid := strings.Repeat("a", 40)
@@ -86,7 +103,7 @@ func verifiedIntegrationRun(t *testing.T, goal domain.CompletionGoal) (*sqlite.S
 	if err != nil {
 		t.Fatal(err)
 	}
-	return state, fs, svc, run, oid
+	return run, oid
 }
 
 type localIntegrator struct {

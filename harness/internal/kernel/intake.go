@@ -11,6 +11,7 @@ import (
 )
 
 type Service struct {
+	publicationSources      ports.PublicationSourceReader
 	replayEnvironments      []domain.ReplayEnvironment
 	prMerger                ports.PRMerger
 	serverCheckTargetReader ports.PRCheckTargetReader
