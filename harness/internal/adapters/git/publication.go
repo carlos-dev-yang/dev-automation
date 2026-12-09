@@ -19,14 +19,15 @@ func (c *Client) ReadPublicationFiles(ctx context.Context, p domain.Project, oid
 	if common != p.CommonDir {
 		return nil, domain.ErrConflict
 	}
-	resolved, err := c.ResolveCommit(ctx, p.RepoPath, oid)
+	resolvedRaw, err := c.read(ctx, p.RepoPath, "--no-replace-objects", "rev-parse", "--verify", "--end-of-options", oid+"^{commit}")
+	resolved := strings.TrimSpace(string(resolvedRaw))
 	if err != nil {
 		return nil, err
 	}
 	if resolved != oid {
 		return nil, domain.ErrConflict
 	}
-	raw, err := c.read(ctx, p.RepoPath, "ls-tree", "-rz", "--full-tree", oid, "--", prefix)
+	raw, err := c.read(ctx, p.RepoPath, "--no-replace-objects", "ls-tree", "-rz", "--full-tree", oid, "--", prefix)
 	if err != nil {
 		return nil, err
 	}
@@ -42,7 +43,7 @@ func (c *Client) ReadPublicationFiles(ctx context.Context, p domain.Project, oid
 		if !ok || len(fields) != 3 || fields[1] != "blob" || (fields[0] != "100644" && fields[0] != "100755") || !ValidOID(fields[2]) || !domain.ValidSourcePath(path) || (path != prefix && !strings.HasPrefix(path, prefix+"/")) {
 			return nil, domain.ErrUnsupported
 		}
-		data, err := c.read(ctx, p.RepoPath, "cat-file", "blob", fields[2])
+		data, err := c.read(ctx, p.RepoPath, "--no-replace-objects", "cat-file", "blob", fields[2])
 		if err != nil {
 			return nil, err
 		}

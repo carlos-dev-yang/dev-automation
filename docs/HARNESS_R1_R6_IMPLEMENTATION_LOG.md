@@ -51,3 +51,6 @@
 | 17 | R2 구현 중 실패 | Finding에 Evidence 필드가 있다고 잘못 읽어 컴파일 1회 실패. 증거가 있는 immutable FindingReview를 조회하도록 교정. 같은 원인 교정 실패 1/3 |
 | 18 | R2 연결 fixture 교정 | 확인 원인을 hypotheses에 포함하지 않은 fixture 오류 1회. 이후 usage source_key 누락으로 비교 ERROR인 fixture를 PASS로 가정해 conflict. 진단 1회 후 실제 usage 식별자 추가하고 비교 결과 자체 확인. 기대값 약화 없음; source_key 오류 교정 실패 0, 원인 진단 재실행 1회 |
 | 19 | R2 연결 Green | 실제 SQLite의 개선 접수→A/B 후보 검증→저장 비교→정확한 커밋 파일 대조→발행 receipt/재시작 멱등. 활성화·원인 해소는 발생하지 않음. 지정 여정 0.489초. replay 수집은 R1 근거 재사용, 여기서는 수집 완료 경계를 fixture로 준비 |
+| 20 | R2 리뷰 2/3 지적 | Git replace object가 후보 blob을 다른 내용으로 대체하는 재현 가능한 지적 수용. 실제 Git 반례 Red→publication reader의 commit/tree/blob 읽기에 --no-replace-objects 적용→Green 0.942초. 새 지적 교정 실패 0 |
+| 21 | R3 계약 선작성 | 기존 R2 여정 끝에 scope 활성화 멱등→동일 Run 새 revision→예산·이전 계획·원인 이력 보존 시나리오 추가. 미구현 API 컴파일 Red |
+| 22 | R3 fixture 경계 교정 | Finding 확인은 Run version을 바꾸지만 dispatcher가 실제 skill_review 대기를 기록한다는 기존 계약을 누락해 최초 conflict. 실제 RunDriver.Advance를 거쳐 대기한 뒤 재개하도록 준비 교정. 연결 여정 Green 0.639초. 동일 fixture 오류 1/3, 제품 교정 실패 0 |
