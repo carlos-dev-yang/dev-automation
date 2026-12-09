@@ -241,10 +241,14 @@ func (s *Service) readReplaySample(ctx context.Context, state replayCollectedSlo
 		return result, err
 	}
 	var transcript domain.ExecutionTranscript
-	if err := domain.DecodeStrict(raw, &transcript); err != nil {
+	if err := domain.DecodeStrictBounded(raw, &transcript, 4<<20); err != nil {
 		return result, err
 	}
-	if transcript.SchemaVersion != "v2" || transcript.Input != input || transcript.Output != state.candidate.Report || transcript.Usage != a.Usage || !reflect.DeepEqual(transcript.Requested, m.Requested) || transcript.OperationKey != "attempt:"+string(a.ID) {
+	rawOutput, err := s.replayRawOutput(ctx, a, state.candidate.Report)
+	if err != nil {
+		return result, err
+	}
+	if transcript.SchemaVersion != "v2" || transcript.Input != input || transcript.Output != rawOutput || transcript.Usage != a.Usage || !reflect.DeepEqual(transcript.Requested, m.Requested) || transcript.OperationKey != "attempt:"+string(a.ID) {
 		return result, domain.ErrConflict
 	}
 	if state.candidate.Target.Artifact == nil {
@@ -254,6 +258,31 @@ func (s *Service) readReplaySample(ctx context.Context, state replayCollectedSlo
 	if err != nil {
 		return result, err
 	}
-	result = replaySampleEvidence{manifest: m, contract: contract, transcript: transcript, body: bodyRef, evidence: []domain.ArtifactRef{input, proof, bodyRef, state.candidate.Report, state.candidate.Manifest}}
+	result = replaySampleEvidence{manifest: m, contract: contract, transcript: transcript, body: bodyRef, evidence: []domain.ArtifactRef{input, proof, bodyRef, rawOutput, state.candidate.Report, state.candidate.Manifest}}
 	return result, nil
+}
+
+func (s *Service) replayRawOutput(ctx context.Context, a domain.Attempt, report domain.ArtifactRef) (domain.ArtifactRef, error) {
+	id := a.RawOutputRef
+	if id == "" {
+		id = a.OutputRef
+	}
+	ref, err := s.replayArtifact(ctx, id)
+	if err != nil {
+		return ref, err
+	}
+	if id == report.ID {
+		return ref, nil
+	}
+	err = s.store.Transact(ctx, func(tx ports.StateTx) error {
+		receipt, err := tx.SubmissionForAttempt(ctx, a.ID)
+		if err != nil {
+			return err
+		}
+		if receipt.AttemptID != a.ID || receipt.RunID != a.RunID || receipt.Submission.Kind != "completed" || receipt.Submission.ReportRef != report.ID {
+			return domain.ErrConflict
+		}
+		return nil
+	})
+	return ref, err
 }

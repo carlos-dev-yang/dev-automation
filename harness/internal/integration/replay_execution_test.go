@@ -1,12 +1,15 @@
 package integration_test
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/planning"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/skillset"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/trust"
 	"reflect"
+	"strings"
 	"testing"
 	"testing/fstest"
 
@@ -169,13 +172,11 @@ func TestReplayExecutionUsesCommonIntakeAndFrozenBoundedSlots(t *testing.T) {
 				start = e
 			}
 		}
-		if _, err := svc.BeginStart(ctx, start.ID); err != nil {
+		claim, err = svc.BeginStart(ctx, start.ID)
+		if err != nil {
 			t.Fatal(err)
 		}
 		if err := svc.RecordStart(ctx, start.ID, domain.StartObservation{Outcome: "started", Handle: domain.ExecutionHandle{Adapter: "fixture", StartIdentity: string(claim.Attempt.ID)}}); err != nil {
-			t.Fatal(err)
-		}
-		if err := svc.RecordStopped(ctx, claim.Attempt.ID); err != nil {
 			t.Fatal(err)
 		}
 		report := domain.WorkerReport{SchemaVersion: "v2", Intent: "completed", Summary: "answer", ProgressRef: "answer", Checks: []string{}, Risks: []string{}, EvidenceRefs: []string{}, Artifact: &domain.ArtifactDelivery{Format: "markdown", Content: "expected answer"}}
@@ -185,8 +186,22 @@ func TestReplayExecutionUsesCommonIntakeAndFrozenBoundedSlots(t *testing.T) {
 		}
 		output := evidence(t, fs, string(raw))
 		body := evidence(t, fs, report.Artifact.Content)
+		target := domain.Target{Kind: domain.TargetArtifact, Artifact: &domain.ArtifactTarget{ID: body.ID, ContentHash: body.Hash}}
+		rawOutput := output
+		if slot.Arm == "baseline" {
+			if err := svc.RegisterEvidence(ctx, output); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := svc.SubmitAttempt(ctx, domain.SubmitCommand{CommandID: "managed-report", AttemptID: claim.Attempt.ID, Token: claim.Token, PlanRevision: claim.Attempt.PlanRevision, Generation: claim.Attempt.Generation, Submission: domain.Submission{Kind: "completed", ReportRef: output.ID, Target: target}}); err != nil {
+				t.Fatal(err)
+			}
+			rawOutput = evidence(t, fs, `{"schema_version":"execution-error-v1","reason":"missing_report","report":null}`)
+		}
+		if err := svc.RecordStopped(ctx, claim.Attempt.ID); err != nil {
+			t.Fatal(err)
+		}
 		usage := domain.ExecutionUsage{ElapsedMillis: domain.KnownInt64{Known: true, Value: 10}, SourceKey: string(claim.Attempt.ID)}
-		transcript := domain.ExecutionTranscript{SchemaVersion: "v2", OperationKey: "attempt:" + string(claim.Attempt.ID), Input: domain.ArtifactRef{}, Output: output, Requested: role, EffectiveModel: domain.KnownString{Known: true, Value: "fixture"}, EffectiveEffort: domain.KnownString{Known: true, Value: "low"}, Usage: usage, ExitKnown: true}
+		transcript := domain.ExecutionTranscript{SchemaVersion: "v2", OperationKey: "attempt:" + string(claim.Attempt.ID), Input: domain.ArtifactRef{}, Output: rawOutput, Requested: role, EffectiveModel: domain.KnownString{Known: true, Value: "fixture"}, EffectiveEffort: domain.KnownString{Known: true, Value: "low"}, Usage: usage, ExitKnown: true}
 		if err := state.Transact(ctx, func(tx ports.StateTx) error {
 			var err error
 			transcript.Input, err = tx.ReadArtifact(ctx, claim.Attempt.InputRef)
@@ -199,20 +214,29 @@ func TestReplayExecutionUsesCommonIntakeAndFrozenBoundedSlots(t *testing.T) {
 			t.Fatal(err)
 		}
 		transcript.Requested = prepared.Manifest.Requested
-		raw, err = domain.EncodeStrict(transcript)
+		if slot.Arm == "candidate" {
+			transcript.Stdout = []byte(`{"type":"rd.execution.observed","schema_version":"v1","model":"fixture","effort":"low"}` + "\n" + `{"type":"item.completed","item":{"text":"` + strings.Repeat("x", 800<<10) + `"}}`)
+		}
+		raw, err = json.Marshal(transcript)
 		if err != nil {
 			t.Fatal(err)
 		}
-		proof := evidence(t, fs, string(raw))
-		for _, ref := range []domain.ArtifactRef{output, proof} {
+		stage, err := fs.Stage(ctx, bytes.NewReader(raw), 4<<20)
+		if err != nil {
+			t.Fatal(err)
+		}
+		proof, err := fs.Finalize(ctx, stage)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, ref := range []domain.ArtifactRef{output, rawOutput, proof} {
 			if err := svc.RegisterEvidence(ctx, ref); err != nil {
 				t.Fatal(err)
 			}
 		}
-		if err := svc.RecordCollected(ctx, claim.Attempt.ID, domain.CollectedResult{CleanupComplete: true, OutputRef: output.ID, TranscriptRef: proof.ID, Usage: usage, ExitCode: domain.KnownInt64{Known: true}}); err != nil {
+		if err := svc.RecordCollected(ctx, claim.Attempt.ID, domain.CollectedResult{CleanupComplete: true, OutputRef: output.ID, RawOutputRef: rawOutput.ID, TranscriptRef: proof.ID, Usage: usage, ExitCode: domain.KnownInt64{Known: true}}); err != nil {
 			t.Fatal(err)
 		}
-		target := domain.Target{Kind: domain.TargetArtifact, Artifact: &domain.ArtifactTarget{ID: body.ID, ContentHash: body.Hash}}
 		if err := svc.CaptureCandidate(ctx, claim.Attempt.ID, domain.CandidateObservation{OwnershipKnown: true, Target: target, Body: body, Manifest: evidence(t, fs, "candidate"), Report: output}); err != nil {
 			t.Fatal(err)
 		}

@@ -38,3 +38,6 @@
 | 10 | R1 연결 확인 | 실제 compiler/SQLite/입력 조립/시뮬레이션 executor/결정론적 answer 비교·재수집 멱등과 API wake 연결의 지정 여정 재확인. 다음은 R1 범위 리뷰와 R2 발행 연결; 전체 검사 없음 |
 
 | 11 | R1 커밋 기계 검사 실패 | collector 복잡도 45/28, 테스트의 이미 확인된 nil 재검사, export 주석 3건. R1 수집 교정 실패 누적 2/3으로 보수적 기록. 입력/실행 증거 검증을 helper로 분리하고 의미 없는 조건/주석 교정. 전체 테스트로 확대하지 않음 |
+| 12 | R1 별도 리뷰 2/3 | `57b6895..60051ad`만 읽기 전용 검토. managed MCP 제출 보고서와 raw CLI 출력 분리, 1 MiB stdout의 base64 transcript 소비 크기 불일치 두 지적 수용. 테스트/빌드 실행 없는 리뷰 |
+| 13 | R1 지적 재현 준비 | 기존 두 arm 여정에서 baseline은 실제 제출 receipt와 raw 출력 분리, candidate는 800 KiB JSONL transcript로 보강. BeginStart가 token을 교체하는 fixture 계약을 놓쳐 unauthorized 2회. 첫 실패의 원인 확인 전 다른 준비 한도만 고치고 재실행한 1회는 불필요했음. 동일 fixture 원인 실패 2/3 후 실제 시작 token 사용으로 해소. 제품 기대값 약화 없음 |
+| 14 | R1 지적 교정 / Green | 실제 제출 뒤 collector conflict 최초 Red 확인. raw_output을 transcript와 대조하고 별도 제출 receipt로 후보 report 검증. transcript strict decode 한도를 producer와 같은 4 MiB로 정렬. 보강된 동일 여정 Green. 기존 수집 교정 실패 2/3, 새 지적 교정 후 실패 0, fixture token 실패 2/3 유지 |
