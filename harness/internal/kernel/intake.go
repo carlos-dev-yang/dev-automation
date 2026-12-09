@@ -11,6 +11,7 @@ import (
 )
 
 type Service struct {
+	revisionPlanner         ports.PlanBuilder
 	publicationSources      ports.PublicationSourceReader
 	replayEnvironments      []domain.ReplayEnvironment
 	prMerger                ports.PRMerger

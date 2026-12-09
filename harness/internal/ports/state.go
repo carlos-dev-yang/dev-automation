@@ -26,6 +26,9 @@ type StateStore interface {
 	PendingDecision(context.Context, domain.RunID) (domain.Decision, error)
 }
 type StateTx interface {
+	ReadPublicationApplication(context.Context, string, string, string) (string, error)
+	InsertPublicationApplication(context.Context, string, string, string, string) error
+	ReplaceRunSources(context.Context, domain.RunID, int64, []domain.TrustSourceRef) error
 	ReadPublication(context.Context, string) (domain.Publication, error)
 	FindPublication(context.Context, domain.RunID, string) (domain.Publication, error)
 	InsertPublication(context.Context, domain.Publication) error

@@ -10,26 +10,28 @@ import (
 // EvolutionRequest binds its ID to the explicit action (feedback, finding or
 // proposal). Review and proposal payloads cannot be smuggled into a read action.
 type EvolutionRequest struct {
-	Publication  *domain.PublicationCommand         `json:"publication,omitempty"`
-	ReplayStart  *domain.ReplayStartCommand         `json:"replay_start,omitempty"`
-	ReplayPlan   *domain.ReplayPlanCommand          `json:"replay_plan,omitempty"`
-	AfterID      string                             `json:"after_id,omitempty"`
-	Case         *domain.CaseCommand                `json:"case,omitempty"`
-	AfterVersion int64                              `json:"after_version,omitempty"`
-	ID           string                             `json:"id,omitempty"`
-	ProjectID    string                             `json:"project_id,omitempty"`
-	Review       *domain.FindingReviewCommand       `json:"review,omitempty"`
-	Proposal     *domain.ImprovementProposalCommand `json:"proposal,omitempty"`
+	PublicationActivation *domain.PublicationActivationCommand `json:"publication_activation,omitempty"`
+	PublicationResume     *domain.PublicationResumeCommand     `json:"publication_resume,omitempty"`
+	Publication           *domain.PublicationCommand           `json:"publication,omitempty"`
+	ReplayStart           *domain.ReplayStartCommand           `json:"replay_start,omitempty"`
+	ReplayPlan            *domain.ReplayPlanCommand            `json:"replay_plan,omitempty"`
+	AfterID               string                               `json:"after_id,omitempty"`
+	Case                  *domain.CaseCommand                  `json:"case,omitempty"`
+	AfterVersion          int64                                `json:"after_version,omitempty"`
+	ID                    string                               `json:"id,omitempty"`
+	ProjectID             string                               `json:"project_id,omitempty"`
+	Review                *domain.FindingReviewCommand         `json:"review,omitempty"`
+	Proposal              *domain.ImprovementProposalCommand   `json:"proposal,omitempty"`
 }
 
 func (s *Service) evolutionAdmin(ctx context.Context, action string, r *EvolutionRequest, actor string) (any, error) {
 	if r == nil {
 		return nil, domain.ErrInvalidRequest
 	}
-	if action == "publish-improvement" || action == "read-publication" {
+	if action == "publish-improvement" || action == "read-publication" || action == "activate-publication" || action == "resume-publication" {
 		return s.publicationAdmin(ctx, action, r, actor)
 	}
-	if r.Publication != nil {
+	if r.Publication != nil || r.PublicationActivation != nil || r.PublicationResume != nil {
 		return nil, domain.ErrInvalidRequest
 	}
 	switch action {

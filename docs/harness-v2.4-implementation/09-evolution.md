@@ -212,3 +212,11 @@ Finding을 `confirmed/skill`로 바꾸는 검토는 원래 Run이 실행을 회�
 `publish-improvement`는 operator이면서 개선 Run owner인 사람이 정확한 Run/version·후보 OID·version·scope·snapshot·비교 실행 ID·사람 검토 참조를 지정한다. 후보의 독립 검증과 현재 비교 증거를 다시 확인하고, Git adapter가 해당 커밋에서 읽은 파일을 snapshot과 대조한다. working tree나 caller의 PASS는 발행 근거가 아니다. `read-publication`은 immutable receipt를 조회한다. 동일 command의 의미 변경은 conflict다.
 
 Publication의 approval_ref는 사람 검토 출처이며 PR 병합 증명이 아니다. 공식 스킬의 별도 PR/사람 검토 규칙은 유지한다. 발행 기록만으로 원격 병합·배포·활성화·Finding 해소가 일어나지 않는다. 이전 활성 참조를 rollback 대상으로 보존한다. skills snapshot은 커밋의 전체 skills 디렉터리와 일치해야 하며, settings는 지정된 단일 JSON 파일과 일치해야 한다. 제어 바이너리 배포는 별도 운영 전환이다.
+
+### R3 적용과 원래 작업 재개
+
+`activate-publication`은 발행 ID·command ID·예상 활성 generation·이유를 받으며 발행된 scope/snapshot만 CAS 활성화한다. 같은 command는 immutable receipt다. 발행 시의 rollback 참조는 보존되며 자동 rollback/전역 전파는 없다.
+
+`resume-publication`은 원래 Run/version·발행 ID·현재 활성 generation·영향 검토 이유에 대한 명시 승인이다. quiescent `skill_review` 대기, 관련 확정 Finding, 실제 프로젝트에 적용된 동일 snapshot을 확인한다. Finding은 원인/검토 이력을 지우지 않고 resolved로 바꾼다. 다른 미해결 skill Finding이 있으면 전체 transaction이 거부된다.
+
+원래 Run ID·누적 예산·이전 계획/Attempt/증거를 유지하고 compiler가 새 source로 만든 plan revision을 활성화한다. 과거 PASS를 새 계약의 PASS로 복사하지 않으며 재개 계획은 다시 검사한다. dev-feature는 실행 계획을 그대로 승인하지 않고 planning부터 새 영향 검토를 수행한다. 새 계획이 기존 총 한도를 확대할 수 없고 필요 증액은 기존 별도 승인 경로다. 활성화와 재개 receipt가 분리되어 활성화 뒤 재개 실패도 명시적으로 복구할 수 있다.

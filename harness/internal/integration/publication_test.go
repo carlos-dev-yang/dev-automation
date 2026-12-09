@@ -132,4 +132,79 @@ func TestPublicationAdoptsOnlyReviewedCandidateAndPreservesInactiveSources(t *te
 	if err != nil || finding.Status != "confirmed" || finding.ConfirmedCause != "skill" {
 		t.Fatal("publication cleared original hold", finding, err)
 	}
+	driver := kernel.NewRunDriver(svc, kernel.RunDrivers{Execution: kernel.NewExecutionDriver(svc, nil), Verification: kernel.NewVerificationDriver(svc, nil, nil)})
+	if _, err := driver.Advance(ctx, parent.ID, false); err != nil {
+		t.Fatal(err)
+	}
+	// R3: adoption activates only the approved scope; original work resumes in a
+	// fresh revision without rewriting cause history or resetting spent budgets.
+	activation, err := svc.ActivatePublication(ctx, "owner", domain.PublicationActivationCommand{CommandID: "activate", PublicationID: pub.ID, ExpectedGeneration: 0, Reason: "adopt for project"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	repeated, err := svc.ActivatePublication(ctx, "owner", activation.Command)
+	if err != nil || !reflect.DeepEqual(activation, repeated) {
+		t.Fatal("activation replay", repeated, err)
+	}
+	parent, err = state.ReadRun(ctx, parent.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	before, err := state.ReadBudget(ctx, parent.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var old domain.PlanRecord
+	if err := state.Transact(ctx, func(tx ports.StateTx) error {
+		var err error
+		old, err = tx.ReadPlan(ctx, parent.ID, parent.PlanRevision)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	resumeService := testService(state, append(options, kernel.WithRevisionPlanner(publicationPlanner{old.Plan}))...)
+	resume := domain.PublicationResumeCommand{CommandID: "resume", PublicationID: pub.ID, RunID: parent.ID, ExpectedRunVersion: parent.Version, ActivationGeneration: activation.Activation.Generation, Reason: "reviewed impact; retry with fixed skill"}
+	receipt, err := resumeService.ResumePublication(ctx, "owner", resume)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resumed, err := state.ReadRun(ctx, parent.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	after, err := state.ReadBudget(ctx, parent.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if resumed.ID != parent.ID || resumed.PlanRevision != parent.PlanRevision+1 || resumed.Status != domain.RunActive || !reflect.DeepEqual(before, after) || len(resumed.TrustSources) != 1 || resumed.TrustSources[0].Snapshot != snapshot {
+		t.Fatal("resume lost identity/budget/source", resumed, before, after)
+	}
+	againResume, err := resumeService.ResumePublication(ctx, "owner", resume)
+	if err != nil || !reflect.DeepEqual(receipt, againResume) {
+		t.Fatal("resume not idempotent", err)
+	}
+	resolved, err := evolve.ReadFinding(ctx, "owner", f.ID)
+	if err != nil || resolved.Status != "resolved" || resolved.ConfirmedCause != "skill" || resolved.LastReviewID != finding.LastReviewID {
+		t.Fatal("cause history rewritten", resolved, err)
+	}
+	if err := state.Transact(ctx, func(tx ports.StateTx) error {
+		prior, err := tx.ReadPlan(ctx, parent.ID, parent.PlanRevision)
+		if err != nil {
+			return err
+		}
+		if !reflect.DeepEqual(prior, old) {
+			return domain.ErrConflict
+		}
+		return nil
+	}); err != nil {
+		t.Fatal("previous plan lost", err)
+	}
+
+}
+
+type publicationPlanner struct{ plan domain.Plan }
+
+func (publicationPlanner) Supports(domain.Run) bool { return true }
+func (p publicationPlanner) ProposePlan(context.Context, domain.Run, domain.WorkspaceID, domain.SourceBinding) (domain.Plan, error) {
+	return p.plan, nil
 }

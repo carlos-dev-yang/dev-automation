@@ -199,7 +199,6 @@ func openRuntimeWithChannelFactory(ctx context.Context, config RuntimeConfig, lo
 	if pr != nil {
 		serviceOptions = append(serviceOptions, kernel.WithPRMerger(pr), kernel.WithPRManagement(pr), kernel.WithAcceptancePublisher(pr, git), kernel.WithCheckCoverageReader(pr), kernel.WithProtectionReader(pr), kernel.WithServerCheckTargetReader(pr), kernel.WithRemoteMergeConfirmation(pr, git))
 	}
-	service := kernel.New(state, serviceOptions...)
 	routerOptions := []planning.RouterOption{planning.WithQuickWorkflows(), planning.WithDevelopmentWorkflows(), planning.WithSyncedGoal(), planning.WithProtectedPaths(config.ProtectedPaths)}
 	if pr != nil {
 		routerOptions = append(routerOptions, planning.WithRemoteGoals())
@@ -208,6 +207,8 @@ func openRuntimeWithChannelFactory(ctx context.Context, config RuntimeConfig, lo
 	if err != nil {
 		return nil, err
 	}
+	serviceOptions = append(serviceOptions, kernel.WithRevisionPlanner(router))
+	service := kernel.New(state, serviceOptions...)
 	r.integration = kernel.NewLocalIntegrationDriver(service, git)
 	r.execution = kernel.NewExecutionDriver(service, executor)
 	r.finalization = kernel.NewFinalizationDriver(service, runtimeCleaners{execution: executor, checks: checks}, kernel.WithResultPreservation(archives, spaces), kernel.WithBranchRemoval(spaces))

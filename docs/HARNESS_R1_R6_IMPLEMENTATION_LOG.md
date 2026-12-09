@@ -54,3 +54,5 @@
 | 20 | R2 리뷰 2/3 지적 | Git replace object가 후보 blob을 다른 내용으로 대체하는 재현 가능한 지적 수용. 실제 Git 반례 Red→publication reader의 commit/tree/blob 읽기에 --no-replace-objects 적용→Green 0.942초. 새 지적 교정 실패 0 |
 | 21 | R3 계약 선작성 | 기존 R2 여정 끝에 scope 활성화 멱등→동일 Run 새 revision→예산·이전 계획·원인 이력 보존 시나리오 추가. 미구현 API 컴파일 Red |
 | 22 | R3 fixture 경계 교정 | Finding 확인은 Run version을 바꾸지만 dispatcher가 실제 skill_review 대기를 기록한다는 기존 계약을 누락해 최초 conflict. 실제 RunDriver.Advance를 거쳐 대기한 뒤 재개하도록 준비 교정. 연결 여정 Green 0.639초. 동일 fixture 오류 1/3, 제품 교정 실패 0 |
+| 23 | R3 기계 검사 실패 | daemon 조립에 PlanBuilder가 아닌 Compiler를 전달하여 compile-only 실패. 기존 Router가 실제 PlanBuilder인 계약으로 조립 순서 교정. R3 조립 교정 실패 1/3. 전체 검사는 수행하지 않음 |
+| 24 | R3 기계 검사 교정 | resume 함수 복잡도 상한 초과. 권한/관련 Finding 읽기, 계획 준비, tx 내 해결을 각 경계 helper로 분리. R3 구현 기계 실패 누적 2/3으로 기록; 런타임 동일 실패 반복은 아님 |
