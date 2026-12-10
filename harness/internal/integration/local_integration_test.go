@@ -54,13 +54,21 @@ func verifyCandidateJourney(t *testing.T, state *sqlite.Store, fs *evidencefs.St
 	ref := evidence(t, fs, "durable candidate evidence")
 	worker := finishWorker(t, state, svc, ids[0], false, ref)
 	oid := strings.Repeat("a", 40)
-	target := domain.Target{Kind: domain.TargetCommit, Commit: &domain.CommitTarget{RepoID: "r", OID: oid}}
+	target := domain.Target{Kind: domain.TargetCommit, Commit: &domain.CommitTarget{RepoID: run.Request.RepoID, OID: oid}}
 	if err := svc.CaptureCandidate(ctx, worker.ID, domain.CandidateObservation{OwnershipKnown: true, Target: target, Manifest: ref, Report: ref}); err != nil {
 		t.Fatal(err)
 	}
 	batch, err := svc.BeginVerification(ctx, ids[0])
 	if err != nil {
 		t.Fatal(err)
+	}
+	for _, check := range batch.Checks {
+		if _, err := svc.BeginCheck(ctx, batch.ID, check.ID); err != nil {
+			t.Fatal(err)
+		}
+		if err := svc.RecordCheck(ctx, batch.ID, domain.CheckResult{ID: check.ID, Target: target, DefinitionHash: check.DefinitionHash, Verdict: domain.Pass, Output: ref}); err != nil {
+			t.Fatal(err)
+		}
 	}
 	claims, err := svc.AllocateEvaluators(ctx, batch.ID)
 	if err != nil {
@@ -77,7 +85,7 @@ func verifyCandidateJourney(t *testing.T, state *sqlite.Store, fs *evidencefs.St
 		if err := svc.RecordStart(ctx, effect.ID, domain.StartObservation{Outcome: "started", Handle: domain.ExecutionHandle{Adapter: "fake", StartIdentity: string(a.ID)}}); err != nil {
 			t.Fatal(err)
 		}
-		report := domain.Report{SchemaVersion: "v2", Role: a.Role, Target: target, ContractHash: batch.ContractHash, Result: domain.Pass, Coverage: domain.Coverage{Reviewed: []string{}, Unreviewed: []string{}}, Findings: []domain.Finding{}, EvidenceRefs: []string{ref.ID}}
+		report := domain.Report{SchemaVersion: "v2", Role: a.Role, Target: target, ContractHash: batch.ContractHash, Result: domain.Pass, Coverage: domain.Coverage{Reviewed: append([]string{}, batch.Requirements...), Unreviewed: []string{}}, Findings: []domain.Finding{}, EvidenceRefs: []string{ref.ID}}
 		raw, err := domain.EncodeStrict(report)
 		if err != nil {
 			t.Fatal(err)

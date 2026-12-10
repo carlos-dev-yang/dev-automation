@@ -92,30 +92,44 @@ func TestPublicationAdoptsOnlyReviewedCandidateAndPreservesInactiveSources(t *te
 	if err != nil {
 		t.Fatal(err)
 	}
-	conditions := domain.ReplayConditions{Model: "fixture", Effort: "low", SessionPolicy: "fresh", Adapter: "fixture", AdapterVersion: "1", Workflow: "inquiry", WorkflowVersion: "v2.4", PolicyVersion: "policy", SkillVersion: snapshot.ID, TemplateVersion: "context-v5", Environment: "fixture"}
-	plan, err := evolve.CreateReplayPlan(ctx, "owner", "p", domain.ReplayPlanCommand{CommandID: "plan", ProposalID: proposal.ID, Cases: []domain.ReplayCaseSelection{{CaseID: sample.ID, Reason: "failure", Iterations: 1, MinimumMatches: 1}}, Baseline: conditions, Candidate: conditions, MaxCalls: 2, MaxElapsedMillis: 1000, Reason: "compare"})
+	// TC-08: consume the actual collector result, never insert a fixture PASS.
+	replayRole := domain.RolePolicy{Role: "reader", Mode: "inquiry", Adapter: "fixture", Model: "fixture", Effort: "low", SessionPolicy: "fresh", ReportSchema: "worker-v2", RequiredSkills: []string{"example"}, ContextBudgetBytes: 16384, TimeoutMillis: 1000}
+	replaySettings := domain.SettingsSnapshot{SchemaVersion: "v2", Kind: "settings", Scope: "p", Workflows: []domain.WorkflowSettings{{Name: "inquiry", Version: "v2.4", Grade: "lean", BudgetCalls: 1, Roles: []domain.RolePolicy{replayRole}, Steps: []domain.WorkflowStep{{Name: "answer", Kind: domain.StepWork, Role: "reader", Requirements: []string{"answer"}, Checks: []domain.CheckSpec{}, RequiredRoles: []string{}}}}}}
+	rawReplaySettings, err := domain.EncodeStrict(replaySettings)
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Seed the already-collected immutable replay boundary; R1 exercises real collection.
-	result := domain.ReplayResult{ExecutionID: "replay", Observations: []domain.ReplayObservation{}}
-	for _, arm := range []string{"baseline", "candidate"} {
-		result.Observations = append(result.Observations, domain.ReplayObservation{CaseID: sample.ID, Arm: arm, Iteration: 1, ExecutionID: arm, Conditions: &conditions, Results: []domain.ReplayCriterion{{ID: "answer", Verdict: domain.Pass}}, Evidence: []domain.ArtifactRef{proof}, Calls: 1, Usage: domain.ExecutionUsage{SourceKey: arm, ElapsedMillis: domain.KnownInt64{Known: true, Value: 1}}})
-	}
-	result.Comparison = domain.CompareReplay(plan.Spec, result.Observations, map[domain.ArtifactRef]bool{proof: true})
-	if result.Comparison.Quality != domain.Pass || result.Comparison.BudgetStatus != "within" {
-		t.Fatal("invalid collected replay fixture", result.Comparison)
-	}
-	err = state.Transact(ctx, func(tx ports.StateTx) error {
-		if err := tx.InsertReplayExecution(ctx, domain.ReplayExecution{ID: "replay", ProjectID: "p", Actor: "owner", Command: domain.ReplayStartCommand{CommandID: "start", PlanID: plan.ID, Parent: domain.BudgetParent{RunID: parent.ID}}}); err != nil {
-			return err
-		}
-		return tx.InsertReplayResult(ctx, result)
-	})
+	replaySettingsRef := evidence(t, fs, string(rawReplaySettings))
+	conditions := domain.ReplayConditions{Model: "fixture", Effort: "low", SessionPolicy: "fresh", Adapter: "fixture", AdapterVersion: "1", Workflow: "inquiry", WorkflowVersion: "v2.4", PolicyVersion: replaySettingsRef.ID, SkillVersion: snapshot.ID, TemplateVersion: "context-v5", Environment: "fixture"}
+	plan, err := evolve.CreateReplayPlan(ctx, "owner", "p", domain.ReplayPlanCommand{CommandID: "plan", ProposalID: proposal.ID, Cases: []domain.ReplayCaseSelection{{CaseID: sample.ID, Reason: "failure", Iterations: 1, MinimumMatches: 1}}, Baseline: conditions, Candidate: conditions, MaxCalls: 2, MaxElapsedMillis: 2000, Reason: "compare"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	command := domain.PublicationCommand{CommandID: "publish", ImprovementRunID: child.ID, ExpectedRunVersion: child.Version, ReplayExecutionID: "replay", CommitOID: oid, Version: "2.0", Kind: "skills", Scope: "p", Snapshot: snapshot, SourcePath: "skills", ApprovalRef: "human-reviewed-pr", Reason: "adopt fix"}
+	replayCompiler := planning.New(fs, []domain.ExecutorCapability{{Adapter: "fixture", Version: "1", Models: []string{"fixture"}, Efforts: []string{"low"}, ReportSchemas: []string{"worker-v2"}, FreshSession: true}})
+	replayService := testService(state, append(options, kernel.WithExecutionInputs(replayCompiler), kernel.WithReplayEnvironments([]domain.ReplayEnvironment{{ID: "fixture", ProjectID: "p", Adapter: "fixture", AdapterVersion: "1", ExternalMode: "none"}}))...)
+	parent, err = state.ReadRun(ctx, parent.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.GrantRunBudget(ctx, parent.ID, "owner", domain.BudgetGrantCommand{CommandID: "fund-replay", ExpectedVersion: parent.Version, AdditionalCalls: 4, AdditionalModelTimeMillis: 4000, Reason: "two approved comparison children"}); err != nil {
+		t.Fatal(err)
+	}
+	parent, err = state.ReadRun(ctx, parent.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sources := []domain.TrustSourceRef{{Kind: "settings", Scope: "p", Generation: 1, Snapshot: replaySettingsRef}, {Kind: "skills", Scope: "p", Generation: 1, Snapshot: snapshot}}
+	execution, err := replayService.StartReplay(ctx, "owner", domain.ReplayStartCommand{CommandID: "start", PlanID: plan.ID, Parent: domain.BudgetParent{RunID: parent.ID, ExpectedVersion: parent.Version, Reason: "original goal"}, Grade: "lean", BaselineSources: sources, CandidateSources: sources, Reason: "approved comparison"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	executeReplaySlots(t, state, fs, replayService, replayCompiler, execution, "answer")
+	result, err := replayService.CollectReplay(ctx, "owner", execution.ID)
+	if err != nil || result.Comparison.Quality != domain.Pass || result.Comparison.Calls != 2 || result.Comparison.BudgetStatus != "within" {
+		t.Fatal("actual replay comparison", result, err)
+	}
+	t.Logf("TC-08 parent=%s improvement=%s replay=%s observations=%d", parent.ID, child.ID, result.ExecutionID, len(result.Observations))
+	command := domain.PublicationCommand{CommandID: "publish", ImprovementRunID: child.ID, ExpectedRunVersion: child.Version, ReplayExecutionID: result.ExecutionID, CommitOID: oid, Version: "2.0", Kind: "skills", Scope: "p", Snapshot: snapshot, SourcePath: "skills", ApprovalRef: "human-reviewed-pr", Reason: "adopt fix"}
 	source.files[0].Data = []byte("different committed bytes")
 	if _, err := svc.PublishImprovement(ctx, "owner", command); !errors.Is(err, domain.ErrConflict) {
 		t.Fatal("unrelated snapshot published", err)
@@ -230,5 +244,21 @@ func TestPublicationAdoptsOnlyReviewedCandidateAndPreservesInactiveSources(t *te
 	}); err != nil {
 		t.Fatal("previous plan lost", err)
 	}
-
+	// Continue the same original Run under the new plan. The fixture executor and
+	// checker report through the usual kernel; the prior batch is never copied.
+	completed, _ := verifyCandidateJourney(t, state, fs, resumeService, resumed)
+	completed, err = resumeService.FinishRun(ctx, completed.ID)
+	if err != nil || completed.ID != parent.ID || completed.Status != domain.RunDone {
+		t.Fatal("original goal not completed", completed, err)
+	}
+	attempts, err := state.Attempts(ctx, parent.ID)
+	if err != nil || len(attempts) != 3 {
+		t.Fatal("fresh worker and A/B missing", attempts, err)
+	}
+	for _, attempt := range attempts {
+		if attempt.PlanRevision != resumed.PlanRevision || attempt.InputRef == "" {
+			t.Fatal("old execution reused", attempt)
+		}
+	}
+	t.Logf("TC-08 original=%s revision=%d status=%s: fresh worker/check/A-B completed", completed.ID, completed.PlanRevision, completed.Status)
 }

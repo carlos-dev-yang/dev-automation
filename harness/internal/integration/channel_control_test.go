@@ -24,7 +24,7 @@ func channelDecision(t *testing.T) (*sqlite.Store, *kernel.Service, domain.Run, 
 }
 
 // openWorkerDecision exercises the real claim/submission/stop/collect path.
-func openWorkerDecision(t *testing.T, state *sqlite.Store, svc *kernel.Service, run domain.Run) (domain.Run, domain.Decision) {
+func openWorkerDecision(t *testing.T, state *sqlite.Store, svc *kernel.Service, run domain.Run, output ...domain.ArtifactRef) (domain.Run, domain.Decision) {
 	t.Helper()
 	steps, err := state.FindActionCandidates(t.Context(), 10)
 	if err != nil {
@@ -52,7 +52,14 @@ func openWorkerDecision(t *testing.T, state *sqlite.Store, svc *kernel.Service, 
 	if err := svc.RecordStopped(t.Context(), claim.Attempt.ID); err != nil {
 		t.Fatal(err)
 	}
-	if err := svc.RecordCollected(t.Context(), claim.Attempt.ID, domain.CollectedResult{CleanupComplete: true, OutputRef: "artifact:log", Dirty: true}); err != nil {
+	outputID := "artifact:log"
+	if len(output) > 0 {
+		if err := svc.RegisterEvidence(t.Context(), output[0]); err != nil {
+			t.Fatal(err)
+		}
+		outputID = output[0].ID
+	}
+	if err := svc.RecordCollected(t.Context(), claim.Attempt.ID, domain.CollectedResult{CleanupComplete: true, OutputRef: outputID, Dirty: true}); err != nil {
 		t.Fatal(err)
 	}
 	run, err = state.ReadRun(t.Context(), run.ID)

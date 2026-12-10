@@ -142,6 +142,30 @@ func TestReplayExecutionUsesCommonIntakeAndFrozenBoundedSlots(t *testing.T) {
 	if _, err := svc.GrantRunBudget(ctx, parent.ID, "owner", domain.BudgetGrantCommand{CommandID: "replay-capacity", ExpectedVersion: parent.Version, AdditionalCalls: 4, Reason: "fund two replay slots"}); err != nil {
 		t.Fatal(err)
 	}
+	executeReplaySlots(t, state, fs, svc, compiler, execution, "expected answer")
+	collected, err := transport.Admin(ctx, "collect-replay", api.AdminRequest{SchemaVersion: "v2", Evolution: &api.EvolutionRequest{ID: execution.ID}}, api.Principal{Actor: "owner"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	result, ok := collected.(domain.ReplayResult)
+	if !ok {
+		t.Fatal("wrong comparison envelope", collected)
+	}
+	if result.Comparison.Quality != domain.Pass || result.Comparison.Calls != 2 || result.Comparison.BudgetStatus != "within" {
+		t.Fatal("actual replay was not compared", result, err)
+	}
+	repeated, err := testService(state, options...).CollectReplay(ctx, "owner", execution.ID)
+	if err != nil || !reflect.DeepEqual(repeated, result) {
+		t.Fatal("comparison not idempotent", repeated, err)
+	}
+
+}
+
+// Exercise real input, receipt, candidate, collection and inquiry acceptance.
+// Only executor observations are simulated; no ReplayResult is inserted.
+func executeReplaySlots(t *testing.T, state ports.StateStore, fs *evidencefs.Store, svc *kernel.Service, compiler *planning.Compiler, execution domain.ReplayExecution, answer string) {
+	t.Helper()
+	ctx := context.Background()
 	for _, slot := range execution.Slots {
 		child, err := state.ReadRun(ctx, slot.RunID)
 		if err != nil {
@@ -179,7 +203,7 @@ func TestReplayExecutionUsesCommonIntakeAndFrozenBoundedSlots(t *testing.T) {
 		if err := svc.RecordStart(ctx, start.ID, domain.StartObservation{Outcome: "started", Handle: domain.ExecutionHandle{Adapter: "fixture", StartIdentity: string(claim.Attempt.ID)}}); err != nil {
 			t.Fatal(err)
 		}
-		report := domain.WorkerReport{SchemaVersion: "v2", Intent: "completed", Summary: "answer", ProgressRef: "answer", Checks: []string{}, Risks: []string{}, EvidenceRefs: []string{}, Artifact: &domain.ArtifactDelivery{Format: "markdown", Content: "expected answer"}}
+		report := domain.WorkerReport{SchemaVersion: "v2", Intent: "completed", Summary: "answer", ProgressRef: "answer", Checks: []string{}, Risks: []string{}, EvidenceRefs: []string{}, Artifact: &domain.ArtifactDelivery{Format: "markdown", Content: answer}}
 		raw, err := domain.EncodeStrict(report)
 		if err != nil {
 			t.Fatal(err)
@@ -201,7 +225,7 @@ func TestReplayExecutionUsesCommonIntakeAndFrozenBoundedSlots(t *testing.T) {
 			t.Fatal(err)
 		}
 		usage := domain.ExecutionUsage{ElapsedMillis: domain.KnownInt64{Known: true, Value: 10}, SourceKey: string(claim.Attempt.ID)}
-		transcript := domain.ExecutionTranscript{SchemaVersion: "v2", OperationKey: "attempt:" + string(claim.Attempt.ID), Input: domain.ArtifactRef{}, Output: rawOutput, Requested: role, EffectiveModel: domain.KnownString{Known: true, Value: "fixture"}, EffectiveEffort: domain.KnownString{Known: true, Value: "low"}, Usage: usage, ExitKnown: true}
+		transcript := domain.ExecutionTranscript{SchemaVersion: "v2", OperationKey: "attempt:" + string(claim.Attempt.ID), Input: domain.ArtifactRef{}, Output: rawOutput, EffectiveModel: domain.KnownString{Known: true, Value: "fixture"}, EffectiveEffort: domain.KnownString{Known: true, Value: "low"}, Usage: usage, ExitKnown: true}
 		if err := state.Transact(ctx, func(tx ports.StateTx) error {
 			var err error
 			transcript.Input, err = tx.ReadArtifact(ctx, claim.Attempt.InputRef)
@@ -247,20 +271,4 @@ func TestReplayExecutionUsesCommonIntakeAndFrozenBoundedSlots(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	collected, err := transport.Admin(ctx, "collect-replay", api.AdminRequest{SchemaVersion: "v2", Evolution: &api.EvolutionRequest{ID: execution.ID}}, api.Principal{Actor: "owner"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	result, ok := collected.(domain.ReplayResult)
-	if !ok {
-		t.Fatal("wrong comparison envelope", collected)
-	}
-	if result.Comparison.Quality != domain.Pass || result.Comparison.Calls != 2 || result.Comparison.BudgetStatus != "within" {
-		t.Fatal("actual replay was not compared", result, err)
-	}
-	repeated, err := testService(state, options...).CollectReplay(ctx, "owner", execution.ID)
-	if err != nil || !reflect.DeepEqual(repeated, result) {
-		t.Fatal("comparison not idempotent", repeated, err)
-	}
-
 }
