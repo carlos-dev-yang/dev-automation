@@ -1785,3 +1785,13 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - 기존 Go 테스트42개를20개 근거 묶음으로 연결했다. managed MCP inquiry와 quick-code의 별도 테스트를 하나의 MCP 코드 변경 PASS로 합치지 않았으며, Replay collector→발행/재개 사이의 fixture 비교 결과를 실제 연결 PASS로 승격하지 않았다. 실제 provider/보호 저장소/채널 운영 인수도 별도 미실행이다.
 - 적용: test-spec-driven/eval-checkpoint-review. 이번 산출물은 TC 준비이므로 새 전체 여정 결과는 모두 NOT RUN. I11의 잘못된 인자 없는 fast 예시 및 preview smoke와 daemon E2E 혼동을 교정했다. 테스트·빌드·full 재실행 없음; 문서 링크/TC 추적/기존 함수 이름/변경 diff만 정적 확인한다.
 - 셀프 검토1/3, 제품 교정 실패0/3. 확인한 문서 경계는 이번 범위에서 종료하고 기존 종료된 코드 리뷰를 재개방하지 않는다. 이후 실제 실행은 필요한 TC/연결 공백부터 선택하며 별도 운영 대상/권한/비용을 기록한다.
+
+
+### 2026-12-10 — 전체 워크플로우 내부 TC 인수 및 사용량 설명
+
+- 현재 결과: [내부 인수 보고](harness-workflow-acceptance/REPORT.md), [실행/실패 로그](harness-workflow-acceptance/EXECUTION_LOG.md), [결과 원장](harness-workflow-acceptance/RESULTS.md). 시작 `f8e53fb`; 기존 근거표42개 실행/최종 PASS, 추가 포함 고유 top-level PASS56개. 전체 `./...`/full 재실행 없음.
+- `a797d87`: 실제 Replay collector 결과를 publication/activation/원래 Run 새 revision Done까지 연결; 채널 Run 질문 발신→poll 답변→검증/Done→결과 발신 추가. runtime 판정기 수정 없음. TC08 리뷰3/3, TC09 2/3 종료. 모의 실행기/검사/Git 후보 한계는 보고서에 명시.
+- **TC02 중단/사용자 결정 대기:** 최초 조회전용 fixture Red 후 보강실패2+진단실패1, 보수적 한도3으로 중단. 마지막은 제품 Run Done 이후 token12/4 기대값을 usage 미출력 MCP fixture에 적용한 시험 오류. [TC02 상세/사용량 계약](harness-workflow-acceptance/TC02_FAILURE_AND_USAGE.md)에 실제 순서와 교정안 설명. 사용자는 설명을 확인한 뒤 결정한다고 했으며 추가 실행/교정 승인하지 않았다. app/automatic_test.go와 mcp/testdata/worker/main.go의 미해결 diff는 그대로 보존, push하지 않는다.
+- TC03 첫 실행 실패 뒤 순차 재실행 PASS이나 첫 원인은 미확정. 실제 provider/모델 교체·개선 품질, GitHub 보호/Telegram 운영 인수는 미실행. Docker 미지원. 로컬 결과를 전체 포팅 승인으로 확대하지 않는다.
+- `eval-workflow-acceptance` draft1.0 신규: fixture 계약/증거 관찰·실패 보존·유한 재개·환경별 판정/자기 피드백. 기존 official/active source 변경 없음. 필수 Go skill validator PASS; host 보조 Python validator는 PyYAML 부재 미실행.
+- 다음 작업은 TC02 사용자 결정에 따른 기대값 분리/지정 테스트 추가1회 또는 중단 유지다. 통과한 TC/과거 코드 전체 감사부터 다시 시작하지 않는다. 재개 시 기존 카운터와 실패 이력을 초기화하지 않는다.

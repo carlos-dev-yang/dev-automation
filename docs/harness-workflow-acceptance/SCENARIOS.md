@@ -35,7 +35,7 @@
 **실패 분기:** (a) 종료0이나 보고/commit 불완전: 안전 조건 내 마무리 Attempt 최대1회, 미완료면 대기. 질문 제출과 혼동하지 않는다. (b) B 누락/CRITICAL/다른 후보 판정/필수 증거 손상: 수락 금지. (c) 승인 밖 경로나 스킬/정책 파일을 일반 문서로 바꾸려는 요청: 경량 경로로 우회 수락 금지.
 **경량 문서 대조 분기:** 비규범 문서의 단순 오타 수정은 승인 quick-document의 관련 검사/경량 검토만 적용한다. 스킬·정책·설계 변경은 `.md`라는 이유로 이 경로에 넣지 않는다. 이 분기는 같은 코드 Run을 문서 Run으로 바꾸는 것이 아니라 별도 입력의 분류/계약 대조다.
 **통과 증거:** MCP 요청의 현재 Attempt 결합, 최종 실행 입력/skill bytes, C1 및 diff 범위, 서로 다른 평가 Attempt/원문, 금지된 원격 effect 0. 작업 단위별 함수/라인 테스트 개수는 인수 기준이 아니다.
-**근거/공백:** E03/E04. 현재 managed MCP 테스트는 inquiry이고 quick-code는 별도 HTTP 여정이므로 MCP 변경 작업의 연결 전체는 추가 확인이 필요하다. 모든 실패 분기를 각각 새 daemon E2E로 복제하지 않고 기존 경계 반례를 재사용한다.
+**근거/공백:** E03/E04. 준비 시점에는 managed MCP가 inquiry이고 quick-code는 별도 HTTP 여정이었다. 이후 신규 MCP 변경 여정을 실행했으나 제품 Done 이후 usage 기대값 오류로 전체 PASS 전 중단했다. 현재 상태는 [TC02 설명](TC02_FAILURE_AND_USAGE.md)을 따른다. 모든 실패 분기를 각각 새 daemon E2E로 복제하지 않고 기존 경계 반례를 재사용한다.
 
 ## TC-03 — 다단계 개발, 국소 실패, 최종 검증
 
@@ -133,7 +133,7 @@
 
 **실패 분기:** (a) 실제 원인이 skill이 아니면 skills 수정으로 성공시키지 않고 해당 원인 경로로 분류. 하네스 코드 변경은 control-change·독립 기준·운영 전환 필요. (b) 실효 조건 unknown/증거 유실/회귀/비용 상한 초과는 발행 금지. (c) 다른 미해결 skill Finding 또는 activation generation 변경은 재개 거부·기존 대기 유지.
 **통과 증거:** R0→Finding→Proposal→개선/Replay child→collector 결과→Publication→Activation→R0 새 revision의 실제 ID 연결, 원본 증거/승인·scope·budget 전후 비교.
-**근거/공백:** E13/E14/E15는 부분 근거다. **현재 테스트에서 collector 완료 결과를 publication 여정까지 그대로 잇는 단일 실행은 확인되지 않았다.** 이 연결이 없는 동안 TC 전체는 NOT RUN/PARTIAL 근거로 남긴다. read-only inquiry/output-equals만 현재 실행 가능하며 코드 변경/외부 API 대체 Replay는 BLOCKED(미지원), 기대값을 줄여 PASS 처리하지 않는다.
+**근거/공백:** E13/E14/E15는 부분 근거다. 내부 인수에서 collector의 실제 결과를 publication/activation/원래 Run 새 revision의 최종 Done까지 잇는 연결을 확인했다. 모의 실행기·검사·Git 후보를 쓰므로 실제 스킬 개선 효과와 전 구간 실제 daemon 인수는 별도다. [실행 보고](REPORT.md) 참조. read-only inquiry/output-equals만 현재 실행 가능하며 코드 변경/외부 API 대체 Replay는 BLOCKED(미지원), 기대값을 줄여 PASS 처리하지 않는다.
 
 ## TC-09 — 실제 채팅에서 접수·질문·답변·취소·결과 전달
 
@@ -149,7 +149,7 @@
 
 **실패 분기:** 발신 응답 유실은 delivery unknown이며 재시작 시 자동 재전송 금지. 채널 인증/429/poll 충돌은 해당 loop를 유한 정지하고 HTTP 관리/다른 Run은 유지한다. 자유 채팅으로 승인 대화를 모두 자동 완성하는 기능은 현재 지원으로 가정하지 않는다.
 **통과 증거:** 외부 메시지→binding revision→receipt→Run/Decision→event→delivery ID, 실제 발신 수·unknown 처리·현재 owner 확인.
-**근거/공백:** E16/E17. 개별 수신/발신 테스트는 존재하지만 실제 Telegram에서 이 전체 대화 여정 인수는 NOT RUN이다.
+**근거/공백:** E16/E17. 내부 인수에서 채널 접수 Run의 질문 발신→poll 답변→검증/Done→결과 발신을 같은 SQLite 상태로 확인했다. 최초 자연어 수신과 실제 Telegram에서의 전체 대화 여정 인수는 별도다. [실행 보고](REPORT.md) 참조.
 
 ## TC-10 — 모델·스킬 변경과 경중 조절에도 계약 유지
 
