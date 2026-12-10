@@ -4,6 +4,8 @@
 
 ## 1. 사용 방법
 
+초기 개발 목적을 연결된 사용자 여정으로 검증하는 [전체 워크플로우 TC](../harness-workflow-acceptance/README.md)를 함께 사용한다. T01~T25는 기술 반례의 원본이며 TC-01~10은 그 반례를 실제 요청/결과/실패/정리 흐름으로 묶는다. 기존 함수 존재와 전체 여정 PASS를 구분한다.
+
 이 문서는 마지막에만 읽는 테스트 목록이 아니다. 각 단위의 Slice를 만들 때 해당 인수 사례를 먼저 골라 정상/실패 경로를 함께 구현한다. 문서 작성·컴파일·기존 테스트 통과만으로 실제 제공 기능을 완료했다고 보고하지 않는다.
 
 검증 수준을 구분한다.
@@ -80,11 +82,13 @@ G3는 여러 Slice의 국소 실패와 복구 후 최종 통합 검증을 재현
 현재 명령은 [harness 기반 안내](../../harness/README.md)를 따른다. 새 소스가 생기면 다음 검사를 필요한 범위에서 수행한다.
 
 ```bash
-bash scripts/verify-go.sh fast
+# 변경한 기능의 지정 여정만 실행하는 예시
+bash scripts/verify-go.sh checkpoint ./internal/app '^TestDaemonDevelopsRepairsAndIntegratesTwoSlicesThroughHTTP$' race
+# 전체 구현 완료 후 개발 full 또는 목적/환경을 명시한 독립 검증에서만
 bash scripts/verify-go.sh full
 ```
 
-full이 호출할 `scripts/smoke-harness.sh`는 실제 CLI 경로가 생기는 단위에서 만든다. 임시 repo/runtime을 사용하고 종료 trap으로 소유 프로세스만 정리한다. 모델 없는 deterministic smoke를 기본으로 두고 유료 provider smoke는 별도 명시 실행으로 구분한다.
+full은 현재 `scripts/smoke-harness.sh`의 실제 CLI guide/read preview 검사를 호출한다. daemon의 관리 실행 여정은 별도 app 테스트가 담당한다. 임시 repo/runtime을 사용하고 종료 trap으로 소유 프로세스만 정리한다. 모델 없는 deterministic smoke를 기본으로 두고 유료 provider smoke는 별도 명시 실행으로 구분한다.
 
 기존 lint·depguard·MCP SDK 격리·main 직접 push 차단을 유지한다. 새 패키지 경계에 맞게 규칙과 반례를 함께 추가한다. 테스트 실패를 우회하려고 hooks나 required checks를 끄지 않는다.
 
@@ -107,9 +111,9 @@ full이 호출할 `scripts/smoke-harness.sh`는 실제 CLI 경로가 생기는 �
 
 fuzz는 JSON/policy/경로/manifest parser의 bounded 입력에만 적용한다. 임의 subprocess·네트워크 요청을 fuzz하지 않는다. 단순 구현 함수의 값을 그대로 기대값으로 복사하지 않고 I00/T01~T22의 금지 상태와 남은 자원을 검사한다.
 
-### 첫 main과 함께 만드는 smoke
+### 현재 smoke와 연결 여정의 구분
 
-`scripts/smoke-harness.sh`는 임시 runtime/repo 생성 → 빌드한 바이너리의 serve 시작 → ready 확인 → fixture 요청/receipt/read → cancel/종료 확인 → 소유 자원 정리를 수행한다. 시작 실패·최대 대기 시간을 명시하고 trap은 생성한 PID/경로만 정리한다. 운영 기본 state-dir을 읽거나 유료 모델을 호출하지 않는다. 테스트용 provider 설정과 실제 배포 기본값을 분리한다.
+`scripts/smoke-harness.sh`는 빌드한 실제 바이너리의 guide/read preview 경계를 확인한다. serve 시작→요청/receipt→실행→검증/취소→정리는 app의 실제 daemon/provider fixture 시나리오에서 확인한다. 두 근거를 구분하며 preview smoke를 전체 workflow 통과로 보고하지 않는다. 임시 runtime/repo, 유한 대기, 생성한 PID/경로만 정리하는 규칙을 사용하고 운영 기본 state-dir이나 유료 모델을 자동 호출하지 않는다. 테스트 provider와 배포 설정을 분리한다.
 
 현재 개발 작업은 변경 시나리오를 `bash scripts/verify-go.sh checkpoint <package> <test-regexp>`로 지정한다. 작은 커밋과 기능 checkpoint를 분리하고 개발 중 전체 검사를 하지 않는다. 전체 구현 종료 후 개발 full 1회와 이후 독립 검증자의 요구/운영 시나리오 검증을 구분한다. 독립 full은 목적/환경을 명시해 필요할 때 수행하고 교정은 국소 확인을 기본으로 한다. 리뷰 3회·동일 교정 실패 3회와 추가 full 한도는 [리뷰 스킬](../../skills/eval-checkpoint-review/SKILL.md)을 따른다. 단위/회귀/E2E의 작성·생략·명세 변경은 [테스트 스킬](../../skills/test-spec-driven/SKILL.md)이 기준이다. pre-push는 기본으로 보호 ref만 확인하며 명시 독립 검증만 full을 호출한다. fast는 실제 lint/test, full은 race/build·탐색된 fuzz·실행 package smoke를 수행한다. 처음 domain만 생겼을 때와 main이 생긴 뒤의 요구를 구분한다. 첫 process 경계에 I12의 forbidigo/depguard 교정도 포함하고, 새 경계 밖 exec 호출 반례가 실제 거절되는지 확인한다.
 

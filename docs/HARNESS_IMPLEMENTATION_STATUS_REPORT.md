@@ -4,6 +4,7 @@
 
 **R1–R6의 첫 지원 제품 경로를 구현하고 최종 검사에서 발견한 실패를 국소 교정했다.** 전체 race는1회 실행했으며 daemon 상태 조회 실패1건은 결정론적 반례와 원래 시나리오 재검증으로 해소했다. 완료 리뷰도 셀프·별도·교정 합계3회 안에서 종료했다. 원격 반영은 동일 개발 브랜치로 수행하며 최종 커밋은 Git 이력을 따른다. 범용 코드 Replay·외부 효과 대체 adapter·제어 바이너리 배포와 실제 유료 모델/GitHub/Telegram 운영 인수까지 완료한 것은 아니다.
 
+- [초기 목적 기반 전체 워크플로우 TC](harness-workflow-acceptance/README.md) — 실행 준비안이며 신규 전체 인수는 미실행.
 - [R1–R6 결과·제한·테스트·자기 피드백](HARNESS_R1_R6_COMPLETION_REPORT.md)
 - [단계/실패/재시도/리뷰 횟수 로그](HARNESS_R1_R6_IMPLEMENTATION_LOG.md)
 - [누적 진행 기록](HARNESS_IMPLEMENTATION_PROGRESS.md)

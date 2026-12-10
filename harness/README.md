@@ -1,6 +1,8 @@
 # 하네스 V2.4 구현
 
-V1 제거 후 V2.4를 Go로 구현 중입니다. SQLite 커널·공통 실행권·실제 로컬 CLI·증거/검증·고정 stable 조회·Run worktree와 보존/후처리를 연결했습니다. macOS daemon의 inquiry와 quick/development workflow는 계획·Slice·검증·유한 복구·로컬 통합/정리 시나리오를 통과했습니다. 검증 후보의 승인 Sync, PR 연결/승인 draft 생성, acceptance 게시와 선언 검사 관측까지 구현했습니다. 서버 보호 qualification·최초 PR-ready/merged 목표·실제 원격 병합·채널 연결은 진행 전이므로 운영 가능한 전체 시스템 완료를 뜻하지 않습니다. 상세 완료 근거와 남은 작업은 [진행 기록](../docs/HARNESS_IMPLEMENTATION_PROGRESS.md)에 있습니다.
+V2.4의 공통 접수·SQLite 실행권·Go daemon·스킬 공급·검증·Run worktree/후처리와 R1–R6의 첫 지원 경로를 구현했습니다. 승인된 원격 목표/병합·채널과 개선 Replay→발행→활성화→원래 Run 재개도 연결돼 있습니다. 실제 유료 모델·보호 저장소·Telegram 운영 인수는 별도입니다.
+
+현재 코드/검증·미지원 범위는 [R1–R6 구현 결과](../docs/HARNESS_R1_R6_COMPLETION_REPORT.md), 초기 개발 목적에 따른 전체 여정 TC는 [워크플로우 인수 테스트](../docs/harness-workflow-acceptance/README.md)를 참고하세요. Replay는 등록된 외부 효과 없는 inquiry/output-equals, 발행은 skills/settings, 요청 분류는 보수적 규칙을 먼저 지원합니다. 구 V1 복원·운영 DB 호환은 제공하지 않습니다.
 
 ## 현재 CLI
 
@@ -20,47 +22,9 @@ JSON
 
 endpoint 없는 standalone의 `check/submit/report`는 `kernel_unavailable`, 종료 코드 2입니다. `--endpoint` 또는 `RD_ENDPOINT`가 있으면 등록된 loopback daemon으로 전달합니다. `--token-env`(기본 `RD_OPERATOR_TOKEN`)는 토큰 값이 아닌 환경 변수 이름입니다. worker 환경의 `RD_ATTEMPT_TOKEN`이 있으면 operator 토큰으로 대체하지 않습니다. standalone 조회는 DB나 dispatcher를 열지 않습니다. runtime 상태·증거·인증은 저장소 밖에 두며 구버전 운영 DB를 자동으로 열거나 이전하지 않습니다.
 
-## 복구·참조 기준
+## 현재 인수 기준
 
-- 제거 직전 전체 스냅샷: `03e7be3aad9c7b19617c488947050a5571d0e7fb`
-- 기존 구현 검토 기준: `e73e542923809ede5ec9fb545e2250670a7ab092`
-
-필요한 구버전 기능은 해당 커밋에서 읽고 새 계약에 맞게 이식합니다. 별도 `legacy/` 소스 복사본은 두지 않습니다. 예:
-
-```bash
-git show 03e7be3:harness/internal/runner/runner.go
-git show 03e7be3:harness/internal/core/engine_test.go
-```
-
-## V1 제거 시점의 보존 기록
-
-| 구분 | 내용 |
-|---|---|
-| 제거 | `cmd/`, `internal/`의 모든 Go 소스·테스트, 기존 코어·큐·DB migration·CLI·MCP·프로토콜·채널·실행기·스킬 공급 구현 |
-| 제거 | 구버전 시크릿 설정 예제, 의존성 목록과 `go.sum`, 구버전 채팅·큐 전용 smoke |
-| 보존 | Go 모듈 경로·언어 버전, 일반 린트·MCP SDK 격리·프로세스 실행 경계 규칙 |
-| 보존 | 중앙 스킬·작성 규범·ADR·설계 문서, Git 훅과 저장소 검증 명령 |
-| 별도 작업 | 새 커널·실제 실행기·데이터 이전·운영 전환·채널 연결 |
-
-`~/.dev-automation/`의 운영 바이너리·DB·실행 증거·인증 파일은 수정하거나 삭제하지 않았습니다. 진행 중인 구버전 Run을 새 상태로 자동 재개하지 않습니다.
-
-## 새 구현에 가져올 인수 사례
-
-아래 v1 파일 경로는 위 기준 커밋의 경로입니다. 기존 테스트의 구조나 기대값 전체를 복원하라는 뜻은 아닙니다.
-
-| 인수 사례 | v1 참고 파일 | v2에서 확인할 보장 |
-|---|---|---|
-| A/B 독립 평가와 Fan-in | `internal/core/engine_test.go` | 독립 평가가 모두 끝나고 유효한 판정·증거가 있어야 진행 |
-| 스킬 선교정 | `internal/core/engine_test.go` | 스킬 결함 교정·승인 전에 작업 교정을 재개하지 않음 |
-| 평가 중 변경 검출 | `internal/core/engine_test.go`, `internal/runner/runner_test.go` | 이미 변경된 파일·새 파일도 평가 범위에 포함하고 대상 스냅샷을 고정 |
-| 저장소 동시 쓰기 | `internal/core/engine_test.go`, `internal/core/queue_worker_test.go` | Run·채널·검사 경로가 같은 writer 소유권 사용 |
-| 취소와 재시작 | `internal/core/queue_worker_test.go`, `internal/store/store_chat_test.go` | 늦은 결과가 취소를 덮지 않고, 이전 writer 확인 전 새 실행 금지 |
-| 쓰기 경계 | `internal/executor/executor_test.go`, `internal/core/engine_test.go` | 스킬 교정은 `skills/`만 변경; 이미 dirty인 보호 파일도 검사 |
-| 프로세스 종료·사용량 | `internal/runner/runner_test.go`, `internal/executor/*_test.go` | 시간 초과·취소·자식 프로세스 종료, 관측 가능한 사용량 보존 |
-| 스킬 공급 | `internal/skillset/skillset_test.go` | dev/prod·프로젝트·스택 필터, 경로 탈출 차단, 필수 규칙 누락 방지 |
-| MCP·HTTP | `internal/mcp/server_test.go`, `internal/protocol/*_test.go` | 공식 SDK 연결과 오류 전달, 공통 커널 권한 경계 |
-
-새 반례도 추가해야 합니다: 필수 검사 미설정, 판정 필드 누락, 증거 저장 실패, 오래된 Attempt/revision 제출, 검사 설정 변조, 같은 멱등 키의 다른 입력. 모두 성공으로 진행하지 못해야 합니다. 기존 `TestRunChecksWithOpenUnverified`의 `AllPassed=true` 기대값과 큐의 fast 검사만으로 완료하는 동작은 계승하지 않습니다.
+현재 요구는 [V2.4 설계](../docs/HARNESS_V2_4_DESIGN.md)와 [전체 워크플로우 TC](../docs/harness-workflow-acceptance/README.md)가 기준입니다. 구버전 파일/테스트 목록을 새 구현의 복원 지침으로 사용하지 않습니다. V1 제거와 과거 판단은 Git 이력·[결정 기록 D-17](../docs/DECISION_HISTORY.md#d-17-v24-현재-구현-기준)에 보존돼 있습니다. 운영 바이너리·DB·진행 Run 전환은 코드 구현/이 문서 정리와 별도입니다.
 
 ## 검증 계약
 
@@ -92,7 +56,7 @@ managed API는 원문을 보존하는 사용자 submit·Run 조회/제어, 현�
 
 시작 시 미완료 실행을 회수하고 HTTP/dispatcher를 엽니다. 종료 신호는 새 발급을 중단하고 실행을 회수하며, 사용자 취소 의도를 만들지 않습니다. 기한 내 종료/증거를 확인하지 못하면 DB에 기존 의도와 상태를 남겨 다음 시작에 복구합니다. 스킬 preview는 이 daemon을 요구하지 않습니다.
 
-프로젝트 등록과 skills/settings 활성화 후 goal=answer 요청은 자동 조회 경로로 진행합니다. 지원하는 변경 workflow는 validated와 synced 목표를 계획·실행하며 synced는 로컬 검증 후 별도 전송 승인을 기다립니다. pr_ready/merged 자동 완료는 아직 지원하지 않으며 조회나 validated로 목표를 낮추지 않습니다. 일반 운영 전환·기존 DB 이전은 별도 작업입니다. 초기 macOS 외 `serve`는 명시 미지원입니다.
+프로젝트 등록과 skills/settings 활성화 후 goal=answer 요청은 자동 조회 경로로 진행합니다. 지원하는 변경 workflow는 validated와 synced 목표를 계획·실행하며 synced는 로컬 검증 후 별도 전송 승인을 기다립니다. 선택적 PR capability를 조립한 환경에서는 최초 pr_ready/merged 목표도 같은 Run으로 진행하며, 명시 승인과 실제 인수/병합 근거가 있어야 완료합니다. 조회나 validated로 목표를 낮추지 않습니다. 일반 운영 전환·기존 DB 이전은 별도 작업입니다. 초기 macOS 외 `serve`는 명시 미지원입니다.
 
 ### 운영자 bootstrap
 
@@ -100,13 +64,13 @@ managed API는 원문을 보존하는 사용자 submit·Run 조회/제어, 현�
 
 `admin register-sync-remote`는 `sync_remote: {id, project_id, endpoint, stable_ref}`를 project owner/operator 권한으로 불변 등록합니다. Git remote 설정을 수정하거나 전송을 승인하지 않습니다. `run sync`는 완료된 validated Run에 별도 `sync: {command_id, expected_run_version, remote_id, candidate_oid, reason}` 승인을 받아 정확한 후보를 `refs/heads/codex/<run_id>`에 한 번 전송합니다. 등록 stable에는 직접 push하지 않습니다. `run sync_status`는 원장/실제 관측을, `run cancel_sync`는 current `version`으로 발송 전 취소를 제공합니다. worker token은 이 명령들을 사용할 수 없습니다.
 
-완료된 validated Run의 사후 Sync는 기존 goal을 바꾸지 않습니다. 최초 synced 요청은 로컬 검증 후 sync_approval에서 소유자 승인을 기다리고, 정확한 후보의 전송 확인 후 같은 Run을 완료합니다. 첫 전송은 credential-free HTTPS/절대 local endpoint로 한정하며 SSH/자격 공급·보호 브랜치 인수는 후속입니다. unknown은 재시작 복구 또는 소유자의 `run observe_sync|observe_integration`으로 읽기 관측하고 자동 재발송하지 않습니다. 재관측 JSON은 `reobserve: {command_id, expected_run_version, reason}`이며 한 명령은 관측 한 번만 허용합니다. 같은 ID 재전송은 기회를 늘리지 않습니다. 상세 계약은 [I07](../docs/harness-v2.4-implementation/07-git-integration.md)입니다.
+완료된 validated Run의 사후 Sync는 기존 goal을 바꾸지 않습니다. 최초 synced 요청은 로컬 검증 후 sync_approval에서 소유자 승인을 기다리고, 정확한 후보의 전송 확인 후 같은 Run을 완료합니다. 첫 전송은 credential-free HTTPS/절대 local endpoint로 한정하며 SSH/전송 자격 공급은 별도 지원 범위이고, 보호 브랜치 인수는 등록 PR provider/정책과 별도 관측·승인 경로를 사용합니다. unknown은 재시작 복구 또는 소유자의 `run observe_sync|observe_integration`으로 읽기 관측하고 자동 재발송하지 않습니다. 재관측 JSON은 `reobserve: {command_id, expected_run_version, reason}`이며 한 명령은 관측 한 번만 허용합니다. 같은 ID 재전송은 기회를 늘리지 않습니다. 상세 계약은 [I07](../docs/harness-v2.4-implementation/07-git-integration.md)입니다.
 
 알려진 GitHub PR 읽기는 선택적 runtime `pr_provider: {provider: "github", token_env: "HARNESS_GITHUB_TOKEN"}`로 활성화합니다. operator/worker/check 환경 참조와 분리하며 명시한 token 값이 없으면 시작을 거부합니다. `token_env` 생략은 공개 저장소 무인증 읽기입니다. Git push 인증에는 자동 사용하지 않습니다.
 
 `admin register-pr-repository`의 `pr_repository`에는 `{project_id, remote_id, repository: {provider: "github", host: "github.com", id: "숫자 repository ID", owner, name}}`를 넣습니다. 기존 SyncRemote의 GitHub HTTPS endpoint와 일치해야 합니다. 등록은 PR 생성/병합 승인이 아닙니다. `run observe_pr`는 `pr_observe: {command_id, expected_run_version, remote_id, number, reason}`으로 기존 PR을 검증 후보에 연결하거나 후속 사실을 관측합니다. 첫 연결은 정확한 candidate/head repo/work branch/base target을 확인합니다. `run pr_history`는 선택적 `pr_history: {after_sequence}`로 저장 이력을 최대 100개씩 읽습니다. 공통 외피는 `schema_version: "v2", run_id`입니다. 같은 성공 명령은 재조회 없이 기존 receipt를 반환합니다.
 
-관측의 `head_matches_candidate`/`base_matches_target`는 해당 값의 일치 여부이며 보호 정책·통합 검사 PASS가 아닙니다. PR closed·test merge SHA를 actual merge로 바꾸지 않고, 늦은 병합 OID도 원래 Run 완료 결과와 별도 보존합니다. 승인된 acceptance 게시와 선언 검사 집합 관측은 아래 계약을 따릅니다. 실제 merged PR의 commit/tree/부모와 검증 후보가 일치하면 기존 보존·정리 작업을 재개합니다. 지원하지 못하는 관계는 관측과 branch를 보존합니다. 서버 보호 종합 판정·병합 실행·최초 merged 목표는 아직 미지원입니다. 확인 범위와 정리 조건은 [I07](../docs/harness-v2.4-implementation/07-git-integration.md)·[I13](../docs/harness-v2.4-implementation/13-post-run-finalization.md)을 따릅니다.
+관측의 `head_matches_candidate`/`base_matches_target`는 해당 값의 일치 여부이며 보호 정책·통합 검사 PASS가 아닙니다. PR closed·test merge SHA를 actual merge로 바꾸지 않고, 늦은 병합 OID도 원래 Run 완료 결과와 별도 보존합니다. 승인된 acceptance 게시와 선언 검사 집합 관측은 아래 계약을 따릅니다. 실제 merged PR의 commit/tree/부모와 검증 후보가 일치하면 기존 보존·정리 작업을 재개합니다. 지원하지 못하는 관계는 관측과 branch를 보존합니다. 서버 보호 관측과 명시 병합/최초 merged 목표를 지원하지만 모든 서버 규칙을 로컬에서 재현하지는 않습니다. 실제 보호 저장소의 운영 인수는 별도입니다. 확인 범위와 정리 조건은 [I07](../docs/harness-v2.4-implementation/07-git-integration.md)·[I13](../docs/harness-v2.4-implementation/13-post-run-finalization.md)을 따릅니다.
 
 `run create_pr`는 `pr_create: {command_id, expected_run_version, remote_id, candidate_oid, title, body, reason}`으로 검증 완료 후보의 draft PR 생성만 승인합니다. 원격 작업 branch가 이미 해당 OID를 가리켜야 하며 자동 push를 추가하지 않습니다. `run pr_creation_status`로 상태를 읽고 발송 전에는 `run cancel_pr_creation`과 현재 `version`으로 취소합니다. 불명 결과는 재발송 없이 재시작 복구 또는 `run observe_pr_creation`의 단발 `reobserve` 승인으로 조회합니다. 같은 명령 재전송은 실행/조회 횟수를 늘리지 않습니다. 생성 성공은 보호 정책이나 merge/정리 승인이 아닙니다. 이 경로는 선택적 GitHub provider에 연결되며 실제 운영 PR 인수는 별도입니다.
 
@@ -120,22 +84,22 @@ managed API는 원문을 보존하는 사용자 submit·Run 조회/제어, 현�
 
 `submit`의 goal=answer는 등록한 stable ref의 OID를 고정하고 프로젝트 공통 조회 공간을 예약해 같은 커널에서 실행합니다. 별도 분류 모델이나 코드 A/B를 호출하지 않습니다. 준비된 source가 있으면 도중 branch 전진으로 바꾸지 않습니다. `read`의 `resource_type=result`, `run_id`는 완료된 자신의 Run의 답변과 source/ref/OID를 돌려줍니다. 임의 artifact ID로 다른 증거를 읽는 API가 아닙니다.
 
-변경 workflow의 자동 계획과 unsupported/evidence 대기에서의 명시적 재계획은 후속 범위입니다. 현재 이 대기는 status로 확인하고 같은 Run을 cancel할 수 있습니다. 입력 원문·목표·기존 신뢰 snapshot을 새 접수로 대체하지 않습니다.
+quick/dev-feature의 자동 계획을 지원하며, 실패한 dev-feature 계획은 `run retry_planning`과 coordinator의 유한 revision 경로를 사용합니다. 일반 unsupported/증거 유실 대기가 자동 재계획으로 모두 해소되는 것은 아닙니다. status/cancel과 원인별 복구를 사용하고 원문·목표·누적 예산을 새 접수로 대체하지 않습니다.
 
 
 `admin triage-feedback|review-finding|read-finding|finding-history|propose-improvement|read-proposal`은 기존 `--endpoint`, `--request` 경로로 제보 조사와 개선 제안을 관리합니다. JSON은 `{"schema_version":"v2","evolution":{"id":"<feedback-or-finding-id>"}}` 형식이며, 검토/제안에는 각각 `review`/`proposal`이 필요합니다. owner/operator만 검토하고 worker는 제보만 할 수 있습니다. 검토 이력과 제안은 실행·스킬 발행 승인이 아닙니다. 필드와 전이 계약은 [I09](../docs/harness-v2.4-implementation/09-evolution.md)에 있습니다.
 
 
-`admin create-case|read-case|related-cases`는 명시적으로 정제한 입력·기대값과 원래 실행의 출처를 보관합니다. `create-case`에는 `evolution.project_id`와 `evolution.case`를, 관련 사례 조회에는 Proposal `id`를 사용합니다. `prepare-replay`는 실행 환경을 아직 조립하지 않아 `unsupported`를 반환하며 새 AI 작업을 시작하지 않습니다.
+`admin create-case|read-case|related-cases`는 명시적으로 정제한 입력·기대값과 원래 실행의 출처를 보관합니다. `create-case`에는 `evolution.project_id`와 `evolution.case`를, 관련 사례 조회에는 Proposal `id`를 사용합니다. `prepare-replay`는 사례의 재생 준비 경계를 확인하며 실행 승인이 아닙니다. 실제 실행은 등록된 지원 환경에서 아래 `start-replay`를 명시합니다.
 
-`admin create-replay-plan|read-replay-plan`은 선택 Case·사례별 반복/허용 오차·전후 모델/스킬/정책/환경 조건·호출/시간/선택 금액 한도를 고정합니다. 생성은 `evolution.project_id`와 `evolution.replay_plan`, 조회는 계획 `evolution.id`를 사용합니다. 기대값은 저장된 Case에서만 가져옵니다. 계획 저장은 실행/예산/발행 승인이 아니며 실제 Replay 실행은 아직 지원하지 않습니다. 상세 계약은 [I09](../docs/harness-v2.4-implementation/09-evolution.md)를 따릅니다.
+`admin create-replay-plan|read-replay-plan`은 선택 Case·사례별 반복/허용 오차·전후 모델/스킬/정책/환경 조건·호출/시간/선택 금액 한도를 고정합니다. 생성은 `evolution.project_id`와 `evolution.replay_plan`, 조회는 계획 `evolution.id`를 사용합니다. 기대값은 저장된 Case에서만 가져옵니다. 계획 저장은 실행/예산/발행 승인이 아닙니다. `admin start-replay|read-replay-execution|collect-replay|cancel-replay`로 고정 계획의 공통 child Run 실행·증거 수집·취소를 관리합니다. 첫 지원은 등록된 외부 효과 없는 inquiry이며 실제 조건 미관측은 비교 PASS가 아닙니다. 상세 계약은 [I09](../docs/harness-v2.4-implementation/09-evolution.md)를 따릅니다.
 
 
 공통 `submit`의 선택 `budget_parent: {run_id, expected_version, reason}`은 동일 owner가 하위 작업의 비용을 원래 목표에 귀속시키는 명시 승인입니다. 각 발급/회수는 양쪽 호출·시간 한도를 함께 예약/정산하고 `read budget.parent`로 부모 한도를 표시합니다. 자식 한도 증액만으로 부모 한도를 우회할 수 없습니다. 부모 취소는 자식도 기존 Stop/Collect 경로로 중단하되 이미 완료된 부모 결과는 유지합니다. 첫 버전은 한 단계 연결을 지원하며 자동 Replay/개선 실행을 시작하는 옵션은 아닙니다.
 
-명시적인 개선 후보 작업은 같은 `submit`에 `improvement: {proposal_id, reason}`, `budget_parent`, `goal: "validated"`, 정확한 파일 목록의 `routing`을 함께 제공합니다. operator/양쪽 프로젝트 owner·현재 확정 Finding·상위 목표 연결을 확인해 저장된 제안에서 승인 snapshot을 만듭니다. 작은 skill 후보는 quick-code, control 후보는 dev-feature이며 원래 비용 한도와 제안 호출 상한을 함께 적용합니다. 현재 `director` 개정 역할의 필수 `ops-skill-evolution` bundle과 required `skill-validation` check(`skills.validate`에 승인된 Go rd-harness 바이너리 등록, args `["validate-skills", "--skills-root", "skills"]`)가 없는 settings는 실행하지 않습니다. 후보 검증과 발행은 다르며 개선 Run의 일반 로컬 FF는 지원하지 않습니다. 관련 사례 재생·발행·활성화는 후속 구현입니다. [상세 승인·실행 경계](../docs/harness-v2.4-implementation/09-evolution.md)를 참고하세요.
+명시적인 개선 후보 작업은 같은 `submit`에 `improvement: {proposal_id, reason}`, `budget_parent`, `goal: "validated"`, 정확한 파일 목록의 `routing`을 함께 제공합니다. operator/양쪽 프로젝트 owner·현재 확정 Finding·상위 목표 연결을 확인해 저장된 제안에서 승인 snapshot을 만듭니다. 작은 skill 후보는 quick-code, control 후보는 dev-feature이며 원래 비용 한도와 제안 호출 상한을 함께 적용합니다. 현재 `director` 개정 역할의 필수 `ops-skill-evolution` bundle과 required `skill-validation` check(`skills.validate`에 승인된 Go rd-harness 바이너리 등록, args `["validate-skills", "--skills-root", "skills"]`)가 없는 settings는 실행하지 않습니다. 후보 검증과 발행은 다르며 개선 Run의 일반 로컬 FF는 지원하지 않습니다. 관련 사례의 지원 범위 내 재생과 `admin publish-improvement|read-publication|activate-publication|resume-publication`을 제공합니다. 발행·scope 활성화·원래 Run 재개는 각각 명시 승인하며 같은 누적 비용/과거 이력을 유지합니다. [상세 승인·실행 경계](../docs/harness-v2.4-implementation/09-evolution.md)를 참고하세요.
 
-`run resume_skill_review`는 현재 `skill_review` 대기 Run의 원인 판단이 교정됐을 때만 최신 `version`으로 재개합니다. status의 `skill_review`에 현재 확정 원인이 표시되며 하나라도 남아 있으면 HTTP 409 `skill_review_required`입니다. 검증 후보 PASS나 예산 증액은 이 대기를 해제하지 않습니다. 실제 스킬 교정 발행을 수락하고 새 revision으로 재개하는 경로는 후속 구현입니다.
+`run resume_skill_review`는 현재 `skill_review` 대기 Run의 원인 판단이 교정됐을 때만 최신 `version`으로 재개합니다. status의 `skill_review`에 현재 확정 원인이 표시되며 하나라도 남아 있으면 HTTP 409 `skill_review_required`입니다. 검증 후보 PASS나 예산 증액은 이 대기를 해제하지 않습니다. 실제 스킬 교정 발행을 수락하려면 `admin resume-publication`을 사용합니다. 이 경로는 발행·활성 source·관련 Finding을 확인하고 같은 Run의 새 계획 revision을 준비하며, 기존 원인 판단 교정과 구분합니다.
 
 
 프로젝트 원격 인수 요구는 `admin set-integration-policy`로 버전 관리합니다. `integration_policy`에 command/project/remote ID, `expected_revision`(최초 0), reason과 definition을 전달합니다. definition은 `requested_baseline_mode`, `approval_policy: owner_exact_candidate`, `merge_strategy`, `required_checks: [{name, app_id}]`, 선택적 `acceptance_check`입니다. enforced 요청에는 정확한 App 출처의 acceptance 검사가 필요합니다. `admin read-integration-policy`의 `integration_policy_query`로 최신( revision 0 ) 또는 과거 선언을 읽습니다. 정책 선언만으로 서버 보호·게시·병합 권한이 생기지 않습니다. 상세 필드와 경계는 [I07 §2.3](../docs/harness-v2.4-implementation/07-git-integration.md)을 참고하세요.
@@ -164,4 +128,9 @@ owner/operator는 `run observe_server_checks`에 같은 `check_coverage`를 전�
 `run events`는 `events: {after_sequence: 0}`와 Run ID를 받아 owner 권한의 100개 metadata page를 반환합니다. `GET /v1/events?run_id=...&after=...`는 같은 Bearer 인증으로 SSE를 제공하며 재연결 시 `Last-Event-ID`를 우선합니다. payload/로그는 전송하지 않고, 연결 종료·데몬 구독 drain은 Run 취소가 아닙니다. 한 연결은 최대 5분이며 마지막 처리 sequence로 다시 연결합니다. [I10 이벤트 계약](../docs/harness-v2.4-implementation/10-channels-and-operations.md#10-제한된-run-이벤트-조회와-sse-재연결)을 참고하세요.
 
 
-알림 발신 원장은 `admin prepare-channel-delivery|read-channel-delivery|begin-channel-delivery|record-channel-delivery|recover-channel-delivery|cancel-channel-delivery`의 `channel_delivery` payload로 관리합니다. 원래 채널 goal과 실제 Run event만 연결하며, 전송권 발급 후 응답 유실/재시작은 unknown으로 보존합니다. 선택적 dispatcher를 주입한 공통 API에서는 `dispatch-channel-delivery`로 한 번의 Send와 관측 기록을 연결할 수 있습니다. daemon의 선택적 `channel_provider: {provider: "telegram", account_id: "123", token_env: "HARNESS_TELEGRAM_TOKEN"}` 설정은 시작 시 봇 identity를 확인한 뒤 dispatcher를 연결합니다. 토큰은 operator/PR/worker/check 환경과 분리하며 설정이 없으면 unsupported입니다. `receive_enabled: true`를 함께 설정하면 명시 `/ask`·`/cancel`·`/answer` 수신을 공통 커널에 연결합니다. 기본값은 수신 비활성이며, 연속 오류/인증·poll 충돌은 수신만 멈추고 운영 로그에 사유를 남깁니다. `notify_enabled: true`는 수신 설정과 독립적으로 상태 알림을 자동 집계·발송합니다. 기본 비활성이며 오류/429/불명 발신에서는 발신 loop만 중단하고 delivery ID·대기 시간을 로그로 남깁니다. 이미 발급한 전송권은 재시작해도 재발급하지 않습니다. 현재 질문이 있으면 제한된 본문/선택지/영향과 정확한 `/answer` 명령을 안내합니다. 전체 질문은 기존 작업 상태에서 확인합니다. 등록된 발신자의 잘못된 명령/오래된 대상에는 실행하지 않았다는 안내를 같은 notify loop로 보냅니다. 미등록 발신자에게는 응답 권한을 만들지 않습니다. 거절 발신은 `admin read-channel-reply|channel-reply-history|dispatch-channel-reply|recover-channel-reply|cancel-channel-reply`의 `channel_reply` payload로 조회·조치합니다. recover는 결과 불명을 보존하며 재전송하지 않습니다. 자연어 분류는 아직 미연결입니다. 명령별 필드·상태와 후속 범위는 [I10 발신 계약](../docs/harness-v2.4-implementation/10-channels-and-operations.md#12-발신-원장과-한-번의-전송권)에 있습니다.
+알림 발신 원장은 `admin prepare-channel-delivery|read-channel-delivery|begin-channel-delivery|record-channel-delivery|recover-channel-delivery|cancel-channel-delivery`의 `channel_delivery` payload로 관리합니다. 원래 채널 goal과 실제 Run event만 연결하며, 전송권 발급 후 응답 유실/재시작은 unknown으로 보존합니다. 선택적 dispatcher를 주입한 공통 API에서는 `dispatch-channel-delivery`로 한 번의 Send와 관측 기록을 연결할 수 있습니다. daemon의 선택적 `channel_provider: {provider: "telegram", account_id: "123", token_env: "HARNESS_TELEGRAM_TOKEN"}` 설정은 시작 시 봇 identity를 확인한 뒤 dispatcher를 연결합니다. 토큰은 operator/PR/worker/check 환경과 분리하며 설정이 없으면 unsupported입니다. `receive_enabled: true`를 함께 설정하면 명시 `/ask`·`/cancel`·`/answer` 수신을 공통 커널에 연결합니다. 기본값은 수신 비활성이며, 연속 오류/인증·poll 충돌은 수신만 멈추고 운영 로그에 사유를 남깁니다. `notify_enabled: true`는 수신 설정과 독립적으로 상태 알림을 자동 집계·발송합니다. 기본 비활성이며 오류/429/불명 발신에서는 발신 loop만 중단하고 delivery ID·대기 시간을 로그로 남깁니다. 이미 발급한 전송권은 재시작해도 재발급하지 않습니다. 현재 질문이 있으면 제한된 본문/선택지/영향과 정확한 `/answer` 명령을 안내합니다. 전체 질문은 기존 작업 상태에서 확인합니다. 등록된 발신자의 잘못된 명령/오래된 대상에는 실행하지 않았다는 안내를 같은 notify loop로 보냅니다. 미등록 발신자에게는 응답 권한을 만들지 않습니다. 거절 발신은 `admin read-channel-reply|channel-reply-history|dispatch-channel-reply|recover-channel-reply|cancel-channel-reply`의 `channel_reply` payload로 조회·조치합니다. recover는 결과 불명을 보존하며 재전송하지 않습니다. 명확한 자연어 질문과 확인된 `/work <grade> <paths> <body>`는 같은 접수로 연결합니다. `admin propose-goal`은 등급/범위 확인과 승인 settings의 단계별 모델·effort를 제안하며 원격 행동을 승인하지 않습니다. 자유 채팅 승인 대화 전체는 아직 지원하지 않습니다. 명령별 필드·상태와 후속 범위는 [I10 발신 계약](../docs/harness-v2.4-implementation/10-channels-and-operations.md#12-발신-원장과-한-번의-전송권)에 있습니다.
+
+
+### 실패한 원격 행동의 새 승인
+
+`run retry_remote`는 `remote_retry`에 새 command ID·kind·이전 effect ID·현재 Run version·후보 OID·사유를 전달합니다. 확정 failed만 새 승인/effect를 만들며 같은 행동은 최초 포함 총3회 한도입니다. `remote_retry_history`로 이력을 조회합니다. unknown/executing은 재발송하지 않고 기존 관측 경로를 사용합니다. CLI/인증 HTTP 관리 명령이며 MCP의 5개 기본 tool에 별도 admin tool을 추가한 것은 아닙니다. 필드 계약은 [I07](../docs/harness-v2.4-implementation/07-git-integration.md)을 따릅니다.

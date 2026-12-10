@@ -2,7 +2,7 @@
 
 이 문서는 리뷰·구현의 시작점이다. 실제 완료 단위·검증된 커밋·남은 경계는 [구현 진행 기록](../HARNESS_IMPLEMENTATION_PROGRESS.md)에서 확인한다. 전체 목표와 의존 관계를 여기서 확인한 뒤 담당 단위의 문서로 이동한다. **문서 묶음은 상세 설계이며, 아래 기능이 구현됐다는 뜻이 아니다.**
 
-현재 위치·남은 작업·주요 문제·기록의 v1/v2 의미는 [중간 현황 보고서](../HARNESS_IMPLEMENTATION_STATUS_REPORT.md)에 요약했다. 최신 보강 결과는 [스킬 적용 작업 로그](../HARNESS_SKILL_APPLICATION_LOG_2026_12_09.md), 미진행 책임/설계 차이는 [상세 회고](../HARNESS_IMPLEMENTATION_RETROSPECTIVE_2026_12_09.md)를 함께 본다.
+현재 위치와 지원 한계는 [현황 보고서](../HARNESS_IMPLEMENTATION_STATUS_REPORT.md)와 [R1–R6 결과](../HARNESS_R1_R6_COMPLETION_REPORT.md)를 읽는다. 초기 개발 목적에 따른 사용자 여정 인수는 [워크플로우 TC](../harness-workflow-acceptance/README.md)에 별도로 정리했다. 과거 미진행 책임/반복 원인은 [상세 회고](../HARNESS_IMPLEMENTATION_RETROSPECTIVE_2026_12_09.md)에 보존한다.
 
 - 기준: [HARNESS_V2_4_DESIGN.md](../HARNESS_V2_4_DESIGN.md)
 - 기준 문서 SHA-256: `48c8296990c2ce9bd67e8e265152b732afb45e6f39c3b249217047e8806f1441`
