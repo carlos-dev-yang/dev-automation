@@ -49,3 +49,13 @@ TC03: 최초 실패1, 진단 재실행 PASS1, 제품 교정0. TC08: 최초 연�
 - 새 draft의 필수 Go validator PASS. Host Python 보조 validator는 PyYAML 미설치로 미실행; 이를 성공으로 보고하지 않는다. 필요 없는 의존성 설치/전체 검사는 하지 않았다.
 
 - TC02 설명은 별도 사실 확인 범위로 자기/외부/추가 제출-종료 경계 확인 합계3/3 종료. 차단 없음, `not_started`가 확정되면 호출·시간0 정산/예약 반환한다는 Advice를 문서에 반영. TC02 기능 재실행/교정 승인으로 해석하지 않음.
+
+
+## 후속 사용자 요청 — 토큰 제공 누락 원인 측정
+
+- 사용자가 토큰 제공이 실행기 의무라고 명시하고 원인만 별도 측정·보고 요청. 기존 중단 카운터 유지. 새 측정 범위는 현재/선출력/제출후지연3조건 , TC02 코드 전체/full 미실행.
+- 3조건 1회  총13.88초. current stdout 0 exit 0로 원래 무출력 확정; before13/7  exactknown으로 parser/저장 양성 대조; delayed stderr 표식 후 exit-1, timedout/truncated false, stdout 0으로 제출 뒤 수집 기회 상실 재현.
+- 측정 후 교정 실패 0, app 변경 대상 lint 0 issues. 제품policy/assertion/fixture 수정 0. 진단 PASS는 가설 관찰 성공이며 필수 계측/TC02 PASS가 아님.
+- 이전 기대값 분리안만으로 종료하는 권고를 철회하고 [원인 보고](TC02_USAGE_ROOT_CAUSE.md)로 대체. 실제 provider의 최종 total 생성/수집 계약을 맞추는 것이 후속 작업이다.
+
+- 새 원인 측정 범위의 자기/별도 읽기 전용 리뷰 2/3에서 종료. 원본 transcript와 보고 일치, 차단 없음. 기존 TC02 교정 실패 이력은 초기화하지 않았다.

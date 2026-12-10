@@ -1795,3 +1795,11 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - TC03 첫 실행 실패 뒤 순차 재실행 PASS이나 첫 원인은 미확정. 실제 provider/모델 교체·개선 품질, GitHub 보호/Telegram 운영 인수는 미실행. Docker 미지원. 로컬 결과를 전체 포팅 승인으로 확대하지 않는다.
 - `eval-workflow-acceptance` draft1.0 신규: fixture 계약/증거 관찰·실패 보존·유한 재개·환경별 판정/자기 피드백. 기존 official/active source 변경 없음. 필수 Go skill validator PASS; host 보조 Python validator는 PyYAML 부재 미실행.
 - 다음 작업은 TC02 사용자 결정에 따른 기대값 분리/지정 테스트 추가1회 또는 중단 유지다. 통과한 TC/과거 코드 전체 감사부터 다시 시작하지 않는다. 재개 시 기존 카운터와 실패 이력을 초기화하지 않는다.
+
+
+### 2026-12-10 — TC02 실행기 토큰 누락 원인 재측정
+
+- 사용자가 토큰 제공 의무를 명확히 하고 해당 경계만 별도 측정/보고하도록 요청했다. 이전 중단 이력 유지, TC02 전체 재개/기대값 교정은 하지 않음. 최신 결과는 [원인 보고](harness-workflow-acceptance/TC02_USAGE_ROOT_CAUSE.md).
+- 새 `TestManagedMCPUsageEmissionBoundary`의 공통 inquiry/MCP/OS 경로3조건 을1회  실행(13.88초): 현재 provider stdout 0/exit 0/unknown; 사용량 선출력13/7 은 정확히 수집; 제출후 지연출력은 stderr 표식 뒤signal 종료/usage 0/timeout 없음. 제품parser가 이미 나온 usage를 버리는 것과 provider 무출력/종료 시점 공백을 분리했다. 합성 수치는 실제 모델 사용량이 아님.
+- 사용자 필수 계측 요구와 현재 구현에 차이가 있다. provider 출력 기능 누락, 정상 제출 후 최종 usage 수집 기회, 필수 usage 입장/완료 계약을 교정할 필요. unknown을 정직하게 저장한 것은 필수 계측 충족이 아님. 이전 unknown 기대값 교정만으로 종료하자는 권고를 대체했다.
+- 제품/기존fixture/TC02assertion/스킬 변경 0. 새 진단 테스트와 보고서만 작성, 해당 app lint 0 issues. 전체검증·다른TC반복·유료 모델 호출 없음. 다음은 원인보고를 기준으로 한 종료/계측 계약 교정이며 이번 측정 PASS를 TC02 PASS로 합산하지 않는다.

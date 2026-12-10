@@ -52,7 +52,7 @@ bash scripts/verify-go.sh checkpoint ./internal/integration '^TestReplayExecutio
 | TC | 이번 L 확인 | 남은 범위 |
 |---|---|---|
 | 01 | inquiry·접수·source 고정·MCP 조회 PASS | 실제 provider 답변 정확성 |
-| 02 | 기존 코드/문서/증거 반례 PASS, 신규 MCP 코드 여정 중단 | 사용량 기대값 교정에 대한 사용자 결정 및 추가1회 확인 |
+| 02 | 기존 코드/문서/증거 반례 PASS, 신규 MCP 코드 여정 중단 | 필수 사용량 출력·종료/수집 계약 교정. 후속 원인 측정은 완료했으나 TC02 전체 미재실행 |
 | 03 | 최초 실패 후 순차 재실행 PASS, 계획/복구 한도 PASS | 최초 실패 원인 미확정, 대표 포팅 환경 재현성 |
 | 04/05 | 질문/예산·부모 비용·정리 중 답변, 실행권/재시작/취소 race PASS | 선택 실제 provider의 종료/수집 범위 |
 | 06 | fixture 원격 목표/재승인/결과 및 bare sync PASS | 실제 보호 저장소 PR/check/merge |
@@ -65,6 +65,6 @@ bash scripts/verify-go.sh checkpoint ./internal/integration '^TestReplayExecutio
 
 ## 4. 다음 실행
 
-1. [TC02 사용량 설명](TC02_FAILURE_AND_USAGE.md)을 확인한 사용자 결정이 먼저다. 중단된 코드 여정을 자동으로 네 번째 보강 시도로 재개하지 않는다.
+1. [TC02 토큰 누락 원인 재측정](TC02_USAGE_ROOT_CAUSE.md)을 기준으로 provider 출력과 종료/수집 계약을 교정해야 한다. unknown 기대값 변경만으로 닫지 않는다. 원인 측정 요청을 TC02 전체 재실행으로 확대하지 않았다.
 2. 이미 통과한 연결은 재실행보다 증거 재사용이 기본이다. TC03 최초 실패 원인은 관측 자료가 불충분하므로 포팅 인수에서 실패 증거 보존을 먼저 준비한다.
 3. P/R 실행은 대상/권한/비용을 명시하고 대표 모델·저장소·채널로 범위를 제한한다. fixture 통과만으로 외부 환경을 승인하지 않는다.
