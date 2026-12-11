@@ -26,3 +26,31 @@ func TestWorkerDecisionReportMapsAllRequiredDecisionInformation(t *testing.T) {
 		t.Fatal("decision payload accepted as completion")
 	}
 }
+
+// Optional worker-authored check/risk lists are not trusted verification results.
+func TestMinimalWorkerReportPreservesDecisionBoundary(t *testing.T) {
+	for _, tc := range []struct {
+		name, intent, decision string
+		valid                  bool
+	}{
+		{"completed", "completed", "null", true},
+		{"ask", "needs_decision", `{"question":"Which API?","options":[],"recommendation":"","impact":"Sets scope"}`, true},
+		{"completed_with_question", "completed", `{"question":"Which API?","options":[],"recommendation":"","impact":"Sets scope"}`, false},
+		{"decision_without_question", "needs_decision", `{"question":"","options":[],"recommendation":"","impact":"Sets scope"}`, false},
+		{"decision_null", "needs_decision", "null", false},
+		{"unknown_intent", "done", "null", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			raw := []byte(`{"schema_version":"v2","intent":"` + tc.intent + `","summary":"result","progress_ref":"checkpoint:1","evidence_refs":[],"artifact":null,"decision":` + tc.decision + `}`)
+			report, err := domain.ParseWorkerReport(raw)
+			if (err == nil) != tc.valid {
+				t.Fatalf("valid=%v, error=%v", tc.valid, err)
+			}
+			if tc.valid {
+				if _, err := report.Submission("report:fixed"); err != nil {
+					t.Fatal(err)
+				}
+			}
+		})
+	}
+}

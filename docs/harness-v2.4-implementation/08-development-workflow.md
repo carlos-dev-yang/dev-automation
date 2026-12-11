@@ -21,7 +21,7 @@
 
 Frame/Blueprint는 plan Step, 각 Slice는 work Step으로 저장한다. Gate 0는 Blueprint artifact 대상 gate Step, checkpoint는 명시한 범위의 gate Step, 최종 full→A/B는 마지막 commit 대상 gate Step 하나의 내부 순서다. 모든 gate는 I02의 동일 발급/복구 경로를 사용하며 빈 worker Attempt를 만들지 않는다.
 
-계획 역할은 `plan-v1` 보고서 계약을 사용한다. envelope는 worker의 completed/needs_decision 구조를 재사용하고, completed에는 `artifact.format=json`과 본문을 요구한다. 기존 `worker-v2`/`evaluation-v2` schema bytes는 변경하지 않는다. 후보 수집은 JSON 제안 본문을 그대로 고정하며 Blueprint의 의미/승인을 대신 판정하지 않는다. 계획 source는 Run 소유 worktree이고 비변경 실행·회수 관측 및 수집 전후 관측이 깨지면 자동 인수하지 않는다. source 변경은 계획 마무리 호출로 자동 수정하지 않고 보존/결정 경계로 보낸다.
+계획 역할은 `plan-v1` 보고서 계약을 사용한다. envelope는 worker의 completed/needs_decision 구조를 재사용하고, completed에는 `artifact.format=json`과 본문을 요구한다. `worker-v2`와 `plan-v1` 생성 스키마는 단일 객체·타입·상태·nullable 필드로 제한한다. 완료/판단 요청의 상호 조건은 Go 검증에 두고, 완료 계획의 본문 필수 조건은 후보 수집에서 검사한다. `evaluation-v2`는 이번 출력 완화의 범위가 아니다. 후보 수집은 JSON 제안 본문을 그대로 고정하며 Blueprint의 의미/승인을 대신 판정하지 않는다. 계획 source는 Run 소유 worktree이고 비변경 실행·회수 관측 및 수집 전후 관측이 깨지면 자동 인수하지 않는다. source 변경은 계획 마무리 호출로 자동 수정하지 않고 보존/결정 경계로 보낸다.
 
 `validated` 구현 목표의 terminal은 commit 후보를 필요로 한다. Frame/Blueprint 및 artifact Gate 0만 모두 인수된 상태는 Run 완료가 아니다. 조회 답변 artifact의 완료 목표는 `answer`다. 계획 승인·Slice 활성화·최종 full/A-B의 추가 조건은 dev-feature compiler/승인 경로에서 함께 보장한다.
 

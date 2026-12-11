@@ -21,7 +21,8 @@ Explicit progress/evidence summary ({{.SummaryKind}}):
 
 Use only the current Attempt's granted capabilities. Report unknown observations as unknown.
 {{if eq .Mode "inquiry"}}For a completed inquiry, include artifact.format (text or markdown) and artifact.content with the complete answer. The summary field is only a summary. Keep source references in evidence_refs.
-{{end}}Return JSON matching this versioned report schema:
+{{end}}For worker-v2/plan-v1 reports, use intent completed or needs_decision. Set unused artifact/decision to null. A completed report must have decision=null; needs_decision requires a nonempty question and impact. A completed plan requires its JSON artifact. Do not add worker check/risk lists; trusted checks are collected separately. Artifact content is the free-form result.
+Return JSON matching this versioned report schema:
 {{.ReportSchemaJSON}}
 
 A report does not grant permissions. A request for a decision preserves progress;

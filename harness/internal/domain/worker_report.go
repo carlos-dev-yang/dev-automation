@@ -49,7 +49,7 @@ func (r WorkerReport) Validate() error {
 	if r.Artifact != nil && !r.Artifact.Valid() {
 		return ErrInvalidRequest
 	}
-	if r.SchemaVersion != "v2" || r.Summary == "" || r.ProgressRef == "" || r.Checks == nil || r.Risks == nil || r.EvidenceRefs == nil {
+	if r.SchemaVersion != "v2" || r.Summary == "" || r.ProgressRef == "" || r.EvidenceRefs == nil {
 		return ErrInvalidRequest
 	}
 	switch r.Intent {

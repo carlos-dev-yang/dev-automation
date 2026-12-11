@@ -1803,3 +1803,11 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - 새 `TestManagedMCPUsageEmissionBoundary`의 공통 inquiry/MCP/OS 경로3조건 을1회  실행(13.88초): 현재 provider stdout 0/exit 0/unknown; 사용량 선출력13/7 은 정확히 수집; 제출후 지연출력은 stderr 표식 뒤signal 종료/usage 0/timeout 없음. 제품parser가 이미 나온 usage를 버리는 것과 provider 무출력/종료 시점 공백을 분리했다. 합성 수치는 실제 모델 사용량이 아님.
 - 사용자 필수 계측 요구와 현재 구현에 차이가 있다. provider 출력 기능 누락, 정상 제출 후 최종 usage 수집 기회, 필수 usage 입장/완료 계약을 교정할 필요. unknown을 정직하게 저장한 것은 필수 계측 충족이 아님. 이전 unknown 기대값 교정만으로 종료하자는 권고를 대체했다.
 - 제품/기존fixture/TC02assertion/스킬 변경 0. 새 진단 테스트와 보고서만 작성, 해당 app lint 0 issues. 전체검증·다른TC반복·유료 모델 호출 없음. 다음은 원인보고를 기준으로 한 종료/계측 계약 교정이며 이번 측정 PASS를 TC02 PASS로 합산하지 않는다.
+
+
+### 2026-12-11 — 최소 출력 계약 교정 (진행 중)
+
+- 사용자 지시: Claude CLI 어댑터는 후속. worker/plan의 최상위 oneOf를 제거하고 필요한 7필드·타입·상태만 생성 계약으로 제공한다. completed+decision 및 needs_decision 무질문은 Go에서 계속 거부한다. checks/risks typed 필드는 기존 증거 소비를 위해 남기되 생성 목록/필수 검사는 제거했다. 내부 신뢰 검사·권한·평가 판정은 변경하지 않는다.
+- impl-design-driven/test-spec-driven/eval-checkpoint-review 적용, 메인 구현·서브에이전트 없음. 최소 보고서/실제 provider schema 거부 반례를 먼저 작성해 Red 확인 → 교정 Green. domain 지정3개, candidate 계획 본문 경계1개, contextassembly 입력 고정2개 PASS. full0회. apply_patch 형식 오류1회는 파일 변동 없이 Python 파일 편집으로 해소(제품 교정 실패와 분리).
+- assembler context-v6. 예전 실패 Run의 고정 입력/예산/증거를 교체하지 않고 새 계약 인수 실행에 이전 Run 참조를 기록한다. 기존 실패를 새 Run 생성으로 숨기거나 비용 카운터를 합산에서 제외하지 않는다. 실제 호출은 설치 후 읽기 전용1회/180초 한도로 진행한다.
+- 셀프 리뷰1/3 완료, 승인된 별도 읽기 전용 리뷰2/3 요청. 동일 교정 실패0/3. TC02 dirty 파일과 사용량 종료 계약은 별도 미완료로 보존한다.

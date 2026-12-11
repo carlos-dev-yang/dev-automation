@@ -129,7 +129,7 @@ frontmatter 검사·스킬 회귀는 fixture를 사용한다. 실제 스킬을 �
 
 초기 ContextAssembler의 계약은 `domain.ExecutionContract`로 직렬화해 ExecutionPlan에서 참조한다. `lean/standard/deep`과 별도로 역할별 `RolePolicy`에 model/effort·fresh session·MCP 필요 여부·context bytes 한도를 고정한다. 실행기가 미지원 값을 조용히 버릴 수 없으며 실효 관측은 초기 unknown이다. 계약/템플릿/schema/prompt는 각각 content hash를 갖는다. schema 원본은 `internal/domain/schemas`이고 실제 판정은 기존 domain/kernel 검증기를 거친다. 평가자 요약은 명시 acceptance 자료만 허용하며 private session을 전달하지 않는다.
 
-Worker 출력의 `worker-v2`는 completed와 needs_decision을 구분한다. 후자는 `decision: {question, options, recommendation, impact}`와 `progress_ref`를 필수 맥락으로 제공하며 typed WorkerReport→Submission→Decision 저장에서 같은 값을 보존한다. options는 자유 답변일 때 명시적 빈 배열이며 recommendation은 추천 없음일 때 빈 문자열일 수 있다. completed에 decision을 섞지 않는다. 기존 단독 question 필드와 병렬로 유지하지 않는다.
+Worker 출력의 `worker-v2`는 completed와 needs_decision을 구분한다. 생성 스키마는 `schema_version`, `intent`, `summary`, `progress_ref`, `evidence_refs`, `decision`, `artifact` 7개 필드의 단일 객체다. 미사용 decision/artifact는 null이며, 조건부 oneOf/not은 사용하지 않는다. 별도 checks/risks 목록은 생성 입력에서 제외하고 실제 검사 증거는 기존 수집 경로로 유지한다. 상태별 의미 검사는 Go 커널이 수행한다. 후자는 `decision: {question, options, recommendation, impact}`와 `progress_ref`를 필수 맥락으로 제공하며 typed WorkerReport→Submission→Decision 저장에서 같은 값을 보존한다. options는 자유 답변일 때 명시적 빈 배열이며 recommendation은 추천 없음일 때 빈 문자열일 수 있다. completed에 decision을 섞지 않는다. 기존 단독 question 필드와 병렬로 유지하지 않는다.
 
 ### 승인 계획과 실행 입력의 연결
 

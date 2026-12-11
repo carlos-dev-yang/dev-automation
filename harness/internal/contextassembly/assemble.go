@@ -17,7 +17,7 @@ import (
 //go:embed input.tmpl
 var inputTemplate string
 
-const assemblerVersion = "context-v5"
+const assemblerVersion = "context-v6"
 
 type Summary struct {
 	Kind string
