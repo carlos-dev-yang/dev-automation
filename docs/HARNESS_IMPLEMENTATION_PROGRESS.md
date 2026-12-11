@@ -1805,9 +1805,14 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - 제품/기존fixture/TC02assertion/스킬 변경 0. 새 진단 테스트와 보고서만 작성, 해당 app lint 0 issues. 전체검증·다른TC반복·유료 모델 호출 없음. 다음은 원인보고를 기준으로 한 종료/계측 계약 교정이며 이번 측정 PASS를 TC02 PASS로 합산하지 않는다.
 
 
-### 2026-12-11 — 최소 출력 계약 교정 (진행 중)
+### 2026-12-11 — 최소 출력 계약 교정 완료 / 운영 인수 일부 미완료
 
 - 사용자 지시: Claude CLI 어댑터는 후속. worker/plan의 최상위 oneOf를 제거하고 필요한 7필드·타입·상태만 생성 계약으로 제공한다. completed+decision 및 needs_decision 무질문은 Go에서 계속 거부한다. checks/risks typed 필드는 기존 증거 소비를 위해 남기되 생성 목록/필수 검사는 제거했다. 내부 신뢰 검사·권한·평가 판정은 변경하지 않는다.
 - impl-design-driven/test-spec-driven/eval-checkpoint-review 적용, 메인 구현·서브에이전트 없음. 최소 보고서/실제 provider schema 거부 반례를 먼저 작성해 Red 확인 → 교정 Green. domain 지정3개, candidate 계획 본문 경계1개, contextassembly 입력 고정2개 PASS. full0회. apply_patch 형식 오류1회는 파일 변동 없이 Python 파일 편집으로 해소(제품 교정 실패와 분리).
 - assembler context-v6. 예전 실패 Run의 고정 입력/예산/증거를 교체하지 않고 새 계약 인수 실행에 이전 Run 참조를 기록한다. 기존 실패를 새 Run 생성으로 숨기거나 비용 카운터를 합산에서 제외하지 않는다. 실제 호출은 설치 후 읽기 전용1회/180초 한도로 진행한다.
 - 셀프 리뷰1/3 완료, 승인된 별도 읽기 전용 리뷰2/3 요청. 동일 교정 실패0/3. TC02 dirty 파일과 사용량 종료 계약은 별도 미완료로 보존한다.
+
+- `1fd3211`에 코드/설계 교정 커밋, clean archive에서 외부 release 설치. 별도 정적 리뷰2/3 PASS로 종료. 실제 시험과 한계는 [최소 출력 계약 구현 기록](HARNESS_MINIMAL_OUTPUT_IMPLEMENTATION.md).
+- 실제 provider는 새 schema 수용, 읽기 전용 결과 JSON 저장·Run done·시험 후처리 complete. 추가 Attempt1회/52,365ms, 기존 실패 포함2회. provider CLI가 0.177.0-alpha.2.1로 바뀌어 버전 핀을 관측값으로 교정했다.
+- MCP guide/submit은 비대화형 승인 부재로 실패했는데 파일 결과로 done이 됐으므로 운영 인수 FAIL. 제품 usage unknown이나 이번 transcript에는 실제 token totals가 존재한다. TC02를 PASS로 바꾸지 않았다.
+- 구 입력 context-v5는 새 binary 종료 검증에서 unsupported. 원래 binary로 이전/대기 Run 취소·후처리 완료했지만 primary shared-view blocked 유지. 주 DB 강제 수정 없이 동일 source/승인 snapshot의 별도 시험 DB로 schema만 인수했다. 주/시험 daemon 모두 종료, current는 새 release. 이 한계로 자기 개발 준비 완료를 주장하지 않는다.
