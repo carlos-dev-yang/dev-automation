@@ -84,6 +84,26 @@ metadata:
 3. **중복·충돌 점검**: 규칙을 추가하기 전에 기존 규칙 중 모순되거나 중복되는 문장이 없는지 반드시 정리합니다.
 4. **일반 상식 배제**: AI가 이미 잘 아는 범용 코딩 상식은 쓰지 않고, **실제 프로젝트에서 실패했거나 반드시 강제해야 하는 고유 기준**만 담습니다.
 
+### `references/` 분리 및 사례별 파일(`references/cases/`) 수집 규범
+
+에이전트가 임의로 문서를 비대화하지 않도록 아래 기준으로 본문과 참조 파일을 분리합니다.
+
+| 구분 | 위치 | 포함 대상 | 금지 대상 |
+| :--- | :--- | :--- | :--- |
+| **핵심 규칙** | `SKILL.md` (≤150줄) | 행동 원칙, 금지사항, 분기 조건, 완료·출력 계약 | 원본 로그, 날짜별 디버깅 일지, 버전별 장황한 사례 |
+| **실패 사례·근거** | `references/cases/<root-cause>.md` | 에러 시그니처(1~3줄), 근본 원인, 규칙 이유(Why), 만료 조건, 관측 횟수 | 원본 빌드 로그 덤프, `../../../../` 외부 상대 링크, 앱별 임시 수치 |
+| **긴 점검표·템플릿** | `references/checklists/<topic>.md` | 15항목 이상 반복 점검표, 검증 매트릭스·템플릿 | 일회성 작업 메모 |
+| **기록 안 함** | 저장 금지 | 단순 오타, 일시 네트워크 오류, 일회성 실수, 일반 상식 | — |
+
+* **1 Root Cause = 1 File + 상단 인덱스**:
+  * 사례는 날짜나 증상별이 아니라 **근본 원인 단위**의 개별 파일(`kebab-case`)로 저장하고, `references/cases/README.md`에 `파일 | 에러 시그니처/트리거 | 연계 규칙(§) | 상태 | 만료 조건` 라우팅 표를 둡니다.
+  * `SKILL.md`에는 `[사례 인덱스](references/cases/README.md)` 단일 링크만 두어 평소 컨텍스트를 최소화합니다.
+* **사례 파일 필수 필드**: `Case ID`, `Status`(`active` | `revisit-due` | `retired`), `Observed`(날짜 + 누적 횟수), `Environment`, `Linked Rule`, `Symptom & Error Signature`, `Root Cause`, `Rule & Rationale (Why)`, `Verification Evidence`, `Expiry / Revisit Condition`.
+* **수집·병합·만료 규칙**:
+  1. **수집 트리거**: Stage 4 Type S 결함, 동일 유형 환경·런타임 장애로 인한 재작업, 또는 허위 통과(False Positive) 차단 사례만 기록합니다.
+  2. **Merge-first**: 추가 전 `references/cases/README.md`를 먼저 확인하고, 같은 근본 원인이면 새 파일을 만들지 않고 기존 파일의 `Observed`와 `Environment`만 갱신합니다.
+  3. **만료 연동**: SDK/도구 업그레이드 등으로 `Expiry / Revisit Condition`이 충족되면 사례를 `retired` 처리(또는 삭제)하고 `SKILL.md` 연계 규칙도 클린 재작성으로 정리합니다.
+
 ---
 
 ## 5. PR 체크리스트 (스킬 개정 시 필수)
