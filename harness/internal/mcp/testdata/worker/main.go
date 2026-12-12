@@ -3,12 +3,14 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -45,11 +47,16 @@ func run() error {
 		return os.Args[i+1]
 	}
 	advisoryOnly := os.Getenv("HARNESS_ADVISORY_ONLY") == "1"
-	if value("-s") != "read-only" && !(advisoryOnly && value("-s") == "workspace-write") {
-		return fmt.Errorf("unexpected sandbox")
-	}
-	if _, err := io.Copy(io.Discard, io.LimitReader(os.Stdin, 4<<20)); err != nil {
+	prompt, err := io.ReadAll(io.LimitReader(os.Stdin, 4<<20))
+	if err != nil {
 		return err
+	}
+	var policy domain.RolePolicy
+	if err := promptField(prompt, "Role policy: ", &policy); err != nil {
+		return err
+	}
+	if value("-s") != "read-only" && !((advisoryOnly || policy.Mode == "work") && value("-s") == "workspace-write") {
+		return fmt.Errorf("unexpected sandbox")
 	}
 	var endpoint, bearerEnv string
 	for _, arg := range os.Args {
@@ -96,6 +103,13 @@ func run() error {
 	if advisoryOnly {
 		return checkDirtyWork(ctx, session)
 	}
+	if policy.Mode == "work" || policy.Mode == "evaluate" {
+		report, err := mutationReport(prompt, policy, value("-C"))
+		if err != nil {
+			return err
+		}
+		return submitReport(ctx, session, report)
+	}
 	if err := sendFeedback(ctx, session); err != nil {
 		return err
 	}
@@ -104,6 +118,10 @@ func run() error {
 		return err
 	}
 	report := domain.WorkerReport{SchemaVersion: "v2", Intent: "completed", Summary: "MCP source answer", ProgressRef: "answer", Checks: []string{}, Risks: []string{}, EvidenceRefs: []string{}, Artifact: &domain.ArtifactDelivery{Format: "text", Content: string(source)}}
+	return submitReport(ctx, session, report)
+}
+
+func submitReport(ctx context.Context, session *sdk.ClientSession, report any) error {
 	payload, err := domain.EncodeStrict(report)
 	if err != nil {
 		return err
@@ -116,6 +134,65 @@ func run() error {
 		return fmt.Errorf("submission rejected: %v", result.Content)
 	}
 	return nil
+}
+
+func promptField(prompt []byte, prefix string, value any) error {
+	for _, row := range strings.Split(string(prompt), "\n") {
+		if tail, ok := strings.CutPrefix(row, prefix); ok {
+			return json.Unmarshal([]byte(tail), value)
+		}
+	}
+	return fmt.Errorf("missing prompt field %s", prefix)
+}
+
+// The fixture operates on the actual candidate and submits through MCP only.
+// Each independent evaluator gets its own process, binding and receipt.
+func mutationReport(prompt []byte, policy domain.RolePolicy, directory string) (any, error) {
+	const content = "changed source answer\n"
+	if policy.Mode == "work" {
+		if err := os.WriteFile(filepath.Join(directory, "source.txt"), []byte(content), 0600); err != nil {
+			return nil, err
+		}
+		for _, args := range [][]string{{"add", "source.txt"}, {"-c", "user.name=Fixture", "-c", "user.email=fixture@invalid", "-c", "commit.gpgsign=false", "commit", "-m", "MCP change"}} {
+			cmd := exec.Command("/usr/bin/git", args...)
+			cmd.Dir = directory
+			if out, err := cmd.CombinedOutput(); err != nil {
+				return nil, fmt.Errorf("git: %s: %w", out, err)
+			}
+		}
+		return domain.WorkerReport{SchemaVersion: "v2", Intent: "completed", Summary: "MCP change", ProgressRef: "committed", Checks: []string{}, Risks: []string{}, EvidenceRefs: []string{}}, nil
+	}
+	data, err := os.ReadFile(filepath.Join(directory, "source.txt"))
+	if err != nil || string(data) != content {
+		return nil, fmt.Errorf("candidate content mismatch: %v", err)
+	}
+	var target domain.Target
+	var binding domain.ExecutionBinding
+	var requirements []string
+	for prefix, value := range map[string]any{"Frozen target: ": &target, "Execution binding: ": &binding, "Acceptance requirements: ": &requirements} {
+		if err := promptField(prompt, prefix, value); err != nil {
+			return nil, err
+		}
+	}
+	_, tail, ok := bytes.Cut(prompt, []byte("Explicit progress/evidence summary (acceptance):\n"))
+	if !ok {
+		return nil, fmt.Errorf("missing acceptance evidence")
+	}
+	var encoded string
+	if err := json.Unmarshal(bytes.SplitN(tail, []byte("\n"), 2)[0], &encoded); err != nil {
+		return nil, err
+	}
+	var summary struct {
+		Candidate domain.Candidate     `json:"candidate"`
+		Checks    []domain.CheckResult `json:"checks"`
+	}
+	if err := json.Unmarshal([]byte(encoded), &summary); err != nil {
+		return nil, err
+	}
+	if !summary.Candidate.Target.Equal(target) || len(summary.Checks) != 1 || summary.Checks[0].Verdict != domain.Pass {
+		return nil, fmt.Errorf("unverified candidate")
+	}
+	return domain.Report{SchemaVersion: "v2", Role: policy.Role, Target: target, ContractHash: binding.PlanHash, Result: domain.Pass, Coverage: domain.Coverage{Reviewed: requirements, Unreviewed: []string{}}, Findings: []domain.Finding{}, EvidenceRefs: []string{summary.Candidate.Manifest.ID, summary.Checks[0].Output.ID}}, nil
 }
 
 func checkDirtyWork(ctx context.Context, session *sdk.ClientSession) error {

@@ -16,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/carlos-dev-yang/dev-automation/harness/internal/adapters/evidencefs"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/api"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/domain"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/kernel"
@@ -75,6 +76,31 @@ func TestDaemonVerifiesAndRetiresChangesThroughHTTP(t *testing.T) {
 }
 func TestDaemonManagedMCPGuideSubmitAndCleanup(t *testing.T) {
 	runAutomaticHTTPMode(t, "inquiry", true)
+}
+
+// TC-02 keeps MCP skill delivery, committed work and both evaluators in one Run.
+func TestDaemonManagedMCPCodeJourney(t *testing.T) {
+	runAutomaticScenario(t, "quick-code", true, false, false, "", func(ctx context.Context, runtime *daemonRuntime, _ *protocol.Client, result kernel.ValidatedResult) {
+		attempts, err := runtime.store.Attempts(ctx, result.RunID)
+		if err != nil || len(attempts) != 3 {
+			t.Fatal("worker plus independent A/B required", attempts, err)
+		}
+		for _, attempt := range attempts {
+			if err := runtime.store.Transact(ctx, func(tx ports.StateTx) error {
+				receipt, err := tx.SubmissionForAttempt(ctx, attempt.ID)
+				if err != nil {
+					return err
+				}
+				if receipt.ID != "mcp-worker-result" {
+					return domain.ErrConflict
+				}
+				return nil
+			}); err != nil {
+				t.Fatal("MCP receipt missing", attempt.ID, err)
+			}
+		}
+		t.Logf("TC-02 run=%s candidate=%+v attempts=%d: MCP receipts, checks, independent A/B and preservation verified", result.RunID, result.Candidate.Target, len(attempts))
+	})
 }
 func runAutomaticHTTP(t *testing.T, workflow string) {
 	runAutomaticHTTPMode(t, workflow, false)
@@ -271,6 +297,7 @@ func runAutomaticScenarioWithSetup(t *testing.T, workflow string, managedMCP, in
 		// Recovery waits may be visible between durable stop/collect actions.
 		// Completion still must occur within the same finite scenario deadline.
 		if status.Run.Status == domain.RunWaiting && !slices.Contains([]string{"process_unknown", "cleanup_required", "evidence_unavailable"}, status.Run.WaitReason) && (workflow != "dev-feature" || status.Run.WaitReason != "recovery") {
+			logAutomaticFailure(t, ctx, runtime, client, receipt.RunID)
 			t.Fatal("automatic path paused", status)
 		}
 		if status.Run.Status == domain.RunDone && status.Cleanup != nil && (status.Cleanup.Status == "complete" || (workflow != "inquiry" && status.Cleanup.Blocker == "workspace:"+string(receipt.RunID)+":awaiting_integration")) {
@@ -383,6 +410,36 @@ func runAutomaticScenarioWithSetup(t *testing.T, workflow string, managedMCP, in
 	}
 	if _, err := os.Stat(stable.Path); err != nil {
 		t.Fatal("shared view removed", err)
+	}
+}
+
+func logAutomaticFailure(t *testing.T, ctx context.Context, runtime *daemonRuntime, client *protocol.Client, id domain.RunID) {
+	t.Helper()
+	response, err := client.Invoke(ctx, "read", api.Request{SchemaVersion: "v2", ProjectID: "project", Read: &api.ReadRequest{ResourceType: "usage", RunID: id}})
+	if err != nil || response.Error != nil {
+		t.Log("failure evidence unavailable", response, err)
+		return
+	}
+	var rows []kernel.AttemptUsage
+	decodeResult(t, response, &rows)
+	fs, err := evidencefs.Open(filepath.Join(runtime.config.StateDir, "artifacts"))
+	if err != nil {
+		t.Log(err)
+		return
+	}
+	defer fs.Close()
+	for _, row := range rows {
+		raw, err := fs.Read(ctx, row.Transcript)
+		if err != nil {
+			t.Log("transcript unavailable", row.Transcript, err)
+			continue
+		}
+		var transcript domain.ExecutionTranscript
+		if err := json.Unmarshal(raw, &transcript); err != nil {
+			t.Log(err)
+			continue
+		}
+		t.Logf("failure evidence transcript=%s role=%s exit=%d stderr=%s", row.Transcript.ID, transcript.Requested.Role, transcript.ExitCode, transcript.Stderr)
 	}
 }
 func decodeResult(t *testing.T, response api.Response, target any) {
