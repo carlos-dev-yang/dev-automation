@@ -299,6 +299,15 @@ func runAutomaticScenarioWithSetup(t *testing.T, workflow string, managedMCP, in
 		settings.DecisionMarkdown = []string{`<!-- rd-decision {"id":"D-18-MCP","version":"2026-12-12","project":"project","workflow":"inquiry","topic":"managed-completion","state":"approved","source":"docs/DECISION_HISTORY.md","managed_only":true} -->
 A private explanation with PRIVATE-NOTE. Require both calls for this inquiry.`}
 		settings.DecisionPins = []domain.DecisionPin{pinFixture(t, repo, settings.DecisionMarkdown[0])}
+		step := &settings.Workflows[0].Steps[0]
+		original := step.Requirements
+		step.Requirements = append(slices.Clone(original), settings.DecisionMarkdown[0])
+		forged := settings
+		forged.DecisionMarkdown, forged.DecisionPins = nil, nil
+		if response, e := client.Admin(ctx, "import-settings", api.AdminRequest{SchemaVersion: "v2", Settings: &forged}); e != nil || response.Error == nil {
+			t.Fatal("unverified inline decision accepted", e)
+		}
+		step.Requirements = original
 		copied := settings
 		copied.DecisionMarkdown = []string{settings.DecisionMarkdown[0] + " changed"}
 		if response, e := client.Admin(ctx, "import-settings", api.AdminRequest{SchemaVersion: "v2", Settings: &copied}); e != nil || response.Error == nil {

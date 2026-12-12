@@ -116,6 +116,12 @@ func validateWorkflowRoles(w WorkflowSettings) error {
 				return ErrInvalidRequest
 			}
 		}
+		// Only ApplyDecisions may insert a decision into a step.
+		for _, req := range step.Requirements {
+			if _, err := ReadDecision(req); err == nil {
+				return ErrInvalidRequest
+			}
+		}
 		if len(step.Requirements) == 0 {
 			return ErrInvalidRequest
 		}
