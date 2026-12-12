@@ -10,7 +10,7 @@
 2. [SCENARIOS.md](SCENARIOS.md): TC-01~10의 준비/행동/기대 결과/실패 분기/증거.
 3. [EVIDENCE_MAP.md](EVIDENCE_MAP.md): 기존 Go 테스트와 연결, 실행 가능한 selector, 아직 없는 연결 검증.
 
-요구의 원본은 [V2.4 설계](../HARNESS_V2_4_DESIGN.md), 기술 인수 반례의 원본은 [I11 T01~T25](../harness-v2.4-implementation/11-validation-and-rollout.md)다. 이 문서는 두 기준을 사용자 플로우로 묶으며 새 상태 머신/게이트 규칙을 만들지 않는다. 지원 범위는 [R1–R6 보고서](../HARNESS_R1_R6_COMPLETION_REPORT.md)를 따른다. V1·과도기 안의 강제 격리/매 Slice 전체 골든셋을 복원하지 않는다.
+이 문서는 [V2.4 기반](../HARNESS_V2_4_DESIGN.md)과 [I11 T01~T25](../harness-v2.4-implementation/11-validation-and-rollout.md)의 기존 사용자 여정이다. [R1–R6 보고서](../HARNESS_R1_R6_COMPLETION_REPORT.md)는 당시 지원 범위를 기록한다. 새 작업의 인수 기준은 [구현 계획](../HARNESS_FEEDBACK_IMPLEMENTATION.md)에서 확인한다.
 
 ## 1. 초기 목적 → 검증할 결과
 

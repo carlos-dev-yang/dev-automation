@@ -1,21 +1,21 @@
-# 문서 안내
+# 하네스 문서 안내
 
+## 지금 구현할 내용
 
-- [최소 출력 계약 교정 및 실제 호출 결과](HARNESS_MINIMAL_OUTPUT_IMPLEMENTATION.md): 단일 객체/필수 필드 교정, 실제 schema PASS와 MCP 운영 인수 실패의 구분.
-현재 하네스 설계는 **V2.4** 한 버전으로 관리합니다. 설계 문서가 존재한다는 것은 기능이 구현됐다는 뜻이 아닙니다.
+[Codex 인계서](CODEX_HANDOFF.md)에서 작업 브랜치와 F01 재현 조건을 확인합니다.
 
-| 읽는 목적 | 문서 |
+[결정 이력 D-18](DECISION_HISTORY.md#d-18) → [설계 방향](HARNESS_FEEDBACK_FIRST.md) → [구현 계획 F01–F11](HARNESS_FEEDBACK_IMPLEMENTATION.md) 순으로 읽습니다. 계획에서 변경한 범위만 V2.4의 기존 절차를 대체합니다. 문서의 목표와 실제 가동 상태를 구분합니다.
+
+| 확인할 내용 | 근거 |
 |---|---|
-| 전체 설계·현재 기본값 | [HARNESS_V2_4_DESIGN.md](HARNESS_V2_4_DESIGN.md) |
-| 리뷰·구현 시작, 단위별 목차 | [상세 구현 오버뷰](harness-v2.4-implementation/README.md) |
-| 완료 후 worktree·브랜치·임시 자원 정리 | [I13 후처리 설계](harness-v2.4-implementation/13-post-run-finalization.md) |
-| 추가 구현 리뷰의 수용·수정·보류 판단 | [리뷰 반영 보고서](HARNESS_V2_4_IMPL_REVIEW_RESPONSE.md) |
-| Go 패키지·조립·설정·첫 구현 순서 | [Go 구현 기반](harness-v2.4-implementation/12-go-foundation.md) |
-| 기존 결정과 달라진 범위 | [DECISION_HISTORY.md — D-17](DECISION_HISTORY.md#d-17-v24-현재-구현-기준) |
-| 실제 코드·검증·운영 전환 상태 | [하네스 기반](../harness/README.md) |
-| 프로젝트 연결 가능 여부 | [PROJECT_SETUP_GUIDE.md](PROJECT_SETUP_GUIDE.md) |
-| 외부 설치·자기 개발 운영·별도 AI 감시 | [자기 개발 운영 안내](HARNESS_SELF_DEVELOPMENT_OPERATIONS.md), [실제 설치 결과](HARNESS_SELF_INSTALLATION_REPORT.md) — 설치 완료, 첫 inquiry 차단 |
-| 스킬 작성·개정 | [작성 가이드](../SKILL_AUTHORING_GUIDE.md), [저장소 지침](../AGENTS.md) |
-| 과거 논의 조사 | [하네스 보관 문서](archive/harness/README.md), [작업 이력](WORK_HISTORY.md) |
+| 작업 재개 | [저장소 지침](../AGENTS.md), [진행 기록](HARNESS_IMPLEMENTATION_PROGRESS.md)의 마지막 checkpoint와 Git 상태 |
+| 첫 실패와 남은 운영 문제 | [출력 계약과 MCP 인수 결과](HARNESS_MINIMAL_OUTPUT_IMPLEMENTATION.md), [TC02](harness-workflow-acceptance/TC02_FAILURE_AND_USAGE.md) |
+| 자기 적용과 외부 열람 | [운영 안내](HARNESS_SELF_DEVELOPMENT_OPERATIONS.md), [설치 당시 기록](HARNESS_SELF_INSTALLATION_REPORT.md) |
+| 코드와 프로젝트 접근 | [CLI와 실행 경계](../harness/README.md), [프로젝트 연결](PROJECT_SETUP_GUIDE.md) |
+| 유지하는 실행 계약 | [V2.4 기반](HARNESS_V2_4_DESIGN.md), [I00–I13 목차](harness-v2.4-implementation/README.md)에서 변경과 직접 관련된 부분 |
+| 기존 동작과 검증 범위 | [R1–R6 결과](HARNESS_R1_R6_COMPLETION_REPORT.md), [기존 사용자 여정](harness-workflow-acceptance/README.md). 이 결과만으로 F 항목을 통과시키지 않습니다. |
+| 스킬 개정 | [작성 가이드](../SKILL_AUTHORING_GUIDE.md), [검증 및 승인 규칙](../AGENTS.md) |
 
-구현자는 V2.4 → 상세 오버뷰 → 담당 Ixx → I11 검증 기준 순서로 읽습니다. 보관 문서는 기본 읽기 경로에서 제외합니다. 수정 시 상위 정책은 V2.4, 타입은 I00, 저장은 I01, 외부 계약은 I04를 함께 갱신합니다.
+## 이력 조사
+
+[이전 설계와 V2.4 검토 자료](archive/harness/README.md) 및 [작업 이력](WORK_HISTORY.md)은 당시 선택의 배경을 확인할 때만 사용합니다. 과거 보고서에 있는 다음 작업이나 완료 선언을 현재 지시로 가져오지 않습니다.

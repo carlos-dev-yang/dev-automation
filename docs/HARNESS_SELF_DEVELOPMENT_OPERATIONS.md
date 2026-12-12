@@ -1,8 +1,6 @@
 # 자기 개발 하네스 운영 및 외부 AI 감시 안내
 
-작성: 2026-12-10 · 갱신: **사용자 설치 승인 후 S0~S2 수행. 설치 완료, 실제 inquiry 차단**
-
-현재 실제 경로·버전·시험 결과는 [설치 결과 보고](HARNESS_SELF_INSTALLATION_REPORT.md)와 설치 디렉터리의 `supervision/CURRENT.md`를 따른다. 사용자 승인으로 첫 설치와 기록 생성을 수행했으며 상세한 실행 상태는 해당 기록을 우선한다. 전체 자기 개발·자동 감시가 완료된 것은 아니다.
+[설치 당시 기록](HARNESS_SELF_INSTALLATION_REPORT.md) 이후 [12월 11일 시험](HARNESS_MINIMAL_OUTPUT_IMPLEMENTATION.md)에서는 별도 DB로 응답을 받았지만 필수 MCP 경로는 운영 인수에 실패했다. 아래 경로와 설정은 설치 시점의 예다. 실제 상태는 설치 디렉터리의 `supervision/CURRENT.md`와 실행 근거를 확인한다. 다음 작업은 [구현 계획](HARNESS_FEEDBACK_IMPLEMENTATION.md)의 F01과 F11을 구분한다.
 
 외부 AI에 처음 전달할 문서는 이 파일이다. 목적은 저장소 밖에 설치한 하네스가 이 프로젝트를 개발하고, 검증한 개선을 다음 운영 버전에 반영하는 과정을 사람이 감독할 수 있게 만드는 것이다. 문서가 존재하는 것은 설치 완료·실사용 검증·자동 감시 구현을 뜻하지 않는다.
 
@@ -177,13 +175,8 @@ Run / parent / revision / Attempt / checkpoint:
 감시 결과는 사용자에게 전달하고 제품 A/B나 사람의 승인을 대신하지 마세요.
 ```
 
-## 11. 참고 문서와 이번 검토 요청
+## 11. 운영 인계
 
-필요한 범위만 추가로 읽는다. [V2.4 설계](HARNESS_V2_4_DESIGN.md), [상세 구현 목차](harness-v2.4-implementation/README.md), [실제 CLI/daemon 안내](../harness/README.md), [의사결정 D-17](DECISION_HISTORY.md#d-17-v24-현재-구현-기준), [인수 TC](harness-workflow-acceptance/README.md), [내부 인수 보고](harness-workflow-acceptance/REPORT.md), [진행 기록](HARNESS_IMPLEMENTATION_PROGRESS.md)이 근거다. 과거 V1·과도기 설계를 현재 요구로 복원하지 않는다.
+[진행 기록](HARNESS_IMPLEMENTATION_PROGRESS.md)의 마지막 checkpoint와 실제 운영 기록을 확인한다. [첫 설치](HARNESS_SELF_INSTALLATION_REPORT.md)의 출력 형식 거부는 [후속 시험](HARNESS_MINIMAL_OUTPUT_IMPLEMENTATION.md)에서 해소됐지만 관리 경로 인수는 별도다. 설치 당시 승인을 다른 프로젝트 등록이나 운영본 교체에 재사용하지 않는다.
 
-이 문서는 운영안과 외부 AI 전달 문서다. 후속 사용자 승인으로 첫 설치·실제 모델 호출 1회를 수행했으나 provider schema 거부로 질문은 완료되지 않았다. 감시자 연결·코드 변경·원격 배포는 수행하지 않았다.
-
-후속 확인 사항:
-1. 설치 경로와 초기 대상 프로젝트는 승인·설정됐다. 다른 프로젝트 확대는 별도 범위로 정한다.
-2. 외부 AI는 읽기 전용으로 감시하고, 중단/교체는 운영 담당자에게 요청하는 경계가 적절한가?
-3. checkpoint·실패·전환 시점에 감시하고 초기 운영 반영은 사람이 승인하는 방식으로 시작할 것인가?
+[설계 방향](HARNESS_FEEDBACK_FIRST.md)의 외부 감리는 사용자가 요청할 때 누적된 원칙을 검토하는 구상이다. 이 문서의 운영 감시 예시가 정기 감리나 필수 승인 단계를 추가하지 않는다.

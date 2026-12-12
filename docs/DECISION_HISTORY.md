@@ -1,6 +1,6 @@
 # Architecture Decision History (의사결정 히스토리)
 
-> **목적**: 기존 의사결정과 현재 대체 범위를 보존합니다. 2026-12-07 사용자 요청으로 V2.3과 재조정안을 V2.4로 통합했습니다. 현재 구현은 [V2.4](HARNESS_V2_4_DESIGN.md)와 **D-17**을 따릅니다. D-01~D-16은 아래 대체 범위 외에는 유지하며, 과거 상세 구현명·모델 고정값을 현재 요구로 복원하지 않습니다.
+> 현재 변경 범위는 [D-18](#d-18)과 [구현 계획](HARNESS_FEEDBACK_IMPLEMENTATION.md)을 따른다. 미변경 실행 계약은 D-17과 V2.4에 유지한다. 이전 결정은 명시적으로 대체한 범위 밖에서 유효하다.
 
 ---
 
@@ -24,7 +24,8 @@
 | **D-14** | 외부 프로토콜·2계층 채팅/오케스트레이션·인증 격리 | 단일 채팅 모델(Gemini), Telegram 토큰 코어 `.env` 혼재, Claude 구독 CLI 봇 래핑, 로컬 Mac WIF 선도입 | **외부 송수신 프로토콜(`HTTP+JSON`+`SSE`) 1급 분리** + **앞단 채팅(`codex/gpt-6-luna`) ↔ 중앙 오케스트레이터(`anthropic-api/claude-haiku-5-5`) 2계층 분리** + **코어/어댑터 시크릿 분리** + **메인 비서(1)→오케스트레이터(1)→서브 스레드(N) & SQLite 영속 컨텍스트** |
 | **D-15** | AI 작업 라인 기계적 검증 가드레일·명세 기반 테스트 | 모든 검토를 스킬·AI 리뷰에 의존, 사후 해피패스 테스트, 별도 테스트 설계 스킬 분리 | **변경 기계 검사·명세 기반 테스트·범위 리뷰와 개발 종료/독립 검증 분리**. 2026-12-09 사용자 재검토로 테스트/리뷰 스킬 분리, 매 Slice·push full 폐기, 3/3 상한 적용 |
 | **D-16** | 외부 프로젝트 제공 인터페이스(CLI·MCP)·내부 스킬 딜리버리·피드백 격리 | 심볼릭 링크 단독 배포, 벡터 RAG 선도입, 스킬별 MCP 난립, 외부 직접 스킬 수정, MCP 프로토콜 수작업 구현 | **2-Track 격리(내부 `skills/` SSoT 유지 ↔ 외부 Black-Box Capability v1)** + **RAG 없는 4단계 결정론적 스킬 탐색·조합·Progressive Disclosure(`internal/skillset`, `dev`/`prod` 채널 분리, 기본 `dev`)** + **CLI 1급 인터페이스 + 공식 Go MCP SDK(`modelcontextprotocol/go-sdk`, `internal/mcp` 격리, 5개 도메인 툴, `stdio` & `/mcp`)** + **단방향 `evolve` 인박스(외부 쓰기 0)** |
-| **D-17** | V2.4 현재 구현 기준 | 과도기 문서 병렬 적용·초기 풀/강제 훅/다언어 확대 | **Go 통일·단일 커널·공간/점유/보존 분리·committed HEAD·이력 보존형 복구·단계적 강화** |
+| **D-17** | V2.4 실행 기반 | 과도기 문서 병렬 적용·초기 풀/강제 훅/다언어 확대 | **Go 통일·단일 커널·공간/점유/보존 분리·committed HEAD·이력 보존형 복구·단계적 강화** |
+| **D-18** | [피드백 중심 교정](#d-18) | V2.4 절차의 일괄 재적용, 전체 재구현 | 기존 실행 기반 유지, 작업별 강도 조정, 독립 검증과 결정 재사용 |
 
 ---
 
@@ -199,7 +200,7 @@
   * **단방향 `report` 피드백 루프 & 주기적 트리아지**: 외부 프로젝트·CLI·챗 워커가 제기한 버그/불편/개선 제안은 `cli`/`mcp`/`skill`/`harness`로 자동 분류되어 SQLite `feedback_reports`에 누적(외부 쓰기 권한 0)되고, 중앙에서 CLI(`report list`/`report triage --decision accept|drop`) 또는 챗 명령(`/reports [accept|drop]`)으로 주기적 검토 후 개선 백로그(`orchestrator_tasks`)에 적재하거나 드랍.
 
 
-### D-17. V2.4 현재 구현 기준
+### D-17. V2.4 실행 기반
 
 - 결정일: 2026-12-07. 근거: 사용자의 Go 통일 및 V2.3/재조정안 통합·과도기 문서 정리 요청.
 - 현재 기준: [V2.4 설계](HARNESS_V2_4_DESIGN.md), [상세 구현 문서](harness-v2.4-implementation/README.md). V2.1~V2.3과 리뷰는 [보관](archive/harness/README.md)이며 현재 지시가 아니다.
@@ -209,7 +210,7 @@
 - 결정: 변경 결과는 committed HEAD를 후보로 받고 임의 파일 선별 자동 커밋을 하지 않는다. 자동 복구는 영향 범위를 새 커밋으로 적용한다. fresh 세션·구조화된 요약이 기본이며 resume은 후속 capability다.
 - 결정: needs_decision과 quota를 같은 Run의 유한 대기/재개로 처리한다. 상태 전이·입력 조립/실효 설정·신뢰 출처·증거를 처음부터 기록한다. 강화는 원인 확인과 관련 사례 검증 후 적용한다.
 
-- 추가 구현 리뷰 반영: work/plan/gate의 공통 발급과 영속 검증 주기, commit/artifact 판정 대상, 비변경 정식 검사, 승인 출처 활성화 이력을 구체화한다. dirty 질문은 접수하고 해당 worktree를 보존하며 질문 전 commit/마무리 호출을 강제하지 않는다. 국소 복구는 유한한 복구 Attempt 기본, 안전한 구간만 선택 revert한다. 근거는 [추가 리뷰와 반영 판단](HARNESS_V2_4_IMPL_REVIEW_RESPONSE.md)이다.
+- 추가 구현 리뷰 반영: work/plan/gate의 공통 발급과 영속 검증 주기, commit/artifact 판정 대상, 비변경 정식 검사, 승인 출처 활성화 이력을 구체화한다. dirty 질문은 접수하고 해당 worktree를 보존하며 질문 전 commit/마무리 호출을 강제하지 않는다. 국소 복구는 유한한 복구 Attempt 기본, 안전한 구간만 선택 revert한다. 근거는 [추가 리뷰와 반영 판단](archive/harness/v2.4/HARNESS_V2_4_IMPL_REVIEW_RESPONSE.md)이다.
 
 - 추가 사용자 결정: 완료 후 별도 트리거로 Run 소유 작업 잔여물을 자동 정리한다. terminal+후처리 의도를 같은 tx에 저장하고 기존 effect/resource 경로를 재사용한다. 결과 보존·실제 merge 확인 후 worktree/로컬 Run branch를 제거하며 작업 결과와 후처리 상태를 구분한다. 기존 ‘명시적 청소만 제공’ 기본값을 대체하되 호스트 전체 GC·원격 branch 삭제·Docker 초기 도입은 추가하지 않는다. [I13](harness-v2.4-implementation/13-post-run-finalization.md).
 
@@ -223,3 +224,11 @@
 | D-16 | frontmatter 원본·No-RAG·공식 Go MCP SDK·5개 출입구 | old Capability/Store/큐 복원 안 함. 공통 api/커널, managed/assist, 고정 스킬 snapshot·ContextAssembler |
 
 스킬 flat 구조·draft/official·official 개정 PR/사람 검토·skills 전용 교정과 하네스 변경 경계는 유지한다. 설계 정리는 스킬 원문이나 원격 보호 설정을 자동 변경하지 않는다. V2.4 구현, DB 이전, 운영 전환은 별도 완료 근거가 필요하다.
+
+### D-18
+
+**피드백 중심 하네스 교정 · 2026-12-12** — 사용자 결정에 따라 [설계 방향](HARNESS_FEEDBACK_FIRST.md)을 유지하고 [구현 계획](HARNESS_FEEDBACK_IMPLEMENTATION.md)으로 이번 변경 범위와 종료 조건을 정한다.
+
+- D-17의 실행 기반은 유지한다. 작업 분량·불확실성·실패 비용을 분리하고 필요한 설계와 검증 강도를 조절한다. 승인 범위 안의 작은 실패는 원인에 따라 교정한다.
+- 승인한 원칙은 Markdown 원본과 근거로 재사용한다. 실행 이력과 적용한 버전을 보존하며, 검증은 사용자 원문과 설계의 차이까지 확인한다. 개선 후보는 자신의 성공 기준을 바꾸지 못한다.
+- 사용자가 요청하는 외부 감리는 개념으로 남긴다. 이 결정은 코드 구현·운영 인수·배포 또는 원격 작업 승인을 의미하지 않는다.

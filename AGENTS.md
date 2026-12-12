@@ -28,7 +28,7 @@
 
 구현은 [설계 기반 구현](skills/impl-design-driven/SKILL.md), 테스트 작성은 [요구사항 기반 테스트](skills/test-spec-driven/SKILL.md), 리뷰/검증 주기는 [범위 기반 리뷰](skills/eval-checkpoint-review/SKILL.md)를 적용합니다. 새 두 스킬은 draft이며 이 작업에서는 사용자 지시로 적용합니다. 다른 프로젝트의 활성 source/official 승격을 자동 변경하지 않습니다.
 
-현재 상태는 [진행 기록](docs/HARNESS_IMPLEMENTATION_PROGRESS.md)의 마지막 checkpoint와 git 상태에서 복구합니다. 메인 에이전트가 구현하고 서브에이전트는 사용하지 않습니다. 승인된 별도 리뷰 채팅은 읽기 전용입니다.
+하네스 교정은 [설계 방향](docs/HARNESS_FEEDBACK_FIRST.md)과 [구현 계획](docs/HARNESS_FEEDBACK_IMPLEMENTATION.md)을 따릅니다. V2.4는 D-18에서 유지한 실행 계약에 적용합니다. 현재 상태는 [진행 기록](docs/HARNESS_IMPLEMENTATION_PROGRESS.md)의 마지막 checkpoint와 git 상태에서 복구합니다. 승인된 별도 리뷰 채팅은 읽기 전용입니다.
 
 작은 커밋은 유지하되 검증·리뷰 단위와 분리합니다. 개발 중에는 변경 기능/해당 checkpoint의 지정 테스트만 수행하고 **전체 구현 종료 전 full을 실행하지 않습니다. 리뷰 최대 3회, 동일 원인/목표의 교정 실패 3회면 중단**합니다. 개발 완료 후 full 1회와 전체 리뷰 한 주기, 이후 독립 검증자의 요구/운영 시나리오 기반 검증을 구분합니다. 독립 full은 목적/환경을 명시해 필요할 때 수행하고, 교정은 부분 확인을 기본으로 합니다. 근거 있는 추가 full의 상한/종료 기준은 리뷰 스킬이 단일 원본입니다.
 

@@ -1,6 +1,6 @@
 # 하네스 과거 설계 보관
 
-2026-12-07 사용자 요청으로 기존 설계·과도기 제안·리뷰를 이 폴더로 이동했습니다. **현재 구현 기준은 [V2.4](../../HARNESS_V2_4_DESIGN.md)와 [상세 구현 오버뷰](../../harness-v2.4-implementation/README.md)입니다.**
+현재 개발은 [설계 방향](../../HARNESS_FEEDBACK_FIRST.md)과 [구현 계획](../../HARNESS_FEEDBACK_IMPLEMENTATION.md)을 따른다. [V2.4 실행 기반](../../HARNESS_V2_4_DESIGN.md)은 유지하며 당시 검토·회고 자료만 이곳에 분리했다.
 
 보관 문서의 “확정”, “필수”, “미결”, 코드 경로·성능 수치·모델명은 당시 상태입니다. 현재 구현 지시로 읽지 않습니다. 파일에는 보관 안내와 이동 후 상대 링크만 반영하고 당시 논의는 보존했습니다. 본문에 남아 있는 원본 hash·라인 번호는 당시 검토 기준으로, 이동/안내 추가 이후 파일의 hash·라인 번호가 아닙니다.
 
@@ -13,7 +13,17 @@
 | V2.4의 직접 기반 | [V2.3](HARNESS_V2_3_DESIGN.md), [구현 리뷰](HARNESS_V2_3_IMPL_REVIEW.md), [재조정 리포트](HARNESS_V2_3_IMPL_RECONCILIATION.md) |
 | 당시 상세 구현안 | [V2.3 구현 오버뷰](harness-v2.3-implementation/README.md) 및 I00~I11 |
 
-## V2.3 구현 리뷰의 현재 처리 결과
+## V2.4 당시 검토와 현황 기록
+
+- [V2.4 상세 구현 문서 설계 리뷰](v2.4/HARNESS_V2_4_IMPL_REVIEW.md)
+- [V2.4 구현 리뷰 재검토와 반영 결과](v2.4/HARNESS_V2_4_IMPL_REVIEW_RESPONSE.md)
+- [V2.4 구현 잔여 작업·설계 차이·재작업·테스트 회고](v2.4/HARNESS_IMPLEMENTATION_RETROSPECTIVE_2026_12_09.md)
+- [V2.4 하네스 구현 현황 보고서](v2.4/HARNESS_IMPLEMENTATION_STATUS_REPORT.md)
+- [동기화된 스킬 적용·보강 작업 기록](v2.4/HARNESS_SKILL_APPLICATION_LOG_2026_12_09.md)
+- [모델 출력 형식 강제와 하네스 수용 계약 검토](v2.4/HARNESS_OUTPUT_CONTRACT_REVIEW.md)
+- [단순 출력 계약과 Claude CLI 구독 연결 검토](v2.4/HARNESS_PORTABLE_OUTPUT_AND_CLAUDE_CLI_REVIEW.md)
+
+## V2.3 구현 리뷰의 당시 처리 결과
 
 | 리뷰 | V2.4의 결정과 위치 |
 |---|---|

@@ -1,10 +1,8 @@
-# V2.4 구현 진행 기록
+# 하네스 구현 진행 기록
 
-기준: [V2.4](HARNESS_V2_4_DESIGN.md), [I00~I13](harness-v2.4-implementation/README.md), [구현 스킬](../skills/impl-design-driven/SKILL.md).
+[구현 계획](HARNESS_FEEDBACK_IMPLEMENTATION.md)을 기준으로 마지막 checkpoint와 Git 상태를 대조한다. 아래 V2.4·R1–R6 기록은 각 시점의 근거다. 이후 진행은 관련 F 번호와 연결한다.
 
-전체 상태를 빠르게 읽으려면 [현황 보고서](HARNESS_IMPLEMENTATION_STATUS_REPORT.md)를 참고한다. 보고서 기준 이후 변경은 이 진행 기록과 커밋 이력을 따른다.
-
-## 실행 지침과 현재 상태
+## R1–R6 당시 실행 지침과 상태
 
 - 메인 에이전트가 구현. 서브에이전트 없음. 주요 phase별 읽기 전용 리뷰는 별도 채팅.
 - 테스트 선작성→핵심 Red→구현→지정 시나리오 확인→작은 커밋. 기능 checkpoint에서 범위 리뷰, 전체 구현 종료 후 full 1회. 리뷰/동일 교정 실패 상한 3/3은 현재 리뷰 스킬을 따른다.
@@ -14,7 +12,7 @@
 
 ## 초기 단계의 당시 완료 근거
 
-아래 표는 초기 phase 기록이며 현재 완료/제한은 마지막 checkpoint와 현황 보고서를 우선한다.
+아래 표는 초기 phase 기록이며 현재 상태는 마지막 checkpoint와 Git을 대조한다.
 
 | 단계 | 상태 | 핵심 검증 |
 |---|---|---|
@@ -30,11 +28,11 @@
 
 순수 계약과 임시 실제 SQLite 시나리오는 검증했다. 제품/실제 provider 운영 검증은 아직 없다.
 
-## 다음 작업
+## 당시 다음 작업 (R1–R6 착수 전)
 
-현재 원격 목표/merge·Go validator의 C1~C5는 종료했다. 다음 제품 checkpoint는 R1 실제 Replay 실행이며, 이후 R2 승인 발행 → R3 적용/원래 Run revision 재개를 연결한다. R4 자연어 분류, R5 실패 계획 재구성, R6 확인된 실패 쓰기의 유한 재승인도 남아 있다. [회고의 잔여/책임 표](HARNESS_IMPLEMENTATION_RETROSPECTIVE_2026_12_09.md#2-남은-작업과-미진행-이유)를 따른다. 로컬 구현을 외부 운영 승인 대기로 표현하지 않는다.
+현재 원격 목표/merge·Go validator의 C1~C5는 종료했다. 다음 제품 checkpoint는 R1 실제 Replay 실행이며, 이후 R2 승인 발행 → R3 적용/원래 Run revision 재개를 연결한다. R4 자연어 분류, R5 실패 계획 재구성, R6 확인된 실패 쓰기의 유한 재승인도 남아 있다. [회고의 잔여/책임 표](archive/harness/v2.4/HARNESS_IMPLEMENTATION_RETROSPECTIVE_2026_12_09.md#2-남은-작업과-미진행-이유)를 따른다. 로컬 구현을 외부 운영 승인 대기로 표현하지 않는다.
 
-현재 스킬 적용 보강은 [작업 로그](HARNESS_SKILL_APPLICATION_LOG_2026_12_09.md)에 별도로 기록한다. 검증 도구/테스트/상태 문서 교정이 위 제품 기능의 완료는 아니다. 과거 하단 이벤트의 “후속”은 당시 상태이며 현재 순서는 이 절이 기준이다. 운영 DB 이전·유료 provider·실제 원격 변경은 별도 운영 인수다.
+현재 스킬 적용 보강은 [작업 로그](archive/harness/v2.4/HARNESS_SKILL_APPLICATION_LOG_2026_12_09.md)에 별도로 기록한다. 검증 도구/테스트/상태 문서 교정이 위 제품 기능의 완료는 아니다. 과거 하단 이벤트의 “후속”은 당시 상태이며 현재 순서는 이 절이 기준이다. 운영 DB 이전·유료 provider·실제 원격 변경은 별도 운영 인수다.
 
 ### 준비 완료
 
@@ -1702,7 +1700,7 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 ### 반복 비용 추가 점검
 
 - `9e09da1..237150c` 독립 리뷰 완료: 정책+서버 합집합, 선택 OID, 정책 전용 status 실패 차단과 v1 역사 조회를 확인했고 새 핵심 결함 없음. 읽기 전용이며 테스트 재실행 없음. 리뷰 채팅 `01a250f8-6514-7733-8247-ce46ae2331d9`, cursor `f875f2ee-b9df-4fd7-9c69-f5d0f050bb84:160`.
-- 사용자 요청으로 [반복 작업 회고](HARNESS_IMPLEMENTATION_RETROSPECTIVE_2026_12_09.md#4-재작업-원인과-책임)에 원격 판정 재작업·큰 패키지 훅·리뷰 세분화·기능 왕복·기록 재독 비용을 정리했다. 전체 시간/토큰 비율은 계측 근거가 없어 주장하지 않았다. 문서만 변경하므로 코드 검증은 반복하지 않는다.
+- 사용자 요청으로 [반복 작업 회고](archive/harness/v2.4/HARNESS_IMPLEMENTATION_RETROSPECTIVE_2026_12_09.md#4-재작업-원인과-책임)에 원격 판정 재작업·큰 패키지 훅·리뷰 세분화·기능 왕복·기록 재독 비용을 정리했다. 전체 시간/토큰 비율은 계측 근거가 없어 주장하지 않았다. 문서만 변경하므로 코드 검증은 반복하지 않는다.
 - 다음 구현은 선택 target의 승인 acceptance 게시와 같은 target 검사 연결을 한 시나리오 묶음으로 진행한다. 작은 커밋은 유지하되 독립 리뷰는 기능 묶음/중요 계약 경계에서 수행한다. 기존 필수 훅은 유지한다.
 
 
@@ -1762,7 +1760,7 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 
 ### 2026-12-09 — 동기화된 스킬의 실제 적용·회고 보강
 
-- 이벤트와 횟수의 단일 기록은 [스킬 적용 작업 로그](HARNESS_SKILL_APPLICATION_LOG_2026_12_09.md). S1 `0520241`: 하위 테스트 선택 최초 Red → fixture Green, 없는 선택 거부/실패 전파/무관 sibling 미실행. S2 `31946a8`: ReplayPlan 원장 조회 오류 처리, 기존 Replay 시나리오와 복구 한도 4개 subtest만 1회 확인(1.483초).
+- 이벤트와 횟수의 단일 기록은 [스킬 적용 작업 로그](archive/harness/v2.4/HARNESS_SKILL_APPLICATION_LOG_2026_12_09.md). S1 `0520241`: 하위 테스트 선택 최초 Red → fixture Green, 없는 선택 거부/실패 전파/무관 sibling 미실행. S2 `31946a8`: ReplayPlan 원장 조회 오류 처리, 기존 Replay 시나리오와 복구 한도 4개 subtest만 1회 확인(1.483초).
 - S1/S2 각각 셀프+읽기 전용 별도 리뷰 2/3, 교정 실패 0/3으로 종료. S3는 현재 문서 연결을 교정, 사라진 과거 anchor 1건으로 문서 교정 실패 1/3 기록 후 해당 링크만 재확인. 스킬/훅의 변경 없는 기존 근거 재사용. 전체 검사/과거 전체 코드 감사 없음.
 - 제품 런타임의 Blueprint 발급 상한과 개발 작업의 리뷰/동일 교정 실패 3/3은 별개다. 이번 검증에서 서비스 재구성·revision 변경 후 발급 소진 유지와 우회 불가를 확인했다. 개발 에이전트가 실제 실패 3회에 도달한 사례는 없으며 자동 집행 구현을 주장하지 않는다.
 - 회고의 오래된 2회·스킬 분리 반대·pre-push full 문구와 현재 상태/다음 작업을 최신 결정으로 교정했다. R1~R6 기능 구현은 여전히 미완료이고 다음 제품 단위는 R1~R3의 첫 개선 순환이다. 로컬 구현을 외부 승인 대기로 돌리지 않는다. 이번 보강 완료는 전체 구현 완료가 아니다.
@@ -1816,3 +1814,7 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 - 실제 provider는 새 schema 수용, 읽기 전용 결과 JSON 저장·Run done·시험 후처리 complete. 추가 Attempt1회/52,365ms, 기존 실패 포함2회. provider CLI가 0.177.0-alpha.2.1로 바뀌어 버전 핀을 관측값으로 교정했다.
 - MCP guide/submit은 비대화형 승인 부재로 실패했는데 파일 결과로 done이 됐으므로 운영 인수 FAIL. 제품 usage unknown이나 이번 transcript에는 실제 token totals가 존재한다. TC02를 PASS로 바꾸지 않았다.
 - 구 입력 context-v5는 새 binary 종료 검증에서 unsupported. 원래 binary로 이전/대기 Run 취소·후처리 완료했지만 primary shared-view blocked 유지. 주 DB 강제 수정 없이 동일 source/승인 snapshot의 별도 시험 DB로 schema만 인수했다. 주/시험 daemon 모두 종료, current는 새 release. 이 한계로 자기 개발 준비 완료를 주장하지 않는다.
+
+## 2026-12-12 · 문서 인계 — F01 착수 전
+
+[D-18](DECISION_HISTORY.md#d-18)과 [구현 계획](HARNESS_FEEDBACK_IMPLEMENTATION.md)을 적용한다. 직전 운영 checkpoint의 MCP 필수 호출 실패, 주 DB 조회 공간 차단, 구 입력 종료와 TC02 사용량 문제는 열린 상태다. [당시 증거](HARNESS_MINIMAL_OUTPUT_IMPLEMENTATION.md)로 실패를 재현하고 인수 기준을 후보 밖에 고정하는 것부터 시작한다. 문서 정리로 F 항목을 통과 처리하지 않는다. TC02 재현 테스트와 worker fixture는 통합 대상이며 운영 인수는 미완료다. 다음 세션은 [Codex 인계서](CODEX_HANDOFF.md)를 참조한다.

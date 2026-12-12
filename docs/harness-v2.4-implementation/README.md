@@ -1,18 +1,10 @@
-# V2.4 상세 구현 오버뷰
+# V2.4 세부 계약 참조
 
-이 문서는 리뷰·구현의 시작점이다. 실제 완료 단위·검증된 커밋·남은 경계는 [구현 진행 기록](../HARNESS_IMPLEMENTATION_PROGRESS.md)에서 확인한다. 전체 목표와 의존 관계를 여기서 확인한 뒤 담당 단위의 문서로 이동한다. **문서 묶음은 상세 설계이며, 아래 기능이 구현됐다는 뜻이 아니다.**
+[새 구현 계획](../HARNESS_FEEDBACK_IMPLEMENTATION.md)에서 유지한 [기존 실행 계약](../HARNESS_V2_4_DESIGN.md)의 목차다. I00–I13과 P0–P5는 원래 구축 단위다. 이번 작업은 F01–F11의 관련 범위에서만 아래 계약과 인수 반례를 참고한다.
 
-현재 위치와 지원 한계는 [현황 보고서](../HARNESS_IMPLEMENTATION_STATUS_REPORT.md)와 [R1–R6 결과](../HARNESS_R1_R6_COMPLETION_REPORT.md)를 읽는다. 초기 개발 목적에 따른 사용자 여정 인수는 [워크플로우 TC](../harness-workflow-acceptance/README.md)에 별도로 정리했다. 과거 미진행 책임/반복 원인은 [상세 회고](../HARNESS_IMPLEMENTATION_RETROSPECTIVE_2026_12_09.md)에 보존한다.
+진행 상태는 [진행 기록](../HARNESS_IMPLEMENTATION_PROGRESS.md)과 Git, 실제 운영 한계는 [MCP 인수 결과](../HARNESS_MINIMAL_OUTPUT_IMPLEMENTATION.md)에서 확인한다.
 
-- 기준: [HARNESS_V2_4_DESIGN.md](../HARNESS_V2_4_DESIGN.md)
-- 기준 문서 SHA-256: `48c8296990c2ce9bd67e8e265152b732afb45e6f39c3b249217047e8806f1441`
-- 기준일: 2026-12-07
-- 구현 시작 상태: V1 코드 제거 후 기반만 존재. [현재 기반](../../harness/README.md), [기존 결정](../DECISION_HISTORY.md), [저장소 지침](../../AGENTS.md)
-- 이 폴더의 타입·패키지·테이블·API는 V2.4를 구체화한 현재 구현 계약이다. 상위 설계와 충돌하면 V2.4를 따르며 과거안의 대안을 다시 기본값으로 섞지 않는다. 기존 구현의 설명이 아니다. 코드·스킬·원격 설정 변경은 이 문서 작성에 포함하지 않는다.
-
-추가 리뷰의 항목별 수용/수정/보류와 후속 사용자 결정은 [구현 리뷰 반영 보고서](../HARNESS_V2_4_IMPL_REVIEW_RESPONSE.md)에 정리했다. 현재 계약은 이 폴더에 통합했으며 원본 리뷰의 대안 전체를 추가 의무로 적용하지 않는다.
-
-## 1. 만들 시스템
+## 1. 기존 시스템 구성
 
 요청을 한 번 접수해 동일 Run으로 관리한다. 커널은 실행 순서·권한·예산·상태·판정을 집행하고, 에이전트는 작업 안에서 자율적으로 일한다. 결과는 검증한 후보에 묶고, 실패·취소·재시작에도 실행권과 기록을 잃지 않는다. 작업 브랜치는 자유롭게 활용하며, 지정 보호 브랜치는 PR 인수 조건을 통과한 통합 기준점으로 운영한다.
 

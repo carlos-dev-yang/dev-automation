@@ -6,7 +6,7 @@ description: >-
   리뷰·검증 정책은 eval-checkpoint-review, 테스트 작성은 test-spec-driven을 따른다.
 metadata:
   status: draft
-  version: "3.0"
+  version: "3.2"
   stages: [stage-2]
   scopes: [core]
   roles: [implementer]
@@ -14,13 +14,13 @@ metadata:
 
 # 설계 기반 구현과 완주
 
-현재 사용자 지침과 승인 설계가 우선이다. 이 저장소의 기준은 CWD의 `docs/HARNESS_V2_4_DESIGN.md`와 `docs/harness-v2.4-implementation/README.md`다. 복구 시 AGENTS, 현재 checkpoint, git 상태를 읽고 해당 명세/코드로 좁힌다. 과거 전체 기록을 반복 감사하지 않는다.
+현재 사용자 지침과 승인 설계가 우선이다. 이 저장소에서는 AGENTS와 `docs/DECISION_HISTORY.md`의 D-18을 확인하고 `docs/HARNESS_FEEDBACK_FIRST.md`와 `docs/HARNESS_FEEDBACK_IMPLEMENTATION.md`에서 목표와 완료 조건을 읽는다. 진행 기록의 마지막 checkpoint와 Git 상태를 대조한다. 유지하는 기반 계약은 관련 V2.4 문서와 코드만 참조하고 과거 전체 기록을 반복 감사하지 않는다.
 
 ## 역할과 진입
 
 - 테스트 작성은 [test-spec-driven](../test-spec-driven/SKILL.md), 리뷰 범위·한도·독립 검증은 [eval-checkpoint-review](../eval-checkpoint-review/SKILL.md)를 적용한다. 구현 스킬 안에 별도 full/review 주기를 중복 정의하지 않는다.
 - [impl-autonomous-slice](../impl-autonomous-slice/SKILL.md)의 범위·우회 금지, [setup-go-guardrails](../setup-go-guardrails/SKILL.md)의 해당 기계 경계를 적용한다.
-- 현재 저장소 구현은 메인 에이전트가 수행하며 서브에이전트를 사용하지 않는다. 사용자에게 승인된 별도 리뷰 채팅은 읽기 전용이다. 스킬을 적용했다는 말만 남기지 말고 현재 요구→검증할 상태/효과를 정한다.
+- 사용자가 승인한 별도 리뷰 채팅은 읽기 전용이다. 현재 요구에 따라 검증할 상태와 효과를 정한다.
 
 ## 작은 커밋과 기능 체크포인트
 

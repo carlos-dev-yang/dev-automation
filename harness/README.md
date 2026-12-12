@@ -1,8 +1,8 @@
-# 하네스 V2.4 구현
+# 하네스 구현과 사용 안내
 
 V2.4의 공통 접수·SQLite 실행권·Go daemon·스킬 공급·검증·Run worktree/후처리와 R1–R6의 첫 지원 경로를 구현했습니다. 승인된 원격 목표/병합·채널과 개선 Replay→발행→활성화→원래 Run 재개도 연결돼 있습니다. 실제 유료 모델·보호 저장소·Telegram 운영 인수는 별도입니다.
 
-현재 코드/검증·미지원 범위는 [R1–R6 구현 결과](../docs/HARNESS_R1_R6_COMPLETION_REPORT.md), 초기 개발 목적에 따른 전체 여정 TC는 [워크플로우 인수 테스트](../docs/harness-workflow-acceptance/README.md)를 참고하세요. Replay는 등록된 외부 효과 없는 inquiry/output-equals, 발행은 skills/settings, 요청 분류는 보수적 규칙을 먼저 지원합니다. 구 V1 복원·운영 DB 호환은 제공하지 않습니다.
+기존 코드의 지원 범위는 [R1–R6 구현 결과](../docs/HARNESS_R1_R6_COMPLETION_REPORT.md), 초기 개발 목적에 따른 전체 여정 TC는 [워크플로우 인수 테스트](../docs/harness-workflow-acceptance/README.md)를 참고하세요. Replay는 등록된 외부 효과 없는 inquiry/output-equals, 발행은 skills/settings, 요청 분류는 보수적 규칙을 먼저 지원합니다. 구 V1 복원·운영 DB 호환은 제공하지 않습니다.
 
 ## 현재 CLI
 
@@ -24,7 +24,7 @@ endpoint 없는 standalone의 `check/submit/report`는 `kernel_unavailable`, 종
 
 ## 현재 인수 기준
 
-현재 요구는 [V2.4 설계](../docs/HARNESS_V2_4_DESIGN.md)와 [전체 워크플로우 TC](../docs/harness-workflow-acceptance/README.md)가 기준입니다. 구버전 파일/테스트 목록을 새 구현의 복원 지침으로 사용하지 않습니다. V1 제거와 과거 판단은 Git 이력·[결정 기록 D-17](../docs/DECISION_HISTORY.md#d-17-v24-현재-구현-기준)에 보존돼 있습니다. 운영 바이너리·DB·진행 Run 전환은 코드 구현/이 문서 정리와 별도입니다.
+이번 작업의 인수 기준은 [구현 계획 F01–F11](../docs/HARNESS_FEEDBACK_IMPLEMENTATION.md)입니다. [기존 워크플로우 TC](../docs/harness-workflow-acceptance/README.md)는 관련 회귀 확인에 씁니다. [실제 호출 기록](../docs/HARNESS_MINIMAL_OUTPUT_IMPLEMENTATION.md)에서 필수 MCP 경로의 운영 인수 실패를 확인하세요. 코드 구현과 운영 전환은 구분합니다.
 
 ## 검증 계약
 
@@ -38,7 +38,7 @@ endpoint 없는 standalone의 `check/submit/report`는 `kernel_unavailable`, 종
 - `audit`는 별도 감사 목적의 명령입니다. 내부 full과 이미 수행한 검증의 중복을 확인합니다. 도구 미설치는 미실행으로 표시합니다.
 - 스킬 validator는 Go `rd-harness validate-skills`이며 개발용 래퍼는 `bash scripts/validate-skills.sh`입니다. smoke/fixture는 운영 runtime을 변경하지 않습니다.
 
-현재 구현 기준은 [V2.4 설계](../docs/HARNESS_V2_4_DESIGN.md)와 [상세 구현 오버뷰](../docs/harness-v2.4-implementation/README.md)입니다. 과도기 제안은 [보관 목록](../docs/archive/harness/README.md)으로 이동했습니다. 스냅샷의 테스트는 새 기준에 맞는 인수 사례만 이식하며 구버전 정책을 복원하지 않습니다.
+[V2.4 기반 계약](../docs/HARNESS_V2_4_DESIGN.md)과 [상세 목차](../docs/harness-v2.4-implementation/README.md)는 [D-18](../docs/DECISION_HISTORY.md#d-18)에서 유지한 부분에 적용합니다.
 
 ### Go MCP standalone preview
 
