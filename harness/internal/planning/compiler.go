@@ -141,13 +141,8 @@ func (c *Compiler) settings(ctx context.Context, sources []domain.TrustSourceRef
 				w.ModelTimeBudgetMillis = w.Roles[0].TimeoutMillis
 			}
 			w, err := settings.ApplyDecisions(run, w, paths)
-			if err == nil && (workflowID == "quick-code" || workflowID == "dev-feature") {
-				for i := range w.Steps {
-					w.Steps[i].Requirements = append(w.Steps[i].Requirements, domain.IntentReview)
-					if run.Request.DeepReview(paths) {
-						w.Steps[i].Requirements = append(w.Steps[i].Requirements, domain.FalseSuccess)
-					}
-				}
+			if err == nil {
+				w, err = w.WithObligations(run.Request, paths)
 			}
 			return w, skills, err
 		}

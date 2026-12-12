@@ -8,16 +8,17 @@ import (
 // DecisionHeader selects verbatim sections of the approved
 // Markdown. Worker reports, live checkouts and decision answers are never inputs.
 type DecisionHeader struct {
-	ID          string `json:"id"`
-	Version     string `json:"version"`
-	Project     string `json:"project"`
-	Workflow    string `json:"workflow"`
-	Topic       string `json:"topic"`
-	State       string `json:"state"`
-	Source      string `json:"source"`
-	Area        string `json:"area,omitempty"`
-	Until       int64  `json:"until,omitempty"`
-	ManagedOnly bool   `json:"managed_only,omitempty"`
+	RequireChecks []string `json:"require_checks,omitempty"`
+	ID            string   `json:"id"`
+	Version       string   `json:"version"`
+	Project       string   `json:"project"`
+	Workflow      string   `json:"workflow"`
+	Topic         string   `json:"topic"`
+	State         string   `json:"state"`
+	Source        string   `json:"source"`
+	Area          string   `json:"area,omitempty"`
+	Until         int64    `json:"until,omitempty"`
+	ManagedOnly   bool     `json:"managed_only,omitempty"`
 }
 
 func ReadDecision(section string) (DecisionHeader, error) {
@@ -30,6 +31,11 @@ func ReadDecision(section string) (DecisionHeader, error) {
 	}
 	if h.ID == "" || h.Version == "" || h.Topic == "" || h.Workflow == "" || h.Project == "" || h.State == "" || !ValidSourcePath(h.Source) || !strings.HasSuffix(h.Source, ".md") || h.Until < 0 || h.Area != "" && !ValidSourcePath(h.Area) {
 		return h, ErrInvalidRequest
+	}
+	for _, id := range h.RequireChecks {
+		if !scopeName.MatchString(id) || h.Workflow != "quick-code" {
+			return h, ErrInvalidRequest
+		}
 	}
 	return h, nil
 }

@@ -73,7 +73,7 @@ const (
 )
 
 const IntentReview = "Cite the current candidate manifest ID in evidence_refs. Read the original user request and corrections independently. Reject a design that omits, contradicts or expands them, even when implementation matches it. Mark confirmed mismatches as design findings."
-const FalseSuccess = "Exercise a false-success counterexample, a valid success and an unaffected exception. Mark missing observations unreviewed."
+const FalseSuccess = "Required formal checks: valid-success confirms the intended result, false-success must reject a prohibited result, unaffected-exception preserves the allowed exception. Mark missing observations unreviewed."
 
 type Finding struct {
 	Cause    string   `json:"cause,omitempty"`
