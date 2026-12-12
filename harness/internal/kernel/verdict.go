@@ -192,6 +192,7 @@ func (s *Service) evaluateBatch(ctx context.Context, b domain.EvaluationBatch) (
 		}
 		reports = append(reports, report)
 	}
+	var basis *domain.ObservationBasis
 	manifest := ""
 	if slices.Contains(b.Requirements, domain.IntentReview) {
 		candidate, err := s.store.ReadCandidate(ctx, b.StepID)
@@ -202,8 +203,12 @@ func (s *Service) evaluateBatch(ctx context.Context, b domain.EvaluationBatch) (
 			return domain.EvaluationResult{}, domain.ErrConflict
 		}
 		manifest = candidate.Manifest.ID
+		basis, err = s.observationBasis(ctx, b, candidate.AttemptID, availability)
+		if err != nil {
+			return domain.EvaluationResult{}, err
+		}
 	}
-	result := domain.Evaluate(domain.EvaluationContract{CandidateEvidence: manifest, Target: b.Target, ContractHash: b.ContractHash, Roles: b.Roles, Requirements: b.Requirements}, reports, availability)
+	result := domain.Evaluate(domain.EvaluationContract{Basis: basis, CandidateEvidence: manifest, Target: b.Target, ContractHash: b.ContractHash, Roles: b.Roles, Requirements: b.Requirements}, reports, availability)
 	if len(parseErrors) > 0 {
 		if result.Result != domain.Fail {
 			result.Result = domain.Error

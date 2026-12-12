@@ -23,3 +23,43 @@ func TestIntentEvidence(t *testing.T) {
 		t.Fatal("foreign evidence credited")
 	}
 }
+func TestManifestAloneCannotProveBehavior(t *testing.T) {
+	target := Target{Kind: TargetCommit, Commit: &CommitTarget{RepoID: "repo", OID: "oid"}}
+	reqs := []string{IntentReview, FalseSuccess}
+	c := EvaluationContract{CandidateEvidence: "manifest", Target: target, ContractHash: "hash", Roles: []string{"a", "b"}, Requirements: reqs}
+	var reports []Report
+	for _, role := range c.Roles {
+		reports = append(reports, Report{Role: role, Target: target, ContractHash: "hash", Result: Pass, Coverage: Coverage{Reviewed: reqs, Unreviewed: []string{}}, EvidenceRefs: []string{"manifest"}, Findings: []Finding{}})
+	}
+	if got := Evaluate(c, reports, map[string]bool{"manifest": true}); got.Result != Inconclusive {
+		t.Fatal(got)
+	}
+
+	basis := &ObservationBasis{Batch: "b", Producer: "writer", Original: "original", Answers: []string{"only trash"}}
+	c.Basis = basis
+	evidence := map[string]bool{"manifest": true}
+	for _, id := range BehaviorChecks() {
+		hash := Digest([]byte(id))
+		ref := ArtifactRef{ID: "sha256:" + hash, Hash: hash, Size: int64(len(id))}
+		basis.Checks = append(basis.Checks, CheckSpec{ID: id, Required: true, DefinitionHash: hash})
+		basis.Results = append(basis.Results, CheckResult{ID: id, Verdict: Pass, Output: ref, Target: target, DefinitionHash: hash})
+		evidence[ref.ID] = true
+	}
+	for i := range reports {
+		ref := basis.Results[i].Output.ID
+		reports[i].EvidenceRefs = append(reports[i].EvidenceRefs, ref)
+		reports[i].Comparison = &IntentComparison{Batch: "b", Producer: "writer", Original: "original", Answers: basis.Answers, Observed: ref, Assessment: "Confirmed transfer to trash."}
+	}
+	if got := Evaluate(c, reports, evidence); got.Result != Pass {
+		t.Fatal(got)
+	}
+	reports[1].Comparison.Answers = nil
+	if got := Evaluate(c, reports, evidence); got.Result != Inconclusive {
+		t.Fatal("stale answer", got)
+	}
+	reports[1].Comparison.Answers = basis.Answers
+	basis.Results = basis.Results[:2]
+	if got := Evaluate(c, reports, evidence); got.Result != Inconclusive {
+		t.Fatal("no exception", got)
+	}
+}

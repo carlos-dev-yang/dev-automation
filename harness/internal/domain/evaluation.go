@@ -72,7 +72,7 @@ const (
 	Low      Severity = "LOW"
 )
 
-const IntentReview = "Cite the current candidate manifest ID in evidence_refs. Read the original user request and corrections independently. Reject a design that omits, contradicts or expands them, even when implementation matches it. Mark confirmed mismatches as design findings."
+const IntentReview = "Cite the current manifest and a passing required check output (or the reviewed artifact) in evidence_refs. Supply comparison with batch ID, producer Attempt ID, exact original request text, ordered correction answers, observed evidence ID and your assessment of the actual outcome against the request. Read the original user request and corrections independently. Reject a design that omits, contradicts or expands them, even when implementation matches it. Mark confirmed mismatches as design findings."
 const FalseSuccess = "Required formal checks: valid-success confirms the intended result, false-success must reject a prohibited result, unaffected-exception preserves the allowed exception. Mark missing observations unreviewed."
 
 type Finding struct {
@@ -85,14 +85,15 @@ type Coverage struct {
 	Unreviewed []string `json:"unreviewed"`
 }
 type Report struct {
-	SchemaVersion string    `json:"schema_version"`
-	Role          string    `json:"role"`
-	Target        Target    `json:"target"`
-	ContractHash  string    `json:"contract_hash"`
-	Result        Verdict   `json:"result"`
-	Coverage      Coverage  `json:"coverage"`
-	Findings      []Finding `json:"findings"`
-	EvidenceRefs  []string  `json:"evidence_refs"`
+	Comparison    *IntentComparison `json:"comparison,omitempty"`
+	SchemaVersion string            `json:"schema_version"`
+	Role          string            `json:"role"`
+	Target        Target            `json:"target"`
+	ContractHash  string            `json:"contract_hash"`
+	Result        Verdict           `json:"result"`
+	Coverage      Coverage          `json:"coverage"`
+	Findings      []Finding         `json:"findings"`
+	EvidenceRefs  []string          `json:"evidence_refs"`
 }
 
 func (r Report) Validate() error {
@@ -118,6 +119,7 @@ func ParseReport(data []byte) (Report, error) {
 }
 
 type EvaluationContract struct {
+	Basis               *ObservationBasis
 	CandidateEvidence   string
 	Target              Target
 	ContractHash        string
@@ -133,6 +135,7 @@ func Evaluate(c EvaluationContract, reports []Report, evidence map[string]bool) 
 	if !c.Target.Valid() || c.ContractHash == "" || len(c.Roles) == 0 {
 		return EvaluationResult{Result: Error, Reasons: []string{"invalid evaluation contract"}}
 	}
+	c.verifyObservations(evidence, &result)
 	seen := make(map[string]bool)
 	for _, r := range reports {
 		if seen[r.Role] || !slices.Contains(c.Roles, r.Role) {
@@ -156,6 +159,9 @@ func evaluateReport(c EvaluationContract, r Report, evidence map[string]bool, re
 	}
 	if c.CandidateEvidence != "" && !slices.Contains(r.EvidenceRefs, c.CandidateEvidence) {
 		result.add(Inconclusive, "candidate evidence missing: "+r.Role)
+	}
+	if slices.Contains(c.Requirements, IntentReview) && !c.compareIntent(r, evidence) {
+		result.add(Inconclusive, "intent observation missing: "+r.Role)
 	}
 	if len(r.EvidenceRefs) == 0 {
 		result.add(Inconclusive, "no evidence: "+r.Role)

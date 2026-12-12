@@ -186,8 +186,10 @@ func mutationReport(prompt []byte, policy domain.RolePolicy, directory string) (
 		return nil, err
 	}
 	var summary struct {
-		Candidate domain.Candidate     `json:"candidate"`
-		Checks    []domain.CheckResult `json:"checks"`
+		Original    string               `json:"original"`
+		Corrections []domain.Correction  `json:"corrections"`
+		Candidate   domain.Candidate     `json:"candidate"`
+		Checks      []domain.CheckResult `json:"checks"`
 	}
 	if err := json.Unmarshal([]byte(encoded), &summary); err != nil {
 		return nil, err
@@ -195,7 +197,13 @@ func mutationReport(prompt []byte, policy domain.RolePolicy, directory string) (
 	if !summary.Candidate.Target.Equal(target) || len(summary.Checks) != 1 || summary.Checks[0].Verdict != domain.Pass {
 		return nil, fmt.Errorf("unverified candidate")
 	}
-	return domain.Report{SchemaVersion: "v2", Role: policy.Role, Target: target, ContractHash: binding.PlanHash, Result: domain.Pass, Coverage: domain.Coverage{Reviewed: requirements, Unreviewed: []string{}}, Findings: []domain.Finding{}, EvidenceRefs: []string{summary.Candidate.Manifest.ID, summary.Checks[0].Output.ID}}, nil
+	return domain.Report{Comparison: &domain.IntentComparison{Original: summary.Original, Answers: func() []string {
+		a := []string{}
+		for _, d := range summary.Corrections {
+			a = append(a, d.Answer)
+		}
+		return a
+	}(), Batch: binding.BatchID, Producer: summary.Candidate.AttemptID, Observed: summary.Checks[0].Output.ID, Assessment: "Fixture inspected the frozen artifact or checked the requested file contents against the accepted target."}, SchemaVersion: "v2", Role: policy.Role, Target: target, ContractHash: binding.PlanHash, Result: domain.Pass, Coverage: domain.Coverage{Reviewed: requirements, Unreviewed: []string{}}, Findings: []domain.Finding{}, EvidenceRefs: []string{summary.Candidate.Manifest.ID, summary.Checks[0].Output.ID}}, nil
 }
 
 func checkDirtyWork(ctx context.Context, session *sdk.ClientSession) error {

@@ -70,6 +70,11 @@ func terminalState(ctx context.Context, tx ports.StateTx, id domain.RunID) (term
 		if step.Status != domain.StepAccepted {
 			return x, domain.ErrConflict
 		}
+		if step.Spec.ManagedProof {
+			if err := terminalInquiryProof(ctx, tx, step); err != nil {
+				return x, err
+			}
+		}
 		batch, err := tx.ReadBatch(ctx, step.CurrentBatchID)
 		if err != nil {
 			return x, err

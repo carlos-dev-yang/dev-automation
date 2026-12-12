@@ -72,9 +72,11 @@ type developmentPrompt struct {
 			RepairSlices []domain.BlueprintSlice `json:"repair_slices"`
 		} `json:"recovery"`
 	} `json:"development_task"`
-	Candidate domain.Candidate     `json:"candidate"`
-	Checks    []domain.CheckResult `json:"checks"`
-	Evidence  []struct {
+	Original    string               `json:"original"`
+	Corrections []domain.Correction  `json:"corrections"`
+	Candidate   domain.Candidate     `json:"candidate"`
+	Checks      []domain.CheckResult `json:"checks"`
+	Evidence    []struct {
 		Ref  domain.ArtifactRef `json:"ref"`
 		Text string             `json:"text"`
 	} `json:"evidence"`
@@ -224,7 +226,13 @@ func developmentEvaluation(t *testing.T, prompt []byte, value func(string) strin
 		}
 		refs = append(refs, summary.Checks[0].Output.ID)
 	}
-	return domain.Report{SchemaVersion: "v2", Role: policy.Role, Target: target, ContractHash: binding.PlanHash, Result: domain.Pass, Coverage: domain.Coverage{Reviewed: requirements, Unreviewed: []string{}}, Findings: []domain.Finding{}, EvidenceRefs: refs}
+	return domain.Report{Comparison: &domain.IntentComparison{Original: summary.Original, Answers: func() []string {
+		a := []string{}
+		for _, d := range summary.Corrections {
+			a = append(a, d.Answer)
+		}
+		return a
+	}(), Batch: binding.BatchID, Producer: summary.Candidate.AttemptID, Observed: refs[len(refs)-1], Assessment: "Fixture inspected the frozen artifact or checked the requested file contents against the accepted target."}, SchemaVersion: "v2", Role: policy.Role, Target: target, ContractHash: binding.PlanHash, Result: domain.Pass, Coverage: domain.Coverage{Reviewed: requirements, Unreviewed: []string{}}, Findings: []domain.Finding{}, EvidenceRefs: refs}
 }
 
 func assertDevelopmentRetired(t *testing.T, ctx context.Context, runtime *daemonRuntime, config RuntimeConfig, repo string, id domain.RunID) {
