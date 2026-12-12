@@ -150,6 +150,9 @@ func (s *Service) prepareClaimInput(ctx context.Context, id domain.StepID) (doma
 	if err != nil {
 		return scope, domain.ReadyInput{}, err
 	}
+	if err := s.verifyRepairInput(ctx, scope); err != nil {
+		return scope, domain.ReadyInput{}, err
+	}
 	ref, err := s.prepareScopedInput(ctx, scope)
 	return scope, ref, err
 }

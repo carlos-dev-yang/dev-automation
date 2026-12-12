@@ -1,6 +1,7 @@
 package integration_test
 
 import (
+	"errors"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/adapters/evidencefs"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/domain"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/kernel"
@@ -9,7 +10,7 @@ import (
 )
 
 func TestRepairAfterReopenUsesStoredEvidence(t *testing.T) {
-	for _, mode := range []string{"confirmed", "mixed", "missing", "cancelled"} {
+	for _, mode := range []string{"confirmed", "mixed", "missing", "cancelled", "lost_after_queue", "cancel_after_queue", "limit_after_queue"} {
 		t.Run(mode, func(t *testing.T) { repairAfterReopen(t, mode) })
 	}
 }
@@ -98,11 +99,53 @@ func repairAfterReopen(t *testing.T, mode string) {
 		}
 	}
 	after, e := store.ReadBudget(ctx, run.ID)
-	if e != nil || after != budget || executor.starts != 0 || queued != (mode == "confirmed") {
+	if e != nil || after != budget || executor.starts != 0 || queued != (mode == "confirmed" || mode == "lost_after_queue" || mode == "cancel_after_queue" || mode == "limit_after_queue") {
 		t.Fatal(mode, "queued", queued, budget, after, e)
 	}
 	attempts, e := store.Attempts(ctx, run.ID)
 	if e != nil || len(attempts) != 1 {
 		t.Fatal("unexpected attempts", attempts, e)
+	}
+
+	if !queued || mode == "confirmed" {
+		return
+	}
+	switch mode {
+	case "lost_after_queue":
+		e = store.Transact(ctx, func(tx ports.StateTx) error {
+			saved, err := tx.ReadBatch(ctx, b.ID)
+			if err != nil {
+				return err
+			}
+			saved.CheckResults = saved.CheckResults[:1]
+			return tx.CASBatch(ctx, saved, saved.Version)
+		})
+	case "cancel_after_queue":
+		e = svc.Cancel(ctx, run.ID, "owner")
+	case "limit_after_queue":
+		budget.Limit = budget.Spent + budget.Reserved + budget.GateReserve
+		e = store.Transact(ctx, func(tx ports.StateTx) error { return tx.WriteBudget(ctx, run.ID, budget) })
+	}
+	if e != nil {
+		t.Fatal(e)
+	}
+	reopened := testService(store, kernel.WithEvidence(fs))
+	_, err := reopened.Claim(ctx, ids[0])
+	if err == nil {
+		t.Fatal("new writer despite changed conditions")
+	}
+	if mode == "lost_after_queue" && !errors.Is(err, domain.ErrEvidenceUnavailable) {
+		t.Fatal(err)
+	}
+	if mode == "limit_after_queue" && !errors.Is(err, domain.ErrBudgetExhausted) {
+		t.Fatal(err)
+	}
+	after, e = store.ReadBudget(ctx, run.ID)
+	if e != nil || after != budget {
+		t.Fatal("reservation escaped", e, after, budget)
+	}
+	attempts, e = store.Attempts(ctx, run.ID)
+	if e != nil || len(attempts) != 1 {
+		t.Fatal("unexpected writer", e)
 	}
 }

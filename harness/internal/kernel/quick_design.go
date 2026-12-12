@@ -103,8 +103,9 @@ func loadDesignFailure(ctx context.Context, tx ports.StateTx, scope *domain.Inpu
 	if err != nil {
 		return err
 	}
-	if quickRepairCause(b) == "design" {
-		scope.DesignFailure = &b
+	if quickRepairCause(b) != "design" || b.RunID != scope.Run.ID || b.StepID != steps[0].ID || b.PlanRevision != scope.Run.PlanRevision-1 || !batchMatchesStep(b, steps[0]) {
+		return domain.ErrEvidenceUnavailable
 	}
+	scope.DesignFailure = &b
 	return nil
 }

@@ -216,3 +216,28 @@ func (s *Service) repairEvidence(ctx context.Context, b domain.EvaluationBatch, 
 	}
 	return observed.Result == b.Result.Result && reflect.DeepEqual(observed.Issues, b.Result.Issues), err
 }
+
+// The queue and the writer claim can straddle a restart. Re-open the
+// actual failure evidence before preparing input for the next attempt.
+func (s *Service) verifyRepairInput(ctx context.Context, scope domain.InputScope) error {
+	b := scope.DesignFailure
+	step := scope.Step
+	if scope.Purpose == "repair" {
+		b = scope.PreviousBatch
+	}
+	if b == nil {
+		return nil
+	}
+	if scope.DesignFailure != nil {
+		// loadDesignFailure already compared these to the prior step.
+		step.Spec.Requirements = b.Requirements
+	}
+	ok, err := s.repairEvidence(ctx, *b, step)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return domain.ErrEvidenceUnavailable
+	}
+	return nil
+}
