@@ -2,8 +2,10 @@ package kernel
 
 import (
 	"context"
+	"errors"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/domain"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/ports"
+	"reflect"
 )
 
 // Only local, positively attributed defects can reuse the original authority.
@@ -24,6 +26,14 @@ func quickRepairCause(b domain.EvaluationBatch) string {
 }
 
 func (s *Service) queueQuickRepair(ctx context.Context, step domain.Step) (bool, error) {
+	snapshot, err := s.store.ReadBatch(ctx, step.CurrentBatchID)
+	if err != nil {
+		return false, err
+	}
+	ok, err := s.repairEvidence(ctx, snapshot, step)
+	if !ok || err != nil {
+		return false, err
+	}
 	redesign, err := s.prepareRedesign(ctx, step)
 	if err != nil {
 		return false, err
@@ -43,6 +53,9 @@ func (s *Service) queueQuickRepair(ctx context.Context, step domain.Step) (bool,
 		b, err := tx.ReadBatch(ctx, step.CurrentBatchID)
 		if err != nil {
 			return err
+		}
+		if b.Version != snapshot.Version {
+			return domain.ErrConflict
 		}
 		cause := quickRepairCause(b)
 		if environmentOnly(b) {
@@ -187,4 +200,19 @@ func (s *Service) recordRepair(ctx context.Context, tx ports.StateTx, x executio
 func localRepairAllowed(x executionState) bool {
 	r := x.run.Request.Routing
 	return r != nil && r.RiskReviewed && r.Assessment.SingleSlice && r.Assessment.RequirementsClear && len(r.Assessment.Paths) > 0 && len(r.Assessment.RiskFlags) == 0 && x.run.Improvement == nil && x.run.Request.Goal == domain.GoalValidated
+}
+
+// Read artifacts outside the transaction. Queue only against the same version.
+func (s *Service) repairEvidence(ctx context.Context, b domain.EvaluationBatch, step domain.Step) (bool, error) {
+	if quickRepairCause(b) == "" && !environmentOnly(b) {
+		return false, nil
+	}
+	if _, complete := b.CheckOutcome(); !complete || !batchMatchesStep(b, step) || !boundChecks(b) {
+		return false, nil
+	}
+	observed, err := s.verificationOutcome(ctx, b, false)
+	if errors.Is(err, domain.ErrEvidenceUnavailable) || errors.Is(err, domain.ErrConflict) {
+		return false, nil
+	}
+	return observed.Result == b.Result.Result && reflect.DeepEqual(observed.Issues, b.Result.Issues), err
 }

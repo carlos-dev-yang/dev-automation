@@ -93,11 +93,14 @@ func acceptedBinding(run domain.Run, plan domain.Plan, step domain.Step, c domai
 	if b.Status != "finished" || b.Result.Result != domain.Pass || b.SourceChanged || b.ReviewDeferred != step.Spec.ReviewDeferred {
 		return false
 	}
-	if !slices.Equal(b.Roles, step.Spec.RequiredRoles) || !slices.Equal(b.Requirements, step.Spec.Requirements) || !slices.EqualFunc(b.Checks, step.Spec.Checks, func(a, z domain.CheckSpec) bool { return reflect.DeepEqual(a, z) }) {
+	if !batchMatchesStep(b, step) {
 		return false
 	}
 	outcome, complete := b.CheckOutcome()
 	return complete && outcome.Result == domain.Pass && boundChecks(b)
+}
+func batchMatchesStep(b domain.EvaluationBatch, step domain.Step) bool {
+	return !(!slices.Equal(b.Roles, step.Spec.RequiredRoles) || !slices.Equal(b.Requirements, step.Spec.Requirements) || !slices.EqualFunc(b.Checks, step.Spec.Checks, func(a, z domain.CheckSpec) bool { return reflect.DeepEqual(a, z) }))
 }
 func boundChecks(b domain.EvaluationBatch) bool {
 	seen := map[string]bool{}
