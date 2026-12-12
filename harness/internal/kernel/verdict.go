@@ -233,10 +233,14 @@ func batchQuiescent(ctx context.Context, tx ports.StateTx, b domain.EvaluationBa
 		if err != nil {
 			return err
 		}
-		if a.Status != domain.AttemptExited || !a.CleanupComplete {
+		if a.Status != domain.AttemptExited || !a.CleanupComplete || !memberBinding(a, b, member) {
 			return domain.ErrConflict
 		}
 	}
 
 	return nil
+}
+
+func memberBinding(a domain.Attempt, b domain.EvaluationBatch, m domain.EvaluationMember) bool {
+	return a.ID == m.AttemptID && a.RunID == b.RunID && a.StepID == b.StepID && a.PlanRevision == b.PlanRevision && a.Generation == b.Generation && a.BatchID == b.ID && a.Role == m.Role && a.OutputRef == m.Report.ID
 }

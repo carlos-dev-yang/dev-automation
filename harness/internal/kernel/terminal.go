@@ -66,31 +66,8 @@ func terminalState(ctx context.Context, tx ports.StateTx, id domain.RunID) (term
 	if r.Status != domain.RunActive || r.CancelRequested || len(x.steps) == 0 {
 		return x, domain.ErrConflict
 	}
-	for _, step := range x.steps {
-		if step.Status != domain.StepAccepted {
-			return x, domain.ErrConflict
-		}
-		if step.Spec.ManagedProof {
-			if err := terminalInquiryProof(ctx, tx, step); err != nil {
-				return x, err
-			}
-		}
-		batch, err := tx.ReadBatch(ctx, step.CurrentBatchID)
-		if err != nil {
-			return x, err
-		}
-		if batch.Status != "finished" || batch.Result.Result != domain.Pass || batch.SourceChanged {
-			return x, domain.ErrConflict
-		}
-		x.batches = append(x.batches, batch)
-		for _, check := range batch.CheckResults {
-			x.refs = append(x.refs, check.Output)
-		}
-		candidate, err := tx.ReadCandidate(ctx, step.ID)
-		if err != nil {
-			return x, err
-		}
-		x.candidates = append(x.candidates, candidate)
+	if err := x.collectAcceptedSteps(ctx, tx); err != nil {
+		return x, err
 	}
 	err = x.resolveGoal(ctx, tx)
 	return x, err
@@ -299,6 +276,49 @@ func (x *terminalSnapshot) collectAttemptEvidence(ctx context.Context, tx ports.
 			return err
 		}
 		x.inputs = append(x.inputs, input)
+	}
+	return nil
+}
+
+func (x *terminalSnapshot) collectAcceptedSteps(ctx context.Context, tx ports.StateTx) error {
+	record, err := tx.ReadPlan(ctx, x.run.ID, x.run.PlanRevision)
+	if err != nil {
+		return err
+	}
+	if len(record.Plan.Steps) != len(x.steps) {
+		return domain.ErrConflict
+	}
+	for i, step := range x.steps {
+		if step.Status != domain.StepAccepted || step.Ordinal != i || !reflect.DeepEqual(step.Spec, record.Plan.Steps[i]) {
+			return domain.ErrConflict
+		}
+		if step.Spec.ManagedProof {
+			if err := terminalInquiryProof(ctx, tx, step); err != nil {
+				return err
+			}
+		}
+		b, err := tx.ReadBatch(ctx, step.CurrentBatchID)
+		if err != nil {
+			return err
+		}
+		c, err := tx.ReadCandidate(ctx, step.ID)
+		if err != nil {
+			return err
+		}
+		if !acceptedBinding(x.run, record.Plan, step, c, b) {
+			return domain.ErrEvidenceUnavailable
+		}
+		if err := batchQuiescent(ctx, tx, b); err != nil {
+			return err
+		}
+		if err := evaluatorCandidateSource(ctx, tx, step, c); err != nil {
+			return err
+		}
+		x.batches = append(x.batches, b)
+		x.candidates = append(x.candidates, c)
+		for _, check := range b.CheckResults {
+			x.refs = append(x.refs, check.Output)
+		}
 	}
 	return nil
 }

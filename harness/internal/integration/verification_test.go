@@ -16,7 +16,7 @@ import (
 
 // T09/T10/T21: check -> independent evaluator attempts -> complete fan-in, all bound to the candidate.
 func TestVerificationBatchWaitsForChecksAndBothCollectedEvaluators(t *testing.T) {
-	for _, scenario := range []string{"pass", "cancel", "missing_evidence", "stale_candidate", "invalid_b", "cleanup_recovery", "evaluator_dirty", "report_gap", "delayed_cleanup"} {
+	for _, scenario := range []string{"pass", "lost_formal_result", "lost_roles", "lost_assignment", "cancel", "missing_evidence", "stale_candidate", "invalid_b", "cleanup_recovery", "evaluator_dirty", "report_gap", "delayed_cleanup"} {
 		t.Run(scenario, func(t *testing.T) { verifyScenario(t, scenario) })
 	}
 }
@@ -171,6 +171,34 @@ func verifyScenario(t *testing.T, scenario string) {
 	budget, _ := store.ReadBudget(ctx, run.ID)
 	if budget.Spent != 3 || budget.Reserved != 0 {
 		t.Fatalf("evaluation costs escaped ledger: %+v", budget)
+	}
+	if scenario == "lost_formal_result" || scenario == "lost_roles" || scenario == "lost_assignment" {
+		if err := store.Transact(ctx, func(tx ports.StateTx) error {
+			b, e := tx.ReadBatch(ctx, batch.ID)
+			if e != nil {
+				return e
+			}
+			switch scenario {
+			case "lost_assignment":
+				b.Members[1].AttemptID = b.Members[0].AttemptID
+			case "lost_roles":
+				b.Roles = nil
+				b.Members = nil
+			default:
+				b.CheckResults = nil
+			}
+			return tx.CASBatch(ctx, b, b.Version)
+		}); err != nil {
+			t.Fatal(err)
+		}
+		restarted := testService(store, kernel.WithEvidence(fs))
+		if _, err := restarted.FinishRun(ctx, run.ID); err == nil {
+			t.Fatal("accepted incomplete stored PASS")
+		}
+		if _, err := store.ReadFinalization(ctx, run.ID); !errors.Is(err, domain.ErrNotFound) {
+			t.Fatal("cleanup issued", err)
+		}
+		return
 	}
 	if scenario == "pass" {
 		if _, err := svc.ReadValidatedResult(ctx, run.ID, "owner"); !errors.Is(err, domain.ErrConflict) {

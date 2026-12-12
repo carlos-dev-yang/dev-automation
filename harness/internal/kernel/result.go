@@ -78,11 +78,39 @@ func (s *Service) ReadValidatedResult(ctx context.Context, id domain.RunID, acto
 }
 
 func validResultBinding(run domain.Run, plan domain.Plan, step domain.Step, candidate domain.Candidate, batch domain.EvaluationBatch) bool {
-	return candidate.StepID == step.ID &&
-		candidate.PlanRevision == run.PlanRevision && candidate.Target.Valid() && candidate.Target.Kind == domain.TargetCommit &&
-		candidate.Target.Commit.RepoID == run.Request.RepoID && batch.RunID == run.ID && batch.StepID == step.ID &&
-		batch.PlanRevision == run.PlanRevision && batch.Generation == candidate.Generation && batch.ContractHash == plan.ContractHash &&
-		candidate.Target.Equal(batch.Target) && batch.Status == "finished" && batch.Result.Result == domain.Pass && !batch.SourceChanged
+	return candidate.Target.Kind == domain.TargetCommit && candidate.Target.Valid() && candidate.Target.Commit.RepoID == run.Request.RepoID && acceptedBinding(run, plan, step, candidate, batch)
+}
+
+// Reconstruct the required evidence inventory from the accepted step, never
+// from the possibly incomplete list in a persisted PASS.
+func acceptedBinding(run domain.Run, plan domain.Plan, step domain.Step, c domain.Candidate, b domain.EvaluationBatch) bool {
+	if c.StepID != step.ID || c.PlanRevision != run.PlanRevision || !c.Target.Equal(b.Target) || b.Generation != c.Generation {
+		return false
+	}
+	if b.ID != step.CurrentBatchID || b.RunID != run.ID || b.StepID != step.ID || b.PlanRevision != run.PlanRevision || b.ContractHash != plan.ContractHash {
+		return false
+	}
+	if b.Status != "finished" || b.Result.Result != domain.Pass || b.SourceChanged || b.ReviewDeferred != step.Spec.ReviewDeferred {
+		return false
+	}
+	if !slices.Equal(b.Roles, step.Spec.RequiredRoles) || !slices.Equal(b.Requirements, step.Spec.Requirements) || !slices.EqualFunc(b.Checks, step.Spec.Checks, func(a, z domain.CheckSpec) bool { return reflect.DeepEqual(a, z) }) {
+		return false
+	}
+	outcome, complete := b.CheckOutcome()
+	return complete && outcome.Result == domain.Pass && boundChecks(b)
+}
+func boundChecks(b domain.EvaluationBatch) bool {
+	seen := map[string]bool{}
+	for _, r := range b.CheckResults {
+		if seen[r.ID] || !r.Target.Equal(b.Target) || !r.Verdict.Valid() || !r.Output.Valid() {
+			return false
+		}
+		if !slices.ContainsFunc(b.Checks, func(c domain.CheckSpec) bool { return c.ID == r.ID && c.DefinitionHash == r.DefinitionHash }) {
+			return false
+		}
+		seen[r.ID] = true
+	}
+	return true
 }
 
 func validatedResultStep(run domain.Run, plan domain.Plan, steps []domain.Step) (domain.Step, error) {

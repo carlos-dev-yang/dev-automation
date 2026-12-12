@@ -61,7 +61,7 @@ func (c EvaluationContract) verifyObservations(evidence map[string]bool, result 
 }
 func (c EvaluationContract) compareIntent(r Report, evidence map[string]bool) bool {
 	a, b := r.Comparison, c.Basis
-	if a == nil || b == nil || b.Original == "" || a.Original != b.Original || a.Batch != b.Batch || a.Producer != b.Producer || !slices.Equal(a.Answers, b.Answers) || strings.TrimSpace(a.Assessment) == "" {
+	if a == nil || a.Answers == nil || b == nil || b.Original == "" || a.Original != b.Original || a.Batch != b.Batch || a.Producer != b.Producer || !slices.Equal(a.Answers, b.Answers) || strings.TrimSpace(a.Assessment) == "" {
 		return false
 	}
 	if !slices.Contains(r.EvidenceRefs, a.Observed) || !evidence[a.Observed] || a.Observed == c.CandidateEvidence {
