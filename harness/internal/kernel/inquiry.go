@@ -48,7 +48,7 @@ func (s *Service) AcceptInquiry(ctx context.Context, id domain.StepID) error {
 				return err
 			}
 			if !proof.complete() {
-				return s.waitExecution(ctx, tx, x, "evidence_unavailable")
+				return s.missingProof(ctx, tx, x)
 			}
 		}
 		facts := verificationFacts(x.attempt.WorkspaceID != "")

@@ -74,6 +74,10 @@ func TestDaemonVerifiesAndRetiresChangesThroughHTTP(t *testing.T) {
 		t.Run(workflow, func(t *testing.T) { runAutomaticHTTP(t, workflow) })
 	}
 }
+func TestFeedbackOutcome(t *testing.T) {
+	t.Setenv("HARNESS_DECISION_FIXTURE", "yes")
+	runAutomaticHTTPMode(t, "inquiry", true)
+}
 func TestQuickRepair(t *testing.T) {
 	t.Setenv("HARNESS_REPAIR_FIXTURE", "1")
 	runAutomaticScenario(t, "quick-code", false, false, false, "", func(ctx context.Context, r *daemonRuntime, _ *protocol.Client, result kernel.ValidatedResult) {
@@ -291,6 +295,10 @@ func runAutomaticScenarioWithSetup(t *testing.T, workflow string, managedMCP, in
 	if remoteSync == "goal" {
 		goal = domain.GoalSynced
 	}
+	if os.Getenv("HARNESS_DECISION_FIXTURE") != "" {
+		settings.DecisionMarkdown = []string{`<!-- rd-decision {"id":"D-18-MCP","version":"2026-12-12","project":"project","workflow":"inquiry","topic":"managed-completion","state":"approved","source":"docs/DECISION_HISTORY.md","managed_only":true} -->
+A private explanation with PRIVATE-NOTE. Require both calls for this inquiry.`}
+	}
 	activate("settings", admin("import-settings", api.AdminRequest{SchemaVersion: "v2", Settings: &settings}))
 	payload, _ := json.Marshal(api.UserGoal{Source: "cli", ExternalKey: "request-1", RepoID: "repo", Text: "explain the source", Payload: "original payload", Goal: goal, Routing: routing})
 	request := api.Request{SchemaVersion: "v2", CommandID: "request-1", ProjectID: "project", Payload: payload}
@@ -325,6 +333,10 @@ func runAutomaticScenarioWithSetup(t *testing.T, workflow string, managedMCP, in
 				attempts, e := runtime.store.Attempts(ctx, receipt.RunID)
 				if e != nil || len(attempts) != 1 || !attempts[0].CleanupComplete || attempts[0].OutputRef == "" {
 					t.Fatal(attempts, e)
+				}
+				events, err := runtime.store.Events(ctx, receipt.RunID, 0)
+				if err != nil || !slices.ContainsFunc(events, func(e domain.Event) bool { return e.Kind == "feedback.received" }) {
+					t.Fatal("failure not linked to triage")
 				}
 				return
 			}
@@ -419,6 +431,24 @@ func runAutomaticScenarioWithSetup(t *testing.T, workflow string, managedMCP, in
 	}
 	if managedMCP {
 		assertManagedFeedback(t, ctx, runtime, client, receipt.RunID)
+		if os.Getenv("HARNESS_DECISION_FIXTURE") != "" {
+			response, err := client.Invoke(ctx, "read", api.Request{SchemaVersion: "v2", ProjectID: "project", Read: &api.ReadRequest{ResourceType: "supervision", RunID: receipt.RunID}})
+			if err != nil || response.Error != nil {
+				t.Fatal(response, err)
+			}
+			var summary string
+			decodeResult(t, response, &summary)
+			for _, v := range []string{"D-18-MCP", "2026-12-12", "done", "rd_guide", "rd_submit", "미상", "UTC"} {
+				if !strings.Contains(summary, v) {
+					t.Fatal(summary)
+				}
+			}
+			for _, v := range []string{"PRIVATE-NOTE", "original payload", os.Getenv(config.TokenEnv), "fixed source answer"} {
+				if strings.Contains(summary, v) {
+					t.Fatal("leaked private data")
+				}
+			}
+		}
 		err := runtime.store.Transact(ctx, func(tx ports.StateTx) error {
 			submitted, err := tx.SubmissionForAttempt(ctx, attempts[0].ID)
 			if err != nil {

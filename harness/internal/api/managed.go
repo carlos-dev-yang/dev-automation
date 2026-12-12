@@ -114,7 +114,7 @@ func (s *Service) readManaged(ctx context.Context, req Request, p Principal) (an
 	if req.Read != nil && req.Read.FeedbackID != "" {
 		return nil, domain.ErrInvalidRequest
 	}
-	if req.Read == nil || req.Guide != nil || len(req.Payload) > 0 || req.Read.RunID == "" || (req.Read.ResourceType != "run" && req.Read.ResourceType != "result" && req.Read.ResourceType != "usage" && req.Read.ResourceType != "budget") || req.Read.Guide != nil || req.Read.SkillID != "" || req.Read.Path != "" || req.Read.BundleID != "" {
+	if req.Read == nil || req.Guide != nil || len(req.Payload) > 0 || req.Read.RunID == "" || (req.Read.ResourceType != "run" && req.Read.ResourceType != "result" && req.Read.ResourceType != "usage" && req.Read.ResourceType != "budget" && req.Read.ResourceType != "supervision") || req.Read.Guide != nil || req.Read.SkillID != "" || req.Read.Path != "" || req.Read.BundleID != "" {
 		return nil, domain.ErrInvalidRequest
 	}
 	result, err := s.status(ctx, req.Read.RunID, p.Actor)
@@ -123,6 +123,9 @@ func (s *Service) readManaged(ctx context.Context, req Request, p Principal) (an
 	}
 	if req.ProjectID != "" && result.Run.Request.ProjectID != req.ProjectID {
 		return nil, domain.ErrConflict
+	}
+	if req.Read.ResourceType == "supervision" {
+		return s.kernel.ReadSupervision(ctx, req.Read.RunID, p.Actor)
 	}
 	if req.Read.ResourceType == "budget" {
 		return s.kernel.ReadRunBudget(ctx, req.Read.RunID, p.Actor)

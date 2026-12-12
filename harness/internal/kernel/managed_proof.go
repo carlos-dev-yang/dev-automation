@@ -55,3 +55,24 @@ func readManagedProof(ctx context.Context, tx ports.StateTx, a domain.Attempt) (
 		cursor = page.NextSequence
 	}
 }
+
+// Preserve the observation and wait atomically. Triage still requires review.
+func (s *Service) missingProof(ctx context.Context, tx ports.StateTx, x executionState) error {
+	a := x.attempt
+	id, err := newID()
+	if err != nil {
+		return err
+	}
+	f := domain.FeedbackRecord{ID: id, CommandID: "managed-proof", ProjectID: x.run.Request.ProjectID, Owner: x.run.Request.Actor, SourceKind: "kernel", RunID: a.RunID, AttemptID: a.ID, StepID: a.StepID, PlanRevision: a.PlanRevision, InputRef: a.InputRef, Status: "untriaged", CreatedAt: s.now().UnixMilli(),
+		Body: domain.FeedbackBody{RunID: a.RunID, Category: "harness", Summary: "Managed inquiry lacks same-attempt guide and submit proof", Details: "Compare authenticated tool events with the provider transcript. Review access, completion policy and the file-only exception separately.", ClaimedEvidenceRefs: []string{a.InputRef, a.OutputRef}}}
+	if a.TranscriptRef != "" {
+		f.Body.ClaimedEvidenceRefs = append(f.Body.ClaimedEvidenceRefs, a.TranscriptRef)
+	}
+	if err := tx.InsertFeedback(ctx, "kernel:"+string(a.ID), f); err != nil {
+		return err
+	}
+	if err := tx.AppendEvent(ctx, domain.Event{RunID: a.RunID, Kind: "feedback.received", EntityID: id, Payload: f.SourceKind, CreatedAt: f.CreatedAt}); err != nil {
+		return err
+	}
+	return s.waitExecution(ctx, tx, x, "evidence_unavailable")
+}
