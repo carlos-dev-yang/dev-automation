@@ -1879,3 +1879,8 @@ C6에서 기존 문자열만 주입하던 시험은 새 출처 검증으로 거�
 C2·C4·C5 연결 확인 f8b710d0…에서 첫 질문에 시험 사용자가 답한 뒤 decision_resume → 필수 검사 실패 → repair → 독립 evaluate A/B → PASS. 각 프로세스는 같은 정정 문자열이 없으면 실패하도록 구성했다. 5개 Attempt 종료. correction.md 포함 공개용 4개 문서에 시험용 비공개 원문·정정 표식·운영 토큰 변수·로컬 경로가 노출되지 않음을 확인했다.
 
 구조 셀프 검토 1/3, 동일 제품 교정 실패 0/3. C1·C3의 정적 경고와 C5·C6의 함수 복잡도 지적은 각각 해당 단위에서 교정해 staged 통과. 이번 구조 범위 full 0회. 독립 구조 검토 뒤 상세 테스트와 세부 교정을 진행한다. 운영 F01·F09–11 미인수, 운영 설정·실제 유료 실행·원격 작업·main 병합 없음.
+
+### 구조 재검토 2/3 · C1 제안 재계산
+
+- 8e78e4e. 기존 실행 파일에서 두 경로에 결과 하나를 관측해도 standard 유지·workflow 누락 재현. 고정 소스 경로가 있고 단일 결과에 의존성·미상이 없을 때만 등급과 범위 확인 질문을 갱신한다. 활성 설정이 판단 시점과 일치하는지 확인하고 해당 프로필의 단계·검증 조건과 proposed_calls, proposed_model_time을 다시 계산한다. 미확인 시 자동 범위 확정 없음. 변경 권한은 별도 확인한다.
+- 격리 판단 8b8c5673… 1/1, 13ms. 승인 전 risk_reviewed=false. 시험 승인 후 a2c1e420… 실제 계획 snapshot에서 quick-code lean, related.txt 및 source.txt, 한 Slice와 A/B, 호출 한도 4 및 검증 예약 2 확인. 별도 판단 원장 유지. 지정 TestAdviceRebindsOnlyObservedScope, TestScopeAdviceRouting, TestScopeBoundary, TestFeedbackScope, TestNaturalQuestionAndConfirmedWorkUseSameChannelIntake 통과. staged nilerr 지적은 미지원 제안과 내부 오류의 반환을 분리해 교정했다. full 0회. 최종 확인 3/3은 검토 스레드 담당.
