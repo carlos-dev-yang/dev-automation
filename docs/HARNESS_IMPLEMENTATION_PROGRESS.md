@@ -1842,3 +1842,21 @@ main c6215b9, codex/feedback12. 구현·테스트·리뷰 스킬 적용. 기존 
 ### F07 · 같은 Run의 교정
 
 TestQuickRepair에서 결함 커밋의 검사 실패 → 기존 사용자 대기 Red. 명시한 로컬 quick-code 범위, 확정된 검사 실패/평가 원인, 동일 세대·예약·정지·후보 검증 뒤 repair 배정. 실패 증거와 기존 요구를 재전달, 누적 예산·최종 검증 여력과 최대 세 번의 검토 유지. 같은 Run의 FAIL→수정 커밋→새 검사와 A/B→PASS, 작업자 2회와 평가 2회. 기존 명시 판단 대기·예산·취소 3개 지정 테스트 PASS. 환경·관측·권한 문제는 자동 코드 수정 배제. 설계 누락은 원문 대조를 교정 입력에 전달. 운영 환경 자체 복구는 별도. F02–07 셀프 검토 1/3, 동일 제품 교정 실패 0/3, full 0.
+
+### F08–F10 · 실패에서 다음 조회까지
+
+- ca76013. 12월 11일의 거짓 완료 원인은 관리 경로의 인수와 파일 전달을 구분하지 못한 판정이었다. 제공자의 도구 승인 실패는 별도다. 모든 조회의 파일 수용을 없애면 정상 예외를 깨므로 역할별로 한정했다. 필수 증거 누락을 해당 Attempt·입력·출력·transcript와 함께 미분류 피드백으로 저장한다. 승인 전 기존 정책 유지. TestRequiredMCPFileOnly, TestFeedbackOutcome 및 기존 제안 버전·개선 예산·사례 선택 지정 검사 PASS. 운영 이력 소급 변경 없음.
+- 후보 밖 비교 절차와 별도 SQLite·Git·시험 제공자 사용. 운영본과 같은 실행 파일 A(50ee46e6…)는 a557d81b…에서 두 도구 실패 후 done. B(1208491a…)는 같은 조건 77fb931d…에서 evidence_unavailable 대기, 관측 후 취소. 이때 decision_markdown은 비어 있어 코드 교정 효과만 관측했다. 그 다음 격리 설정 세대 2에 D-18-MCP 원문을 활성화했다. 새 조회 7b5dc247…는 결정 버전과 같은 Attempt의 두 성공으로 done. 비대상 de11070e…는 같은 원문이 있어도 결정 제외, 파일 결과 수용. 세대 3까지 같은 조회 공간을 재사용했다. 실서비스 승인·적용과 사용자 반복 개입 감소는 미확인.
+- 소유자 read의 supervision Markdown은 조회 시각, 설정 해시, 적용 결정, 검증과 미확인을 표시한다. 실패·미관측 구분 및 타인 접근 차단, 원문 및 토큰 비노출 확인. 독립 열람자에게는 허용한 문서만 전달한다. [운영 안내](../harness/README.md). 외부 비서의 별도 판정은 미확인.
+
+### F06–F07 추가 확인과 F11 예행
+
+- 7a9f13c. TestIntentEvidence에서 다른 후보의 근거로 통과하는 경로 차단. TestEnvironmentRecheck와 TestQuickRepairCauses에서 환경 단독, 혼합, 권한, 소스 변경 구분. 격리 실행 5025b45f…는 대문자 조건을 누락한 설계대로 소문자 구현·검사 성공 후 별도 B 프로세스가 원문과 대조해 FAIL, repair.design, budget 대기. ccd9a745…는 시험 환경 오류로 INCONCLUSIVE → repair.environment → 같은 후보 PASS. 작업자 1회, 평가 A/B 각 2회. 두 사례는 별도 시험 실행기에 고정한 규칙으로 판단했다.
+- ca76013의 별도 설치본은 6c30594c…에서 경로 없는 교체 문구 탐색, 시험용 범위 확인, 커밋, 필수 검사와 별도 A/B, 제보까지 수행했다. 종료 시 pending 후 재시작하여 조회 3건 정리 완료, 변경 1건은 awaiting_integration 보존. 6개 Attempt의 원본 해시·ID와 DB 입력 12/출력 4 일치, 비용 미상. 실제 모델 및 본 저장소 후속 변경은 미실행이므로 **F11 미인수**.
+
+### 개발 종료 검증 · 전체 판정 OPEN
+
+- c6215b9..7a9f13c 전체 셀프 리뷰 1주기. 관리형 완료·취소·근거·재검증·후속 사용 경계 대조. F02–03의 탐색은 인용 구문과 경로 기반 추정이다. 복잡한 의존성 분석 및 비용 최적화는 미확인. F05 충돌은 접수 제안에서 주제와 두 ID를 제시하며 직접 계획 경로는 unsupported_workflow로 중지한다. F06–07의 짧은 설계는 교정 입력에서 원문을 재검토한다. 실제 모델이 검토를 수행하는지는 별도 인수가 필요하다.
+- 개발 full 1회 FAIL. 스킬 27개, lint, 경계, vet, app race 등 통과. integration의 TestPublicationAdoptsOnlyReviewedCandidateAndPreservesInactiveSources와 TestReplayExecutionUsesCommonIntakeAndFrozenBoundedSlots만 INCONCLUSIVE. main c6215b9 archive에서 동일 2건 재현. 기존 assembler가 context-v6인데 두 격리 계획이 context-v5로 고정됐다. ba36133에서 새 시험 계획만 v6로 고정하고 TestReplayCannotPoolUnknownConditionsOrIncompleteEvidence에 template 변경 거부를 추가했다. 판정·과거 원장은 불변. 3개 지정 race PASS, 미실행 build/fuzz/smoke 각각 PASS. 제품 코드 변경이 없어 full 반복 없음. 해당 교정 확인 2/3, 같은 목표 교정 실패 0/3.
+- 마지막 제품 빌드 B2(f821d779…)에서 변경된 후보 근거 계약을 포함해 별도 프로세스로 재확인. 3c384e85… 대기 후 취소, 1d1e8b0e… 결정 적용, ab05daba… 예외 유지, 24b9a6ed… 후속 작업 검증·제보와 통합 대기 보존. 6건 transcript 해시·Attempt·수치 대조 PASS, daemon exit 0. 외부 기록은 ~/.dev-automation/feedback12/supervision2/CURRENT.md. 독립 검증자 판정과 구별한다.
+- 다음은 별도 승인 범위에서 F01 주 DB 정상 경로 조회·종료, 실제 provider의 제한된 MCP 호출과 사용량 비교, 검증된 설치본 전환 후 F09–11 실제 후속 작업·독립 검증이다. 이전 시험 승인은 재사용하지 않는다. 전체 인수 전 main 병합 보류, 원격 변경 없음.
