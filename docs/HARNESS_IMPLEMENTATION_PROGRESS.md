@@ -1924,3 +1924,39 @@ codex/feedback12의 a0696e5에서 시작했다. 마지막 제품 변경은 971e2
 | C6 효과 미확인 | 이력 재열람 시 증거 소실 | 기존 CAP 전후 격리 자료 복제 후 한쪽 출력에 접근 불가, 비대상도 재열람 | 관측 차이 미확인, 이력 보존, 비밀과 비대상 결정 미노출 | 기존 같은 바이너리 비교와 출력 단위 검사에 실제 읽기 장애 추가. 승인·제보 참조와 공개 supervision 대조 |
 
 현재 남은 판단은 검토 스레드에서 이 범위의 5단계 진입 승인이다. 이번 단계 full 0회, 전체 리뷰 0회. 운영 변경·유료 호출·원격 쓰기·main 병합 없음.
+
+### 2026-12-13 · 5단계 개발 종료 검사와 인수 판정
+
+검토 스레드의 사용자 승인으로 ab7d475에서 시작했다. 4단계 이후 미반영 변경 없음. 3/3으로 종료한 구조 검토는 반복하지 않았다. 기존 F01–F11 기록 및 C1–C6 정상·거부 사례를 재사용하고, 위 검증안에서 남은 소비자와 재시작 경계를 확인했다.
+
+#### 상세 코드 리뷰와 교정
+
+개발 종료 전체 리뷰 1주기. 요구사항에서 실제 수신자까지 라우팅·계획 재개, 설정 활성화와 Git 원문, 실행 입력과 결정 원장, 시도별 수집과 판정, 복귀·취소·비용 예약, 최종 트랜잭션, 공개 문서의 출력 범위를 대조했다. 변경 전 실패를 확인한 세 경계와 승인된 검사 하한의 회귀를 아래 단위로 나눴다. 교정 확인은 해당 반례와 직접 영향에 한정했다.
+
+| 경계·커밋 | 관측과 변경 | 지정 검사 selector 또는 근거 |
+|---|---|---|
+| C1·F02 6a234e9 | 사용자 정정으로 완료 판정 위험이 추가돼도 일반 계획이 새 쓰기를 허용했다. 변경 배정 전에 정정의 위험을 재판단한다. 기존 계획에 원문 대조와 세 필수 반례가 없으면 배정을 중단하고 재검토 사유를 남긴다. 하한이 있으면 기존 호출·시간 한도와 예약을 그대로 적용한다. | TestDecisionResumeReassessesNewRisk, TestCorrectionPreservesCoveredRisk, TestDecisionReceiptSurvivesRevokeAndResumesSameRun. 거부 시 기존 시도 하나, 예산 불변. 설정 교체 후 두 파일 제안 0d1c1969…은 evidence_unavailable 대기, 변경 시도·효과 0건. |
+| C4 014699c | 외부 증거 확인 전후 Batch 버전과 후보 생산자가 바뀌어도 기존 최종 비교가 같다고 판정했다. 완료 트랜잭션에서 검증한 스냅샷 전체를 대조한다. | TestTerminalSnapshotDetectsReplacementDuringVerification, TestVerificationBatchWaitsForChecksAndBothCollectedEvaluators, TestInquiryCompletesFromMatchingAnswerArtifactWithoutEvaluatorFanout. 별도 프로세스가 수집된 DB와 파일을 열어 같은 시도 증거만 완료. 이전 시도 submit 혼입은 대기, 본문 소실은 근거 오류. 둘 다 최종화 없음. 호출 이벤트는 시험 주입이며 실제 SDK 연결은 기존 관리 조회 검사로 확인. |
+| C5 d19af8c | 예약 뒤 일부 필수 결과를 지워도 재시작한 Claim이 새 작업자를 허용했다. 배정 직전에 실패 증거와 이전 설계 배치를 다시 검증하고 입력 준비 전후 정정과 설계 실패 버전을 대조한다. | TestRepairAfterReopenUsesStoredEvidence에서 복합 실패·누락·취소 및 예약 이후 증거 소실·취소·비용 소진을 확인. 새 시도와 비용 누수 없음. TestRunDriverDoesNotRepeatUnfundedRepair, TestQuickRepair, TestQuickRepairCauses, TestEnvironmentRecheck 통과. |
+| C3 79697cf | 고위험 한 줄 변경의 고정 계획에 상위 경로가 포함하는 하위 결정 검사를 더해 다시 열었다. | TestFrozenRiskFloorSurvivesPlanReopen, TestExplicitQuickRoutingPreservesGradeAndRejectsUnreviewedOrProtectedScope. 미등록 거부, 승인 후 5개 필수 검사 유지, 하나씩 선택으로 변경하면 재개 거부. 인접 비대상 경로에서는 해당 결정 검사 선택 유지. |
+
+#### 격리 시나리오 실측
+
+시험 자료는 저장소 밖 `~/.dev-automation/feedback12/stage5/`에 둔다. scope.py, multi.py, recheck.py, resume.py, pair.py는 하네스의 internal 디렉터리에서 인자 B로 실행한 로컬 시험 제공자 여정이다. 실제 모델 호출은 없었다. 각 로그의 임시 상태 경로와 observed.py의 읽기 전용 대조 결과 observed.log를 보존한다.
+
+- C2·C3·C5 — 원문은 대문자를 요구했고 작업 설계와 대소문자 무시 검사는 소문자를 허용했다. 00057218…에서 정정 사이 재기동을 확인하고 교정 후 c5b5049f…에서 설계 복원 직후에도 재기동했다. decision.answered 순번 10·18, 작업 입력의 정정 수 0→1→2, 이후 양쪽 평가자와 계획 2 작업자에게 두 정정 순서가 유지됐다. 저장 입력과 요약의 SHA-256을 확인했다. 최초 검사는 통과했으나 B가 원문 누락을 지적해 FAIL, design.restored 한 번, 새 후보 A/B PASS, run.terminal done. 8/8회 사용, 잔여 예약 0. 동일 버전 본문 변조 거부는 TestFeedbackOutcome 근거를 재사용했다.
+- C5 — 환경 단독 16d9b980…에서 INCONCLUSIVE 뒤 환경 재검증이 잡혔을 때 데몬을 재시작했다. 동일 62522dd2… 후보에 작업자 1회, A/B 두 쌍, 5/5회 사용, 잔여 예약 0, PASS와 done. 혼합·취소·비용은 위 지정 검사에서 저장 시점을 나눠 확인했다. 재기동은 정상 종료 후 다시 시작한 경우이며 전원 손실이나 복수 운영 데몬 동시 장애는 확인하지 않았다.
+- C6 — 같은 시험 실행 파일로 2e78a39d… 선택 실패와 전체 PASS, CAP 승인 후 6acb2bb6… 필수 실패와 예산 대기를 비교했다. 격리 사본에서 검사 출력 한쪽을 옮긴 뒤 supervision을 재열람하자 최초 실행과 조치 이력을 유지하면서 효과 미확인으로 바뀌었다. 출력 복원 후 비대상 4692bc88… 완료, CAP 없음. 공개 문서 5개에서 정정·비공개 본문·토큰 변수·사용자 경로 표식 미노출. 효과는 시험한 판정 차이에 한정한다.
+
+#### 전체 검사와 국소 복구
+
+로그 기준 디렉터리는 위 stage5 경로다. Go 1.27.4 darwin/arm64에서 실행했다.
+
+1. `79697cfd4fd8e83f28672521f88df0219c0211ad`의 깨끗한 트리에서 `bash scripts/verify-go.sh full` **1회, 종료 코드 1**. full-79697cf.log의 SHA-256은 `ad7fb9df974839d36df3f23f6234d0b0ed12aad94ca0f426d6d3a717e01f2f2a`다. 스킬 27개 검증 통과, 기존 humanizer 길이 경고. 정적 검사와 경계·정책 검사 통과. race에서 TestPublicationAdoptsOnlyReviewedCandidateAndPreservesInactiveSources 1건 실패. 데이터 경합 보고 없음.
+2. publication-red.log에서 TC-08의 계획 2가 완료 전 A/B 모두 intent observation missing으로 INCONCLUSIVE임을 확인했다. 공용 시험 도우미가 후보 Manifest를 검사 출력으로도 사용하고 비교를 제출하지 않았다. b0d0a38은 테스트 파일만 수정했다. 별도 검사 출력과 원문·후보·생산자·배치 대조를 제공하고 FinishVerification 자체도 PASS를 요구한다. 제품 판정 완화 없음.
+3. publication-race.log에 `go test -race -count=1 -v ./integration -run '^Test(PublicationAdoptsOnlyReviewedCandidateAndPreservesInactiveSources|LocalIntegrationHasExplicitAuthorityAndRecoversWithoutReapplying|ChannelJourneyQuestionAnswerValidationAndResult)$'` 3건 PASS. 원래 Run d5ebddfc… 계획 2에서 새 작업자·검사·A/B를 거쳐 done. 같은 도우미를 쓰는 로컬 통합과 채널 응답 경로도 통과했다.
+4. b0d0a38에서 중단된 `bash scripts/verify-go.sh build`, `fuzz` 두 대상, `smoke` 실제 바이너리 조회 경계만 이어서 통과했다. remaining-b0d0a38.log 종료 코드 0. 제품 코드는 full 대상과 동일하다. 전체 재실행은 하지 않았다.
+
+**5단계 개발 인수 통과.** 최초 full 실패 이력과 국소 복구 결과를 합쳐 판정했다. 단일 커밋에서 full 전체가 성공한 이력은 없다. 전체 리뷰 1회, 지적 직접 확인 1회 이내, 동일 제품 교정 실패 0회. 초기 반례와 시험 작성 중 SQLite 접근자 컴파일 오류, TC-08 시험 자료 결함은 구분했다. 재현된 개발 차단 결함이나 실행하지 못한 개발 종료 검사 항목은 남지 않았다.
+
+한계와 정지 범위는 다음과 같다. F02 위험 판단은 기존 탐색·위험 신호와 승인된 검사 범위에 의존한다. 자유문 정정의 모든 의미와 실모델 독립 평가 품질은 미확인이다. F01 주 DB 운영 복구·실제 제공자 TC02와 실비, F09–10 장기 효과·외부 환경 열람, F11 설치본 자기 개발은 운영 인수로 남는다. 이 결과로 F01–F11 전체 완료를 선언하지 않는다. 이번 작업에서 6–8단계 실행, 운영 변경, 유료 호출, main 병합, 원격 쓰기는 없었다. 후속 계획은 검토 스레드에서 준비한다.
