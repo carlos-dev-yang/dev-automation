@@ -9,6 +9,8 @@ import (
 // GoalProposal is an explainable, conservative suggestion. It is not admission,
 // a model observation or approval of any external effect.
 type GoalProposal struct {
+	ProposedCalls     *Budget        `json:"proposed_calls,omitempty"`
+	ProposedTime      *Budget        `json:"proposed_model_time,omitempty"`
 	Exploration       *ScopeReview   `json:"exploration,omitempty"`
 	Text              string         `json:"text"`
 	Goal              CompletionGoal `json:"goal"`

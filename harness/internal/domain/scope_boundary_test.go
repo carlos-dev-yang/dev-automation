@@ -15,3 +15,28 @@ func TestScopeBoundary(t *testing.T) {
 		t.Fatal(h)
 	}
 }
+
+func TestAdviceRebindsOnlyObservedScope(t *testing.T) {
+	for _, tc := range []struct {
+		name                          string
+		paths, unknowns, dependencies []string
+		ready                         bool
+	}{
+		{"one outcome", []string{"a", "b"}, []string{}, []string{}, true},
+		{"no source", nil, []string{}, []string{}, false},
+		{"unknown", []string{"a", "b"}, []string{"meaning"}, []string{}, false},
+		{"dependency", []string{"a", "b"}, []string{}, []string{"migration"}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			scope := AssessScope("완료 판정 수정", tc.paths)
+			scope.OID = "observed"
+			raw, err := EncodeStrict(ScopeAdvice{Results: []string{"one"}, Dependencies: tc.dependencies, Unknowns: tc.unknowns, Cost: "ordinary", Reason: "same behavior", Design: "lean", Verification: "direct"})
+			if err != nil || !scope.ApplyAdvice(raw) {
+				t.Fatal(err)
+			}
+			if (scope.Uncertainty == "low") != tc.ready || (scope.Design == "lean") != tc.ready || scope.Verification != "deep" {
+				t.Fatal(scope)
+			}
+		})
+	}
+}

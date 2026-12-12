@@ -4,6 +4,8 @@ import (
 	"context"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/domain"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/ports"
+	"slices"
+	"strings"
 )
 
 // ProposeWithProbe uses a caller-supplied key for one ordinary budgeted read.
@@ -43,7 +45,13 @@ func (s *Service) ProposeWithProbe(ctx context.Context, actor, project, text, ke
 		scope.Status = "unverified"
 		return p, nil
 	}
+	var active []domain.TrustSourceRef
 	err = s.store.Transact(ctx, func(tx ports.StateTx) error {
+		refs, e := tx.ActiveSources(ctx, project)
+		if e != nil {
+			return e
+		}
+		active = refs
 		calls, e := tx.ReadBudget(ctx, run.ID)
 		if e != nil {
 			return e
@@ -56,7 +64,32 @@ func (s *Service) ProposeWithProbe(ctx context.Context, actor, project, text, ke
 		scope.Time = &timed
 		return nil
 	})
-	return p, err
+	if err != nil {
+		return p, err
+	}
+	if !slices.Equal(active, run.TrustSources) {
+		return domain.GoalProposal{}, domain.ErrConflict
+	}
+	applyScopeRouting(&p)
+	return s.proposalProfile(ctx, project, p, active)
+}
+
+func applyScopeRouting(p *domain.GoalProposal) {
+	scope := p.Exploration
+	p.Routing.Scope = scope
+	p.Routing.RiskReviewed = false
+	p.NeedsConfirmation = true
+	if scope.Uncertainty != "low" {
+		if len(scope.Advice.Unknowns) > 0 {
+			p.Question = "미확인 사항을 확인해 주세요. " + strings.Join(scope.Advice.Unknowns, ", ")
+		}
+		return
+	}
+	p.Routing.Assessment.Paths = slices.Clone(scope.Paths)
+	p.Routing.Assessment.SingleSlice = true
+	p.Routing.Assessment.RequirementsClear = true
+	p.Routing.Grade = scope.Design
+	p.Question = "한 결과로 처리할 범위를 확인해 주세요. " + strings.Join(scope.Paths, ", ")
 }
 func (s *Service) scopePrompt(ctx context.Context, project, text string, scope domain.ScopeReview) (string, error) {
 	var sources []domain.TrustSourceRef

@@ -59,6 +59,11 @@ func (s *ScopeReview) ApplyAdvice(raw []byte) bool {
 	if !slices.Contains([]string{"ordinary", "high"}, a.Cost) || !slices.Contains([]string{"lean", "standard", "deep"}, a.Design) || !slices.Contains([]string{"direct", "integration", "deep"}, a.Verification) {
 		return false
 	}
+	for _, result := range a.Results {
+		if strings.TrimSpace(result) == "" {
+			return false
+		}
+	}
 	s.Advice = &a
 	s.Outcomes = len(a.Results)
 	if a.Cost == "high" || a.Verification == "deep" {
@@ -69,7 +74,10 @@ func (s *ScopeReview) ApplyAdvice(raw []byte) bool {
 	} else if a.Verification == "integration" {
 		s.Verification = "integration"
 	}
-	if len(a.Unknowns) > 0 || len(a.Dependencies) > 0 || s.Outcomes > 1 {
+	if s.OID != "" && len(s.Paths) > 0 && s.Outcomes == 1 && len(a.Unknowns) == 0 && len(a.Dependencies) == 0 {
+		s.Uncertainty = "low"
+		s.Design = a.Design
+	} else {
 		s.Uncertainty = "high"
 		s.Design = "standard"
 	}

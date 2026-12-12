@@ -2,6 +2,7 @@ package kernel
 
 import (
 	"context"
+	"errors"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/domain"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/ports"
 	"strings"
@@ -46,8 +47,17 @@ func (s *Service) ProposeGoal(ctx context.Context, actor, project, text string) 
 			p.Question = "변경할 기존 문구나 동작을 구체적으로 알려 주세요."
 		}
 	}
-	// Role/model/effort suggestions come from approved settings; no provider call
-	// or guessed model names are used for classification.
+	return s.proposalProfile(ctx, project, p, sources)
+}
+
+// Resolve the final routing against one approved snapshot. Discard any
+// preview produced before the advice, including on conflict or no match.
+func (s *Service) proposalProfile(ctx context.Context, project string, p domain.GoalProposal, sources []domain.TrustSourceRef) (domain.GoalProposal, error) {
+	p.SettingsSnapshot, p.ProposedCalls, p.ProposedTime = nil, nil, nil
+	p.Stages = []domain.RolePolicy{}
+	if p.Goal == domain.GoalValidated {
+		p.Workflow = ""
+	}
 	workflow := p.Workflow
 	if workflow == "" {
 		workflow = "dev-feature"
@@ -75,18 +85,35 @@ func (s *Service) ProposeGoal(ctx context.Context, actor, project, text string) 
 		}
 		for _, w := range settings.Workflows {
 			if w.Name == workflow && w.Grade == p.Routing.Grade {
-				preview := domain.Run{Request: domain.IntakeRequest{ProjectID: project}, CreatedAt: s.now().UnixMilli()}
-				if _, err := settings.ApplyDecisions(preview, w, p.Routing.Assessment.Paths); err != nil {
+				preview := domain.Run{Request: domain.IntakeRequest{ProjectID: project, Text: p.Text, Routing: &p.Routing}, CreatedAt: s.now().UnixMilli()}
+				paths := p.Routing.Assessment.Paths
+				applied, err := settings.ApplyDecisions(preview, w, paths)
+				if err == nil && p.Exploration != nil && p.Exploration.Advice != nil {
+					_, err = applied.WithObligations(preview.Request, paths)
+				}
+				if errors.Is(err, domain.ErrUnsupported) {
 					p.NeedsConfirmation = true
 					p.Question = err.Error()
-					break
+					return p, nil
 				}
+				if err != nil {
+					return p, err
+				}
+				timed, err := w.ModelTimeBudget()
+				if err != nil {
+					return p, err
+				}
+				p.ProposedTime = &timed
+				p.ProposedCalls = &domain.Budget{Limit: w.BudgetCalls, GateReserve: w.GateReserve}
 				p.Stages = w.Roles
 				p.SettingsSnapshot = &source.Snapshot
 				p.Workflow = workflow
 				return p, nil
 			}
 		}
+	}
+	if p.Exploration != nil && p.Exploration.Advice != nil && p.Exploration.Uncertainty == "low" {
+		p.Question = "판단한 범위에 맞는 승인 설정이 없습니다. " + workflow + " / " + p.Routing.Grade
 	}
 	return p, nil // No registered profile is explicitly an empty suggestion, not capability.
 }
