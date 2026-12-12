@@ -1884,3 +1884,9 @@ C2·C4·C5 연결 확인 f8b710d0…에서 첫 질문에 시험 사용자가 답
 
 - 8e78e4e. 기존 실행 파일에서 두 경로에 결과 하나를 관측해도 standard 유지·workflow 누락 재현. 고정 소스 경로가 있고 단일 결과에 의존성·미상이 없을 때만 등급과 범위 확인 질문을 갱신한다. 활성 설정이 판단 시점과 일치하는지 확인하고 해당 프로필의 단계·검증 조건과 proposed_calls, proposed_model_time을 다시 계산한다. 미확인 시 자동 범위 확정 없음. 변경 권한은 별도 확인한다.
 - 격리 판단 8b8c5673… 1/1, 13ms. 승인 전 risk_reviewed=false. 시험 승인 후 a2c1e420… 실제 계획 snapshot에서 quick-code lean, related.txt 및 source.txt, 한 Slice와 A/B, 호출 한도 4 및 검증 예약 2 확인. 별도 판단 원장 유지. 지정 TestAdviceRebindsOnlyObservedScope, TestScopeAdviceRouting, TestScopeBoundary, TestFeedbackScope, TestNaturalQuestionAndConfirmedWorkUseSameChannelIntake 통과. staged nilerr 지적은 미지원 제안과 내부 오류의 반환을 분리해 교정했다. full 0회. 최종 확인 3/3은 검토 스레드 담당.
+
+### C1 구조 최종 확인 3/3 종료 · 4단계 인계
+
+검토 스레드에서 8e78e4e와 8ded139의 C1 변경을 확인했다. TestAdviceRebindsOnlyObservedScope, TestScopeAdviceRouting, TestScopeBoundary, TestFeedbackScope 및 diff 검사 통과. C1–C6 구조 검토를 종료했다. 이번 구조 범위 full 0회. 실제 운영 인수는 여전히 미확인이다.
+
+다음은 [4단계 상세 구현과 5단계 검증안 준비](HARNESS_STAGE_4_5.md)다. 4단계에서 발견한 경계별 신뢰 공백과 지침 변경 근거를 이 기록에 이어 쓴다. 4단계 종료 보고 후 검토 스레드의 사용자 확인 전에는 5단계로 진행하지 않는다.
