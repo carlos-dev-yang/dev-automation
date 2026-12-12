@@ -67,7 +67,7 @@ func TestReplayExecutionUsesCommonIntakeAndFrozenBoundedSlots(t *testing.T) {
 	settings := evidence(t, fs, string(raw))
 	compiler := planning.New(fs, []domain.ExecutorCapability{{Adapter: "fixture", Version: "1", Models: []string{"fixture"}, Efforts: []string{"low"}, ReportSchemas: []string{"worker-v2"}, FreshSession: true}})
 	sources := []domain.TrustSourceRef{{Kind: "settings", Scope: "p", Generation: 1, Snapshot: settings}, {Kind: "skills", Scope: "p", Generation: 1, Snapshot: skills}}
-	conditions := domain.ReplayConditions{Model: "fixture", Effort: "low", SessionPolicy: "fresh", Adapter: "fixture", AdapterVersion: "1", Workflow: "inquiry", WorkflowVersion: "v2.4", PolicyVersion: settings.ID, SkillVersion: skills.ID, TemplateVersion: "context-v5", Environment: "isolated-fixture"}
+	conditions := domain.ReplayConditions{Model: "fixture", Effort: "low", SessionPolicy: "fresh", Adapter: "fixture", AdapterVersion: "1", Workflow: "inquiry", WorkflowVersion: "v2.4", PolicyVersion: settings.ID, SkillVersion: skills.ID, TemplateVersion: "context-v6", Environment: "isolated-fixture"}
 	plan, err := evolve.CreateReplayPlan(ctx, "owner", "p", domain.ReplayPlanCommand{CommandID: "plan", ProposalID: proposal.ID, Cases: []domain.ReplayCaseSelection{{CaseID: c.ID, Reason: "failure", Iterations: 1, MinimumMatches: 1}}, Baseline: conditions, Candidate: conditions, MaxCalls: 2, MaxElapsedMillis: 10000, Reason: "compare one case"})
 	if err != nil {
 		t.Fatal(err)

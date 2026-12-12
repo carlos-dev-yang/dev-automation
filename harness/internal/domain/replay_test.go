@@ -53,7 +53,7 @@ func TestReplayCannotAbsorbIndeterminateVerdictsIntoTolerance(t *testing.T) {
 }
 
 func TestReplayCannotPoolUnknownConditionsOrIncompleteEvidence(t *testing.T) {
-	for _, mode := range []string{"missing iteration", "unknown conditions", "changed model", "missing criterion", "lost evidence", "unknown elapsed"} {
+	for _, mode := range []string{"missing iteration", "unknown conditions", "changed model", "changed template", "missing criterion", "lost evidence", "unknown elapsed"} {
 		t.Run(mode, func(t *testing.T) {
 			spec, observations, verified := replayFixture()
 			switch mode {
@@ -63,6 +63,8 @@ func TestReplayCannotPoolUnknownConditionsOrIncompleteEvidence(t *testing.T) {
 				observations[0].Conditions = nil
 			case "changed model":
 				observations[0].Conditions.Model = "unapproved-model"
+			case "changed template":
+				observations[0].Conditions.TemplateVersion = "unapproved-template"
 			case "missing criterion":
 				observations[0].Results = []domain.ReplayCriterion{}
 			case "lost evidence":

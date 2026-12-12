@@ -100,7 +100,7 @@ func TestPublicationAdoptsOnlyReviewedCandidateAndPreservesInactiveSources(t *te
 		t.Fatal(err)
 	}
 	replaySettingsRef := evidence(t, fs, string(rawReplaySettings))
-	conditions := domain.ReplayConditions{Model: "fixture", Effort: "low", SessionPolicy: "fresh", Adapter: "fixture", AdapterVersion: "1", Workflow: "inquiry", WorkflowVersion: "v2.4", PolicyVersion: replaySettingsRef.ID, SkillVersion: snapshot.ID, TemplateVersion: "context-v5", Environment: "fixture"}
+	conditions := domain.ReplayConditions{Model: "fixture", Effort: "low", SessionPolicy: "fresh", Adapter: "fixture", AdapterVersion: "1", Workflow: "inquiry", WorkflowVersion: "v2.4", PolicyVersion: replaySettingsRef.ID, SkillVersion: snapshot.ID, TemplateVersion: "context-v6", Environment: "fixture"}
 	plan, err := evolve.CreateReplayPlan(ctx, "owner", "p", domain.ReplayPlanCommand{CommandID: "plan", ProposalID: proposal.ID, Cases: []domain.ReplayCaseSelection{{CaseID: sample.ID, Reason: "failure", Iterations: 1, MinimumMatches: 1}}, Baseline: conditions, Candidate: conditions, MaxCalls: 2, MaxElapsedMillis: 2000, Reason: "compare"})
 	if err != nil {
 		t.Fatal(err)
