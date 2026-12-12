@@ -64,7 +64,40 @@ func checkEffect(before, after domain.EvaluationBatch, id string) string {
 	if !publicLabel.MatchString(id) || !reflect.DeepEqual(a, b) || old != domain.Fail || now != domain.Fail || before.Result.Result != domain.Pass || after.Result.Result != domain.Fail {
 		return ""
 	}
+	if !isolatedChange(before, after, id) {
+		return ""
+	}
 	return fmt.Sprintf("검사 %s 실패 · 선택 검사로 PASS → 필수 검사로 FAIL", id)
+}
+
+// Reapply the old policy to the new observations. Another blocker
+// or a missing required result precludes attribution to this decision.
+func isolatedChange(before, after domain.EvaluationBatch, id string) bool {
+	if !boundChecks(before) || !boundChecks(after) || !slices.Equal(before.Roles, after.Roles) {
+		return false
+	}
+	prior, ok := before.CheckOutcome()
+	if !ok || prior.Result != domain.Pass {
+		return false
+	}
+	after.Checks = slices.Clone(after.Checks)
+	for i, c := range after.Checks {
+		if c.ID == id {
+			after.Checks[i].Required = false
+		}
+	}
+	outcome, complete := after.CheckOutcome()
+	return complete && outcome.Result == domain.Pass && reflect.DeepEqual(before.Checks, after.Checks)
+}
+func (s *Service) availableOutputs(ctx context.Context, batches ...domain.EvaluationBatch) bool {
+	for _, b := range batches {
+		for _, result := range b.CheckResults {
+			if s.verifyEvidence(ctx, result.Output) != nil {
+				return false
+			}
+		}
+	}
+	return true
 }
 func stamp(ms int64) string { return time.UnixMilli(ms).UTC().Format(time.DateTime) + " UTC" }
 func (s *Service) describeEffects(ctx context.Context, run domain.Run, out *strings.Builder, applied map[string]domain.DecisionHeader) error {
@@ -109,7 +142,9 @@ func (s *Service) describeEffects(ctx context.Context, run domain.Run, out *stri
 	return nil
 }
 func (s *Service) describeComparison(ctx context.Context, run domain.Run, p domain.DecisionPin, h domain.DecisionHeader, out *strings.Builder) error {
-	return s.store.Transact(ctx, func(tx ports.StateTx) error {
+	var before, after domain.EvaluationBatch
+	comparable := false
+	err := s.store.Transact(ctx, func(tx ports.StateTx) error {
 		proposal, review, e := decisionReview(ctx, tx, p)
 		if e != nil {
 			return e
@@ -126,23 +161,30 @@ func (s *Service) describeComparison(ctx context.Context, run domain.Run, p doma
 		if old.Request.Actor != run.Request.Actor || old.Request.ProjectID != run.Request.ProjectID {
 			return domain.ErrUnauthorized
 		}
-		before, e := lastReview(ctx, tx, old.ID, f.Source.PlanRevision)
+		before, e = lastReview(ctx, tx, old.ID, f.Source.PlanRevision)
 		if e != nil {
 			return e
 		}
-		after, e := lastReview(ctx, tx, run.ID, run.PlanRevision)
+		after, e = lastReview(ctx, tx, run.ID, run.PlanRevision)
 		if e != nil {
 			return e
 		}
+		comparable = old.Request.Text == run.Request.Text && old.CreatedAt < run.CreatedAt
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	if comparable {
 		for _, id := range h.RequireChecks {
-			if effect := checkEffect(before, after, id); effect != "" && old.Request.Text == run.Request.Text && old.CreatedAt < run.CreatedAt {
+			if effect := checkEffect(before, after, id); effect != "" && s.availableOutputs(ctx, before, after) {
 				fmt.Fprintf(out, "- 관측된 판정 차이 · %s · %s → %s\n", effect, before.ID, after.ID)
 				return nil
 			}
 		}
-		out.WriteString("- 결정 적용 후 재발 방지 효과 미확인\n")
-		return nil
-	})
+	}
+	out.WriteString("- 결정 적용 후 재발 방지 효과 미확인\n")
+	return nil
 }
 func lastReview(ctx context.Context, tx ports.StateTx, id domain.RunID, revision int64) (domain.EvaluationBatch, error) {
 	steps, e := tx.ReadSteps(ctx, id, revision)
