@@ -1860,3 +1860,22 @@ TestQuickRepair에서 결함 커밋의 검사 실패 → 기존 사용자 대기
 - 개발 full 1회 FAIL. 스킬 27개, lint, 경계, vet, app race 등 통과. integration의 TestPublicationAdoptsOnlyReviewedCandidateAndPreservesInactiveSources와 TestReplayExecutionUsesCommonIntakeAndFrozenBoundedSlots만 INCONCLUSIVE. main c6215b9 archive에서 동일 2건 재현. 기존 assembler가 context-v6인데 두 격리 계획이 context-v5로 고정됐다. ba36133에서 새 시험 계획만 v6로 고정하고 TestReplayCannotPoolUnknownConditionsOrIncompleteEvidence에 template 변경 거부를 추가했다. 판정·과거 원장은 불변. 3개 지정 race PASS, 미실행 build/fuzz/smoke 각각 PASS. 제품 코드 변경이 없어 full 반복 없음. 해당 교정 확인 2/3, 같은 목표 교정 실패 0/3.
 - 마지막 제품 빌드 B2(f821d779…)에서 변경된 후보 근거 계약을 포함해 별도 프로세스로 재확인. 3c384e85… 대기 후 취소, 1d1e8b0e… 결정 적용, ab05daba… 예외 유지, 24b9a6ed… 후속 작업 검증·제보와 통합 대기 보존. 6건 transcript 해시·Attempt·수치 대조 PASS, daemon exit 0. 외부 기록은 ~/.dev-automation/feedback12/supervision2/CURRENT.md. 독립 검증자 판정과 구별한다.
 - 다음은 별도 승인 범위에서 F01 주 DB 정상 경로 조회·종료, 실제 provider의 제한된 MCP 호출과 사용량 비교, 검증된 설치본 전환 후 F09–11 실제 후속 작업·독립 검증이다. 이전 시험 승인은 재사용하지 않는다. 전체 인수 전 main 병합 보류, 원격 변경 없음.
+
+## 2026-12-12 · dc7321c 기준 구조 교정 인계
+
+[구조 검토표](HARNESS_BOUNDARY_REVIEW.md)와 직접 반례를 먼저 고정했다. 후보 밖 `~/.dev-automation/feedback12/boundary/expected.md` SHA-256 35219a1bfaaee0395fa969af5f91c4cc7641a39f90d54df6d1e1756f6ae361b9. 아래 실행은 격리 프로젝트와 시험 제공자를 사용했다. [사용 방법](../harness/README.md)에 새 설정 필드와 검증 입력을 기록했다.
+
+| 경계 | 연결과 최소 근거 | 남은 확인 |
+|---|---|---|
+| C1 2205f63 | admin propose-goal의 probe_key로 불확실한 변경만 기존 lean 조회에 접수. a2f1fdae… 재조회 포함 호출 1/1, 시간 18/15000ms, 추천 deep, 권한 미부여. TestScopeBoundary와 TestFeedbackScope 통과 | 추천을 담은 routing은 확인 후 제출한다. 판단 Run은 자체 원장에서 정산하며 변경 Run과 합산하지 않는다. 결과 수 추정과 실제 모델 비용·품질 미확인 |
+| C2 b330f73 | Git 고정 일반 파일 → 결정별 구간·해시 → 승인 스냅샷 → 계획. TestDecisionPin, TestDecisionReuse, 두 기존 결정 재개 검사 통과. decision.answered 순서대로 원문·답변·적용 Step과 revision을 작업 및 평가 입력에 주입 | 복수 정정과 여러 revision 간 의미 충돌은 후속. 활성화는 운영자 승인 필요 |
+| C3 435e1a4 | WithObligations에서 원문 대조와 위험별 필수 검사를 확정하고 계획 재개 시 재계산. TestObligationFloor에서 필수 관측이 빠진 계획 거부, 등록 계획 허용 | 고위험 3종 검사의 실제 의미와 등록은 승인된 프로젝트 검사 정의에 의존 |
+| C4 4b09bdf | TestManifestAloneCannotProveBehavior 기존 PASS 재현 → INCONCLUSIVE, 실제 대상에 묶인 세 근거와 A/B 대조 통과, 누락 반례 거부. 관리 조회·파일 단독·일반 조회·MCP 코드 여정과 TestQuickRepair 통과. terminal에서도 역할 증거와 필수 호출 재확인 | 원문과 근거의 연결은 확인하지만 평가자 진술의 의미 정확성은 실모델 미확인 |
+| C5 b9b54bf | TestMixedCheckNoWrite에서 FAIL+ERROR 쓰기 허용 재현 후 차단. TestQuickRepairCauses, TestEnvironmentRecheck, TestQuickRepair 통과. 9989d6d4…에서 설계 누락 FAIL → design.restored → 같은 Run 계획 2의 원문 조건과 이전 실패 재전달 → 작업자와 A/B 재실행 PASS | 자동 설계 복원은 승인된 로컬 quick-code만 지원. 환경 단독 분류 검사와 기존 동일 후보 예행을 구별. 복합 오류의 자동 환경 복구 미확인 |
+| C6 57dde87 | 제보 → 확정 원인 → control 제안 → Git 결정 핀과 활성화 → 같은 검사 선택/필수 전환 → supervision. TestDecisionEffectRequiresComparableCheck, TestFeedbackOutcome, TestRequiredMCPFileOnly 통과 | 동일 요청과 동일 검사 정의의 선택 실패가 필수 실패로 달라진 사례만 비교한다. 단일 확정 finding 대상이며 일반 효과 추론과 구별한다 |
+
+C6에서 기존 문자열만 주입하던 시험은 새 출처 검증으로 거부됐다. 시험 Git 커밋과 불일치 거부 반례로 교정했다. 첫 격리 비교는 비대상 조회에 MCP 전용 시험 실행기를 잘못 연결해 대기했다. 파일 제공 경로로 교정한 최종 비교에서 **동일 바이너리** SHA-256 15b518c1d550ba302e3089a7151b49d75b60bf3e70bc3dd0aa720b7bd561d9a1, 734edc1e… 선택 caps 실패와 전체 PASS → 335bfd5e… CAP 승인 후 필수 caps 실패와 전체 FAIL, 예산 대기 후 시험 취소. 31fd8d79… 비대상 조회는 적용 제외와 done. 기준 검사 유지. 해당 시점의 baseline.md, policy.md, unrelated.md는 위 외부 폴더에 보존했다. 12월 11일의 MCP 실패 차단은 코드 교정 근거로만 유지한다.
+
+C2·C4·C5 연결 확인 f8b710d0…에서 첫 질문에 시험 사용자가 답한 뒤 decision_resume → 필수 검사 실패 → repair → 독립 evaluate A/B → PASS. 각 프로세스는 같은 정정 문자열이 없으면 실패하도록 구성했다. 5개 Attempt 종료. correction.md 포함 공개용 4개 문서에 시험용 비공개 원문·정정 표식·운영 토큰 변수·로컬 경로가 노출되지 않음을 확인했다.
+
+구조 셀프 검토 1/3, 동일 제품 교정 실패 0/3. C1·C3의 정적 경고와 C5·C6의 함수 복잡도 지적은 각각 해당 단위에서 교정해 staged 통과. 이번 구조 범위 full 0회. 독립 구조 검토 뒤 상세 테스트와 세부 교정을 진행한다. 운영 F01·F09–11 미인수, 운영 설정·실제 유료 실행·원격 작업·main 병합 없음.

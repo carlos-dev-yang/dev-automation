@@ -138,11 +138,15 @@ owner/operator는 `run observe_server_checks`에 같은 `check_coverage`를 전�
 ### 조회 증거와 승인된 결정 사용
 
 - 관리형 조회를 요구하려면 제공자의 `managed_mcp`를 지원하도록 구성하고 승인할 inquiry 역할에서 `require_mcp`를 켭니다. 기존 활성 설정은 바뀌지 않습니다. 이때 같은 Attempt에서 MCP 서버가 처리한 `rd_guide`와 `rd_submit` 성공 기록이 모두 필요합니다. 결과 파일만 있으면 `evidence_unavailable` 대기와 피드백을 남깁니다. 제공자의 도구 호출 권한은 별도로 확인합니다.
-- 설정을 가져올 때 `decision_markdown` 배열에 [D-18 적용 사례](../docs/DECISION_HISTORY.md)의 해당 HTML 주석 한 줄부터 본문까지를 각각 한 문자열로 넣습니다. 운영자가 출처·원문과 적용 대상을 검토한 뒤 기존 승인·활성화 절차를 따릅니다. 실행 중인 작업의 입력이나 과거 결정을 소급 변경하지 않습니다. 새 Run은 승인 상태, 프로젝트, 워크플로우, 경로 및 관리형 조회 조건과 생성 시각을 대조합니다. `until`은 만료 시각을 Unix 밀리초로 받습니다. 같은 주제가 겹치면 `admin propose-goal`에서 해당 주제와 ID를 확인하고 설정에서 충돌을 해소합니다.
+- 설정을 가져올 때 `decision_pins` 배열에 [D-18 적용 사례](../docs/DECISION_HISTORY.md)의 결정마다 `id`, `project`, `path`, `oid`를 지정합니다. 등록 프로젝트 Git 커밋의 일반 파일에서 해당 HTML 주석부터 다음 주석 또는 제목 직전까지를 추출합니다. 파일 및 구간 SHA-256과 원문을 스냅샷에 저장합니다. `decision_markdown`을 함께 보내면 원문과 순서가 같아야 합니다. 설정 승인 때 같은 커밋을 다시 확인합니다. 운영자가 출처·원문과 적용 대상을 검토한 뒤 기존 승인·활성화 절차를 따릅니다. 실행 중인 작업의 입력이나 과거 결정을 소급 변경하지 않습니다. 새 Run은 승인 상태, 프로젝트, 워크플로우, 경로 및 관리형 조회 조건과 생성 시각을 대조합니다. `until`은 만료 시각을 Unix 밀리초로 받습니다. 같은 주제가 겹치면 `admin propose-goal`에서 해당 주제와 ID를 확인하고 설정에서 충돌을 해소합니다.
 - 변경 요청에서 교체할 기존 문구를 따옴표로 감싸면 `admin propose-goal`이 등록된 stable 커밋에서 문구를 찾습니다. `exploration`의 OID와 경로, 불확실성, 실패 비용 및 검증 제안을 확인하고 변경 권한을 확정합니다. 일치하는 파일 수는 작업량 추정치입니다. 복수 결과와 미일치는 추가 확인이 필요합니다. 명시적인 `/work`에서는 등급과 경로 수를 별도로 처리합니다.
-- 평가자는 사용자 원문과 후보를 대조해 현재 manifest ID를 `evidence_refs`에 포함합니다. 설계 누락은 finding의 `cause`를 `design`으로, 확인한 구현 결함은 `implementation`으로 기록합니다. 환경 문제는 `environment`, 근거 부족은 `evidence`, 권한 문제는 `authority`로 구분합니다. 허용된 로컬 quick-code의 교정과 재검증도 기존 예산에서 차감합니다.
+- 불확실한 변경 요청의 `goal_proposal`에 `probe_key`를 넣으면 승인된 lean 조회 실행기가 있는 경우 읽기 전용 판단 Run을 접수합니다. 실제 모델 비용이 발생할 수 있습니다. 같은 키와 원문으로 다시 조회합니다. 해당 Run의 1회 예산과 사용 시간, 고정 소스, 추천 근거는 `exploration`에서 확인합니다. 승인할 때 반환된 `routing.scope`를 유지합니다. 일반 제안과 실행 권한 확인은 별개입니다.
+- 고위험 quick-code와 dev-feature 최종 검증에는 `valid-success`, `false-success`, `unaffected-exception` 검사를 등록합니다. 금지 동작을 거부했을 때 음성 검사가 성공해야 합니다. quick-code 결정의 `require_checks`는 등록된 검사를 필수로 추가합니다. 미등록 검사는 계획을 중단합니다.
+- 평가자는 사용자 원문과 후보를 대조해 현재 manifest ID와 해당 후보의 필수 검사 출력 또는 검토한 산출물 ID를 `evidence_refs`에 포함합니다. `comparison`에 `batch`, `producer`, `original`, `answers`, `observed`, `assessment`를 기록합니다. 각각 검증 배치 ID, 후보 생성 시도 ID, 요청 본문, 정정 답변 배열, 관측 근거 ID, 실제 결과와 원문을 대조한 판단입니다. 설계 누락은 finding의 `cause`를 `design`으로, 확인한 구현 결함은 `implementation`으로 기록합니다. 환경 문제는 `environment`, 근거 부족은 `evidence`, 권한 문제는 `authority`로 구분합니다. 허용된 로컬 quick-code의 교정과 재검증도 기존 예산에서 차감합니다.
 
 ### 읽기 전용 설명 전달
+
+결정 핀에 `proposal_id`와 `review_id`를 함께 지정하면 같은 프로젝트와 결정 경로를 대상으로 하는 단일 확정 finding의 control 제안을 연결할 수 있습니다. 동일 요청에서 같은 검사가 선택에서 필수로 바뀌고 실패가 전체 판정을 바꾼 경우에 한해 그 차이를 표시합니다.
 
 소유자가 인증된 `read` 명령에 다음 요청을 전달합니다.
 
