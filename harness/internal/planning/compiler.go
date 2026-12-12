@@ -135,11 +135,16 @@ func (c *Compiler) settings(ctx context.Context, sources []domain.TrustSourceRef
 			if err := workflow.ValidateSettings(w); err != nil {
 				return w, skills, err
 			}
+			if run.Request.Source == "scope-probe" && workflowID == "inquiry" {
+				w.BudgetCalls = 1
+				w.GateReserve = 0
+				w.ModelTimeBudgetMillis = w.Roles[0].TimeoutMillis
+			}
 			w, err := settings.ApplyDecisions(run, w, paths)
 			if err == nil && (workflowID == "quick-code" || workflowID == "dev-feature") {
 				for i := range w.Steps {
 					w.Steps[i].Requirements = append(w.Steps[i].Requirements, domain.IntentReview)
-					if domain.AssessScope(run.Request.Text, paths).Cost == "high" {
+					if run.Request.DeepReview(paths) {
 						w.Steps[i].Requirements = append(w.Steps[i].Requirements, domain.FalseSuccess)
 					}
 				}

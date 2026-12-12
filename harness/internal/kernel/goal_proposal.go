@@ -4,6 +4,7 @@ import (
 	"context"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/domain"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/ports"
+	"strings"
 )
 
 func (s *Service) ProposeGoal(ctx context.Context, actor, project, text string) (domain.GoalProposal, error) {
@@ -36,10 +37,11 @@ func (s *Service) ProposeGoal(ctx context.Context, actor, project, text string) 
 			return p, err
 		}
 		p.Exploration = &scope
-		if len(scope.Paths) == 1 {
+		p.Routing.Scope = p.Exploration
+		if scope.Outcomes == 1 && len(scope.Paths) > 0 {
 			p.Routing.Assessment.Paths = scope.Paths
 			p.Routing.Assessment.SingleSlice = true
-			p.Question = "고정 소스에서 찾은 변경 범위를 확인해 주세요. " + scope.Paths[0]
+			p.Question = "고정 소스에서 찾은 변경 범위를 확인해 주세요. " + strings.Join(scope.Paths, ", ")
 		} else {
 			p.Question = "변경할 기존 문구나 동작을 구체적으로 알려 주세요."
 		}

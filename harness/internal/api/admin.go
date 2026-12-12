@@ -11,6 +11,7 @@ import (
 )
 
 type GoalProposalRequest struct {
+	ProbeKey  string `json:"probe_key,omitempty"`
 	ProjectID string `json:"project_id"`
 	Text      string `json:"text"`
 }
@@ -61,7 +62,7 @@ func (s *Service) Admin(ctx context.Context, action string, req AdminRequest, p 
 		if req.GoalProposal == nil {
 			return nil, domain.ErrInvalidRequest
 		}
-		return s.kernel.ProposeGoal(ctx, p.Actor, req.GoalProposal.ProjectID, req.GoalProposal.Text)
+		return s.kernel.ProposeWithProbe(ctx, p.Actor, req.GoalProposal.ProjectID, req.GoalProposal.Text, req.GoalProposal.ProbeKey)
 	case "read-channel-reply", "channel-reply-history", "dispatch-channel-reply", "recover-channel-reply", "cancel-channel-reply":
 		return s.channelReplyAdmin(ctx, action, req.ChannelReply, p.Actor)
 	case "prepare-channel-delivery", "read-channel-delivery", "dispatch-channel-delivery", "begin-channel-delivery", "record-channel-delivery", "recover-channel-delivery", "cancel-channel-delivery":

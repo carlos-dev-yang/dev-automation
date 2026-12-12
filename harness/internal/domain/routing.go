@@ -5,6 +5,7 @@ import "slices"
 // RoutingRequest is an explicit caller proposal, not execution authority.
 // Runtime risk floors and approved workflow/grade settings still apply.
 type RoutingRequest struct {
+	Scope        *ScopeReview   `json:"scope,omitempty"`
 	Assessment   TaskAssessment `json:"assessment"`
 	Grade        string         `json:"grade"`
 	RiskReviewed bool           `json:"risk_reviewed"`
