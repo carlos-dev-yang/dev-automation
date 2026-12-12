@@ -10,6 +10,14 @@ import (
 
 // T04/T19: submission is acknowledged before stop/collect and a dirty question does not trigger a commit attempt.
 func TestDecisionReceiptSurvivesRevokeAndResumesSameRun(t *testing.T) {
+	decisionResume(t, "use stable API", false)
+}
+
+func TestDecisionResumeReassessesNewRisk(t *testing.T) {
+	decisionResume(t, "완료 판정 변경 시 잘못된 완료를 막아 주세요", true)
+}
+
+func decisionResume(t *testing.T, answer string, blocked bool) {
 	store, svc, run := plannedRun(t)
 	ctx := context.Background()
 	steps, err := store.FindActionCandidates(ctx, 10)
@@ -74,10 +82,28 @@ func TestDecisionReceiptSurvivesRevokeAndResumesSameRun(t *testing.T) {
 	if decision.Details.Question != "choose API?" || len(decision.Details.Options) != 2 || decision.Details.Recommendation != "stable" || decision.Details.Impact == "" || decision.ProgressRef != "dirty worktree retained" {
 		t.Fatalf("decision details lost before answering: %+v", decision)
 	}
-	if err := svc.AnswerDecision(ctx, decision.ID, "owner", waiting.Version, "use stable API"); err != nil {
+	if err := svc.AnswerDecision(ctx, decision.ID, "owner", waiting.Version, answer); err != nil {
+		t.Fatal(err)
+	}
+	before, err := store.ReadBudget(ctx, run.ID)
+	if err != nil {
 		t.Fatal(err)
 	}
 	next, err := svc.Claim(ctx, steps[0])
+	if blocked {
+		if !errors.Is(err, domain.ErrUnsupported) {
+			t.Fatal("new high risk admitted without required observations", err)
+		}
+		after, e := store.ReadBudget(ctx, run.ID)
+		if e != nil || before != after {
+			t.Fatal("budget changed", e)
+		}
+		attempts, e := store.Attempts(ctx, run.ID)
+		if e != nil || len(attempts) != 1 {
+			t.Fatal("extra writer", e)
+		}
+		return
+	}
 	if err != nil || next.Attempt.RunID != run.ID || next.Attempt.ID == start.Attempt.ID {
 		t.Fatalf("resume did not create next attempt: %+v %v", next, err)
 	}

@@ -215,6 +215,9 @@ func planningWaitReason(err error) string {
 }
 
 func planningWaitCode(err error) string {
+	if errors.Is(err, errCorrectionRisk) {
+		return "correction_requires_risk_review"
+	}
 	if errors.Is(err, domain.ErrRecoveryExhausted) {
 		return domain.ErrRecoveryExhausted.Error()
 	}

@@ -3,6 +3,7 @@ package kernel
 import (
 	"context"
 	"errors"
+	"fmt"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/domain"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/ports"
 	"slices"
@@ -91,6 +92,9 @@ func claimInputScope(ctx context.Context, tx ports.StateTx, id domain.StepID) (d
 		return scope, err
 	}
 	if step.Spec.Mutable {
+		if err := reviewCorrectionRisk(scope); err != nil {
+			return scope, err
+		}
 		if err := requireSkillReviewAcknowledged(ctx, tx, scope.Run); err != nil {
 			return domain.InputScope{}, err
 		}
@@ -247,3 +251,34 @@ func readContinuation(ctx context.Context, tx ports.StateTx, scope *domain.Input
 	}
 	return nil
 }
+
+// Corrections can raise the verification floor, but cannot authorize new
+// checks or spend. The normal Claim reservations remain mandatory.
+func reviewCorrectionRisk(scope domain.InputScope) error {
+	for _, correction := range scope.Corrections {
+		if domain.AssessScope(correction.Answer, nil).Cost != "high" {
+			continue
+		}
+		if !coversHighRisk(scope.Plan) {
+			return errCorrectionRisk
+		}
+	}
+	return nil
+}
+func coversHighRisk(plan domain.Plan) bool {
+	if len(plan.Steps) == 0 {
+		return false
+	}
+	gate := plan.Steps[len(plan.Steps)-1]
+	if !slices.Contains(gate.Requirements, domain.FalseSuccess) || !slices.Contains(gate.Requirements, domain.IntentReview) {
+		return false
+	}
+	for _, id := range domain.BehaviorChecks() {
+		if !slices.ContainsFunc(gate.Checks, func(c domain.CheckSpec) bool { return c.ID == id && c.Required }) {
+			return false
+		}
+	}
+	return true
+}
+
+var errCorrectionRisk = fmt.Errorf("%w: correction requires risk review", domain.ErrUnsupported)
