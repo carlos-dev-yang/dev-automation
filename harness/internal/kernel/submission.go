@@ -54,6 +54,9 @@ func (s *Service) SubmitAttempt(ctx context.Context, c domain.SubmitCommand) (do
 		if err := tx.InsertReceipt(ctx, receipt); err != nil {
 			return err
 		}
+		if err := s.recordTool(ctx, tx, x.attempt, "mcp.submit"); err != nil {
+			return err
+		}
 		x.attempt.TokenRevoked = true
 		if err := tx.WriteAttempt(ctx, x.attempt, x.attempt.Status); err != nil {
 			return err

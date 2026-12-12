@@ -1818,3 +1818,17 @@ P1 전체/G1 완료를 아직 선언하지 않는다. 다음 우선순위는 관
 ## 2026-12-12 · 문서 인계 — F01 착수 전
 
 [D-18](DECISION_HISTORY.md#d-18)과 [구현 계획](HARNESS_FEEDBACK_IMPLEMENTATION.md)을 적용한다. 직전 운영 checkpoint의 MCP 필수 호출 실패, 주 DB 조회 공간 차단, 구 입력 종료와 TC02 사용량 문제는 열린 상태다. [당시 증거](HARNESS_MINIMAL_OUTPUT_IMPLEMENTATION.md)로 실패를 재현하고 인수 기준을 후보 밖에 고정하는 것부터 시작한다. 문서 정리로 F 항목을 통과 처리하지 않는다. TC02 재현 테스트와 worker fixture는 통합 대상이며 운영 인수는 미완료다. 다음 세션은 [Codex 인계서](CODEX_HANDOFF.md)를 참조한다.
+
+## 2026-12-12 · D-18 F01–F11 외부 복구 착수
+
+main c6215b9, codex/feedback12. 구현·테스트·리뷰 스킬 적용. 기존 운영본·활성 설정·과거 이력 보존, Go 커널과 직접 소비자만 교정. 리뷰 0/3, 동일 교정 실패 0/3, full 0.
+- F01 지정 회귀 TestRequiredMCPFileOnly, TestManagedProof, TestUsageProviderDecember, TestUsageAcceptsOnlyOneUnambiguousProviderTotal. 연결 시험 TestDaemonManagedMCPGuideSubmitAndCleanup, TestDaemonManagedMCPCodeJourney, TestDaemonAcceptsPlansExecutesAndCleansInquiryThroughHTTP. 같은 시도 guide+submit 및 유효 답변만 허용, 파일·한쪽·혼합 거부. 일반 조회 유지. 실제 total 대조, 미상 금액 보존. TestStableDrain은 취소한 깨끗한 종료만 회수.
+- F02–F06 TestFeedbackScope, TestDecisionReuse, TestIntentReview. 경로 없는 요청 탐색, 짧은 설계와 고위험 검증 분리, 고정 원문·예외·충돌과 잘못된 요약 거부.
+- F07–F10 TestQuickRepair, TestFeedbackOutcome. 동일 Run 재검증과 범위·취소·상한, 원인·재발·예외와 비밀 없는 설명. F11 설치본 후속 변경은 실제 독립 검증과 분리해 기록.
+
+### F01 · 후보 검증, 운영 인수 OPEN
+
+- 후보 밖 ~/.dev-automation/feedback12/baseline.md SHA256 3e0dd5c3ba887efd766baff85378dc263337f9a167d10edb0fc784806486bdc2. 실제 ee4de4fb… 입력·답변·transcript 해시 일치, 두 도구 failed. 격리 데몬 파일만 done Red → 증거 대기 Green. 조회 역할 require_mcp와 provider 가용성을 분리. MCP SDK에서 발생한 해당 Attempt 이벤트만 인정. 실제 실패는 transcript, 서버 미도달은 미관측.
+- 지정 F01 테스트와 TestManagedMCPUsageEmissionBoundary PASS. TC02는 제출 후 fixture total 12/4를 작업자 및 A/B에서 확인. 기존 실패 카운터 유지. 실제 18c626… transcript 별도 overlay TestActual PASS(178886/148736/1401, 금액 미상). 실제 모델 TC02 미확인.
+- 주 DB는 읽기 전용. 예산 대기 blocked → 취소 후 held만 해제하던 문제. 백업 복사본 overlay TestStableDrain Red→Green. 실제 디렉터리 없음, ready marker 있음. TestStableViewPinsSourceAndReusesOneDetachedSpace에서 소유·등록 확인 뒤 사라진 view 재생성 Red→Green. 기존 취소/오염 보호 지정 테스트 통과. 구 context-v5는 기존 binary로 두 Run 취소와 후처리 완료한 기록 유지, 미종료 시 그 버전에서 drain 후 전환. 입력 재작성 없음.
+- 셀프 검토 1/3, lint 복잡도 지적 1회로 조건 분리, full 0. 운영 복구·실제 호출·승격 대기. 다음 F02–06.

@@ -36,11 +36,16 @@ func observeUsage(out process.Output) domain.ExecutionUsage {
 		}
 		seen = true
 		var reported struct {
-			Input  *int64 `json:"input_tokens"`
-			Cached *int64 `json:"cached_input_tokens"`
-			Output *int64 `json:"output_tokens"`
+			Write     *int64 `json:"cache_write_input_tokens"`
+			Reasoning *int64 `json:"reasoning_output_tokens"`
+			Input     *int64 `json:"input_tokens"`
+			Cached    *int64 `json:"cached_input_tokens"`
+			Output    *int64 `json:"output_tokens"`
 		}
 		if err := domain.DecodeStrict(envelope["usage"], &reported); err != nil || reported.Input == nil || reported.Output == nil {
+			return unknown
+		}
+		if (reported.Write != nil && *reported.Write < 0) || (reported.Reasoning != nil && (*reported.Reasoning < 0 || *reported.Reasoning > *reported.Output)) {
 			return unknown
 		}
 		usage = unknown

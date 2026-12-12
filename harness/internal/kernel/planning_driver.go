@@ -66,6 +66,15 @@ func (d *PlanningDriver) Advance(ctx context.Context, id domain.RunID) error {
 		if err != nil {
 			return err
 		}
+		if w.Reservation == "blocked" && w.OwnerRunID != "" {
+			return d.service.store.Transact(ctx, func(tx ports.StateTx) error {
+				owner, err := tx.ReadRun(ctx, w.OwnerRunID)
+				if err != nil || owner.Status != domain.RunCancelled {
+					return err
+				}
+				return tx.ReleaseStableReservations(ctx, owner.ID)
+			})
+		}
 		if w.Reservation != "free" {
 			return nil
 		} // queued against the common reservation, no repeated Git probe.

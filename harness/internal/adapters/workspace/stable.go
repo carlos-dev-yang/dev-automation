@@ -61,6 +61,7 @@ func (p *Provider) PrepareView(ctx context.Context, r domain.StableViewRequest) 
 	if err != nil && !create {
 		return domain.StableViewSpec{}, err
 	}
+	rebuild := false
 	if !create {
 		if record.Stage != "ready" {
 			mayHaveStarted = true
@@ -75,7 +76,20 @@ func (p *Provider) PrepareView(ctx context.Context, r domain.StableViewRequest) 
 		if record.Request.Spec != prior || record.Request.Generation >= r.Generation {
 			return domain.StableViewSpec{}, domain.ErrConflict
 		}
-		if _, err := p.InspectView(ctx, prior, record.Request.Generation); err != nil {
+		if _, err := os.Lstat(prior.Path); errors.Is(err, os.ErrNotExist) {
+			// The prior marker is authentic, but the detached checkout may have
+			// been retired. Never prune or replace an existing Git registration.
+			trees, err := p.git.Worktrees(ctx, prior.RepoPath)
+			if err != nil {
+				return domain.StableViewSpec{}, err
+			}
+			for _, tree := range trees {
+				if tree.Path == prior.Path {
+					return domain.StableViewSpec{}, domain.ErrConflict
+				}
+			}
+			rebuild = true
+		} else if _, err := p.InspectView(ctx, prior, record.Request.Generation); err != nil {
 			return domain.StableViewSpec{}, err
 		}
 	} else if r.PreviousOID != "" {
@@ -94,7 +108,7 @@ func (p *Provider) PrepareView(ctx context.Context, r domain.StableViewRequest) 
 	if err := p.writeViewMarker(r.Spec.ProjectID, record, create); err != nil {
 		return domain.StableViewSpec{}, err
 	}
-	if create {
+	if create || rebuild {
 		err = p.git.AddWorktree(ctx, r.OperationKey, r.Spec.RepoPath, r.Spec.Path, r.Spec.OID, true)
 	} else {
 		err = p.git.RefreshDetached(ctx, r.OperationKey, r.Spec.Path, r.PreviousOID, r.Spec.OID)

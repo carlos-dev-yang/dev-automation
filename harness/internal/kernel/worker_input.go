@@ -16,6 +16,9 @@ type WorkerInput struct {
 // ReadWorkerInput returns only the current immutable input. BeginStart already issued
 // the token: allow reads during starting while the spawn observation is recorded.
 func (s *Service) ReadWorkerInput(ctx context.Context, token string) (WorkerInput, error) {
+	return s.RecheckWorkerInput(ctx, token, false)
+}
+func (s *Service) RecheckWorkerInput(ctx context.Context, token string, guide bool) (WorkerInput, error) {
 	var result WorkerInput
 	if token == "" || len(token) > 512 {
 		return result, domain.ErrUnauthorized
@@ -49,6 +52,9 @@ func (s *Service) ReadWorkerInput(ctx context.Context, token string) (WorkerInpu
 		result.ProjectID = x.run.Request.ProjectID
 		a := x.attempt
 		result.Binding = domain.ExecutionBinding{RunID: a.RunID, StepID: a.StepID, PlanRevision: a.PlanRevision, PlanHash: plan.Plan.ContractHash, WorkspaceID: a.WorkspaceID, Generation: a.Generation, Role: a.Role, Purpose: a.Purpose, BatchID: a.BatchID}
+		if guide {
+			return s.recordTool(ctx, tx, a, "mcp.guide")
+		}
 		return nil
 	})
 	return result, err

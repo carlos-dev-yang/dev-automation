@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/api"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/domain"
+	"github.com/carlos-dev-yang/dev-automation/harness/internal/kernel"
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 	"io"
 	"log/slog"
@@ -45,7 +46,7 @@ func (s *Server) handler(command string) sdk.ToolHandler {
 		if s.invoke == nil {
 			return toolResult(api.ErrorResponse(body.CommandID, api.ErrKernelUnavailable))
 		}
-		result, err := s.invoke.Invoke(ctx, command, body, s.principal)
+		result, err := s.invoke.Invoke(kernel.WithMCP(ctx), command, body, s.principal)
 		if err != nil {
 			return toolResult(api.ErrorResponse(body.CommandID, err))
 		}

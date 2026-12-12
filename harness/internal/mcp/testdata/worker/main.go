@@ -37,6 +37,9 @@ func main() {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
+	if os.Getenv("HARNESS_USAGE_FIXTURE") == "1" {
+		fmt.Println(`{"type":"turn.completed","usage":{"input_tokens":12,"output_tokens":4}}`)
+	}
 }
 func run() error {
 	value := func(key string) string {

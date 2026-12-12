@@ -96,7 +96,7 @@ func (s *Service) readWorker(ctx context.Context, command string, req Request, p
 		return nil, domain.ErrUnsupported
 	}
 	// Artifact loading performs I/O; recheck revocation/lease before returning it.
-	current, err := s.kernel.ReadWorkerInput(ctx, principal.AttemptToken)
+	current, err := s.kernel.RecheckWorkerInput(ctx, principal.AttemptToken, command == "guide")
 	if err != nil {
 		return nil, err
 	}

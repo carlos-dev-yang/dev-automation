@@ -215,12 +215,14 @@ func (c *Compiler) compile(ctx context.Context, run domain.Run, a workflow.Asses
 }
 func stepSpec(step domain.WorkflowStep, roles []domain.RolePolicy, workspace domain.WorkspaceID) domain.StepSpec {
 	var timeout int64
+	var managed bool
 	for _, role := range roles {
 		if role.Role == step.Role {
 			timeout = role.TimeoutMillis
+			managed = role.Mode == "inquiry" && role.RequireMCP
 		}
 	}
-	return domain.StepSpec{ReviewDeferred: step.ReviewDeferred, Name: step.Name, Kind: step.Kind, Role: step.Role, Mutable: step.Mutable, WorkspaceID: workspace, TimeoutMillis: timeout, RequiredRoles: step.RequiredRoles, Checks: step.Checks, Requirements: step.Requirements}
+	return domain.StepSpec{ManagedProof: managed, ReviewDeferred: step.ReviewDeferred, Name: step.Name, Kind: step.Kind, Role: step.Role, Mutable: step.Mutable, WorkspaceID: workspace, TimeoutMillis: timeout, RequiredRoles: step.RequiredRoles, Checks: step.Checks, Requirements: step.Requirements}
 }
 func (c *Compiler) bindStep(ctx context.Context, run domain.Run, w domain.WorkflowSettings, step domain.WorkflowStep, paths []string, workspace domain.WorkspaceID, input, source domain.ArtifactRef, catalog *skillset.Catalog, pinned *domain.SourceBinding, development *domain.DevelopmentSource, recovery *domain.DevelopmentRecoverySource, planningRetry *domain.PlanningRetrySource) (boundStep, error) {
 	bound := boundStep{Spec: stepSpec(step, w.Roles, workspace), Bundles: []roleBundle{}}

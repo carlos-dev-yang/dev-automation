@@ -74,6 +74,10 @@ func TestDaemonVerifiesAndRetiresChangesThroughHTTP(t *testing.T) {
 		t.Run(workflow, func(t *testing.T) { runAutomaticHTTP(t, workflow) })
 	}
 }
+func TestRequiredMCPFileOnly(t *testing.T) {
+	t.Setenv("HARNESS_FILE_ONLY", "1")
+	runAutomaticHTTPMode(t, "inquiry", true)
+}
 func TestDaemonManagedMCPGuideSubmitAndCleanup(t *testing.T) {
 	runAutomaticHTTPMode(t, "inquiry", true)
 }
@@ -130,7 +134,8 @@ func runAutomaticScenarioWithSetup(t *testing.T, workflow string, managedMCP, in
 		t.Fatal(err)
 	}
 	var advisoryBinary string
-	if managedMCP || advisory {
+	fileOnly := os.Getenv("HARNESS_FILE_ONLY") == "1"
+	if managedMCP && !fileOnly || advisory {
 		compiled := filepath.Join(t.TempDir(), "mcp-worker")
 		build := exec.Command("go", "build", "-o", compiled, "../mcp/testdata/worker")
 		if output, err := build.CombinedOutput(); err != nil {
@@ -146,6 +151,10 @@ func runAutomaticScenarioWithSetup(t *testing.T, workflow string, managedMCP, in
 	t.Setenv("HARNESS_PROVIDER_HELPER", binary)
 	t.Setenv("GORACE", "atexit_sleep_ms=0")
 	config.Provider.EnvNames = []string{"HARNESS_PROVIDER_HELPER", "GORACE"}
+	if managedMCP && workflow == "quick-code" {
+		t.Setenv("HARNESS_USAGE_FIXTURE", "1")
+		config.Provider.EnvNames = append(config.Provider.EnvNames, "HARNESS_USAGE_FIXTURE")
+	}
 	if workflow == "dev-feature" {
 		t.Setenv("HARNESS_DEVELOPMENT_HELPER", "1")
 		config.Provider.EnvNames = append(config.Provider.EnvNames, "HARNESS_DEVELOPMENT_HELPER")
@@ -160,7 +169,7 @@ func runAutomaticScenarioWithSetup(t *testing.T, workflow string, managedMCP, in
 		t.Fatal(err)
 	}
 	invocation := `exec "$HARNESS_PROVIDER_HELPER" -test.run=^TestDaemonProviderProcess$ -- "$@"`
-	if managedMCP {
+	if managedMCP && !fileOnly {
 		invocation = `exec "$HARNESS_PROVIDER_HELPER" "$@"`
 	}
 	script = bytes.Replace(script, []byte("exit 80"), []byte(invocation), 1)
@@ -287,6 +296,18 @@ func runAutomaticScenarioWithSetup(t *testing.T, workflow string, managedMCP, in
 		}
 		var status api.RunStatus
 		decodeResult(t, response, &status)
+		if fileOnly {
+			if status.Run.Status == domain.RunDone {
+				t.Fatal("file-only incorrectly completed a required MCP inquiry")
+			}
+			if status.Run.Status == domain.RunWaiting && status.Run.WaitReason == "evidence_unavailable" {
+				attempts, e := runtime.store.Attempts(ctx, receipt.RunID)
+				if e != nil || len(attempts) != 1 || !attempts[0].CleanupComplete || attempts[0].OutputRef == "" {
+					t.Fatal(attempts, e)
+				}
+				return
+			}
+		}
 		if remoteSync == "goal" && status.Run.Status == domain.RunWaiting && status.Run.WaitReason == "sync_approval" {
 			if !syncApproved {
 				approveInitialSync(t, ctx, runtime, client, repo, status.Run)

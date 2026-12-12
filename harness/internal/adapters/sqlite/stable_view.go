@@ -25,9 +25,22 @@ func (t *transaction) CompleteStablePreparation(ctx context.Context, id domain.W
 	return changed(result, err)
 }
 func (t *transaction) ReleaseStableReservations(ctx context.Context, id domain.RunID) error {
+	// A budget wait can block a clean view before cancellation. Only the
+	// cancelled owner with a collected, read-only attempt in this generation
+	// can return it. No effect-owned, dirty or ambiguous view is reusable.
+	_, err := t.tx.ExecContext(ctx, `UPDATE workspaces SET reservation='held'
+ WHERE mode='stable_view' AND lifecycle='active' AND reservation='blocked'
+ AND owner_effect_id IS NULL AND owner_run_id=?
+ AND EXISTS(SELECT 1 FROM runs WHERE id=workspaces.owner_run_id AND status='cancelled')
+ AND EXISTS(SELECT 1 FROM attempts a WHERE a.run_id=workspaces.owner_run_id AND a.workspace_id=workspaces.id AND a.generation=workspaces.generation)
+ AND NOT EXISTS(SELECT 1 FROM attempts a WHERE a.workspace_id=workspaces.id AND
+ (a.status<>'exited' OR a.cleanup_complete=0 OR a.dirty=1 OR a.mutable=1 OR a.exit_known=0))`, id)
+	if err != nil {
+		return err
+	}
 	// Dirty read-only executions keep the shared view blocked for an explicit
 	// repair decision. Never reset their source merely to release the reservation.
-	_, err := t.tx.ExecContext(ctx, `UPDATE workspaces SET reservation='blocked' WHERE mode='stable_view' AND owner_run_id=? AND EXISTS(SELECT 1 FROM attempts a WHERE a.run_id=? AND a.workspace_id=workspaces.id AND a.dirty=1)`, id, id)
+	_, err = t.tx.ExecContext(ctx, `UPDATE workspaces SET reservation='blocked' WHERE mode='stable_view' AND owner_run_id=? AND EXISTS(SELECT 1 FROM attempts a WHERE a.run_id=? AND a.workspace_id=workspaces.id AND a.dirty=1)`, id, id)
 	if err != nil {
 		return err
 	}

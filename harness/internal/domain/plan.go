@@ -3,6 +3,7 @@ package domain
 import "slices"
 
 type StepSpec struct {
+	ManagedProof   bool        `json:"managed_proof,omitempty"`
 	ReviewDeferred bool        `json:"review_deferred,omitempty"`
 	Checks         []CheckSpec `json:"checks"`
 	Requirements   []string    `json:"requirements"`

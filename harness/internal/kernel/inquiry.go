@@ -26,7 +26,7 @@ func (s *Service) AcceptInquiry(ctx context.Context, id domain.StepID) error {
 		if err != nil {
 			return err
 		}
-		if !sameCandidate(current, candidate) || !x.current() || x.run.CancelRequested || x.run.Status != domain.RunActive || x.run.Request.Goal != domain.GoalAnswer || x.step.Spec.Mutable || x.step.Spec.Kind != domain.StepWork || len(x.step.Spec.RequiredRoles) > 0 || len(x.step.Spec.Checks) > 0 || x.attempt.Status != domain.AttemptExited || !x.attempt.CleanupComplete || x.attempt.Dirty || x.attempt.OutputRef != candidate.Report.ID {
+		if invalidInquiry(x, current, candidate) {
 			return domain.ErrConflict
 		}
 		plan, err := tx.ReadPlan(ctx, x.run.ID, x.run.PlanRevision)
@@ -41,6 +41,15 @@ func (s *Service) AcceptInquiry(ctx context.Context, id domain.StepID) error {
 		}
 		if x.step.Status == domain.StepAccepted {
 			return nil
+		}
+		if x.step.Spec.ManagedProof {
+			proof, err := readManagedProof(ctx, tx, x.attempt)
+			if err != nil {
+				return err
+			}
+			if !proof.complete() {
+				return s.waitExecution(ctx, tx, x, "evidence_unavailable")
+			}
 		}
 		facts := verificationFacts(x.attempt.WorkspaceID != "")
 		if err := domain.CheckStepTransition(x.step.Spec.Kind, x.step.Status, domain.StepVerifying, facts); err != nil {
@@ -99,4 +108,8 @@ func (s *Service) verifyInquiryArtifact(ctx context.Context, c domain.Candidate)
 
 func sameCandidate(a, b domain.Candidate) bool {
 	return a.StepID == b.StepID && a.AttemptID == b.AttemptID && a.PlanRevision == b.PlanRevision && a.Generation == b.Generation && a.Target.Equal(b.Target) && a.Manifest == b.Manifest && a.Report == b.Report
+}
+
+func invalidInquiry(x executionState, current, candidate domain.Candidate) bool {
+	return !sameCandidate(current, candidate) || !x.current() || x.run.CancelRequested || x.run.Status != domain.RunActive || x.run.Request.Goal != domain.GoalAnswer || x.step.Spec.Mutable || x.step.Spec.Kind != domain.StepWork || len(x.step.Spec.RequiredRoles) > 0 || len(x.step.Spec.Checks) > 0 || x.attempt.Status != domain.AttemptExited || !x.attempt.CleanupComplete || x.attempt.Dirty || x.attempt.OutputRef != candidate.Report.ID
 }

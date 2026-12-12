@@ -121,7 +121,7 @@ func (d *ExecutionDriver) reconcileAttempt(ctx context.Context, a domain.Attempt
 	case "unknown":
 		return errors.Join(observeErr, d.service.RecordUnknown(ctx, a.ID))
 	case "running":
-		if !run.CancelRequested && !recovering && !a.TokenRevoked && d.service.now().UTC().UnixMilli() < a.Deadline {
+		if !run.CancelRequested && !recovering && d.service.now().UTC().UnixMilli() < a.Deadline && (!a.TokenRevoked || d.awaitUsage(ctx, a)) {
 			return nil
 		}
 		reason := "deadline_or_submission"
@@ -264,4 +264,17 @@ func (d *ExecutionDriver) managementContext(ctx context.Context) (context.Contex
 		deadline = bound
 	}
 	return context.WithDeadline(lifecycle.Detach(ctx), deadline)
+}
+
+// Submission revokes authority immediately. Give the CLI at most one existing
+// management window to flush its final total. Polls never extend this window.
+func (d *ExecutionDriver) awaitUsage(ctx context.Context, a domain.Attempt) bool {
+	var p managedProof
+	err := d.service.store.Transact(ctx, func(tx ports.StateTx) error {
+		var err error
+		p, err = readManagedProof(ctx, tx, a)
+		return err
+	})
+	age := d.service.now().UnixMilli() - p.submittedAt
+	return err == nil && p.submit && age >= 0 && age < d.managementTimeout.Milliseconds()
 }

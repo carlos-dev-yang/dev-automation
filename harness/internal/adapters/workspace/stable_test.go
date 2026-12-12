@@ -102,6 +102,18 @@ func TestStableViewPinsSourceAndReusesOneDetachedSpace(t *testing.T) {
 	if err != nil || len(trees) != 2 {
 		t.Fatalf("view count: %+v %v", trees, err)
 	}
+	if err := git.RemoveWorktree(ctx, "retire-view", repo, path); err != nil {
+		t.Fatal(err)
+	}
+	next.PreviousOID = current.OID
+	next.Generation++
+	next.OperationKey = "prepare-view:missing"
+	if _, err := provider.PrepareView(ctx, next); err != nil {
+		t.Fatal("owned missing view", err)
+	}
+	if got, err := provider.InspectView(ctx, next.Spec, next.Generation); err != nil || got.OID != current.OID {
+		t.Fatal(got, err)
+	}
 }
 
 func TestUnstartedViewCancellationDoesNotRequireExecutableTarget(t *testing.T) {
