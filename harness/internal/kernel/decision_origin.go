@@ -23,6 +23,9 @@ func (s *Service) PinDecisions(ctx context.Context, cfg *domain.SettingsSnapshot
 			return domain.ErrConflict
 		}
 		seen[p.ID] = true
+		if err := s.verifyProposalLink(ctx, *p); err != nil {
+			return err
+		}
 		project, err := s.store.ReadProject(ctx, p.Project)
 		if err != nil {
 			return err

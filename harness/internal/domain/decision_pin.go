@@ -8,6 +8,8 @@ import (
 )
 
 type DecisionPin struct {
+	ProposalID  string `json:"proposal_id,omitempty"`
+	ReviewID    string `json:"review_id,omitempty"`
 	ID          string `json:"id"`
 	Project     string `json:"project"`
 	Path        string `json:"path"`

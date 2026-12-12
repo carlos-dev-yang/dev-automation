@@ -21,6 +21,8 @@ func (s *Service) ReadSupervision(ctx context.Context, id domain.RunID, actor st
 	var attempt domain.Attempt
 	var proof managedProof
 	var required bool
+	var observed domain.Run
+	applied := map[string]domain.DecisionHeader{}
 	err := s.store.Transact(ctx, func(tx ports.StateTx) error {
 		run, err := tx.ReadRun(ctx, id)
 		if err != nil {
@@ -29,6 +31,7 @@ func (s *Service) ReadSupervision(ctx context.Context, id domain.RunID, actor st
 		if actor == "" || actor != run.Request.Actor {
 			return domain.ErrUnauthorized
 		}
+		observed = run
 		steps, err := tx.ReadSteps(ctx, id, run.PlanRevision)
 		if err != nil {
 			return err
@@ -47,6 +50,7 @@ func (s *Service) ReadSupervision(ctx context.Context, id domain.RunID, actor st
 			for _, req := range step.Spec.Requirements {
 				h, e := domain.ReadDecision(req)
 				if e == nil && publicLabel.MatchString(h.ID) && publicLabel.MatchString(h.Version) {
+					applied[domain.Digest([]byte(req))] = h
 					fmt.Fprintf(&out, "- 적용 결정 %s · %s\n", h.ID, h.Version)
 				}
 			}
@@ -76,23 +80,12 @@ func (s *Service) ReadSupervision(ctx context.Context, id domain.RunID, actor st
 	if err != nil {
 		return "", err
 	}
-	if attempt.ID != "" {
-		failed := s.failedTools(ctx, attempt)
-		fmt.Fprintf(&out, "\n시도 %s · rd_guide %s · rd_submit %s\n", attempt.ID, toolObservation(proof.guide, failed["rd_guide"]), toolObservation(proof.submit, failed["rd_submit"]))
-		switch {
-		case !required:
-			out.WriteString("\n이 계획에 필수 호출 판정이 기록되지 않았습니다.\n")
-		case !proof.complete():
-			out.WriteString("\n관리 경로 인수 미충족. 파일만으로 완료할 수 없습니다.\n")
-		default:
-			out.WriteString("\n같은 시도의 필수 호출이 확인됐습니다.\n")
-		}
-		if !attempt.Usage.InputTokens.Known || !attempt.Usage.OutputTokens.Known {
-			out.WriteString("\n토큰 합계 미상\n")
-		}
-		if !attempt.Usage.CostMicros.Known {
-			out.WriteString("\n금액 미상\n")
-		}
+	s.describeInquiry(ctx, &out, attempt, proof, required)
+	if err := s.describeHistory(ctx, id, &out); err != nil {
+		return "", err
+	}
+	if err := s.describeEffects(ctx, observed, &out, applied); err != nil {
+		return "", err
 	}
 	out.WriteString("\n운영 승격 및 사용자 수용 여부는 별도 확인이 필요합니다.\n")
 	return out.String(), nil
@@ -132,4 +125,25 @@ func (s *Service) failedTools(ctx context.Context, a domain.Attempt) map[string]
 		}
 	}
 	return failed
+}
+
+func (s *Service) describeInquiry(ctx context.Context, out *strings.Builder, attempt domain.Attempt, proof managedProof, required bool) {
+	if attempt.ID != "" {
+		failed := s.failedTools(ctx, attempt)
+		fmt.Fprintf(out, "\n시도 %s · rd_guide %s · rd_submit %s\n", attempt.ID, toolObservation(proof.guide, failed["rd_guide"]), toolObservation(proof.submit, failed["rd_submit"]))
+		switch {
+		case !required:
+			out.WriteString("\n이 계획에 필수 호출 판정이 기록되지 않았습니다.\n")
+		case !proof.complete():
+			out.WriteString("\n관리 경로 인수 미충족. 파일만으로 완료할 수 없습니다.\n")
+		default:
+			out.WriteString("\n같은 시도의 필수 호출이 확인됐습니다.\n")
+		}
+		if !attempt.Usage.InputTokens.Known || !attempt.Usage.OutputTokens.Known {
+			out.WriteString("\n토큰 합계 미상\n")
+		}
+		if !attempt.Usage.CostMicros.Known {
+			out.WriteString("\n금액 미상\n")
+		}
+	}
 }

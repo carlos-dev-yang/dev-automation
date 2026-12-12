@@ -298,6 +298,12 @@ func runAutomaticScenarioWithSetup(t *testing.T, workflow string, managedMCP, in
 	if os.Getenv("HARNESS_DECISION_FIXTURE") != "" {
 		settings.DecisionMarkdown = []string{`<!-- rd-decision {"id":"D-18-MCP","version":"2026-12-12","project":"project","workflow":"inquiry","topic":"managed-completion","state":"approved","source":"docs/DECISION_HISTORY.md","managed_only":true} -->
 A private explanation with PRIVATE-NOTE. Require both calls for this inquiry.`}
+		settings.DecisionPins = []domain.DecisionPin{pinFixture(t, repo, settings.DecisionMarkdown[0])}
+		copied := settings
+		copied.DecisionMarkdown = []string{settings.DecisionMarkdown[0] + " changed"}
+		if response, e := client.Admin(ctx, "import-settings", api.AdminRequest{SchemaVersion: "v2", Settings: &copied}); e != nil || response.Error == nil {
+			t.Fatal("unverified decision copy", response, e)
+		}
 	}
 	activate("settings", admin("import-settings", api.AdminRequest{SchemaVersion: "v2", Settings: &settings}))
 	payload, _ := json.Marshal(api.UserGoal{Source: "cli", ExternalKey: "request-1", RepoID: "repo", Text: "explain the source", Payload: "original payload", Goal: goal, Routing: routing})
@@ -551,4 +557,26 @@ func assertManagedFeedback(t *testing.T, ctx context.Context, runtime *daemonRun
 	if record.RunID != id || record.AttemptID == "" || record.InputRef == "" || record.Status != "untriaged" || record.SourceKind != "attempt" || record.Body.Summary != "source observation" {
 		t.Fatal(record)
 	}
+}
+
+func pinFixture(t *testing.T, repo, section string) domain.DecisionPin {
+	t.Helper()
+	path := "docs/DECISION_HISTORY.md"
+	if err := os.MkdirAll(filepath.Join(repo, "docs"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(repo, path), []byte(section+"\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	var out []byte
+	for _, args := range [][]string{{"add", path}, {"-c", "user.name=Fixture", "-c", "user.email=fixture@invalid", "-c", "commit.gpgsign=false", "commit", "-m", "approved decision"}, {"rev-parse", "HEAD"}} {
+		cmd := exec.Command("/usr/bin/git", args...)
+		cmd.Dir = repo
+		var err error
+		out, err = cmd.CombinedOutput()
+		if err != nil {
+			t.Fatal(string(out), err)
+		}
+	}
+	return domain.DecisionPin{ID: "D-18-MCP", Project: "project", Path: path, OID: strings.TrimSpace(string(out))}
 }
