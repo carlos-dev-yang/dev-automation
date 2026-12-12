@@ -45,6 +45,7 @@ const (
 )
 
 type TransitionFacts struct {
+	RecheckExistingCandidate                                               bool
 	CollectionRecovered                                                    bool
 	CancelRequested, PlanReady, DependenciesReady, ExecutionAuthorized     bool
 	ExecutionStopped, ExecutionCleanupComplete, EvidenceReady, TargetValid bool
@@ -154,5 +155,8 @@ func canVerify(kind StepKind, from StepStatus, f TransitionFacts) bool {
 }
 
 func submissionSource(kind StepKind, from StepStatus, f TransitionFacts) bool {
+	if kind == StepWork && from == StepErrored {
+		return f.RecheckExistingCandidate && f.WaitResolved && f.PlanReady && f.ReservationHeld && f.quiescent()
+	}
 	return kind != StepGate && (from == StepRunning || (from == StepBlocked && f.CollectionRecovered && f.quiescent()))
 }

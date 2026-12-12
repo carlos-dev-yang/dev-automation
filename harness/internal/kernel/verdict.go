@@ -6,6 +6,7 @@ import (
 	"errors"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/domain"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/ports"
+	"slices"
 )
 
 func (s *Service) FinishVerification(ctx context.Context, id string, observed domain.Target) (domain.EvaluationResult, error) {
@@ -191,7 +192,18 @@ func (s *Service) evaluateBatch(ctx context.Context, b domain.EvaluationBatch) (
 		}
 		reports = append(reports, report)
 	}
-	result := domain.Evaluate(domain.EvaluationContract{Target: b.Target, ContractHash: b.ContractHash, Roles: b.Roles, Requirements: b.Requirements}, reports, availability)
+	manifest := ""
+	if slices.Contains(b.Requirements, domain.IntentReview) {
+		candidate, err := s.store.ReadCandidate(ctx, b.StepID)
+		if err != nil {
+			return domain.EvaluationResult{}, err
+		}
+		if !candidate.Target.Equal(b.Target) || candidate.PlanRevision != b.PlanRevision || candidate.Generation != b.Generation {
+			return domain.EvaluationResult{}, domain.ErrConflict
+		}
+		manifest = candidate.Manifest.ID
+	}
+	result := domain.Evaluate(domain.EvaluationContract{CandidateEvidence: manifest, Target: b.Target, ContractHash: b.ContractHash, Roles: b.Roles, Requirements: b.Requirements}, reports, availability)
 	if len(parseErrors) > 0 {
 		if result.Result != domain.Fail {
 			result.Result = domain.Error

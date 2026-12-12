@@ -72,7 +72,7 @@ const (
 	Low      Severity = "LOW"
 )
 
-const IntentReview = "Read the original user request and corrections independently. Reject a design that omits, contradicts or expands them, even when implementation matches it. Mark confirmed mismatches as design findings."
+const IntentReview = "Cite the current candidate manifest ID in evidence_refs. Read the original user request and corrections independently. Reject a design that omits, contradicts or expands them, even when implementation matches it. Mark confirmed mismatches as design findings."
 const FalseSuccess = "Exercise a false-success counterexample, a valid success and an unaffected exception. Mark missing observations unreviewed."
 
 type Finding struct {
@@ -118,6 +118,7 @@ func ParseReport(data []byte) (Report, error) {
 }
 
 type EvaluationContract struct {
+	CandidateEvidence   string
 	Target              Target
 	ContractHash        string
 	Roles, Requirements []string
@@ -152,6 +153,9 @@ func evaluateReport(c EvaluationContract, r Report, evidence map[string]bool, re
 	if r.Validate() != nil || !r.Target.Equal(c.Target) || r.ContractHash != c.ContractHash {
 		result.add(Error, "invalid or stale report: "+r.Role)
 		return
+	}
+	if c.CandidateEvidence != "" && !slices.Contains(r.EvidenceRefs, c.CandidateEvidence) {
+		result.add(Inconclusive, "candidate evidence missing: "+r.Role)
 	}
 	if len(r.EvidenceRefs) == 0 {
 		result.add(Inconclusive, "no evidence: "+r.Role)

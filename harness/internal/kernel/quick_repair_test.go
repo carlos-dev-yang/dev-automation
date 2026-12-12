@@ -19,3 +19,13 @@ func TestQuickRepairCauses(t *testing.T) {
 		t.Fatal("source changed")
 	}
 }
+func TestEnvironmentRecheck(t *testing.T) {
+	b := domain.EvaluationBatch{Status: "finished", Target: domain.Target{Kind: domain.TargetCommit}, Result: domain.EvaluationResult{Result: domain.Inconclusive, Reasons: []string{"environment: reviewer-a"}}}
+	if !environmentOnly(b) {
+		t.Fatal("environment routed to writer")
+	}
+	b.Result.Reasons = append(b.Result.Reasons, "authority: reviewer-b")
+	if environmentOnly(b) {
+		t.Fatal("mixed authority failure retried")
+	}
+}

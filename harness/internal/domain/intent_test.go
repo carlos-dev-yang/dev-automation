@@ -15,3 +15,11 @@ func TestIntentReview(t *testing.T) {
 		t.Fatal("confirmed mismatch accepted")
 	}
 }
+func TestIntentEvidence(t *testing.T) {
+	target := Target{Kind: TargetCommit, Commit: &CommitTarget{RepoID: "r", OID: "oid"}}
+	report := Report{Role: "reviewer-b", Target: target, ContractHash: "pin", Result: Pass, Coverage: Coverage{Reviewed: []string{IntentReview}, Unreviewed: []string{}}, Findings: []Finding{}, EvidenceRefs: []string{"different-run"}}
+	c := EvaluationContract{Target: target, ContractHash: "pin", Roles: []string{report.Role}, Requirements: report.Coverage.Reviewed, CandidateEvidence: "current-manifest"}
+	if Evaluate(c, []Report{report}, map[string]bool{"different-run": true}).Result != Inconclusive {
+		t.Fatal("foreign evidence credited")
+	}
+}

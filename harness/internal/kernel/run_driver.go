@@ -403,7 +403,7 @@ func (d *RunDriver) failedStep(ctx context.Context, run domain.Run, plan domain.
 	if plan.Workflow == "dev-feature" && plan.Phase == "execution" {
 		return d.service.QueueDevelopmentRecovery(ctx, step.ID)
 	}
-	if plan.Workflow == "quick-code" && step.Status == domain.StepRejected {
+	if plan.Workflow == "quick-code" {
 		if queued, err := d.service.queueQuickRepair(ctx, step); queued || err != nil {
 			return err
 		}
