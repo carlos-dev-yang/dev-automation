@@ -57,13 +57,19 @@ type WorkflowSettings struct {
 	Steps                 []WorkflowStep       `json:"steps"`
 }
 type SettingsSnapshot struct {
-	SchemaVersion string             `json:"schema_version"`
-	Kind          string             `json:"kind"`
-	Scope         string             `json:"scope"`
-	Workflows     []WorkflowSettings `json:"workflows"`
+	DecisionMarkdown []string           `json:"decision_markdown,omitempty"`
+	SchemaVersion    string             `json:"schema_version"`
+	Kind             string             `json:"kind"`
+	Scope            string             `json:"scope"`
+	Workflows        []WorkflowSettings `json:"workflows"`
 }
 
 func (s SettingsSnapshot) Validate() error {
+	for _, section := range s.DecisionMarkdown {
+		if _, err := ReadDecision(section); err != nil {
+			return err
+		}
+	}
 	if s.SchemaVersion != "v2" || s.Kind != "settings" || !scopeName.MatchString(s.Scope) || len(s.Workflows) == 0 {
 		return ErrInvalidRequest
 	}

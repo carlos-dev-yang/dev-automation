@@ -1832,3 +1832,9 @@ main c6215b9, codex/feedback12. 구현·테스트·리뷰 스킬 적용. 기존 
 - 지정 F01 테스트와 TestManagedMCPUsageEmissionBoundary PASS. TC02는 제출 후 fixture total 12/4를 작업자 및 A/B에서 확인. 기존 실패 카운터 유지. 실제 18c626… transcript 별도 overlay TestActual PASS(178886/148736/1401, 금액 미상). 실제 모델 TC02 미확인.
 - 주 DB는 읽기 전용. 예산 대기 blocked → 취소 후 held만 해제하던 문제. 백업 복사본 overlay TestStableDrain Red→Green. 실제 디렉터리 없음, ready marker 있음. TestStableViewPinsSourceAndReusesOneDetachedSpace에서 소유·등록 확인 뒤 사라진 view 재생성 Red→Green. 기존 취소/오염 보호 지정 테스트 통과. 구 context-v5는 기존 binary로 두 Run 취소와 후처리 완료한 기록 유지, 미종료 시 그 버전에서 drain 후 전환. 입력 재작성 없음.
 - 셀프 검토 1/3, lint 복잡도 지적 1회로 조건 분리, full 0. 운영 복구·실제 호출·승격 대기. 다음 F02–06.
+
+### F02–F06 · 범위와 승인 원문
+
+- F01 staged 두 번째 검사에서 staticcheck 조건식 경고를 고치고 세 번째 검사 통과(제품 판정 실패 없음). 0ab228f.
+- TestFeedbackScope, TestDecisionReuse, TestIntentReview 미구현 Red → PASS. 고정 Git 원문의 인용 문구 탐색, 경로 하나의 짧은 설계와 실패 비용 분리. 제안은 승인 권한 없음. 설정 import의 decision_markdown에 승인할 Markdown 섹션 원문(주석 포함)을 고정하고 기존 activation을 거친다. 승인 전 활성 변경 없음. 새 Run은 project/workflow/area/managed_only/상태/until(Unix ms)로 선택, topic 중복은 차이만 판단 요청. 버전과 예외는 원문 그대로 계약에 남긴다.
+- 평가의 미검토와 확인된 설계 누락 구분. 고위험 반례와 필수 A/B 유지. 추론·개별 답변은 결정 입력에서 제외. 실운영 새 Run과 사용자 개입 감소는 미확인. 다음 F07.

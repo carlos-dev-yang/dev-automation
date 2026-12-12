@@ -29,7 +29,7 @@ func (c *Compiler) CompileDevelopment(ctx context.Context, run domain.Run, paren
 	if err != nil {
 		return domain.Plan{}, err
 	}
-	_, skills, err := c.settings(ctx, p.Sources, run.Request.ProjectID, p.Workflow, p.Grade)
+	_, skills, err := c.settings(ctx, p.Sources, run, p.Assessment.Paths, p.Workflow, p.Grade)
 	if err != nil {
 		return domain.Plan{}, err
 	}

@@ -9,6 +9,7 @@ import (
 // GoalProposal is an explainable, conservative suggestion. It is not admission,
 // a model observation or approval of any external effect.
 type GoalProposal struct {
+	Exploration       *ScopeReview   `json:"exploration,omitempty"`
 	Text              string         `json:"text"`
 	Goal              CompletionGoal `json:"goal"`
 	Routing           RoutingRequest `json:"routing"`
@@ -28,7 +29,7 @@ func hasAny(text string, words ...string) bool {
 	return false
 }
 func ProposeNaturalGoal(text string) (GoalProposal, error) {
-	p := GoalProposal{Text: text, Goal: GoalValidated, NeedsConfirmation: true, Question: "작업 목적, 변경 경로와 범위를 확인해 주세요.", Stages: []RolePolicy{}, Routing: RoutingRequest{Grade: "standard", Assessment: TaskAssessment{Intent: "code", Paths: []string{}, RiskFlags: []string{}}}}
+	p := GoalProposal{Text: text, Goal: GoalValidated, NeedsConfirmation: true, Question: "원하는 결과와 변경 범위를 확인해 주세요.", Stages: []RolePolicy{}, Routing: RoutingRequest{Grade: "standard", Assessment: TaskAssessment{Intent: "code", Paths: []string{}, RiskFlags: []string{}}}}
 	if strings.TrimSpace(text) == "" || len(text) > 128<<10 || !utf8.ValidString(text) {
 		return p, ErrInvalidRequest
 	}
@@ -51,7 +52,7 @@ func ProposeNaturalGoal(text string) (GoalProposal, error) {
 	}
 	if mutation && !remote && hasAny(lower, "간단", "오타", "small", "simple", "typo") {
 		p.Routing.Grade = "lean"
-		p.Routing.Assessment.SingleSlice = true
+		// Scope is chosen only after source exploration.
 	}
 	return p, nil
 }
@@ -61,7 +62,7 @@ func parseWorkCommand(rest string) (ChannelCommand, error) {
 	if !slices.Contains([]string{"lean", "standard", "deep"}, grade) || strings.TrimSpace(body) == "" {
 		return ChannelCommand{}, ErrInvalidRequest
 	}
-	routing := RoutingRequest{Grade: grade, RiskReviewed: true, Assessment: TaskAssessment{Intent: "code", RequirementsClear: true, SingleSlice: grade == "lean", Paths: strings.Split(paths, ","), RiskFlags: []string{}}}
+	routing := RoutingRequest{Grade: grade, RiskReviewed: true, Assessment: TaskAssessment{Intent: "code", RequirementsClear: true, SingleSlice: !strings.Contains(paths, ","), Paths: strings.Split(paths, ","), RiskFlags: []string{}}}
 	if !routing.Valid() || len(routing.Assessment.Paths) > 64 {
 		return ChannelCommand{}, ErrInvalidRequest
 	}

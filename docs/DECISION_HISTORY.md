@@ -232,3 +232,11 @@
 - D-17의 실행 기반은 유지한다. 작업 분량·불확실성·실패 비용을 분리하고 필요한 설계와 검증 강도를 조절한다. 승인 범위 안의 작은 실패는 원인에 따라 교정한다.
 - 승인한 원칙은 Markdown 원본과 근거로 재사용한다. 실행 이력과 적용한 버전을 보존하며, 검증은 사용자 원문과 설계의 차이까지 확인한다. 개선 후보는 자신의 성공 기준을 바꾸지 못한다.
 - 사용자가 요청하는 외부 감리는 개념으로 남긴다. 이 결정은 코드 구현·운영 인수·배포 또는 원격 작업 승인을 의미하지 않는다.
+
+#### D-18 적용 사례 · 관리 경로 인수
+
+<!-- rd-decision {"id":"D-18-MCP","version":"2026-12-12","project":"dev_automation","workflow":"inquiry","topic":"managed-completion","state":"approved","source":"docs/DECISION_HISTORY.md","managed_only":true} -->
+[설계 원문](HARNESS_FEEDBACK_FIRST.md)의 “관리 경로 자체가 인수 대상일 때 파일 답변만으로 성공을 인정하지 않는다”를 적용한다. 12월 11일 시험은 두 도구가 실패한 채 완료됐다. 고정 답변과 같은 Attempt의 rd_guide 및 rd_submit 성공을 확인한다. 비대상 조회에는 강제하지 않는다. [당시 증거](HARNESS_MINIMAL_OUTPUT_IMPLEMENTATION.md)와 달라진 승인 조건이 있으면 해당 차이만 재검토한다.
+
+<!-- rd-decision {"id":"D-18-VERIFY","version":"2026-12-12","project":"dev_automation","workflow":"quick-code","area":"harness/internal/kernel","topic":"completion-verification","state":"approved","source":"docs/DECISION_HISTORY.md"} -->
+[설계 원문](HARNESS_FEEDBACK_FIRST.md)의 “실패 비용이 크면 작업이 작아도 그 위험을 확인한다”를 따른다. 완료 판정 변경은 정상, 잘못된 성공, 허용 예외를 독립 검증한다. 일반 문구 교정에 이 검증을 일괄 적용하지 않는다. 결정 변경은 사용자 승인 후 새 버전에 반영한다.

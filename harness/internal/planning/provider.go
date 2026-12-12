@@ -39,7 +39,7 @@ func (c *Compiler) loadPlan(ctx context.Context, run domain.Run, plan domain.Pla
 	if err != nil || id != p.Workflow {
 		return p, settings, domain.ErrInvalidRequest
 	}
-	settings, _, err = c.settings(ctx, p.Sources, run.Request.ProjectID, p.Workflow, p.Grade)
+	settings, _, err = c.settings(ctx, p.Sources, run, p.Assessment.Paths, p.Workflow, p.Grade)
 	if err != nil {
 		return p, settings, err
 	}

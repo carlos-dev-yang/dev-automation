@@ -99,7 +99,8 @@ func (c *Compiler) saveBytes(ctx context.Context, raw []byte) (domain.ArtifactRe
 	}
 	return c.store.Finalize(ctx, stage)
 }
-func (c *Compiler) settings(ctx context.Context, sources []domain.TrustSourceRef, project, workflowID, grade string) (domain.WorkflowSettings, domain.ArtifactRef, error) {
+func (c *Compiler) settings(ctx context.Context, sources []domain.TrustSourceRef, run domain.Run, paths []string, workflowID, grade string) (domain.WorkflowSettings, domain.ArtifactRef, error) {
+	project := run.Request.ProjectID
 	var settings domain.SettingsSnapshot
 	var skills domain.ArtifactRef
 	seen := map[string]bool{}
@@ -131,7 +132,19 @@ func (c *Compiler) settings(ctx context.Context, sources []domain.TrustSourceRef
 	}
 	for _, w := range settings.Workflows {
 		if w.Name == workflowID && w.Grade == grade {
-			return w, skills, workflow.ValidateSettings(w)
+			if err := workflow.ValidateSettings(w); err != nil {
+				return w, skills, err
+			}
+			w, err := settings.ApplyDecisions(run, w, paths)
+			if err == nil && (workflowID == "quick-code" || workflowID == "dev-feature") {
+				for i := range w.Steps {
+					w.Steps[i].Requirements = append(w.Steps[i].Requirements, domain.IntentReview)
+					if domain.AssessScope(run.Request.Text, paths).Cost == "high" {
+						w.Steps[i].Requirements = append(w.Steps[i].Requirements, domain.FalseSuccess)
+					}
+				}
+			}
+			return w, skills, err
 		}
 	}
 	return domain.WorkflowSettings{}, skills, domain.ErrUnsupported
@@ -159,7 +172,7 @@ func (c *Compiler) compile(ctx context.Context, run domain.Run, a workflow.Asses
 	if (id == "inquiry") != (run.Request.Goal == domain.GoalAnswer) {
 		return domain.Plan{}, domain.ErrInvalidRequest
 	}
-	settings, skills, err := c.settings(ctx, run.TrustSources, run.Request.ProjectID, id, grade)
+	settings, skills, err := c.settings(ctx, run.TrustSources, run, a.Paths, id, grade)
 	if err != nil {
 		return domain.Plan{}, err
 	}

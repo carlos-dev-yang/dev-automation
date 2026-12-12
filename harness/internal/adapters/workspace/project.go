@@ -74,3 +74,7 @@ func physicalContains(parent, child string) (bool, error) {
 		}
 	}
 }
+
+func (p *ProjectInspector) ExploreGoal(ctx context.Context, project domain.Project, text string) (domain.ScopeReview, error) {
+	return p.git.ExploreGoal(ctx, project, text)
+}

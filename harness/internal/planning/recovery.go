@@ -30,7 +30,7 @@ func (c *Compiler) CompileRecovery(ctx context.Context, run domain.Run, parent d
 	if err != nil {
 		return domain.Plan{}, err
 	}
-	_, skills, err := c.settings(ctx, p.Sources, run.Request.ProjectID, p.Workflow, p.Grade)
+	_, skills, err := c.settings(ctx, p.Sources, run, p.Assessment.Paths, p.Workflow, p.Grade)
 	if err != nil {
 		return domain.Plan{}, err
 	}

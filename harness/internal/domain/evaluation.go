@@ -72,7 +72,11 @@ const (
 	Low      Severity = "LOW"
 )
 
+const IntentReview = "Read the original user request and corrections independently. Reject a design that omits, contradicts or expands them, even when implementation matches it. Mark confirmed mismatches as design findings."
+const FalseSuccess = "Exercise a false-success counterexample, a valid success and an unaffected exception. Mark missing observations unreviewed."
+
 type Finding struct {
+	Cause    string   `json:"cause,omitempty"`
 	Severity Severity `json:"severity"`
 	Message  string   `json:"message"`
 }
@@ -96,7 +100,7 @@ func (r Report) Validate() error {
 		return ErrInvalidRequest
 	}
 	for _, f := range r.Findings {
-		if f.Message == "" || (f.Severity != Critical && f.Severity != Medium && f.Severity != Low) {
+		if !slices.Contains([]string{"", "design", "implementation", "environment", "evidence", "authority"}, f.Cause) || f.Message == "" || (f.Severity != Critical && f.Severity != Medium && f.Severity != Low) {
 			return ErrInvalidRequest
 		}
 	}
@@ -166,6 +170,12 @@ func evaluateReport(c EvaluationContract, r Report, evidence map[string]bool, re
 		result.add(Inconclusive, "unreviewed scope")
 	}
 	for _, f := range r.Findings {
+		if f.Cause == "design" || f.Cause == "authority" {
+			result.add(Fail, f.Cause+": "+r.Role)
+		}
+		if f.Cause == "environment" || f.Cause == "evidence" {
+			result.add(Inconclusive, f.Cause+": "+r.Role)
+		}
 		if f.Severity == Critical {
 			result.add(Fail, "critical finding: "+r.Role)
 		}
