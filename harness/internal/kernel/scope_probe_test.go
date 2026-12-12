@@ -27,3 +27,28 @@ func TestScopeAdviceRouting(t *testing.T) {
 		t.Fatal("lost approval boundary", p)
 	}
 }
+
+func TestScopeContextRequiresSameInputs(t *testing.T) {
+	refs := []domain.TrustSourceRef{{Kind: "settings", Snapshot: domain.ArtifactRef{Hash: "approved"}}}
+	paths := []string{"a", "b"}
+	scope := &domain.ScopeReview{OID: "base", ContextHash: scopeContext("p", "change", paths, refs)}
+	r := &domain.RoutingRequest{RiskReviewed: true, Scope: scope, Assessment: domain.TaskAssessment{Paths: paths}}
+	run := domain.Run{TrustSources: refs, Request: domain.IntakeRequest{ProjectID: "p", Text: "change", Routing: r}}
+	if !currentExploration(run, "base") || currentExploration(run, "moved") {
+		t.Fatal("base")
+	}
+	run.Request.Text = "other"
+	if currentExploration(run, "base") {
+		t.Fatal("text")
+	}
+	run.Request.Text = "change"
+	r.Assessment.Paths = []string{"a"}
+	if currentExploration(run, "base") {
+		t.Fatal("paths")
+	}
+	r.Assessment.Paths = paths
+	refs[0].Snapshot.Hash = "other"
+	if currentExploration(run, "base") {
+		t.Fatal("settings")
+	}
+}

@@ -7,11 +7,12 @@ import (
 
 // ScopeReview is advisory. Neither the grade nor a repository match is a grant.
 type ScopeReview struct {
-	Advice *ScopeAdvice `json:"advice,omitempty"`
-	Probe  RunID        `json:"probe,omitempty"`
-	Status string       `json:"probe_status,omitempty"`
-	Calls  *Budget      `json:"calls,omitempty"`
-	Time   *Budget      `json:"model_time,omitempty"`
+	ContextHash string       `json:"context_hash,omitempty"`
+	Advice      *ScopeAdvice `json:"advice,omitempty"`
+	Probe       RunID        `json:"probe,omitempty"`
+	Status      string       `json:"probe_status,omitempty"`
+	Calls       *Budget      `json:"calls,omitempty"`
+	Time        *Budget      `json:"model_time,omitempty"`
 
 	OID          string   `json:"oid,omitempty"`
 	Paths        []string `json:"paths"`

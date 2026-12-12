@@ -99,6 +99,10 @@ func (d *PlanningDriver) advanceWorktree(ctx context.Context, run domain.Run) er
 		}
 		switch resource.State {
 		case "present":
+			if !currentExploration(run, resource.Worktree.BaseOID) {
+				return d.service.suspendUnstarted(ctx, run, "evidence_unavailable", "scope_source_changed")
+			}
+
 			plan, err := d.builder.ProposePlan(ctx, run, resource.WorkspaceID, domain.SourceBinding{})
 			if reason := planningWaitReason(err); reason != "" {
 				return d.service.suspendUnstarted(ctx, run, reason, planningWaitCode(err))
@@ -124,6 +128,10 @@ func (d *PlanningDriver) advanceWorktree(ctx context.Context, run domain.Run) er
 	oid, err := d.resolver.ResolveStableCommit(ctx, project)
 	if err != nil {
 		return err
+	}
+
+	if !currentExploration(run, oid) {
+		return d.service.suspendUnstarted(ctx, run, "evidence_unavailable", "scope_source_changed")
 	}
 	spec := domain.WorktreeSpec{RepoPath: project.RepoPath, CommonDir: project.CommonDir, Path: filepath.Join(project.WorkspaceRoot, "trees", string(run.ID)), BaseOID: oid, Branch: "refs/heads/codex/" + string(run.ID), OwnerToken: rand.Text()}
 	_, err = d.service.PrepareWorktree(ctx, run.ID, run.Request.Actor, spec)

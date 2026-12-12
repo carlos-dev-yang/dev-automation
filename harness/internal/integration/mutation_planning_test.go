@@ -2,6 +2,7 @@ package integration_test
 
 import (
 	"context"
+	"errors"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/domain"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/kernel"
 	"strings"
@@ -63,5 +64,26 @@ func TestMutationPlanningPinsWorktreeBaseBeforePlanAndDoesNotUseSharedView(t *te
 	}
 	if _, err := state.ReadResource(ctx, "stable:p"); err == nil {
 		t.Fatal("mutation prepared stable view")
+	}
+}
+
+func TestMovedExplorationCannotPrepareWorkspace(t *testing.T) {
+	state, svc, _ := plannedRun(t)
+	ctx := context.Background()
+	routing := &domain.RoutingRequest{RiskReviewed: true, Assessment: domain.TaskAssessment{Intent: "change", Paths: []string{"src"}, SingleSlice: true, RequirementsClear: true}, Scope: &domain.ScopeReview{OID: strings.Repeat("a", 40)}}
+	run, err := svc.Submit(ctx, domain.IntakeRequest{Actor: "owner", Source: "cli", ExternalKey: "moved", ProjectID: "p", RepoID: "r", Text: "change", Goal: domain.GoalValidated, Routing: routing})
+	if err != nil {
+		t.Fatal(err)
+	}
+	driver := kernel.NewPlanningDriver(svc, &mutationBuilder{}, &mutationResolver{oid: strings.Repeat("b", 40)})
+	if err := driver.Advance(ctx, run.ID); err != nil {
+		t.Fatal(err)
+	}
+	current, err := state.ReadRun(ctx, run.ID)
+	if err != nil || current.Status != domain.RunWaiting || current.WaitReason != "evidence_unavailable" {
+		t.Fatal(current.Status, current.WaitReason, err)
+	}
+	if _, err := state.ReadResource(ctx, "workspace:"+string(run.ID)); !errors.Is(err, domain.ErrNotFound) {
+		t.Fatal(err)
 	}
 }

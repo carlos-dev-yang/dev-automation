@@ -53,6 +53,9 @@ func (s *Service) ProposeGoal(ctx context.Context, actor, project, text string) 
 // Resolve the final routing against one approved snapshot. Discard any
 // preview produced before the advice, including on conflict or no match.
 func (s *Service) proposalProfile(ctx context.Context, project string, p domain.GoalProposal, sources []domain.TrustSourceRef) (domain.GoalProposal, error) {
+	if p.Exploration != nil {
+		p.Exploration.ContextHash = scopeContext(project, p.Text, p.Routing.Assessment.Paths, sources)
+	}
 	p.SettingsSnapshot, p.ProposedCalls, p.ProposedTime = nil, nil, nil
 	p.Stages = []domain.RolePolicy{}
 	if p.Goal == domain.GoalValidated {
@@ -116,4 +119,32 @@ func (s *Service) proposalProfile(ctx context.Context, project string, p domain.
 		p.Question = "판단한 범위에 맞는 승인 설정이 없습니다. " + workflow + " / " + p.Routing.Grade
 	}
 	return p, nil // No registered profile is explicitly an empty suggestion, not capability.
+}
+
+// Bind the suggestion to its inputs, independently of the user's risk approval.
+func scopeContext(project, text string, paths []string, sources []domain.TrustSourceRef) string {
+	var settings string
+	for _, src := range sources {
+		if src.Kind == "settings" {
+			settings = src.Snapshot.Hash
+			break
+		}
+	}
+	data, _ := domain.EncodeStrict([][]string{{project, text, settings}, paths})
+	return domain.Digest(data)
+}
+
+func currentExploration(run domain.Run, oid string) bool {
+	r := run.Request.Routing
+	if r == nil || r.Scope == nil {
+		return true
+	}
+	s := r.Scope
+	if s.OID != "" && s.OID != oid {
+		return false
+	}
+	if s.ContextHash == "" {
+		return s.Advice == nil
+	}
+	return s.ContextHash == scopeContext(run.Request.ProjectID, run.Request.Text, r.Assessment.Paths, run.TrustSources)
 }
