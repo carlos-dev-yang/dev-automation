@@ -200,20 +200,9 @@ func (s *Service) FinishRun(ctx context.Context, id domain.RunID) (domain.Run, e
 }
 
 func sameTerminalSnapshot(a, b terminalSnapshot) bool {
-	if !reflect.DeepEqual(a.ready, b.ready) || !reflect.DeepEqual(a.remoteMerge, b.remoteMerge) || !reflect.DeepEqual(a.sync, b.sync) || a.run.Version != b.run.Version || a.status != b.status || len(a.steps) != len(b.steps) || len(a.attempts) != len(b.attempts) {
-		return false
-	}
-	for i, step := range a.steps {
-		if step.ID != b.steps[i].ID || step.Version != b.steps[i].Version {
-			return false
-		}
-	}
-	for i, attempt := range a.attempts {
-		if attempt.ID != b.attempts[i].ID || attempt.OutputRef != b.attempts[i].OutputRef || attempt.InputRef != b.attempts[i].InputRef || attempt.TranscriptRef != b.attempts[i].TranscriptRef || attempt.RawOutputRef != b.attempts[i].RawOutputRef {
-			return false
-		}
-	}
-	return true
+	// Every artifact and its provenance must still match the snapshot
+	// checked outside the transaction, including the batch and producer.
+	return reflect.DeepEqual(a, b)
 }
 
 func (s *Service) verifyTerminalEvidence(ctx context.Context, snapshot terminalSnapshot) error {
