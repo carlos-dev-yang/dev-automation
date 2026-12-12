@@ -53,11 +53,22 @@ func TestManifestAloneCannotProveBehavior(t *testing.T) {
 	if got := Evaluate(c, reports, evidence); got.Result != Pass {
 		t.Fatal(got)
 	}
-	reports[1].Comparison.Answers = nil
-	if got := Evaluate(c, reports, evidence); got.Result != Inconclusive {
-		t.Fatal("stale answer", got)
+	basis.Answers = []string{"only trash", "exclude protected files"}
+	for i := range reports {
+		reports[i].Comparison.Answers = basis.Answers
 	}
-	reports[1].Comparison.Answers = basis.Answers
+	if got := Evaluate(c, reports, evidence); got.Result != Pass {
+		t.Fatal("ordered corrections", got)
+	}
+	for i := range reports {
+		for _, stale := range [][]string{nil, basis.Answers[:1], {"exclude protected files", "only trash"}, {"only trash", "only trash"}} {
+			reports[i].Comparison.Answers = stale
+			if got := Evaluate(c, reports, evidence); got.Result != Inconclusive {
+				t.Fatal("stale answer", i, stale, got)
+			}
+		}
+		reports[i].Comparison.Answers = basis.Answers
+	}
 	basis.Results = basis.Results[:2]
 	if got := Evaluate(c, reports, evidence); got.Result != Inconclusive {
 		t.Fatal("no exception", got)
