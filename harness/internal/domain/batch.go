@@ -70,7 +70,11 @@ func (b EvaluationBatch) CheckOutcome() (EvaluationResult, bool) {
 		} else if r.SourceChanged {
 			result.add(Error, "check_mutated_source: "+r.ID)
 		} else if r.Verdict != Pass && spec.Required {
-			result.add(r.Verdict, "check: "+r.ID)
+			cause := "evidence"
+			if r.Verdict == Fail {
+				cause = "implementation"
+			}
+			result.record(r.Verdict, cause, r.ID, "check: "+r.ID)
 		}
 	}
 	return result, complete

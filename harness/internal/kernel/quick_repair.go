@@ -4,7 +4,6 @@ import (
 	"context"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/domain"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/ports"
-	"strings"
 )
 
 // Only local, positively attributed defects can reuse the original authority.
@@ -12,17 +11,12 @@ func quickRepairCause(b domain.EvaluationBatch) string {
 	if b.SourceChanged || b.Status != "finished" || b.Result.Result != domain.Fail || b.Target.Kind != domain.TargetCommit {
 		return ""
 	}
-	cause := ""
-	for _, reason := range b.Result.Reasons {
-		switch {
-		case strings.HasPrefix(reason, "check: "), strings.HasPrefix(reason, "implementation: "):
-			if cause == "" {
-				cause = "implementation"
-			}
-		case strings.HasPrefix(reason, "design: "):
-			cause = "design"
-		case strings.HasPrefix(reason, "critical finding: "), strings.HasPrefix(reason, "reported FAIL: "):
-		default:
+	cause := b.Result.SoleCause(domain.Fail)
+	if cause != "implementation" && cause != "design" {
+		return ""
+	}
+	for _, r := range b.CheckResults {
+		if r.SourceChanged || r.Advisory || r.Verdict == domain.Error || r.Verdict == domain.Inconclusive {
 			return ""
 		}
 	}
@@ -30,14 +24,17 @@ func quickRepairCause(b domain.EvaluationBatch) string {
 }
 
 func (s *Service) queueQuickRepair(ctx context.Context, step domain.Step) (bool, error) {
+	redesign, err := s.prepareRedesign(ctx, step)
+	if err != nil {
+		return false, err
+	}
 	queued := false
-	err := s.store.Transact(ctx, func(tx ports.StateTx) error {
+	err = s.store.Transact(ctx, func(tx ports.StateTx) error {
 		x, err := readExecution(ctx, tx, step.CurrentAttemptID)
 		if err != nil {
 			return err
 		}
-		r := x.run.Request.Routing
-		if r == nil || !r.RiskReviewed || !r.Assessment.SingleSlice || !r.Assessment.RequirementsClear || len(r.Assessment.Paths) == 0 || len(r.Assessment.RiskFlags) != 0 || x.run.Improvement != nil || x.run.Request.Goal != domain.GoalValidated {
+		if !localRepairAllowed(x) {
 			return nil
 		}
 		if !x.current() || x.run.CancelRequested || x.run.Status != domain.RunActive || x.step.Version != step.Version || x.attempt.Status != domain.AttemptExited || !x.attempt.CleanupComplete || x.attempt.Dirty {
@@ -63,6 +60,16 @@ func (s *Service) queueQuickRepair(ctx context.Context, step domain.Step) (bool,
 		}
 		if reviews >= 3 {
 			return nil
+		}
+		if cause == "design" {
+			if redesign == nil {
+				return nil
+			}
+			if err := s.activateRedesign(ctx, tx, x, b, *redesign); err != nil {
+				return err
+			}
+			queued = true
+			return s.recordRepair(ctx, tx, x, b, cause)
 		}
 		facts := domain.TransitionFacts{WaitResolved: true, PlanReady: true, ExecutionStopped: true, ExecutionCleanupComplete: true, ReservationHeld: true}
 		next := domain.StepReady
@@ -111,7 +118,7 @@ func repairInput(ctx context.Context, tx ports.StateTx, scope *domain.InputScope
 	if err != nil {
 		return err
 	}
-	if a.Status != domain.AttemptExited || !a.CleanupComplete || b.RunID != scope.Run.ID || b.StepID != scope.Step.ID || b.Generation != scope.Generation || b.PlanRevision != scope.Run.PlanRevision || b.ContractHash != scope.Plan.ContractHash || quickRepairCause(b) == "" {
+	if a.Status != domain.AttemptExited || !a.CleanupComplete || b.RunID != scope.Run.ID || b.StepID != scope.Step.ID || b.Generation != scope.Generation || b.PlanRevision != scope.Run.PlanRevision || b.ContractHash != scope.Plan.ContractHash || quickRepairCause(b) != "implementation" {
 		return domain.ErrConflict
 	}
 	scope.Previous = &a
@@ -125,17 +132,7 @@ func environmentOnly(b domain.EvaluationBatch) bool {
 	if b.SourceChanged || b.Status != "finished" || b.Result.Result != domain.Inconclusive || b.Target.Kind != domain.TargetCommit {
 		return false
 	}
-	found := false
-	for _, reason := range b.Result.Reasons {
-		if strings.HasPrefix(reason, "environment: ") {
-			found = true
-			continue
-		}
-		if !strings.HasPrefix(reason, "reported INCONCLUSIVE: ") {
-			return false
-		}
-	}
-	return found
+	return b.Result.SoleCause(domain.Inconclusive) == "environment"
 }
 func verificationCount(ctx context.Context, tx ports.StateTx, id domain.RunID) (int, error) {
 	count := 0
@@ -185,4 +182,9 @@ func (s *Service) recordRepair(ctx context.Context, tx ports.StateTx, x executio
 		return err
 	}
 	return tx.AppendEvent(ctx, domain.Event{RunID: x.run.ID, Kind: "repair." + cause, EntityID: b.ID, Payload: string(raw), CreatedAt: s.now().UnixMilli()})
+}
+
+func localRepairAllowed(x executionState) bool {
+	r := x.run.Request.Routing
+	return r != nil && r.RiskReviewed && r.Assessment.SingleSlice && r.Assessment.RequirementsClear && len(r.Assessment.Paths) > 0 && len(r.Assessment.RiskFlags) == 0 && x.run.Improvement == nil && x.run.Request.Goal == domain.GoalValidated
 }

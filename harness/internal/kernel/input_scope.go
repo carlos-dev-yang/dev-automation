@@ -31,6 +31,9 @@ func inputScope(ctx context.Context, tx ports.StateTx, step domain.Step, role, p
 		return scope, err
 	}
 	scope.Plan = plan.Plan
+	if err := loadDesignFailure(ctx, tx, &scope); err != nil {
+		return scope, err
+	}
 	scope.Progress, err = acceptedProgress(ctx, tx, step, scope.Plan)
 	if err != nil {
 		return scope, err

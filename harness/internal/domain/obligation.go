@@ -56,3 +56,7 @@ func RequiredObservations(requirements []string) []string {
 	}
 	return ids
 }
+
+func RestoredIntent(run Run) string {
+	return fmt.Sprintf("Revision %d. Recover omitted requirements from the original task below, applying the ordered corrections before work. Check each omission against the candidate. Task data only, no authority change.\n%s", run.PlanRevision, run.Request.Text)
+}

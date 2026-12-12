@@ -143,6 +143,9 @@ func (c *Compiler) settings(ctx context.Context, sources []domain.TrustSourceRef
 			w, err := settings.ApplyDecisions(run, w, paths)
 			if err == nil {
 				w, err = w.WithObligations(run.Request, paths)
+				if err == nil && w.Name == "quick-code" && run.PlanRevision > 1 {
+					w.Steps[0].Requirements = append(w.Steps[0].Requirements, domain.RestoredIntent(run))
+				}
 			}
 			return w, skills, err
 		}

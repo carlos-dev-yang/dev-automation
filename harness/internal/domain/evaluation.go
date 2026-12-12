@@ -126,6 +126,7 @@ type EvaluationContract struct {
 	Roles, Requirements []string
 }
 type EvaluationResult struct {
+	Issues  []Issue  `json:"issues,omitempty"`
 	Result  Verdict  `json:"result"`
 	Reasons []string `json:"reasons"`
 }
@@ -179,29 +180,8 @@ func evaluateReport(c EvaluationContract, r Report, evidence map[string]bool, re
 	if len(r.Coverage.Unreviewed) > 0 {
 		result.add(Inconclusive, "unreviewed scope")
 	}
-	for _, f := range r.Findings {
-		if f.Cause == "implementation" && (r.Result == Fail || f.Severity == Critical) {
-			result.add(Fail, "implementation: "+r.Role)
-		}
-		if f.Cause == "design" || f.Cause == "authority" {
-			result.add(Fail, f.Cause+": "+r.Role)
-		}
-		if f.Cause == "environment" || f.Cause == "evidence" {
-			result.add(Inconclusive, f.Cause+": "+r.Role)
-		}
-		if f.Severity == Critical {
-			result.add(Fail, "critical finding: "+r.Role)
-		}
-	}
-	if r.Result != Pass {
-		result.add(r.Result, "reported "+string(r.Result)+": "+r.Role)
-	}
+	result.diagnose(r)
 }
 func (r *EvaluationResult) add(v Verdict, reason string) {
-	r.Reasons = append(r.Reasons, reason)
-	// A confirmed quality failure survives concurrent collection/schema errors.
-	rank := map[Verdict]int{Pass: 0, Inconclusive: 1, Error: 2, Fail: 3}
-	if rank[v] > rank[r.Result] {
-		r.Result = v
-	}
+	r.record(v, "unknown", "evaluation", reason)
 }

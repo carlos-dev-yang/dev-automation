@@ -45,6 +45,13 @@ func (c *Compiler) continuation(ctx context.Context, scope domain.InputScope) (*
 	summary.Corrections = scope.Corrections
 	summary.Improvement = scope.Run.Improvement
 	if scope.Purpose == "work" {
+		if scope.DesignFailure != nil {
+			summary.Verification, err = c.verificationSummary(ctx, *scope.DesignFailure)
+			if err != nil {
+				return nil, err
+			}
+			return c.saveContinuation(ctx, summary, "progress")
+		}
 		if len(scope.Corrections) == 0 && scope.Progress == nil && scope.PlanningContext == nil && summary.PlanningTask == nil && summary.DevelopmentTask == nil && summary.Improvement == nil {
 			return nil, nil
 		}
