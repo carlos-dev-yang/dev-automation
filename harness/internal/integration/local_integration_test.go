@@ -3,6 +3,7 @@ package integration_test
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 
@@ -62,11 +63,16 @@ func verifyCandidateJourney(t *testing.T, state *sqlite.Store, fs *evidencefs.St
 	if err != nil {
 		t.Fatal(err)
 	}
+	var observed string
 	for _, check := range batch.Checks {
+		output := evidence(t, fs, "fixture check "+check.ID+" passed on "+oid)
+		if check.Required {
+			observed = output.ID
+		}
 		if _, err := svc.BeginCheck(ctx, batch.ID, check.ID); err != nil {
 			t.Fatal(err)
 		}
-		if err := svc.RecordCheck(ctx, batch.ID, domain.CheckResult{ID: check.ID, Target: target, DefinitionHash: check.DefinitionHash, Verdict: domain.Pass, Output: ref}); err != nil {
+		if err := svc.RecordCheck(ctx, batch.ID, domain.CheckResult{ID: check.ID, Target: target, DefinitionHash: check.DefinitionHash, Verdict: domain.Pass, Output: output}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -86,6 +92,13 @@ func verifyCandidateJourney(t *testing.T, state *sqlite.Store, fs *evidencefs.St
 			t.Fatal(err)
 		}
 		report := domain.Report{SchemaVersion: "v2", Role: a.Role, Target: target, ContractHash: batch.ContractHash, Result: domain.Pass, Coverage: domain.Coverage{Reviewed: append([]string{}, batch.Requirements...), Unreviewed: []string{}}, Findings: []domain.Finding{}, EvidenceRefs: []string{ref.ID}}
+		if slices.Contains(batch.Requirements, domain.IntentReview) {
+			if observed == "" || observed == ref.ID {
+				t.Fatal("no separate required check evidence")
+			}
+			report.EvidenceRefs = append(report.EvidenceRefs, observed)
+			report.Comparison = &domain.IntentComparison{Batch: batch.ID, Producer: worker.ID, Original: run.Request.Text, Answers: []string{}, Observed: observed, Assessment: "Compared the requested main.go fix with the required check on the resumed candidate."}
+		}
 		raw, err := domain.EncodeStrict(report)
 		if err != nil {
 			t.Fatal(err)
@@ -104,8 +117,8 @@ func verifyCandidateJourney(t *testing.T, state *sqlite.Store, fs *evidencefs.St
 			t.Fatal(err)
 		}
 	}
-	if _, err := svc.FinishVerification(ctx, batch.ID, target); err != nil {
-		t.Fatal(err)
+	if outcome, err := svc.FinishVerification(ctx, batch.ID, target); err != nil || outcome.Result != domain.Pass {
+		t.Fatal("candidate failed verification", outcome, err)
 	}
 	run, err = state.ReadRun(ctx, run.ID)
 	if err != nil {
