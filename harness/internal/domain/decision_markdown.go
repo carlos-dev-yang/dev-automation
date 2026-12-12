@@ -50,7 +50,7 @@ func (h DecisionHeader) applies(run Run, w WorkflowSettings, paths []string) boo
 		return true
 	}
 	for _, p := range paths {
-		if p == h.Area || strings.HasPrefix(p, h.Area+"/") {
+		if p == h.Area || strings.HasPrefix(p, h.Area+"/") || strings.HasPrefix(h.Area, p+"/") {
 			return true
 		}
 	}
@@ -59,6 +59,7 @@ func (h DecisionHeader) applies(run Run, w WorkflowSettings, paths []string) boo
 func (s SettingsSnapshot) ApplyDecisions(run Run, w WorkflowSettings, paths []string) (WorkflowSettings, error) {
 	var requirements []string
 	topics := map[string]string{}
+	ids := map[string]bool{}
 	for _, section := range s.DecisionMarkdown {
 		h, err := ReadDecision(section)
 		if err != nil {
@@ -70,6 +71,10 @@ func (s SettingsSnapshot) ApplyDecisions(run Run, w WorkflowSettings, paths []st
 		if old, ok := topics[h.Topic]; ok {
 			return w, fmt.Errorf("%w: decision conflict %s (%s, %s)", ErrUnsupported, h.Topic, old, h.ID)
 		}
+		if ids[h.ID] {
+			return w, fmt.Errorf("%w: ambiguous decision %s", ErrUnsupported, h.ID)
+		}
+		ids[h.ID] = true
 		topics[h.Topic] = h.ID
 		requirements = append(requirements, section)
 	}
