@@ -7,6 +7,7 @@ import (
 )
 
 type continuation struct {
+	Corrections             []domain.Correction              `json:"corrections,omitempty"`
 	PlanningRetry           *domain.PlanningRetrySource      `json:"planning_retry,omitempty"`
 	PlanningFailureEvidence []verificationEvidence           `json:"planning_failure_evidence,omitempty"`
 	Improvement             *domain.ImprovementAuthorization `json:"improvement,omitempty"`
@@ -41,9 +42,10 @@ func (c *Compiler) continuation(ctx context.Context, scope domain.InputScope) (*
 	if err != nil {
 		return nil, err
 	}
+	summary.Corrections = scope.Corrections
 	summary.Improvement = scope.Run.Improvement
 	if scope.Purpose == "work" {
-		if scope.Progress == nil && scope.PlanningContext == nil && summary.PlanningTask == nil && summary.DevelopmentTask == nil && summary.Improvement == nil {
+		if len(scope.Corrections) == 0 && scope.Progress == nil && scope.PlanningContext == nil && summary.PlanningTask == nil && summary.DevelopmentTask == nil && summary.Improvement == nil {
 			return nil, nil
 		}
 		return c.saveContinuation(ctx, summary, "progress")

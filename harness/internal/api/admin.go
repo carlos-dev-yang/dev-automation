@@ -140,6 +140,9 @@ func (s *Service) importSettings(ctx context.Context, settings *domain.SettingsS
 	if settings == nil {
 		return nil, domain.ErrInvalidRequest
 	}
+	if err := s.kernel.PinDecisions(ctx, settings); err != nil {
+		return nil, err
+	}
 	if err := settings.Validate(); err != nil {
 		return nil, err
 	}

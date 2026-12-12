@@ -23,13 +23,14 @@ func (c *Compiler) acceptanceSummary(ctx context.Context, scope domain.InputScop
 		return nil, err
 	}
 	summary := struct {
+		Corrections     []domain.Correction              `json:"corrections,omitempty"`
 		Improvement     *domain.ImprovementAuthorization `json:"improvement,omitempty"`
 		DevelopmentTask *developmentTask                 `json:"development_task,omitempty"`
 		PlanningContext *domain.PlanningContext          `json:"planning_context,omitempty"`
 		Candidate       domain.Candidate                 `json:"candidate"`
 		Checks          []domain.CheckResult             `json:"checks"`
 		Evidence        []verificationEvidence           `json:"evidence"`
-	}{Improvement: scope.Run.Improvement, DevelopmentTask: task, PlanningContext: scope.PlanningContext, Candidate: *candidate, Checks: b.CheckResults, Evidence: []verificationEvidence{}}
+	}{Corrections: scope.Corrections, Improvement: scope.Run.Improvement, DevelopmentTask: task, PlanningContext: scope.PlanningContext, Candidate: *candidate, Checks: b.CheckResults, Evidence: []verificationEvidence{}}
 	refs := []domain.ArtifactRef{candidate.Manifest, candidate.Report}
 	if scope.PlanningContext != nil {
 		refs = append(refs, scope.PlanningContext.Body)

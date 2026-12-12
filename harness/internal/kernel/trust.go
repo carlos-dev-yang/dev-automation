@@ -33,6 +33,9 @@ func (s *Service) ActivateTrustSource(ctx context.Context, actor string, request
 	if err := s.trustValidator.Validate(ctx, request.Kind, request.Scope, request.Snapshot); err != nil {
 		return domain.Activation{}, err
 	}
+	if err := s.verifyDecisionOrigin(ctx, request.Kind, request.Snapshot); err != nil {
+		return domain.Activation{}, err
+	}
 	activated := domain.Activation{Kind: request.Kind, Scope: request.Scope, Generation: request.ExpectedGeneration + 1, Snapshot: request.Snapshot, Actor: actor, ApprovalRef: request.ApprovalRef, Reason: request.Reason, CreatedAt: s.now().UTC().UnixMilli()}
 	err := s.store.Transact(ctx, func(tx ports.StateTx) error {
 		prior, err := tx.ReadActivation(ctx, request.Kind, request.Scope)

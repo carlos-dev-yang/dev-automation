@@ -26,6 +26,10 @@ func inputScope(ctx context.Context, tx ports.StateTx, step domain.Step, role, p
 	if err != nil {
 		return scope, err
 	}
+	scope.Corrections, err = corrections(ctx, tx, step.RunID)
+	if err != nil {
+		return scope, err
+	}
 	scope.Plan = plan.Plan
 	scope.Progress, err = acceptedProgress(ctx, tx, step, scope.Plan)
 	if err != nil {

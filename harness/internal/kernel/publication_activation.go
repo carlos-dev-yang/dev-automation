@@ -42,6 +42,9 @@ func (s *Service) ActivatePublication(ctx context.Context, actor string, c domai
 	if err := s.trustValidator.Validate(ctx, p.Command.Kind, p.Command.Scope, p.Command.Snapshot); err != nil {
 		return result, err
 	}
+	if err := s.verifyDecisionOrigin(ctx, p.Command.Kind, p.Command.Snapshot); err != nil {
+		return result, err
+	}
 	a := domain.Activation{Kind: p.Command.Kind, Scope: p.Command.Scope, Snapshot: p.Command.Snapshot, Generation: c.ExpectedGeneration + 1, Actor: actor, ApprovalRef: p.Command.ApprovalRef, Reason: c.Reason, CreatedAt: s.now().UnixMilli()}
 	result = domain.PublicationActivation{Command: c, Activation: a}
 	err = s.store.Transact(ctx, func(tx ports.StateTx) error {

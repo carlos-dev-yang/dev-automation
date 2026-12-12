@@ -57,6 +57,7 @@ type WorkflowSettings struct {
 	Steps                 []WorkflowStep       `json:"steps"`
 }
 type SettingsSnapshot struct {
+	DecisionPins     []DecisionPin      `json:"decision_pins,omitempty"`
 	DecisionMarkdown []string           `json:"decision_markdown,omitempty"`
 	SchemaVersion    string             `json:"schema_version"`
 	Kind             string             `json:"kind"`

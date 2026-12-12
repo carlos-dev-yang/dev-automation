@@ -3,6 +3,7 @@ package domain
 // InputScope is a read snapshot for preparing input outside the execution-claim
 // transaction. Versions and reservation identity are rechecked before allocation.
 type InputScope struct {
+	Corrections     []Correction
 	TargetBody      *ArtifactRef
 	PlanningContext *PlanningContext
 	Source          *SourceBinding
