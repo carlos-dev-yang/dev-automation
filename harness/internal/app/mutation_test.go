@@ -46,6 +46,20 @@ func runMutationProvider(t *testing.T, prompt []byte, value func(string) string)
 	}
 	var report any
 	if policy.Mode == "work" {
+		if os.Getenv("HARNESS_REPAIR_FIXTURE") != "" {
+			var binding domain.ExecutionBinding
+			line("Execution binding: ", &binding)
+			switch binding.Purpose {
+			case "work":
+				content = "defective answer\n"
+			case "repair":
+				if !bytes.Contains(prompt, []byte("check: content")) {
+					t.Fatal("failed check missing")
+				}
+			default:
+				t.Fatal(binding.Purpose)
+			}
+		}
 		if value("-s") != "workspace-write" {
 			t.Fatal("worker mode")
 		}
@@ -128,6 +142,12 @@ func assertMutationRetired(t *testing.T, ctx context.Context, runtime *daemonRun
 	if workflow == "quick-document" {
 		expected = 2
 	}
+	members := expected - 1
+	repairs := 0
+	if os.Getenv("HARNESS_REPAIR_FIXTURE") != "" {
+		repairs = 1
+		expected++
+	}
 	if err != nil || len(attempts) != expected {
 		t.Fatal(attempts, err)
 	}
@@ -135,7 +155,7 @@ func assertMutationRetired(t *testing.T, ctx context.Context, runtime *daemonRun
 	for _, a := range attempts {
 		if a.BatchID != "" && !seenBatches[a.BatchID] {
 			batch, err := runtime.store.ReadBatch(ctx, a.BatchID)
-			if err != nil || batch.Status != "finished" || batch.Result.Result != domain.Pass || len(batch.Members) != expected-1 || len(batch.CheckResults) != 1 {
+			if err != nil || batch.Status != "finished" || batch.Result.Result != domain.Pass || len(batch.Members) != members || len(batch.CheckResults) != 1 {
 				t.Fatal(batch, err)
 			}
 			seenBatches[a.BatchID] = true
@@ -170,7 +190,7 @@ func assertMutationRetired(t *testing.T, ctx context.Context, runtime *daemonRun
 			}
 		}
 	}
-	expectedCaptures := expected + 1
+	expectedCaptures := expected + 1 + repairs
 	if advisory {
 		expectedCaptures++
 	}

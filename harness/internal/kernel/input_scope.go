@@ -193,6 +193,9 @@ func (s *Service) prepareScopedInput(ctx context.Context, scope domain.InputScop
 }
 
 func readContinuation(ctx context.Context, tx ports.StateTx, scope *domain.InputScope) error {
+	if scope.Purpose == "repair" {
+		return repairInput(ctx, tx, scope)
+	}
 	if scope.Purpose == "decision_resume" || scope.Purpose == "submission_finalize" {
 		previous, err := tx.ReadAttempt(ctx, scope.Step.CurrentAttemptID)
 		if err != nil {

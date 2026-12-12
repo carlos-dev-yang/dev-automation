@@ -74,6 +74,24 @@ func TestDaemonVerifiesAndRetiresChangesThroughHTTP(t *testing.T) {
 		t.Run(workflow, func(t *testing.T) { runAutomaticHTTP(t, workflow) })
 	}
 }
+func TestQuickRepair(t *testing.T) {
+	t.Setenv("HARNESS_REPAIR_FIXTURE", "1")
+	runAutomaticScenario(t, "quick-code", false, false, false, "", func(ctx context.Context, r *daemonRuntime, _ *protocol.Client, result kernel.ValidatedResult) {
+		events, err := r.store.Events(ctx, result.RunID, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var verdicts []string
+		for _, e := range events {
+			if e.Kind == "verification.finished" {
+				verdicts = append(verdicts, e.Payload)
+			}
+		}
+		if !slices.Equal(verdicts, []string{"FAIL", "PASS"}) {
+			t.Fatal(verdicts)
+		}
+	})
+}
 func TestRequiredMCPFileOnly(t *testing.T) {
 	t.Setenv("HARNESS_FILE_ONLY", "1")
 	runAutomaticHTTPMode(t, "inquiry", true)
@@ -151,6 +169,9 @@ func runAutomaticScenarioWithSetup(t *testing.T, workflow string, managedMCP, in
 	t.Setenv("HARNESS_PROVIDER_HELPER", binary)
 	t.Setenv("GORACE", "atexit_sleep_ms=0")
 	config.Provider.EnvNames = []string{"HARNESS_PROVIDER_HELPER", "GORACE"}
+	if os.Getenv("HARNESS_REPAIR_FIXTURE") != "" {
+		config.Provider.EnvNames = append(config.Provider.EnvNames, "HARNESS_REPAIR_FIXTURE")
+	}
 	if managedMCP && workflow == "quick-code" {
 		t.Setenv("HARNESS_USAGE_FIXTURE", "1")
 		config.Provider.EnvNames = append(config.Provider.EnvNames, "HARNESS_USAGE_FIXTURE")

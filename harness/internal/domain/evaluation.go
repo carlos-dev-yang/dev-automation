@@ -170,6 +170,9 @@ func evaluateReport(c EvaluationContract, r Report, evidence map[string]bool, re
 		result.add(Inconclusive, "unreviewed scope")
 	}
 	for _, f := range r.Findings {
+		if f.Cause == "implementation" && (r.Result == Fail || f.Severity == Critical) {
+			result.add(Fail, "implementation: "+r.Role)
+		}
 		if f.Cause == "design" || f.Cause == "authority" {
 			result.add(Fail, f.Cause+": "+r.Role)
 		}

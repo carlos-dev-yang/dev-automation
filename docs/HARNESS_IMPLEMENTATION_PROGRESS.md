@@ -1838,3 +1838,7 @@ main c6215b9, codex/feedback12. 구현·테스트·리뷰 스킬 적용. 기존 
 - F01 staged 두 번째 검사에서 staticcheck 조건식 경고를 고치고 세 번째 검사 통과(제품 판정 실패 없음). 0ab228f.
 - TestFeedbackScope, TestDecisionReuse, TestIntentReview 미구현 Red → PASS. 고정 Git 원문의 인용 문구 탐색, 경로 하나의 짧은 설계와 실패 비용 분리. 제안은 승인 권한 없음. 설정 import의 decision_markdown에 승인할 Markdown 섹션 원문(주석 포함)을 고정하고 기존 activation을 거친다. 승인 전 활성 변경 없음. 새 Run은 project/workflow/area/managed_only/상태/until(Unix ms)로 선택, topic 중복은 차이만 판단 요청. 버전과 예외는 원문 그대로 계약에 남긴다.
 - 평가의 미검토와 확인된 설계 누락 구분. 고위험 반례와 필수 A/B 유지. 추론·개별 답변은 결정 입력에서 제외. 실운영 새 Run과 사용자 개입 감소는 미확인. 다음 F07.
+
+### F07 · 같은 Run의 교정
+
+TestQuickRepair에서 결함 커밋의 검사 실패 → 기존 사용자 대기 Red. 명시한 로컬 quick-code 범위, 확정된 검사 실패/평가 원인, 동일 세대·예약·정지·후보 검증 뒤 repair 배정. 실패 증거와 기존 요구를 재전달, 누적 예산·최종 검증 여력과 최대 세 번의 검토 유지. 같은 Run의 FAIL→수정 커밋→새 검사와 A/B→PASS, 작업자 2회와 평가 2회. 기존 명시 판단 대기·예산·취소 3개 지정 테스트 PASS. 환경·관측·권한 문제는 자동 코드 수정 배제. 설계 누락은 원문 대조를 교정 입력에 전달. 운영 환경 자체 복구는 별도. F02–07 셀프 검토 1/3, 동일 제품 교정 실패 0/3, full 0.

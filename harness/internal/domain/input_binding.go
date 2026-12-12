@@ -17,7 +17,7 @@ type ExecutionBinding struct {
 }
 
 func (b ExecutionBinding) ValidFor(c ExecutionContract, role string) bool {
-	if b.RunID != c.RunID || b.PlanRevision != c.PlanRevision || b.Role != role || b.StepID == "" || b.PlanHash == "" || b.Generation < 0 || !slices.Contains([]string{"work", "evaluate", "decision_resume", "submission_finalize"}, b.Purpose) {
+	if b.RunID != c.RunID || b.PlanRevision != c.PlanRevision || b.Role != role || b.StepID == "" || b.PlanHash == "" || b.Generation < 0 || !slices.Contains([]string{"work", "evaluate", "decision_resume", "submission_finalize", "repair"}, b.Purpose) {
 		return false
 	}
 	return (b.Purpose == "evaluate") == (b.BatchID != "")

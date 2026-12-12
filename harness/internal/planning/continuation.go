@@ -56,6 +56,8 @@ func (c *Compiler) continuation(ctx context.Context, scope domain.InputScope) (*
 	summary.PreviousReport = a.OutputRef
 	kind := "progress"
 	switch scope.Purpose {
+	case "repair":
+		return c.repairSummary(ctx, scope, summary)
 	case "decision_resume":
 		if err := c.decisionContinuation(ctx, scope, &summary); err != nil {
 			return nil, err
@@ -168,4 +170,18 @@ func (c *Compiler) decisionContinuation(ctx context.Context, scope domain.InputS
 		return err
 	}
 	return nil
+}
+
+func (c *Compiler) repairSummary(ctx context.Context, scope domain.InputScope, summary continuation) (*contextassembly.Summary, error) {
+	b := scope.PreviousBatch
+	if b == nil || b.ID != scope.Step.CurrentBatchID || b.Status != "finished" || b.Result.Result != domain.Fail || !b.Target.Valid() {
+		return nil, domain.ErrConflict
+	}
+	var err error
+	summary.Verification, err = c.verificationSummary(ctx, *b)
+	if err != nil {
+		return nil, err
+	}
+	summary.ProgressRef = "Correct only the confirmed failure in the original scope. Revisit omitted design conditions against the original request before editing. Do not alter checks or expand authority."
+	return c.saveContinuation(ctx, summary, "progress")
 }

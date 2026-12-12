@@ -164,13 +164,7 @@ func (d *RunDriver) advancePlan(ctx context.Context, run domain.Run) error {
 			}
 			return err
 		case domain.StepRejected, domain.StepErrored:
-			if plan.Plan.Workflow == "dev-feature" && plan.Plan.Phase == "planning" {
-				return d.retryPlanningBoundary(ctx, run, step)
-			}
-			if plan.Plan.Workflow == "dev-feature" && plan.Plan.Phase == "execution" {
-				return d.service.QueueDevelopmentRecovery(ctx, step.ID)
-			}
-			return d.service.WaitForVerificationDecision(ctx, step.ID)
+			return d.failedStep(ctx, run, plan.Plan, step)
 		case domain.StepRunning:
 			return nil
 		default:
@@ -400,4 +394,19 @@ func (d *RunDriver) advanceWaiting(ctx context.Context, run domain.Run, recoveri
 		return d.service.AdvanceDevelopmentRecovery(ctx, run.ID)
 	}
 	return nil
+}
+
+func (d *RunDriver) failedStep(ctx context.Context, run domain.Run, plan domain.Plan, step domain.Step) error {
+	if plan.Workflow == "dev-feature" && plan.Phase == "planning" {
+		return d.retryPlanningBoundary(ctx, run, step)
+	}
+	if plan.Workflow == "dev-feature" && plan.Phase == "execution" {
+		return d.service.QueueDevelopmentRecovery(ctx, step.ID)
+	}
+	if plan.Workflow == "quick-code" && step.Status == domain.StepRejected {
+		if queued, err := d.service.queueQuickRepair(ctx, step); queued || err != nil {
+			return err
+		}
+	}
+	return d.service.WaitForVerificationDecision(ctx, step.ID)
 }
