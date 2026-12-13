@@ -31,7 +31,7 @@ func TestUsageAcceptsOnlyOneUnambiguousProviderTotal(t *testing.T) {
 func TestUsageProviderDecember(t *testing.T) {
 	raw := []byte(`{"type":"turn.completed","usage":{"input_tokens":178886,"cached_input_tokens":148736,"cache_write_input_tokens":0,"output_tokens":1401,"reasoning_output_tokens":0}}`)
 	got := observeUsage(process.Output{Stdout: raw, ExitKnown: true})
-	if !got.InputTokens.Known || got.InputTokens.Value != 178886 || got.CachedInputTokens.Value != 148736 || got.OutputTokens.Value != 1401 || got.CostMicros.Known {
+	if !got.ReasoningTokens.Known || !got.CacheWriteTokens.Known || !got.InputTokens.Known || got.InputTokens.Value != 178886 || got.CachedInputTokens.Value != 148736 || got.OutputTokens.Value != 1401 || got.CostMicros.Known {
 		t.Fatal(got)
 	}
 }

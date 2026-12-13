@@ -103,7 +103,7 @@ func (e *Executor) Collect(ctx context.Context, id domain.ExecutionIdentity) (do
 		return result, err
 	}
 	observedModel, observedEffort := observeConditions(out, e.config.ObservedConditionsV1)
-	transcript, err := json.Marshal(domain.ExecutionTranscript{Output: result.Output, Usage: result.Usage, SchemaVersion: "v2", OperationKey: record.OperationKey, Input: record.Input, Requested: record.Requested, EffectiveModel: observedModel, EffectiveEffort: observedEffort, Stdout: out.Stdout, Stderr: out.Stderr, ExitKnown: out.ExitKnown, ExitCode: out.ExitCode, Truncated: out.Truncated, TimedOut: out.TimedOut})
+	transcript, err := json.Marshal(domain.ExecutionTranscript{PreparedAt: record.PreparedAt, CollectedAt: time.Now().UnixMilli(), CLI: record.CLI, Stdin: record.Stdin, Output: result.Output, Usage: result.Usage, SchemaVersion: "v2", OperationKey: record.OperationKey, Input: record.Input, Requested: record.Requested, EffectiveModel: observedModel, EffectiveEffort: observedEffort, Stdout: out.Stdout, Stderr: out.Stderr, ExitKnown: out.ExitKnown, ExitCode: out.ExitCode, Truncated: out.Truncated, TimedOut: out.TimedOut})
 	if err != nil {
 		return result, err
 	}

@@ -185,3 +185,10 @@ func (e *Executor) arguments(r domain.StartRequest, policy domain.RolePolicy, re
 func handle(h process.Handle) domain.ExecutionHandle {
 	return domain.ExecutionHandle{Adapter: "local", PID: h.PID, GroupID: h.GroupID, StartIdentity: h.StartIdentity}
 }
+
+func (e *Executor) UsageDrain(mutable bool) time.Duration {
+	if !e.config.ManagedMCP || (mutable && e.config.IsolatedCommitRepo == "") {
+		return 0
+	}
+	return 30 * time.Second
+}

@@ -3,6 +3,10 @@ package domain
 // ExecutionTranscript is the executor's collection envelope, distinct from the
 // untrusted WorkerReport inside Output. Unknown effective values stay unknown.
 type ExecutionTranscript struct {
+	CollectedAt     int64          `json:"collected_at,omitempty"`
+	PreparedAt      int64          `json:"prepared_at,omitempty"`
+	CLI             string         `json:"cli,omitempty"`
+	Stdin           ArtifactRef    `json:"stdin,omitzero"`
 	Output          ArtifactRef    `json:"output"`
 	Usage           ExecutionUsage `json:"usage"`
 	SchemaVersion   string         `json:"schema_version"`

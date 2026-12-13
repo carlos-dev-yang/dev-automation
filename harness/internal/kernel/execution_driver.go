@@ -279,11 +279,14 @@ func (d *ExecutionDriver) awaitUsage(ctx context.Context, a domain.Attempt) bool
 }
 
 func (d *ExecutionDriver) withinUsageWindow(a domain.Attempt, p managedProof, now int64) bool {
-	// Real CLI evaluators serialize their structured report again after MCP
-	// submission. Only read-only evaluators get a longer, non-renewable drain.
+	// A managed CLI may still be flushing its final JSONL total. Never
+	// extend a shared writer or renew a revoked attempt token.
 	window := d.managementTimeout
 	if !a.Mutable && a.BatchID != "" && a.Purpose == "evaluate" {
 		window = 20 * time.Second
+	}
+	if policy, ok := d.executor.(interface{ UsageDrain(bool) time.Duration }); ok && a.Purpose != "evaluate" {
+		window = max(window, policy.UsageDrain(a.Mutable))
 	}
 	age := now - p.submittedAt
 	return a.TokenRevoked && p.submit && now < a.Deadline && age >= 0 && age < window.Milliseconds()

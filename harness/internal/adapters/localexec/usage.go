@@ -51,6 +51,12 @@ func observeUsage(out process.Output) domain.ExecutionUsage {
 		usage = unknown
 		usage.InputTokens = domain.KnownInt64{Known: true, Value: *reported.Input}
 		usage.OutputTokens = domain.KnownInt64{Known: true, Value: *reported.Output}
+		if reported.Write != nil {
+			usage.CacheWriteTokens = domain.KnownInt64{Known: true, Value: *reported.Write}
+		}
+		if reported.Reasoning != nil {
+			usage.ReasoningTokens = domain.KnownInt64{Known: true, Value: *reported.Reasoning}
+		}
 		if reported.Cached != nil {
 			usage.CachedInputTokens = domain.KnownInt64{Known: true, Value: *reported.Cached}
 		}

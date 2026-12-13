@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"time"
 
 	gitadapter "github.com/carlos-dev-yang/dev-automation/harness/internal/adapters/git"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/contextassembly"
@@ -13,6 +14,9 @@ import (
 )
 
 type executionRecord struct {
+	PreparedAt    int64                   `json:"prepared_at,omitempty"`
+	CLI           string                  `json:"cli,omitempty"`
+	Stdin         domain.ArtifactRef      `json:"stdin,omitzero"`
 	Runtime       domain.Resource         `json:"runtime"`
 	SchemaVersion string                  `json:"schema_version"`
 	OperationKey  string                  `json:"operation_key"`
@@ -63,6 +67,12 @@ func (e *Executor) prepare(ctx context.Context, r domain.StartRequest, input con
 	}
 	if err := e.writeExclusive(id+"/schema.json", schema); err != nil {
 		return record, err
+	}
+	record.PreparedAt = time.Now().UnixMilli()
+	record.CLI = filepath.Base(e.config.Executable) + "@" + e.config.Version
+	record.Stdin = input.Manifest.Prompt
+	if domain.Digest(input.Prompt) != record.Stdin.Hash {
+		return record, domain.ErrEvidenceUnavailable
 	}
 	raw, err := domain.EncodeStrict(record)
 	if err != nil {
