@@ -1,5 +1,7 @@
 # 6단계 공동 판단과 운영 인수 기록
 
+> 이 문서는 운영 전환 전 기록이다. [최종 인수 결과](HARNESS_STAGE6_CLOSE.md)에서 주 DB 복구와 전환 완료를 확인한다.
+
 2026-12-13 · codex/feedback12 · [준비 기준](HARNESS_STAGE6_CHECKPOINT.md) · [인수 조건](HARNESS_FEEDBACK_IMPLEMENTATION.md)
 
 ## 6-3 독립 판단
