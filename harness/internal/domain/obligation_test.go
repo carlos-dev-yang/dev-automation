@@ -10,6 +10,10 @@ import (
 func TestObligationFloor(t *testing.T) {
 	w := WorkflowSettings{Name: "quick-code", Steps: []WorkflowStep{{Requirements: []string{"edit"}}}}
 	r := IntakeRequest{Text: "완료 판정 수정"}
+	if r.DeepReview([]string{"x"}) {
+		t.Fatal("wording alone raised the verification floor")
+	}
+	r.Routing = &RoutingRequest{Scope: &ScopeReview{Cost: "high", Verification: "deep"}}
 	if _, err := w.WithObligations(r, []string{"x"}); err == nil {
 		t.Fatal("missing checks admitted")
 	}

@@ -120,6 +120,7 @@ func TestFrozenRiskFloorSurvivesPlanReopen(t *testing.T) {
 	router, compiler, run, store, cfg := quickRoutingFixture(t)
 	run.Request.Text = "완료 판정 한 줄 수정"
 	run.Request.Routing.Assessment.Paths = []string{"src"}
+	run.Request.Routing.Scope = &domain.ScopeReview{Paths: []string{"src"}, Cost: "high", Verification: "deep"}
 	run.InputHash = run.Request.Hash()
 	ctx := t.Context()
 	propose := func() (domain.Plan, error) { return router.ProposePlan(ctx, run, "run:run", domain.SourceBinding{}) }

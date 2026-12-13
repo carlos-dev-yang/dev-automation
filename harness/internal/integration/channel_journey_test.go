@@ -87,7 +87,7 @@ func TestChannelJourneyQuestionAnswerValidationAndResult(t *testing.T) {
 	}
 	u := receptionUpdate()
 	u.Envelope.MessageID = "answer"
-	u.Envelope.Text = fmt.Sprintf("/answer %s %d %s use stable", run.ID, run.Version, question.ID)
+	u.Envelope.Text = fmt.Sprintf("/answer-scope %s %d %s use stable", run.ID, run.Version, question.ID)
 	receiver, err := channels.NewReceptionDriver(svc, fixtureChannelReceiver{receive: func(context.Context, int64) ([]domain.ChannelUpdate, error) { return []domain.ChannelUpdate{u}, nil }}, "owner", "bot-1", nil)
 	if err != nil {
 		t.Fatal(err)
