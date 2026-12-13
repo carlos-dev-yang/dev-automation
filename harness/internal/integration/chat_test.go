@@ -8,11 +8,13 @@ import (
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/domain"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/kernel"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/trust"
+	"os"
 	"path/filepath"
 	"testing"
 )
 
 type chatFixture struct {
+	root   string
 	action string
 	calls  int
 	inputs [][]byte
@@ -32,7 +34,8 @@ func (f *chatFixture) Decide(_ context.Context, _ string, _ domain.Profile, inpu
 }
 func chatService(t *testing.T, state *sqlite.Store, f *chatFixture) (*kernel.Service, *evidencefs.Store) {
 	t.Helper()
-	fs, err := evidencefs.Open(t.TempDir())
+	f.root = t.TempDir()
+	fs, err := evidencefs.Open(f.root)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -123,5 +126,35 @@ func TestChatAuthorityAndOriginal(t *testing.T) {
 	reply, err := svc.ReadChannelReply(ctx, "owner", domain.ChannelReplyID(u.Envelope.MessageKey()))
 	if err != nil || reply.Text != "AI · answer" {
 		t.Fatal(reply, err)
+	}
+}
+
+func TestChatLostInputStopsAdmission(t *testing.T) {
+	ctx := t.Context()
+	state, err := sqlite.Open(ctx, filepath.Join(t.TempDir(), "state.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer state.Close()
+	registerProject(t, state, "owner", "project", "repo")
+	f := &chatFixture{action: "read"}
+	svc, _ := chatService(t, state, f)
+	v, err := svc.Chat(ctx, "owner", "project", "api", "query", "", "inspect")
+	if err != nil || v.Status != "proposed" {
+		t.Fatal(err, v)
+	}
+	ref := v.Ledger.Calls[0].Prompt
+	if err = os.Remove(filepath.Join(f.root, "objects", ref.Hash)); err != nil {
+		t.Fatal(err)
+	}
+	status, err := svc.ReadChat(ctx, "owner", "project", v.ID)
+	if err != nil || status.Ledger.Calls[0].InputStatus != "missing_or_corrupt" {
+		t.Fatal(status, err)
+	}
+	if _, err = svc.SubmitChat(ctx, "owner", "project", v.ID, true); !errors.Is(err, domain.ErrEvidenceUnavailable) {
+		t.Fatal("lost stdin admitted", err)
+	}
+	if _, err = svc.Chat(ctx, "owner", "project", "api", "follow", v.ID, "more"); !errors.Is(err, domain.ErrEvidenceUnavailable) || f.calls != 1 {
+		t.Fatal("lost ancestry forwarded", err)
 	}
 }

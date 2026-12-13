@@ -90,7 +90,7 @@ func (s *Service) history(ctx context.Context, tx ports.StateTx, t domain.ChatTu
 		}
 		h.Users = append(h.Users, string(raw))
 		c := v.Call
-		if c.Prompt.Valid() && s.verifyEvidence(ctx, c.Prompt) != nil {
+		if c.ID != "" && (!c.Prompt.Valid() || s.verifyEvidence(ctx, c.Prompt) != nil) {
 			c.InputStatus = "missing_or_corrupt"
 		}
 		h.Calls = append(h.Calls, c)
@@ -164,7 +164,7 @@ func (s *Service) reserveChat(ctx context.Context, tx ports.StateTx, t *domain.C
 	if err != nil {
 		return domain.Profile{}, "", err
 	}
-	h, err := s.history(ctx, tx, *t)
+	h, err := s.executionHistory(ctx, tx, *t)
 	if err != nil {
 		return domain.Profile{}, "", err
 	}
@@ -292,4 +292,18 @@ func (s *Service) ReadChat(ctx context.Context, actor, project, id string) (doma
 func chatKey(actor, project, source, key string) string {
 	raw, _ := domain.EncodeStrict([]string{actor, project, source, key})
 	return fmt.Sprintf("%x", sha256.Sum256(raw))
+}
+
+// Read paths must still expose missing evidence. New actions require the whole chain.
+func (s *Service) executionHistory(ctx context.Context, tx ports.StateTx, t domain.ChatTurn) (conversation, error) {
+	h, err := s.history(ctx, tx, t)
+	if err != nil {
+		return h, err
+	}
+	for _, c := range h.Calls {
+		if c.InputStatus == "missing_or_corrupt" {
+			return h, domain.ErrEvidenceUnavailable
+		}
+	}
+	return h, nil
 }

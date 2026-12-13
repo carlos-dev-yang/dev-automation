@@ -110,7 +110,7 @@ func (s *Service) admitChat(ctx context.Context, tx ports.StateTx, t domain.Chat
 	if err := s.chatAllowed(ctx, tx, t.Project, &t.Binding); err != nil {
 		return err
 	}
-	h, err := s.history(ctx, tx, t)
+	h, err := s.executionHistory(ctx, tx, t)
 	if err != nil {
 		return err
 	}
