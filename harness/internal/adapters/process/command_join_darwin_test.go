@@ -39,3 +39,49 @@ func TestManagementNeverAcceptsSurvivingGroup(t *testing.T) {
 		t.Fatal("capture lost", e)
 	}
 }
+
+func TestConfirmRestoreExitBindsMarkerToOperation(t *testing.T) {
+	m, err := Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer m.Close()
+	ctx := t.Context()
+	const key = "restore:fetch"
+	if m.ConfirmCommandExit(ctx, key) == nil {
+		t.Fatal("missing capture")
+	}
+	start, err := m.Start(ctx, Spec{OperationKey: key, Executable: "/bin/sleep", Args: []string{"0.4"}, CWD: t.TempDir(), Timeout: 3 * time.Second, MaxOutputBytes: 64})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m.ConfirmCommandExit(ctx, key) == nil {
+		t.Fatal("live fetch")
+	}
+	if err = m.settleLocal(ctx, start.Handle); err != nil {
+		t.Fatal(err)
+	}
+	// Recreate the last durable marker when the final write did not commit.
+	r := record{Handle: start.Handle, State: "running"}
+	if err = m.writeRecord(r); err != nil {
+		t.Fatal(err)
+	}
+	if err = m.ConfirmCommandExit(ctx, key); err != nil {
+		t.Fatal("exited group not recognized", err)
+	}
+	const other = "foreign:fetch"
+	id := operationID(other)
+	if err = m.root.Mkdir(id, 0700); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := m.root.ReadFile(start.Handle.ID + "/state.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = m.root.WriteFile(id+"/state.json", raw, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if m.ConfirmCommandExit(ctx, other) == nil {
+		t.Fatal("borrowed another operation's exit")
+	}
+}

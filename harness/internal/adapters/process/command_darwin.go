@@ -72,6 +72,9 @@ func (m *Manager) ConfirmCommandExit(ctx context.Context, key string) error {
 	if err != nil {
 		return err
 	}
+	if h.ID != operationID(key) {
+		return domain.ErrConflict
+	}
 	observed, err := m.Observe(ctx, h)
 	if err != nil {
 		return err
