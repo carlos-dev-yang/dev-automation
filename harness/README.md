@@ -135,6 +135,14 @@ owner/operator는 `run observe_server_checks`에 같은 `check_coverage`를 전�
 
 `run retry_remote`는 `remote_retry`에 새 command ID·kind·이전 effect ID·현재 Run version·후보 OID·사유를 전달합니다. 확정 failed만 새 승인/effect를 만들며 같은 행동은 최초 포함 총3회 한도입니다. `remote_retry_history`로 이력을 조회합니다. unknown/executing은 재발송하지 않고 기존 관측 경로를 사용합니다. CLI/인증 HTTP 관리 명령이며 MCP의 5개 기본 tool에 별도 admin tool을 추가한 것은 아닙니다. 필드 계약은 [I07](../docs/harness-v2.4-implementation/07-git-integration.md)을 따릅니다.
 
+### Codex CLI 비대화형 사전 인수
+
+두 provider 설정은 기본적으로 꺼져 있다. 별도 상태 디렉터리와 전용 Git 복제본을 사용하는 시험 데몬에서만 선택한다. macOS Codex CLI 0.177.3에서 확인했다. [실측과 진입 조건](../docs/HARNESS_PRE6_RESULTS.md)을 확인한다.
+
+- `approve_guide_submit: true`는 `managed_mcp: true`가 필요하다. `require_mcp` 역할에 한해 해당 로컬 서버에서 `rd_guide`, `rd_submit`만 노출하고 비대화형 사용을 승인한다. 다른 도구가 필요한 작업에는 이 모드를 사용하지 않는다. 토큰과 작업 계약은 기존 Attempt에 귀속된다.
+- `isolated_commit_repo`에는 등록한 전용 저장소의 정규 절대 경로를 지정한다. 그 저장소의 Run 전용 worktree에서만 변경 역할이 커밋할 수 있다. 다른 저장소나 소유·경로·브랜치 불일치는 실행을 거부한다. 조회·평가 역할은 읽기 전용이다. 이 설정으로 지정한 복제본의 loose Git 객체에 쓰기가 가능하므로 운영 원본·공유 복제본·객체를 공유하는 로컬 복제본에는 설정하지 않는다. 별도 복제 시 객체를 하드링크로 공유하지 않는다. 격리된 복제본 제공은 운영자의 책임이다.
+- MCP 제출 즉시 토큰을 회수한다. 읽기 전용 평가자가 마지막 사용량을 출력할 수 있도록 제출 후 최대 20초를 허용한다. 기존 실행 기한, 취소, 재시작이 우선이다. 제공되지 않은 사용량·금액은 미상으로 둔다.
+
 ### 조회 증거와 승인된 결정 사용
 
 - 관리형 조회를 요구하려면 제공자의 `managed_mcp`를 지원하도록 구성하고 승인할 inquiry 역할에서 `require_mcp`를 켭니다. 기존 활성 설정은 바뀌지 않습니다. 이때 같은 Attempt에서 MCP 서버가 처리한 `rd_guide`와 `rd_submit` 성공 기록이 모두 필요합니다. 결과 파일만 있으면 `evidence_unavailable` 대기와 피드백을 남깁니다. 제공자의 도구 호출 권한은 별도로 확인합니다.
