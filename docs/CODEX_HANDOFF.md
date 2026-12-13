@@ -1,6 +1,6 @@
 # harness-builder 인계 · 6단계 독립 구조 검토 종료 · 운영 전환 대기
 
-2026-12-14 · codex/feedback12 · 설치본 eced85c · [운영 전환과 A/B 사례](HARNESS_STAGE6_CLOSE.md) · [기존 검증](HARNESS_STAGE6_ACCEPTANCE.md)
+2026-12-14 · main 통합 기준 · 설치본 eced85c · [운영 전환과 A/B 사례](HARNESS_STAGE6_CLOSE.md) · [기존 검증](HARNESS_STAGE6_ACCEPTANCE.md)
 
 독립 리뷰 3/3에서 b6b27f2의 개발·격리 검증을 인수했다. [독립 판정과 운영 조건](HARNESS_STAGE6_CHAT_RESULTS.md) 마지막 절을 기준으로 재개한다. 격리 시험 원본 cleanup_blocked와 운영 주 DB를 구분한다.
 
@@ -14,4 +14,4 @@
 - 작업자·조회 사용량 미상과 한국어 ‘전송’ 문구의 외부 효과 과잉 감지는 개발 브랜치의 격리 사례에서 다시 확인했다. 설치본에는 미적용이다. 미상을 0으로 합산하지 않는다.
 - 7단계는 사용자와 2~3회 직접 관찰한다. 자동 개시하지 않는다. 기존 횟수는 유지하고 새 결함은 원인과 직접 영향만 검증한다.
 
-작업 공간은 /Users/carlos/.codex/worktrees/feedback12/dev-automation 이다. [진행 기록](HARNESS_IMPLEMENTATION_PROGRESS.md) 마지막 항목, 실제 HEAD와 git 상태를 대조한다. [저장소 지침](../AGENTS.md), [D-18](DECISION_HISTORY.md), [설계 방향](HARNESS_FEEDBACK_FIRST.md), [인수 조건](HARNESS_FEEDBACK_IMPLEMENTATION.md), [경계 계약](HARNESS_BOUNDARY_REVIEW.md)을 유지한다.
+다음 작업은 최신 main의 커밋을 확인하고 별도 작업 공간을 준비한다. 이전 codex/feedback12 작업 경로를 재사용하지 않는다. [초기 제안서](HARNESS_AI_INTAKE_PROPOSAL.md)는 보존용이며 현재 설계는 HARNESS_STAGE6_CHAT.md다. [진행 기록](HARNESS_IMPLEMENTATION_PROGRESS.md) 마지막 항목, 실제 HEAD와 git 상태를 대조한다. [저장소 지침](../AGENTS.md), [D-18](DECISION_HISTORY.md), [설계 방향](HARNESS_FEEDBACK_FIRST.md), [인수 조건](HARNESS_FEEDBACK_IMPLEMENTATION.md), [경계 계약](HARNESS_BOUNDARY_REVIEW.md)을 유지한다.
