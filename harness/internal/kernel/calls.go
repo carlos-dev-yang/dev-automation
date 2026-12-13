@@ -32,6 +32,12 @@ func (s *Service) attemptCall(ctx context.Context, r domain.Run, a domain.Attemp
 	if s.attemptArtifact(ctx, a.InputRef, &m) != nil || m.Binding == nil || m.Binding.RunID != r.ID || m.Binding.StepID != a.StepID || m.Binding.Role != a.Role {
 		return c
 	}
+	if b := r.Request.Chat; b != nil {
+		c.Request = b.Root
+		c.Parent = "chat:" + b.ID
+		c.Tier = string(b.For(m.Requested.Mode))
+		c.Policy = b.Version
+	}
 	c.Model = m.Requested.Model
 	c.Effort = m.Requested.Effort
 	c.Prompt = m.Prompt
@@ -85,6 +91,13 @@ func (s *Service) RunLedger(ctx context.Context, id domain.RunID, actor string) 
 		return domain.Ledger{}, err
 	}
 	calls := make([]domain.Call, 0, len(attempts))
+	if b := r.Request.Chat; b != nil {
+		res, e := s.ReadChat(ctx, actor, r.Request.ProjectID, b.ID)
+		if e != nil {
+			return domain.Ledger{}, e
+		}
+		calls = append(calls, res.Ledger.Calls...)
+	}
 	for _, a := range attempts {
 		calls = append(calls, s.attemptCall(ctx, r, a))
 	}

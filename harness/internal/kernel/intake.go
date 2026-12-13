@@ -12,6 +12,7 @@ import (
 
 type Service struct {
 	chatCapability          domain.ExecutorCapability
+	chatHost                ChatHost
 	planningRetries         ports.PlanningRetryBuilder
 	revisionPlanner         ports.PlanBuilder
 	publicationSources      ports.PublicationSourceReader
@@ -132,7 +133,7 @@ func (s *Service) submitAdmittedRun(ctx context.Context, tx ports.StateTx, req d
 	if err != nil {
 		return domain.Run{}, err
 	}
-	if req.Replay != nil {
+	if req.Replay != nil || req.Chat != nil {
 		run.TrustSources = replaySources
 	}
 	if err := tx.InsertRun(ctx, run); err != nil {

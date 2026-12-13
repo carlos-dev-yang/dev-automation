@@ -11,6 +11,8 @@ import (
 )
 
 type GoalProposalRequest struct {
+	ReplyTo   string `json:"reply_to,omitempty"`
+	RequestID string `json:"request_id,omitempty"`
 	ProbeKey  string `json:"probe_key,omitempty"`
 	ProjectID string `json:"project_id"`
 	Text      string `json:"text"`
@@ -58,11 +60,19 @@ func (s *Service) Admin(ctx context.Context, action string, req AdminRequest, p 
 		return nil, domain.ErrInvalidRequest
 	}
 	switch action {
-	case "propose-goal":
+	case "propose-goal", "read-chat":
 		if req.GoalProposal == nil {
 			return nil, domain.ErrInvalidRequest
 		}
-		return s.kernel.ProposeWithProbe(ctx, p.Actor, req.GoalProposal.ProjectID, req.GoalProposal.Text, req.GoalProposal.ProbeKey)
+		q := req.GoalProposal
+		if action == "read-chat" {
+			return s.kernel.ReadChat(ctx, p.Actor, q.ProjectID, q.RequestID)
+		}
+		key := q.RequestID
+		if key == "" {
+			key = q.ProbeKey
+		}
+		return s.kernel.Chat(ctx, p.Actor, q.ProjectID, "api", key, q.ReplyTo, q.Text)
 	case "read-channel-reply", "channel-reply-history", "dispatch-channel-reply", "recover-channel-reply", "cancel-channel-reply":
 		return s.channelReplyAdmin(ctx, action, req.ChannelReply, p.Actor)
 	case "prepare-channel-delivery", "read-channel-delivery", "dispatch-channel-delivery", "begin-channel-delivery", "record-channel-delivery", "recover-channel-delivery", "cancel-channel-delivery":

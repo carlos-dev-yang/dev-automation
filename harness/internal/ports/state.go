@@ -26,6 +26,8 @@ type StateStore interface {
 	PendingDecision(context.Context, domain.RunID) (domain.Decision, error)
 }
 type StateTx interface {
+	ReadChat(context.Context, string) (domain.ChatTurn, error)
+	WriteChat(context.Context, domain.ChatTurn, int64) error
 	ReadRemoteActionEffect(context.Context, domain.RunID, string) (domain.Effect, error)
 	RemoteRetries(context.Context, domain.RunID) ([]domain.RemoteRetryReceipt, error)
 	InsertRemoteRetry(context.Context, domain.RemoteRetryReceipt) error

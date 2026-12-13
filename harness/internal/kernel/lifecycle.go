@@ -65,6 +65,9 @@ func (s *Service) beginStart(ctx context.Context, id domain.EffectID, supported 
 		if err != nil {
 			return err
 		}
+		if err := s.chatAllowed(ctx, tx, x.run.Request.ProjectID, x.run.Request.Chat); err != nil {
+			return err
+		}
 		if !x.current() || x.run.CancelRequested || x.run.Status != domain.RunActive || x.attempt.Status != domain.AttemptAllocated {
 			return domain.ErrConflict
 		}

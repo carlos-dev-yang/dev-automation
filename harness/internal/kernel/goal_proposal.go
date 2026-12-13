@@ -52,7 +52,7 @@ func (s *Service) ProposeGoal(ctx context.Context, actor, project, text string) 
 
 // Resolve the final routing against one approved snapshot. Discard any
 // preview produced before the advice, including on conflict or no match.
-func (s *Service) proposalProfile(ctx context.Context, project string, p domain.GoalProposal, sources []domain.TrustSourceRef) (domain.GoalProposal, error) {
+func (s *Service) proposalProfile(ctx context.Context, project string, p domain.GoalProposal, sources []domain.TrustSourceRef, binding ...*domain.ChatBinding) (domain.GoalProposal, error) {
 	if p.Exploration != nil {
 		p.Exploration.ContextHash = scopeContext(project, p.Text, p.Routing.Assessment.Paths, sources)
 	}
@@ -88,10 +88,19 @@ func (s *Service) proposalProfile(ctx context.Context, project string, p domain.
 		}
 		for _, w := range settings.Workflows {
 			if w.Name == workflow && w.Grade == p.Routing.Grade {
+				if len(binding) > 0 {
+					if settings.Chat == nil {
+						return p, domain.ErrUnsupported
+					}
+					w, err = settings.Chat.Assign(w, binding[0])
+					if err != nil {
+						return p, err
+					}
+				}
 				preview := domain.Run{Request: domain.IntakeRequest{ProjectID: project, Text: p.Text, Routing: &p.Routing}, CreatedAt: s.now().UnixMilli()}
 				paths := p.Routing.Assessment.Paths
 				applied, err := settings.ApplyDecisions(preview, w, paths)
-				if err == nil && p.Exploration != nil && p.Exploration.Advice != nil {
+				if err == nil && p.Exploration != nil && (p.Exploration.Advice != nil || len(binding) > 0) {
 					_, err = applied.WithObligations(preview.Request, paths)
 				}
 				if errors.Is(err, domain.ErrUnsupported) {

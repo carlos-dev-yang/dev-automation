@@ -43,7 +43,7 @@ func (s *Service) Claim(ctx context.Context, id domain.StepID) (domain.Claim, er
 		if err != nil {
 			return err
 		}
-		run, err := tx.ReadRun(ctx, step.RunID)
+		run, err := s.claimRun(ctx, tx, step.RunID)
 		if err != nil {
 			return err
 		}
@@ -159,4 +159,12 @@ func (s *Service) checkWorkCapacity(ctx context.Context, tx ports.StateTx, run d
 		return err
 	}
 	return s.checkReplayCapacity(ctx, tx, run)
+}
+
+func (s *Service) claimRun(ctx context.Context, tx ports.StateTx, id domain.RunID) (domain.Run, error) {
+	r, err := tx.ReadRun(ctx, id)
+	if err != nil {
+		return r, err
+	}
+	return r, s.chatAllowed(ctx, tx, r.Request.ProjectID, r.Request.Chat)
 }

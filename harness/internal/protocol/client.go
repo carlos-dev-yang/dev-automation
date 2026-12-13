@@ -59,6 +59,9 @@ func (c *Client) Control(ctx context.Context, action string, request api.Control
 // A per-call transport preserves ordinary request deadlines and avoids
 // mutating a shared client while other controls are in flight.
 func (c *Client) serverChecksCall(ctx context.Context, action string, request api.ControlRequest) (api.Response, error) {
+	return c.boundedCall(ctx, "/v1/run/"+action, request)
+}
+func (c *Client) boundedCall(ctx context.Context, path string, request any) (api.Response, error) {
 	transport, ok := c.http.Transport.(*http.Transport)
 	if !ok {
 		return api.Response{}, domain.ErrUnsupported
@@ -68,9 +71,12 @@ func (c *Client) serverChecksCall(ctx context.Context, action string, request ap
 	defer bounded.CloseIdleConnections()
 	client := *c.http
 	client.Transport, client.Timeout = bounded, serverChecksResponseTimeout
-	return c.callUsing(ctx, "/v1/run/"+action, request, &client)
+	return c.callUsing(ctx, path, request, &client)
 }
 func (c *Client) call(ctx context.Context, path string, body any) (result api.Response, outErr error) {
+	if path == "/v1/submit" || path == "/v1/admin/propose-goal" {
+		return c.boundedCall(ctx, path, body)
+	}
 	return c.callUsing(ctx, path, body, c.http)
 }
 
@@ -110,7 +116,7 @@ func (c *Client) callUsing(ctx context.Context, path string, body any, client *h
 }
 
 func (c *Client) Admin(ctx context.Context, action string, request api.AdminRequest) (api.Response, error) {
-	if !slices.Contains([]string{"propose-goal", "read-channel-reply", "channel-reply-history", "dispatch-channel-reply", "recover-channel-reply", "cancel-channel-reply", "prepare-channel-delivery", "read-channel-delivery", "dispatch-channel-delivery", "begin-channel-delivery", "record-channel-delivery", "recover-channel-delivery", "cancel-channel-delivery", "set-channel-binding", "read-channel-binding", "receive-channel-goal", "receive-channel-control", "observe-protection", "read-protection", "set-integration-policy", "read-integration-policy", "register-project", "register-sync-remote", "register-pr-repository", "activate", "import-skills", "import-settings", "activate-publication", "resume-publication", "publish-improvement", "read-publication", "triage-feedback", "review-finding", "read-finding", "finding-history", "propose-improvement", "read-proposal", "create-case", "read-case", "related-cases", "prepare-replay", "create-replay-plan", "read-replay-plan", "start-replay", "read-replay-execution", "collect-replay", "cancel-replay"}, action) {
+	if !slices.Contains([]string{"read-chat", "propose-goal", "read-channel-reply", "channel-reply-history", "dispatch-channel-reply", "recover-channel-reply", "cancel-channel-reply", "prepare-channel-delivery", "read-channel-delivery", "dispatch-channel-delivery", "begin-channel-delivery", "record-channel-delivery", "recover-channel-delivery", "cancel-channel-delivery", "set-channel-binding", "read-channel-binding", "receive-channel-goal", "receive-channel-control", "observe-protection", "read-protection", "set-integration-policy", "read-integration-policy", "register-project", "register-sync-remote", "register-pr-repository", "activate", "import-skills", "import-settings", "activate-publication", "resume-publication", "publish-improvement", "read-publication", "triage-feedback", "review-finding", "read-finding", "finding-history", "propose-improvement", "read-proposal", "create-case", "read-case", "related-cases", "prepare-replay", "create-replay-plan", "read-replay-plan", "start-replay", "read-replay-execution", "collect-replay", "cancel-replay"}, action) {
 		return api.Response{}, domain.ErrUnsupported
 	}
 	return c.call(ctx, "/v1/admin/"+action, request)

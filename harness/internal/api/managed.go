@@ -8,6 +8,9 @@ import (
 )
 
 type UserGoal struct {
+	ChatID       string                     `json:"chat_id,omitempty"`
+	ReplyTo      string                     `json:"reply_to,omitempty"`
+	Approve      bool                       `json:"approve,omitempty"`
 	Improvement  *domain.ImprovementRequest `json:"improvement,omitempty"`
 	BudgetParent *domain.BudgetParent       `json:"budget_parent,omitempty"`
 	Routing      *domain.RoutingRequest     `json:"routing,omitempty"`
@@ -95,6 +98,20 @@ func (s *Service) invokeManaged(ctx context.Context, command string, req Request
 		var body UserGoal
 		if err := domain.DecodeStrict(req.Payload, &body); err != nil {
 			return nil, err
+		}
+		if body.ChatID != "" {
+			if body.Text != "" || body.Goal != "" || body.Routing != nil || body.ReplyTo != "" {
+				return nil, domain.ErrInvalidRequest
+			}
+			r, e := s.kernel.SubmitChat(ctx, p.Actor, req.ProjectID, body.ChatID, body.Approve)
+			if e != nil {
+				return nil, e
+			}
+			s.signal()
+			return RunReceipt{r.ID, r.Status, r.Version}, nil
+		}
+		if body.Goal == "" {
+			return s.kernel.Chat(ctx, p.Actor, req.ProjectID, "api", req.CommandID, body.ReplyTo, body.Text)
 		}
 		run, err := s.kernel.Submit(ctx, domain.IntakeRequest{Improvement: body.Improvement, BudgetParent: body.BudgetParent, Routing: body.Routing, Actor: p.Actor, ProjectID: req.ProjectID, RepoID: body.RepoID, Source: body.Source, ExternalKey: body.ExternalKey, Text: body.Text, Payload: body.Payload, Attachments: body.Attachments, Goal: body.Goal})
 		if err != nil {
