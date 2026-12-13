@@ -61,11 +61,12 @@ type Call struct {
 	Tokens         Tokens      `json:"tokens"`
 }
 type Ledger struct {
-	Calls   []Call `json:"calls"`
-	Missing int    `json:"missing_turns"`
-	Input   *int64 `json:"observed_input"`
-	Output  *int64 `json:"observed_output"`
-	Scope   string `json:"scope"`
+	HostCalls *Budget `json:"host_calls,omitempty"`
+	Calls     []Call  `json:"calls"`
+	Missing   int     `json:"missing_turns"`
+	Input     *int64  `json:"observed_input"`
+	Output    *int64  `json:"observed_output"`
+	Scope     string  `json:"scope"`
 }
 
 func LedgerOf(calls []Call) Ledger {
@@ -77,6 +78,12 @@ func LedgerOf(calls []Call) Ledger {
 			continue
 		}
 		seen[c.ID] = true
+		if c.Stage == "chat" {
+			if l.HostCalls == nil {
+				l.HostCalls = &Budget{Limit: MaxChatTurns}
+			}
+			l.HostCalls.Spent++
+		}
 		l.Calls = append(l.Calls, c)
 		if c.Tokens.Input == nil || c.Tokens.Output == nil {
 			l.Missing++

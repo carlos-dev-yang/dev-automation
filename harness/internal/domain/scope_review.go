@@ -25,10 +25,6 @@ type ScopeReview struct {
 
 func AssessScope(text string, paths []string) ScopeReview {
 	s := ScopeReview{Paths: paths, Outcomes: len(paths), Uncertainty: "low", Cost: "ordinary", Design: "lean", Verification: "direct"}
-	if len(paths) > 1 && hasAny(strings.ToLower(text), "오타", "typo") {
-		s.Outcomes = 1
-		s.Verification = "integration"
-	}
 	if s.Outcomes != 1 {
 		s.Uncertainty = "high"
 		s.Design = "standard"

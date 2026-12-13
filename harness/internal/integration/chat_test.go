@@ -87,6 +87,12 @@ func TestChatAuthorityAndOriginal(t *testing.T) {
 	}
 	host.action = "read"
 	b := ask("k2", a.ID, "second ")
+	if b.Ledger.HostCalls.Spent != 2 {
+		t.Fatal("host budget")
+	}
+	if _, e := svc.Chat(ctx, "owner", "project", "api", "branch", a.ID, "stale"); !errors.Is(e, domain.ErrConflict) {
+		t.Fatal(e)
+	}
 	if b.Status != "proposed" || len(b.Ledger.Calls) != 2 || b.Ledger.Missing != 2 {
 		t.Fatal(b)
 	}

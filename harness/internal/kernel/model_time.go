@@ -71,6 +71,7 @@ func settleModelTime(ctx context.Context, tx ports.StateTx, a domain.Attempt) er
 }
 
 type RunBudget struct {
+	HostCalls       *domain.Budget             `json:"host_calls,omitempty"`
 	Parent          *ParentBudget              `json:"parent,omitempty"`
 	Wait            *domain.BudgetWait         `json:"wait,omitempty"`
 	Grants          []domain.BudgetGrantRecord `json:"grants"`
@@ -123,6 +124,17 @@ func (s *Service) ReadRunBudget(ctx context.Context, id domain.RunID, actor stri
 		}
 		if actor == "" || actor != run.Request.Actor {
 			return domain.ErrUnauthorized
+		}
+		if b := run.Request.Chat; b != nil {
+			turn, e := tx.ReadChat(ctx, b.ID)
+			if e != nil {
+				return e
+			}
+			h, e := s.history(ctx, tx, turn)
+			if e != nil {
+				return e
+			}
+			result.HostCalls = domain.LedgerOf(h.Calls).HostCalls
 		}
 		result.Parent, err = readParentBudget(ctx, tx, run)
 		if err != nil {

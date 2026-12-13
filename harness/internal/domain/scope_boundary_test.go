@@ -4,7 +4,7 @@ import "testing"
 
 func TestScopeBoundary(t *testing.T) {
 	s := AssessScope("동일 오타 수정", []string{"a", "b"})
-	if s.Outcomes != 1 || s.Design != "lean" {
+	if s.Outcomes != 2 || s.Design != "standard" || s.Uncertainty != "high" {
 		t.Fatal(s)
 	}
 	h := AssessScope("완료 판정", []string{"a"})

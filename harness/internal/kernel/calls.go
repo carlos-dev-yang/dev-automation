@@ -1,9 +1,11 @@
 package kernel
 
 import (
+	"cmp"
 	"context"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/domain"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/ports"
+	"slices"
 )
 
 func (s *Service) attemptArtifact(ctx context.Context, id string, dst any) error {
@@ -29,7 +31,7 @@ func (s *Service) attemptCall(ctx context.Context, r domain.Run, a domain.Attemp
 		}
 	}
 	var m domain.ExecutionInputManifest
-	if s.attemptArtifact(ctx, a.InputRef, &m) != nil || m.Binding == nil || m.Binding.RunID != r.ID || m.Binding.StepID != a.StepID || m.Binding.Role != a.Role {
+	if s.attemptArtifact(ctx, a.InputRef, &m) != nil || !boundAttempt(m.Binding, r, a) {
 		return c
 	}
 	if b := r.Request.Chat; b != nil {
@@ -70,6 +72,9 @@ func (s *Service) attemptCall(ctx context.Context, r domain.Run, a domain.Attemp
 	if t.EffectiveEffort.Known {
 		c.ObservedEffort = &t.EffectiveEffort.Value
 	}
+	if c.InputStatus != "verified" {
+		c.Missing = "stdin_unavailable"
+	}
 	if !t.Usage.InputTokens.Known {
 		c.Missing = "turn_total_unavailable"
 	}
@@ -98,8 +103,29 @@ func (s *Service) RunLedger(ctx context.Context, id domain.RunID, actor string) 
 		}
 		calls = append(calls, res.Ledger.Calls...)
 	}
-	for _, a := range attempts {
-		calls = append(calls, s.attemptCall(ctx, r, a))
+	type generation struct {
+		step             domain.StepID
+		revision, number int64
 	}
+	parents := map[generation]string{}
+	for _, a := range attempts {
+		if a.BatchID == "" {
+			parents[generation{a.StepID, a.PlanRevision, a.Generation}] = "attempt:" + string(a.ID)
+		}
+	}
+	for _, a := range attempts {
+		c := s.attemptCall(ctx, r, a)
+		if a.BatchID != "" {
+			if parent, ok := parents[generation{a.StepID, a.PlanRevision, a.Generation}]; ok {
+				c.Parent = parent
+			}
+		}
+		calls = append(calls, c)
+	}
+	slices.SortStableFunc(calls, func(a, b domain.Call) int { return cmp.Compare(a.Started, b.Started) })
 	return domain.LedgerOf(calls), nil
+}
+
+func boundAttempt(b *domain.ExecutionBinding, r domain.Run, a domain.Attempt) bool {
+	return b != nil && b.RunID == r.ID && b.StepID == a.StepID && b.Role == a.Role && b.PlanRevision == a.PlanRevision && b.Generation == a.Generation && b.BatchID == a.BatchID && b.Purpose == a.Purpose && b.WorkspaceID == a.WorkspaceID
 }

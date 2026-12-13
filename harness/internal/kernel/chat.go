@@ -9,6 +9,7 @@ import (
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/domain"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/lifecycle"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/ports"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -49,6 +50,15 @@ func (s *Service) chatAllowed(ctx context.Context, tx ports.StateTx, project str
 	if err != nil {
 		return err
 	}
+	t, readErr := tx.ReadChat(ctx, b.ID)
+	if readErr == nil {
+		p, e := s.chatPolicy(ctx, t.Sources)
+		if e != nil || p.Version != b.Version || t.Binding != *b {
+			return domain.ErrConflict
+		}
+	} else if !errors.Is(readErr, domain.ErrNotFound) {
+		return readErr
+	}
 	if slices.Contains(current.Revoked, b.Version) {
 		return domain.ErrUnauthorized
 	}
@@ -71,7 +81,7 @@ type conversation struct {
 func (s *Service) history(ctx context.Context, tx ports.StateTx, t domain.ChatTurn) (conversation, error) {
 	var h conversation
 	for v := t; ; {
-		if v.Actor != t.Actor || v.Project != t.Project || v.Source != t.Source || v.Binding.Root != t.Binding.Root || len(h.Users) >= 16 {
+		if v.Actor != t.Actor || v.Project != t.Project || v.Source != t.Source || v.Binding.Root != t.Binding.Root || len(h.Users) >= domain.MaxChatTurns {
 			return h, domain.ErrUnauthorized
 		}
 		raw, err := s.evidence.Read(ctx, v.Original)
@@ -130,8 +140,13 @@ func (s *Service) reserveChat(ctx context.Context, tx ports.StateTx, t *domain.C
 		if e != nil {
 			return domain.Profile{}, "", e
 		}
-		if parent.Actor != t.Actor || parent.Project != t.Project || parent.Source != t.Source || parent.Status == "reserved" || parent.Run != "" {
+		if parent.Actor != t.Actor || parent.Project != t.Project || parent.Source != t.Source || parent.Status == "reserved" || parent.Status == "superseded" || parent.Run != "" {
 			return domain.Profile{}, "", domain.ErrConflict
+		}
+		parent.Status = "superseded"
+		parent.Proposal = nil
+		if e = tx.WriteChat(ctx, parent, 2); e != nil {
+			return domain.Profile{}, "", e
 		}
 		t.Sources = parent.Sources
 		t.Binding.Root = parent.Binding.Root
@@ -175,12 +190,15 @@ func (s *Service) reserveChat(ctx context.Context, tx ports.StateTx, t *domain.C
 	t.Call = domain.Call{ID: "chat:" + t.Binding.ID, Parent: t.Call.Parent, Request: t.Binding.Root, Role: "host", Stage: "chat", Tier: string(domain.Light), Policy: policy.Version, CLI: policy.Provider + "@" + policy.CLI, Model: profile.Model, Effort: profile.Effort, Prompt: ref, InputStatus: "prepared", Started: s.now().UnixMilli(), Result: "reserved", Missing: "outcome_unknown_no_retry", Tokens: domain.Meter(domain.ExecutionUsage{})}
 	return profile, strings.Join(h.Users, "\n"), tx.WriteChat(ctx, *t, 0)
 }
+
+var privateMaterial = regexp.MustCompile(`(?i)(-----BEGIN [A-Z ]*PRIVATE KEY-----|sk-[a-z0-9_-]{20,}|Bearer[[:space:]]+[a-z0-9_.-]{16,}|(api_key|access_token|password)[[:space:]]*=[[:space:]]*[^[:space:]]+)`)
+
 func (s *Service) Chat(ctx context.Context, actor, project, source, key, parent, text string) (domain.ChatResponse, error) {
 	var response domain.ChatResponse
 	if s.chatHost == nil || s.evidence == nil {
 		return response, domain.ErrUnsupported
 	}
-	if actor == "" || key == "" || len(key) > 512 || strings.TrimSpace(text) == "" || len(text) > 128<<10 || !utf8.ValidString(text) || strings.Contains(text, "-----BEGIN PRIVATE KEY-----") {
+	if actor == "" || key == "" || len(key) > 512 || strings.TrimSpace(text) == "" || len(text) > 128<<10 || !utf8.ValidString(text) || privateMaterial.MatchString(text) {
 		return response, domain.ErrInvalidRequest
 	}
 	id := chatKey(actor, project, source, key)
@@ -228,7 +246,7 @@ func (s *Service) decideChat(ctx context.Context, t *domain.ChatTurn, p domain.P
 	}
 	c.InputStatus = "verified"
 	c.Result = "invalid_decision"
-	if !validDecision(d) {
+	if !validDecision(d) || privateMaterial.MatchString(d.Message+" "+d.Reason) || len(d.Message) > 3500 || len(d.Reason) > 1024 {
 		return
 	}
 	t.Decision = d

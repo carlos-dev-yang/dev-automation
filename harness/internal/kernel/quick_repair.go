@@ -179,6 +179,9 @@ func (s *Service) recordRepair(ctx context.Context, tx ports.StateTx, x executio
 		return err
 	}
 	scope := domain.AssessScope(x.run.Request.Text, x.run.Request.Routing.Assessment.Paths)
+	if pinned := x.run.Request.Routing.Scope; x.run.Request.Chat != nil && pinned != nil {
+		scope = *pinned
+	}
 	if cause == "design" {
 		scope.Uncertainty = "high"
 		scope.Design = "revisit"

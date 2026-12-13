@@ -1,5 +1,7 @@
 package domain
 
+const MaxChatTurns = 16
+
 type ChatDecision struct {
 	Action  string `json:"action"`
 	Message string `json:"message"`
