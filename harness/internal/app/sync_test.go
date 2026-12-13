@@ -123,13 +123,15 @@ func assertExplicitSyncRecovery(t *testing.T, ctx context.Context, client *proto
 	t.Helper()
 	await := func(status, consumed string) domain.SyncRecord {
 		t.Helper()
+		var last domain.SyncRecord
 		for {
 			response, err := client.Control(ctx, "sync_status", api.ControlRequest{SchemaVersion: "v2", RunID: run.ID})
 			if err != nil || response.Error != nil {
-				t.Fatal(response, err)
+				t.Fatalf("sync_status run=%s awaiting=%s permit=%q last=%s consumed=%q context=%v response=%v err=%v", run.ID, status, consumed, last.Status, last.ObservationConsumedID, ctx.Err(), response.Error, err)
 			}
 			var r domain.SyncRecord
 			decodeResult(t, response, &r)
+			last = r
 			if r.Status == status && r.ObservationConsumedID == consumed {
 				return r
 			}

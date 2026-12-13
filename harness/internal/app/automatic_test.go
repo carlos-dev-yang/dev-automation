@@ -333,13 +333,15 @@ A private explanation with PRIVATE-NOTE. Require both calls for this inquiry.`}
 		t.Fatal("duplicate Run")
 	}
 	syncApproved := false
+	var lastStatus domain.RunStatus
 	for {
 		response, err := client.Control(ctx, "status", api.ControlRequest{SchemaVersion: "v2", RunID: receipt.RunID})
 		if err != nil || response.Error != nil {
-			t.Fatal(response, err)
+			t.Fatalf("run/status run=%s mode=%s last=%s context=%v response=%v err=%v", receipt.RunID, remoteSync, lastStatus, ctx.Err(), response.Error, err)
 		}
 		var status api.RunStatus
 		decodeResult(t, response, &status)
+		lastStatus = status.Run.Status
 		if fileOnly {
 			if status.Run.Status == domain.RunDone {
 				t.Fatal("file-only incorrectly completed a required MCP inquiry")
