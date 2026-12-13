@@ -2,7 +2,7 @@
 
 2026-12-13 · codex/feedback12 · 설치본 eced85c · [운영 전환과 A/B 사례](HARNESS_STAGE6_CLOSE.md) · [기존 검증](HARNESS_STAGE6_ACCEPTANCE.md)
 
-[현재 설계와 검토표](HARNESS_STAGE6_CHAT.md)의 G1~G4를 우선한다. [개발 결과와 근거](HARNESS_STAGE6_CHAT_RESULTS.md)를 먼저 읽는다. e3f5a2a까지 구조 검토 1/3의 추가 교정을 포함했다. 0930ddc 대상 full은 지연 수집 1건 실패 후 해당 검사와 남은 단계만 통과했다. 설치·통합·원격 작업·7단계를 시작하지 않는다.
+[현재 설계와 검토표](HARNESS_STAGE6_CHAT.md)의 G1~G4를 우선한다. [개발 결과와 근거](HARNESS_STAGE6_CHAT_RESULTS.md)를 먼저 읽는다. e3f5a2a 이후 구조 검토 2/3에서 발견한 종료와 보존 복구 경계까지 b6b27f2에서 교정했다. 2026-12-14 결과 문서 마지막 절을 확인한다. 원본은 정리 재시도 없이 보존한다. 0930ddc 대상 full은 지연 수집 1건 실패 후 해당 검사와 남은 단계만 통과했다. 설치·통합·원격 작업·7단계를 시작하지 않는다.
 
 ## 이전 설치본 기록
 

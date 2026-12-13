@@ -55,3 +55,16 @@
 실제 c05는 99f5897과 같은 경로에서 실행했다. 이후 답변 티어 교정은 별도 격리 사례, 호출 연결은 0930ddc 재기동, 추가 구조 교정은 직접 영향 검사로 검증했다. 마지막 코드 전체를 같은 구독 사례로 재실행하지 않았다. 기존 직접 배정은 조회와 c05만 실행했다. 일반 대화와 외부 행동에는 동등한 직접 실행 계약이 없다. 정정의 새 확인 경계는 자동 의미 판단이 아니다. 위험이 불명확한 정정은 보류하며 같은 Run에서 뒤늦게 확인을 추가해 재개하는 경로는 검증하지 않았다.
 
 개발 full은 0930ddcac5c918f8b4889a4d5ec335e20d6f8609 대상 1회다. `full.log`는 exit 1이며 유일한 실패는 TestManagedMCPUsageEmissionBoundary/after_submit_delayed였다. 종료 전 수집 시간을 확보한 뒤 해당 테스트 전체를 race로 다시 실행해 통과했다. `remaining.log`는 e3f5a2a 대상 build, fuzz, smoke 각각 exit 0이다. full 자체가 성공한 것으로 처리하지 않는다. 지정 범위 교정과 보충 검사가 완료됐으며, 독립 검토와 운영 인수는 남았다.
+
+## 2026-12-14 · 독립 구조 검토 2/3에서 발견한 종료 경계
+
+원본은 `~/.dev-automation/feedback12/chat6/independent.0bb8P0/final6vpj0lzs`에 보존했다. Run c8384fa8e8a92a0a8412222131d0deea의 검증 결과는 done이다. 종료 시 post_run_finalize 아래 preserve_result의 복원용 Git fetch가 마지막으로 관측됐다. 확정 state.json은 running이고 state.next는 exit 0이지만 확정 전이었다. 복원 영수증의 manifest는 비어 있었다. 종료 직전의 실제 프로세스 그룹 구성은 기록되지 않았다.
+
+- 2ca820f에서 짧은 자식 프로세스가 리더 종료 뒤 남을 때 명령과 관리자 종료가 모두 conflict로 끝나는 경합을 재현하고 교정했다. 최대 250ms 동안 종료 상태를 다시 관찰한다. 확인되지 않은 그룹은 성공으로 간주하지 않는다.
+- fb0964a에서 기존 요청·디렉터리 소유권·마지막 fetch 종료·현재 소스를 확인한 경우에 한해 보존 재시도에서 기존 번들 바이트를 새 bare 저장소에 독립 복원한다. 원래 export와 fetch를 같은 키로 반복하지 않는다. 손상된 번들은 거부한다. 소유 기록이 불완전한 과거 복원 디렉터리는 삭제하지 않고 retired 아래 .interrupted로 격리한다. 미확인 검증 작업의 임시 파일은 남을 수 있다.
+- e8d7b25에서 모의 공급자와 실제 Git·DB·HTTP를 사용해 done 관측 직후 데몬 컨텍스트를 취소했다. 종료 오류 없이 재기동했고 재접수는 같은 Run, 작업자와 A/B 합계 3회, awaiting_integration으로 이어졌다. OS 신호와 실제 모델을 다시 사용하지 않았다.
+- b6b27f2에서 다른 명령의 마커를 복사한 반례를 거부했다. 실행 중·누락된 마커는 거부하고 종료된 동일 그룹은 다시 확인한다. 미확정 state.next를 성공 증거로 사용하지 않는다.
+
+근거는 `~/.dev-automation/feedback12/chat6/recovery`의 red → join, resume-red → resume, daemon 및 daemon-final, binding-red → binding이다. 원본 번들 SHA-256 674e42435e6dd1480bd57b25ebd7f9df915af4df7989cd6e04d0ee7343dc0064를 복사해 독립 복원했다. 후보 11f72845575c44e360e2cb0a99f7da5fa8e0eef6, 필수 커밋 2개, labels.json의 전송과 Send를 확인했다. independent-proof와 proof-after가 일치한다.
+
+원본은 보존 시도 2회 소진, finalization version 2, cleanup_blocked 상태다. 재기동만으로 실패 예산을 갱신하지 않는다. 기존 소유자의 명시적 run retry_cleanup은 최신 버전과 새 command_id, reason으로 제한된 관리 시도만 갱신한다. 성공 시 워크트리 정리가 진행될 수 있으므로 원본에는 실행하지 않았다. 원본 DB의 최종 상태 전환은 미관측이다. 운영·통합·전체 검사 없이 종료 경계만 확인했다.
