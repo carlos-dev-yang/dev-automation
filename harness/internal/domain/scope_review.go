@@ -23,15 +23,14 @@ type ScopeReview struct {
 	Verification string   `json:"verification"`
 }
 
-func AssessScope(text string, paths []string) ScopeReview {
+func AssessScope(_ string, paths []string) ScopeReview {
 	s := ScopeReview{Paths: paths, Outcomes: len(paths), Uncertainty: "low", Cost: "ordinary", Design: "lean", Verification: "direct"}
 	if s.Outcomes != 1 {
 		s.Uncertainty = "high"
 		s.Design = "standard"
 		s.Verification = "integration"
 	}
-	risk := strings.ToLower(text + " " + strings.Join(paths, " "))
-	if hasAny(risk, "완료 판정", "잘못된 완료", "권한", "데이터 삭제", "completion", "permission", "/kernel/", "/domain/evaluation", "migration", "auth/", "billing") {
+	if slices.ContainsFunc(paths, protectedPath) {
 		s.Cost = "high"
 		s.Verification = "deep"
 	}
@@ -84,5 +83,10 @@ func (s *ScopeReview) ApplyAdvice(raw []byte) bool {
 	return true
 }
 func (r IntakeRequest) DeepReview(paths []string) bool {
-	return AssessScope(r.Text, paths).Cost == "high" || r.Routing != nil && r.Routing.Scope != nil && r.Routing.Scope.Verification == "deep"
+	return AssessScope("", paths).Cost == "high" || r.Routing != nil && r.Routing.Scope != nil && r.Routing.Scope.Verification == "deep"
+}
+
+func protectedPath(path string) bool {
+	path = "/" + strings.ToLower(path)
+	return hasAny(path, "/kernel/", "/domain/evaluation", "migration", "/auth", "billing", "permission", "completion", "/security/", "/secrets/", "/access/", "/credential", "/권한", "/결제")
 }

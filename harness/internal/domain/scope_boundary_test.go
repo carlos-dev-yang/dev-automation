@@ -7,7 +7,10 @@ func TestScopeBoundary(t *testing.T) {
 	if s.Outcomes != 2 || s.Design != "standard" || s.Uncertainty != "high" {
 		t.Fatal(s)
 	}
-	h := AssessScope("완료 판정", []string{"a"})
+	if AssessScope("완료 판정 permission 권한", []string{"labels.json"}).Cost != "ordinary" {
+		t.Fatal("wording set risk")
+	}
+	h := AssessScope("", []string{"kernel/claim.go"})
 	if h.ApplyAdvice([]byte("{}")) || h.Cost != "high" {
 		t.Fatal(h)
 	}
@@ -28,7 +31,9 @@ func TestAdviceRebindsOnlyObservedScope(t *testing.T) {
 		{"dependency", []string{"a", "b"}, []string{}, []string{"migration"}, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			scope := AssessScope("완료 판정 수정", tc.paths)
+			scope := AssessScope("", tc.paths)
+			scope.Cost = "high"
+			scope.Verification = "deep"
 			scope.OID = "observed"
 			raw, err := EncodeStrict(ScopeAdvice{Results: []string{"one"}, Dependencies: tc.dependencies, Unknowns: tc.unknowns, Cost: "ordinary", Reason: "same behavior", Design: "lean", Verification: "direct"})
 			if err != nil || !scope.ApplyAdvice(raw) {

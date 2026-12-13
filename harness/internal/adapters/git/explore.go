@@ -9,7 +9,7 @@ import (
 // ExploreGoal searches committed text only. A literal quotation identifies the old wording
 // without granting access to arbitrary paths or interpreting a regular expression.
 func (c *Client) ExploreGoal(ctx context.Context, p domain.Project, text string) (domain.ScopeReview, error) {
-	empty := domain.AssessScope(text, nil)
+	empty := domain.AssessScope("", nil)
 	_, common, err := c.identity(ctx, p.RepoPath)
 	if err != nil {
 		return empty, err
@@ -22,6 +22,15 @@ func (c *Client) ExploreGoal(ctx context.Context, p domain.Project, text string)
 		return empty, err
 	}
 	empty.OID = oid
+	named, err := c.namedFiles(ctx, p.RepoPath, oid, text)
+	if err != nil {
+		return empty, err
+	}
+	if len(named) > 0 {
+		scope := domain.AssessScope("", named)
+		scope.OID = oid
+		return scope, nil
+	}
 	needle := ""
 	for _, q := range []string{"\"", "`", "'"} {
 		_, tail, found := strings.Cut(text, q)
@@ -53,7 +62,40 @@ func (c *Client) ExploreGoal(ctx context.Context, p domain.Project, text string)
 		}
 		paths = append(paths, path)
 	}
-	scope := domain.AssessScope(text, paths)
+	scope := domain.AssessScope("", paths)
 	scope.OID = oid
 	return scope, nil
+}
+
+// Only exact tracked blob names can determine scope. Never pass user text as
+// a Git expression or expand a directory, a symlink, a glob or a submodule.
+func (c *Client) namedFiles(ctx context.Context, repo, oid, text string) ([]string, error) {
+	names := map[string]bool{}
+	args := []string{"--no-replace-objects", "--literal-pathspecs", "ls-tree", "-z", oid, "--"}
+	for _, word := range strings.Fields(text) {
+		name := strings.Trim(word, ".,;:!?\"'()[]{}<>“”‘’`")
+		if !strings.ContainsAny(name, "./") || !domain.ValidSourcePath(name) || names[name] {
+			continue
+		}
+		if len(name) > 1024 || len(names) >= 64 {
+			return nil, domain.ErrInvalidRequest
+		}
+		names[name] = true
+		args = append(args, name)
+	}
+	if len(names) == 0 {
+		return nil, nil
+	}
+	out, err := c.read(ctx, repo, args...)
+	if err != nil {
+		return nil, err
+	}
+	var paths []string
+	for _, entry := range strings.Split(string(out), "\x00") {
+		meta, name, ok := strings.Cut(entry, "\t")
+		if ok && names[name] && (strings.HasPrefix(meta, "100644 blob ") || strings.HasPrefix(meta, "100755 blob ")) {
+			paths = append(paths, name)
+		}
+	}
+	return paths, nil
 }

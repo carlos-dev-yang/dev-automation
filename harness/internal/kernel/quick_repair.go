@@ -178,7 +178,7 @@ func (s *Service) recordRepair(ctx context.Context, tx ports.StateTx, x executio
 	if err != nil {
 		return err
 	}
-	scope := domain.AssessScope(x.run.Request.Text, x.run.Request.Routing.Assessment.Paths)
+	scope := domain.AssessScope("", x.run.Request.Routing.Assessment.Paths)
 	if pinned := x.run.Request.Routing.Scope; x.run.Request.Chat != nil && pinned != nil {
 		scope = *pinned
 	}

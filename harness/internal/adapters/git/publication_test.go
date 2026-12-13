@@ -36,11 +36,30 @@ func TestFeedbackScope(t *testing.T) {
 	if err != nil || scope.OID != cmd("rev-parse", "HEAD") || len(scope.Paths) != 1 || scope.Paths[0] != "source.txt" || scope.Design != "lean" || scope.Verification != "direct" {
 		t.Fatal(scope, err)
 	}
-	risk := domain.AssessScope("완료 판정 한 줄 수정", scope.Paths)
+	risk := domain.AssessScope("", []string{"auth/role.go"})
 	if risk.Design != "lean" || risk.Verification != "deep" || risk.Cost != "high" {
 		t.Fatal(risk)
 	}
 	if unknown := domain.AssessScope("수정", nil); unknown.Uncertainty != "high" {
 		t.Fatal(unknown)
+	}
+}
+
+func TestNamedScopePinnedBlob(t *testing.T) {
+	c, repo, _, _, cmd := syncFixture(t)
+	project := domain.Project{RepoPath: repo, CommonDir: cmd("rev-parse", "--path-format=absolute", "--git-common-dir"), StableRef: "refs/heads/" + cmd("branch", "--show-current")}
+	if err := os.WriteFile(filepath.Join(repo, "labels.json"), []byte("{}"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	text := "Change the permission label in labels.json to 전송."
+	unknown, err := c.ExploreGoal(t.Context(), project, text)
+	if err != nil || len(unknown.Paths) != 0 {
+		t.Fatal(unknown, err)
+	}
+	cmd("add", "labels.json")
+	cmd("commit", "-m", "pin")
+	scope, err := c.ExploreGoal(t.Context(), project, text)
+	if err != nil || scope.OID != cmd("rev-parse", "HEAD") || len(scope.Paths) != 1 || scope.Paths[0] != "labels.json" || scope.Cost != "ordinary" {
+		t.Fatal(scope, err)
 	}
 }
