@@ -11,15 +11,18 @@ type ChatDecision struct {
 	Size    string `json:"size"`
 }
 type ChatTurn struct {
-	Actor, Project, Source, Parent string
-	Original                       ArtifactRef
-	Sources                        []TrustSourceRef
-	Binding                        ChatBinding
-	Call                           Call
-	Decision                       ChatDecision
-	Status                         string
-	Proposal                       *GoalProposal
-	Run                            RunID
+	Actor    string           `json:"actor"`
+	Project  string           `json:"project"`
+	Source   string           `json:"source"`
+	Parent   string           `json:"parent"`
+	Original ArtifactRef      `json:"original"`
+	Sources  []TrustSourceRef `json:"sources"`
+	Binding  ChatBinding      `json:"binding"`
+	Call     Call             `json:"call"`
+	Decision ChatDecision     `json:"decision"`
+	Status   string           `json:"status"`
+	Proposal *GoalProposal    `json:"proposal"`
+	Run      RunID            `json:"run"`
 }
 type ChatResponse struct {
 	ID       string        `json:"chat_id"`

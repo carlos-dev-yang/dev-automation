@@ -159,8 +159,8 @@ func (s *Service) reserveChat(ctx context.Context, tx ports.StateTx, t *domain.C
 	}
 	slices.Sort(tiers)
 	data, err := domain.EncodeStrict(struct {
-		Tiers        []domain.Tier
-		Conversation conversation
+		Tiers        []domain.Tier `json:"tiers"`
+		Conversation conversation  `json:"conversation"`
 	}{tiers, h})
 	if err != nil {
 		return domain.Profile{}, "", err

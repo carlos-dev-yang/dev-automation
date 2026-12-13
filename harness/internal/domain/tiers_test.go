@@ -23,3 +23,18 @@ func TestPinnedTierPolicy(t *testing.T) {
 		t.Fatal("role confusion")
 	}
 }
+
+func TestChatPolicyWire(t *testing.T) {
+	p := TierPolicy{Version: "one", Provider: "codex", CLI: "1", Tiers: TierTable{Light: {"m", "low"}}}
+	raw, err := EncodeStrict(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var q TierPolicy
+	if DecodeStrict(raw, &q) != nil || !q.Valid() || p.Tiers[Light] != q.Tiers[Light] {
+		t.Fatal(q)
+	}
+	if DecodeStrict([]byte(`[{"tier":"CHAT.LIGHT"},{"tier":"CHAT.LIGHT"}]`), &q.Tiers) == nil {
+		t.Fatal("duplicate")
+	}
+}

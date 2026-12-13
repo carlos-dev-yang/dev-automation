@@ -14,11 +14,11 @@ type Profile struct {
 	Effort string `json:"effort"`
 }
 type TierPolicy struct {
-	Version  string           `json:"version"`
-	Provider string           `json:"provider"`
-	CLI      string           `json:"cli_version"`
-	Tiers    map[Tier]Profile `json:"tiers"`
-	Revoked  []string         `json:"revoked_versions,omitempty"`
+	Version  string    `json:"version"`
+	Provider string    `json:"provider"`
+	CLI      string    `json:"cli_version"`
+	Tiers    TierTable `json:"tiers"`
+	Revoked  []string  `json:"revoked_versions,omitempty"`
 }
 type ChatBinding struct {
 	ID      string `json:"id"`
@@ -94,4 +94,39 @@ func (p TierPolicy) Assign(w WorkflowSettings, b *ChatBinding) (WorkflowSettings
 		w.Roles[i].Effort = v.Effort
 	}
 	return w, nil
+}
+
+// TierTable keeps role identifiers as values so object members retain strict snake_case.
+type TierTable map[Tier]Profile
+type assignment struct {
+	Tier    Tier    `json:"tier"`
+	Profile Profile `json:"profile"`
+}
+
+func (m TierTable) MarshalJSON() ([]byte, error) {
+	var keys []Tier
+	for k := range m {
+		keys = append(keys, k)
+	}
+	slices.Sort(keys)
+	rows := make([]assignment, 0, len(keys))
+	for _, k := range keys {
+		rows = append(rows, assignment{k, m[k]})
+	}
+	return EncodeStrict(rows)
+}
+func (m *TierTable) UnmarshalJSON(raw []byte) error {
+	var rows []assignment
+	if err := DecodeStrict(raw, &rows); err != nil {
+		return err
+	}
+	table := TierTable{}
+	for _, r := range rows {
+		if _, exists := table[r.Tier]; exists {
+			return ErrInvalidRequest
+		}
+		table[r.Tier] = r.Profile
+	}
+	*m = table
+	return nil
 }
