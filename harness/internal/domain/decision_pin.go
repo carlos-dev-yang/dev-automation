@@ -57,10 +57,11 @@ func (p *DecisionPin) Extract(data []byte) (string, error) {
 }
 
 type Correction struct {
-	Sequence int64           `json:"sequence"`
-	ID       string          `json:"id"`
-	Revision int64           `json:"revision"`
-	Step     StepID          `json:"step"`
-	Details  DecisionDetails `json:"details"`
-	Answer   string          `json:"answer"`
+	ScopeConfirmed bool            `json:"scope_confirmed,omitempty"`
+	Sequence       int64           `json:"sequence"`
+	ID             string          `json:"id"`
+	Revision       int64           `json:"revision"`
+	Step           StepID          `json:"step"`
+	Details        DecisionDetails `json:"details"`
+	Answer         string          `json:"answer"`
 }

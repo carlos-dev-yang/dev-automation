@@ -10,14 +10,15 @@ import (
 
 // T04/T19: submission is acknowledged before stop/collect and a dirty question does not trigger a commit attempt.
 func TestDecisionReceiptSurvivesRevokeAndResumesSameRun(t *testing.T) {
-	decisionResume(t, "use stable API", false)
+	decisionResume(t, "use stable API", true, false)
 }
 
 func TestDecisionResumeReassessesNewRisk(t *testing.T) {
-	decisionResume(t, "완료 판정 변경 시 잘못된 완료를 막아 주세요", true)
+	decisionResume(t, "완료 판정 변경 시 잘못된 완료를 막아 주세요", false, true)
+	decisionResume(t, "use stable API", false, true)
 }
 
-func decisionResume(t *testing.T, answer string, blocked bool) {
+func decisionResume(t *testing.T, answer string, confirmed, blocked bool) {
 	store, svc, run := plannedRun(t)
 	ctx := context.Background()
 	steps, err := store.FindActionCandidates(ctx, 10)
@@ -82,7 +83,11 @@ func decisionResume(t *testing.T, answer string, blocked bool) {
 	if decision.Details.Question != "choose API?" || len(decision.Details.Options) != 2 || decision.Details.Recommendation != "stable" || decision.Details.Impact == "" || decision.ProgressRef != "dirty worktree retained" {
 		t.Fatalf("decision details lost before answering: %+v", decision)
 	}
-	if err := svc.AnswerDecision(ctx, decision.ID, "owner", waiting.Version, answer); err != nil {
+	respond := svc.AnswerDecision
+	if confirmed {
+		respond = svc.AnswerWithinScope
+	}
+	if err := respond(ctx, decision.ID, "owner", waiting.Version, answer); err != nil {
 		t.Fatal(err)
 	}
 	before, err := store.ReadBudget(ctx, run.ID)
@@ -168,7 +173,7 @@ func TestAnswerDuringCleanupFailureIsRetainedUntilCollectionRecovers(t *testing.
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := svc.AnswerDecision(ctx, decision.ID, "owner", waiting.Version, "use A"); err != nil {
+	if err := svc.AnswerWithinScope(ctx, decision.ID, "owner", waiting.Version, "use A"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := svc.Claim(ctx, ids[0]); err == nil {

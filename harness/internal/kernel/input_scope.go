@@ -258,8 +258,12 @@ func readContinuation(ctx context.Context, tx ports.StateTx, scope *domain.Input
 // Corrections can raise the verification floor, but cannot authorize new
 // checks or spend. The normal Claim reservations remain mandatory.
 func reviewCorrectionRisk(scope domain.InputScope) error {
+	var paths []string
+	if routing := scope.Run.Request.Routing; routing != nil {
+		paths = routing.Assessment.Paths
+	}
 	for _, correction := range scope.Corrections {
-		if domain.AssessScope(correction.Answer, nil).Cost != "high" {
+		if correction.ScopeConfirmed && !scope.Run.Request.DeepReview(paths) {
 			continue
 		}
 		if !coversHighRisk(scope.Plan) {

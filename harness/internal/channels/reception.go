@@ -133,6 +133,6 @@ func (d *ReceptionDriver) applyCommand(ctx context.Context, update domain.Channe
 		_, err := d.authority.SubmitChannelGoal(ctx, d.actor, domain.ChannelGoalRequest{Envelope: *update.Envelope, ExpectedBindingRevision: binding.Revision, Goal: goal, Routing: command.Routing})
 		return err
 	}
-	_, err := d.authority.ApplyChannelControl(ctx, d.actor, domain.ChannelControlRequest{Envelope: *update.Envelope, ExpectedBindingRevision: binding.Revision, Action: command.Action, RunID: command.RunID, ExpectedRunVersion: command.RunVersion, DecisionID: command.DecisionID, Answer: command.Answer})
+	_, err := d.authority.ApplyChannelControl(ctx, d.actor, domain.ChannelControlRequest{ScopeConfirmed: command.ScopeConfirmed, Envelope: *update.Envelope, ExpectedBindingRevision: binding.Revision, Action: command.Action, RunID: command.RunID, ExpectedRunVersion: command.RunVersion, DecisionID: command.DecisionID, Answer: command.Answer})
 	return err
 }

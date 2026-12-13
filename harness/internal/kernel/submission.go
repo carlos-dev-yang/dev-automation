@@ -117,9 +117,18 @@ func (s *Service) AnswerDecision(ctx context.Context, id, actor string, version 
 	if answer == "" {
 		return domain.ErrInvalidRequest
 	}
-	return s.store.Transact(ctx, func(tx ports.StateTx) error { return s.answerDecision(ctx, tx, id, actor, version, answer) })
+	return s.store.Transact(ctx, func(tx ports.StateTx) error { return s.answerDecision(ctx, tx, id, actor, version, answer, false) })
 }
-func (s *Service) answerDecision(ctx context.Context, tx ports.StateTx, id, actor string, version int64, answer string) error {
+
+// AnswerWithinScope records an explicit owner assertion against the exact
+// decision and revision. It cannot waive path protections or gate checks.
+func (s *Service) AnswerWithinScope(ctx context.Context, id, actor string, version int64, answer string) error {
+	if answer == "" {
+		return domain.ErrInvalidRequest
+	}
+	return s.store.Transact(ctx, func(tx ports.StateTx) error { return s.answerDecision(ctx, tx, id, actor, version, answer, true) })
+}
+func (s *Service) answerDecision(ctx context.Context, tx ports.StateTx, id, actor string, version int64, answer string, confirmed bool) error {
 	d, err := tx.ReadDecision(ctx, id)
 	if err != nil {
 		return err
@@ -142,6 +151,12 @@ func (s *Service) answerDecision(ctx context.Context, tx ports.StateTx, id, acto
 	}
 	if err := tx.AnswerDecision(ctx, id, answer); err != nil {
 		return err
+	}
+
+	if confirmed {
+		if err := tx.AppendEvent(ctx, domain.Event{RunID: d.RunID, Kind: "decision.scope_confirmed", EntityID: d.ID, Payload: "{}", CreatedAt: s.now().UnixMilli()}); err != nil {
+			return err
+		}
 	}
 	if err := tx.AppendEvent(ctx, domain.Event{RunID: d.RunID, Kind: "decision.answered", EntityID: d.ID, Payload: "{}", CreatedAt: s.now().UTC().UnixMilli()}); err != nil {
 		return err

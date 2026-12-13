@@ -79,5 +79,5 @@ func (s *Service) applyChannelAction(ctx context.Context, tx ports.StateTx, acto
 	if decision.RunID != request.RunID {
 		return domain.ErrConflict
 	}
-	return s.answerDecision(ctx, tx, request.DecisionID, actor, request.ExpectedRunVersion, request.Answer)
+	return s.answerDecision(ctx, tx, request.DecisionID, actor, request.ExpectedRunVersion, request.Answer, request.ScopeConfirmed)
 }

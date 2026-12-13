@@ -19,3 +19,19 @@ func TestCorrectionPreservesCoveredRisk(t *testing.T) {
 		t.Fatal("lost exception")
 	}
 }
+
+func TestCorrectionRequiresEvidenceRegardlessOfWording(t *testing.T) {
+	s := domain.InputScope{Corrections: []domain.Correction{{Answer: "replace text"}}}
+	if reviewCorrectionRisk(s) == nil {
+		t.Fatal("free text classified as safe")
+	}
+	s.Corrections[0].ScopeConfirmed = true
+	s.Corrections[0].Answer = "permission 권한"
+	if err := reviewCorrectionRisk(s); err != nil {
+		t.Fatal(err)
+	}
+	s.Run.Request.Routing = &domain.RoutingRequest{Assessment: domain.TaskAssessment{Paths: []string{"auth/session.go"}}}
+	if reviewCorrectionRisk(s) == nil {
+		t.Fatal("protected path waived")
+	}
+}

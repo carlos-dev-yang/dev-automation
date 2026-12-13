@@ -108,7 +108,7 @@ func TestReviewFinalizerDecisionProducesExecutableExplicitResume(t *testing.T) {
 		t.Fatal(err)
 	}
 	r, _ := store.ReadRun(ctx, run.ID)
-	if err := svc.AnswerDecision(ctx, d.ID, "owner", r.Version, "Finish only the missing report; no feature changes."); err != nil {
+	if err := svc.AnswerWithinScope(ctx, d.ID, "owner", r.Version, "Finish only the missing report; no feature changes."); err != nil {
 		t.Fatal(err)
 	}
 	next, err := svc.Claim(ctx, ids[0])

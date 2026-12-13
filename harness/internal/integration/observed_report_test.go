@@ -77,7 +77,7 @@ func TestCollectedWorkerQuestionPersistsBeforeSameRunResume(t *testing.T) {
 			if attempts[0].TranscriptRef != transcript.ID || attempts[0].OutputRef != report.ID {
 				t.Fatal("log/report association lost")
 			}
-			if err := svc.AnswerDecision(ctx, decision.ID, "owner", waiting.Version, "B"); err != nil {
+			if err := svc.AnswerWithinScope(ctx, decision.ID, "owner", waiting.Version, "B"); err != nil {
 				t.Fatal(err)
 			}
 			next, err := svc.Claim(ctx, ids[0])

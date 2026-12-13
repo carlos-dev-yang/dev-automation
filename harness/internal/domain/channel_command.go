@@ -9,12 +9,13 @@ import (
 
 // ChannelCommand is a deterministic proposal, never permission or a Run receipt.
 type ChannelCommand struct {
-	Routing    *RoutingRequest
-	Action     string
-	RunID      RunID
-	RunVersion int64
-	DecisionID string
-	Answer     string
+	ScopeConfirmed bool
+	Routing        *RoutingRequest
+	Action         string
+	RunID          RunID
+	RunVersion     int64
+	DecisionID     string
+	Answer         string
 }
 
 func commandWord(text string) (word, rest string) {
@@ -44,6 +45,10 @@ func ParseChannelCommand(text string) (ChannelCommand, error) {
 		}
 		return ChannelCommand{Action: "ask"}, nil
 	}
+	confirmed := command == "/answer-scope"
+	if confirmed {
+		command = "/answer"
+	}
 	if command != "/cancel" && command != "/answer" {
 		return ChannelCommand{}, ErrUnsupported
 	}
@@ -53,7 +58,7 @@ func ParseChannelCommand(text string) (ChannelCommand, error) {
 	if !channelComponent(run) || err != nil || v <= 0 || strconv.FormatInt(v, 10) != version {
 		return ChannelCommand{}, ErrInvalidRequest
 	}
-	r := ChannelCommand{Action: strings.TrimPrefix(command, "/"), RunID: RunID(run), RunVersion: v}
+	r := ChannelCommand{ScopeConfirmed: confirmed, Action: strings.TrimPrefix(command, "/"), RunID: RunID(run), RunVersion: v}
 	if r.Action == "cancel" {
 		if strings.TrimSpace(rest) != "" {
 			return ChannelCommand{}, ErrInvalidRequest

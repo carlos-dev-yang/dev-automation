@@ -77,6 +77,7 @@ func (s *Service) verifyDecisionOrigin(ctx context.Context, kind string, ref dom
 	return s.PinDecisions(ctx, &cfg)
 }
 func corrections(ctx context.Context, tx ports.StateTx, id domain.RunID) ([]domain.Correction, error) {
+	confirmed := map[string]bool{}
 	var history []domain.Correction
 	var cursor int64
 	for {
@@ -85,6 +86,9 @@ func corrections(ctx context.Context, tx ports.StateTx, id domain.RunID) ([]doma
 			return nil, err
 		}
 		for _, event := range page.Events {
+			if event.Kind == "decision.scope_confirmed" {
+				confirmed[event.EntityID] = true
+			}
 			if event.Kind != "decision.answered" {
 				continue
 			}
@@ -95,7 +99,7 @@ func corrections(ctx context.Context, tx ports.StateTx, id domain.RunID) ([]doma
 			if d.RunID != id || d.Status != "answered" || d.Answer == "" {
 				return nil, domain.ErrConflict
 			}
-			history = append(history, domain.Correction{Sequence: event.Sequence, Revision: d.PlanRevision, Step: d.StepID, ID: d.ID, Details: d.Details, Answer: d.Answer})
+			history = append(history, domain.Correction{ScopeConfirmed: confirmed[d.ID], Sequence: event.Sequence, Revision: d.PlanRevision, Step: d.StepID, ID: d.ID, Details: d.Details, Answer: d.Answer})
 		}
 		if !page.HasMore {
 			return history, nil

@@ -199,7 +199,7 @@ func TestRunDriverVerificationFailureWaitsForExplicitScopedRepair(t *testing.T) 
 		t.Fatal(step, decision)
 	}
 	decisionAnswer := "Fix only the failed check within the existing approved scope."
-	if err := svc.AnswerDecision(ctx, decision.ID, "owner", current.Version, decisionAnswer); err != nil {
+	if err := svc.AnswerWithinScope(ctx, decision.ID, "owner", current.Version, decisionAnswer); err != nil {
 		t.Fatal(err)
 	}
 	captured := &repairInputs{}
@@ -304,7 +304,7 @@ func TestRunDriverDoesNotRepeatUnfundedRepair(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if err := svc.AnswerDecision(ctx, decision.ID, "owner", current.Version, "Repair within scope"); err != nil {
+	if err := svc.AnswerWithinScope(ctx, decision.ID, "owner", current.Version, "Repair within scope"); err != nil {
 		t.Fatal(err)
 	}
 	for range 3 {

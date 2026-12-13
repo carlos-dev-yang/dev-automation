@@ -49,6 +49,7 @@ type RunStatus struct {
 	Cleanup         *CleanupView             `json:"cleanup,omitempty"`
 }
 type ControlRequest struct {
+	ScopeConfirmed   bool                             `json:"scope_confirmed,omitempty"`
 	RemoteRetry      *domain.RemoteRetryCommand       `json:"remote_retry,omitempty"`
 	PlanningRetry    *domain.PlanningRetryCommand     `json:"planning_retry,omitempty"`
 	PRMerge          *domain.AcceptancePublishCommand `json:"pr_merge,omitempty"`
@@ -252,6 +253,9 @@ func (s *Service) answerDecision(ctx context.Context, req ControlRequest, p Prin
 	}
 	if state.Decision == nil || state.Decision.ID != req.DecisionID || req.Version <= 0 || req.Answer == "" {
 		return domain.ErrConflict
+	}
+	if req.ScopeConfirmed {
+		return s.kernel.AnswerWithinScope(ctx, req.DecisionID, p.Actor, req.Version, req.Answer)
 	}
 	return s.kernel.AnswerDecision(ctx, req.DecisionID, p.Actor, req.Version, req.Answer)
 }

@@ -9,6 +9,7 @@ import (
 )
 
 type ChannelControlRequest struct {
+	ScopeConfirmed          bool            `json:"scope_confirmed,omitempty"`
 	Envelope                InboundEnvelope `json:"envelope"`
 	ExpectedBindingRevision int64           `json:"expected_binding_revision"`
 	Action                  string          `json:"action"`
