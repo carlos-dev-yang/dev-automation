@@ -7,6 +7,9 @@ import (
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/ports"
 )
 
+func WithChatCapability(c domain.ExecutorCapability) Option {
+	return func(s *Service) { s.chatCapability = c }
+}
 func WithOperators(actors []string) Option {
 	return func(s *Service) {
 		s.operators = map[string]bool{}

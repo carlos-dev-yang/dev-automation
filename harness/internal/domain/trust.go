@@ -57,6 +57,7 @@ type WorkflowSettings struct {
 	Steps                 []WorkflowStep       `json:"steps"`
 }
 type SettingsSnapshot struct {
+	Chat             *TierPolicy        `json:"chat,omitempty"`
 	DecisionPins     []DecisionPin      `json:"decision_pins,omitempty"`
 	DecisionMarkdown []string           `json:"decision_markdown,omitempty"`
 	SchemaVersion    string             `json:"schema_version"`
@@ -66,6 +67,9 @@ type SettingsSnapshot struct {
 }
 
 func (s SettingsSnapshot) Validate() error {
+	if s.Chat != nil && !s.Chat.Valid() {
+		return ErrInvalidRequest
+	}
 	for _, section := range s.DecisionMarkdown {
 		if _, err := ReadDecision(section); err != nil {
 			return err

@@ -140,6 +140,16 @@ func (c *Compiler) settings(ctx context.Context, sources []domain.TrustSourceRef
 				w.GateReserve = 0
 				w.ModelTimeBudgetMillis = w.Roles[0].TimeoutMillis
 			}
+			if run.Request.Chat != nil {
+				if settings.Chat == nil {
+					return w, skills, domain.ErrUnsupported
+				}
+				assigned, e := settings.Chat.Assign(w, run.Request.Chat)
+				if e != nil {
+					return w, skills, e
+				}
+				w = assigned
+			}
 			w, err := settings.ApplyDecisions(run, w, paths)
 			if err == nil {
 				w, err = w.WithObligations(run.Request, paths)

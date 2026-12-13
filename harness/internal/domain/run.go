@@ -11,6 +11,7 @@ type Attachment struct {
 	Hash string `json:"hash"`
 }
 type IntakeRequest struct {
+	Chat         *ChatBinding        `json:"chat,omitempty"`
 	Replay       *ReplayBinding      `json:"replay,omitempty"`
 	Improvement  *ImprovementRequest `json:"improvement,omitempty"`
 	BudgetParent *BudgetParent       `json:"budget_parent,omitempty"`

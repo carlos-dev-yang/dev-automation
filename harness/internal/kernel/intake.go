@@ -11,6 +11,7 @@ import (
 )
 
 type Service struct {
+	chatCapability          domain.ExecutorCapability
 	planningRetries         ports.PlanningRetryBuilder
 	revisionPlanner         ports.PlanBuilder
 	publicationSources      ports.PublicationSourceReader
@@ -63,6 +64,9 @@ func newID() (string, error) {
 	return hex.EncodeToString(b[:]), nil
 }
 func (s *Service) Submit(ctx context.Context, req domain.IntakeRequest) (domain.Run, error) {
+	if req.Chat != nil {
+		return domain.Run{}, domain.ErrUnauthorized
+	}
 	if err := req.Validate(); err != nil {
 		return domain.Run{}, err
 	}

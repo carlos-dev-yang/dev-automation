@@ -61,6 +61,11 @@ func (s *Service) verifyDecisionOrigin(ctx context.Context, kind string, ref dom
 	if err := domain.DecodeStrict(raw, &cfg); err != nil {
 		return err
 	}
+	if cfg.Chat != nil {
+		if err := cfg.Chat.Supported(s.chatCapability); err != nil {
+			return err
+		}
+	}
 	if len(cfg.DecisionMarkdown) != len(cfg.DecisionPins) {
 		return domain.ErrConflict
 	}
