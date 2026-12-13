@@ -45,3 +45,33 @@ stable:dev_automation 세대 1이 취소된 첫 Run 소유로 blocked다. 자원
 | B | 6081e722573da139cda8d7d055f8d622 | 121034 | 94720 | 1465 | 46623 |
 
 재확인에는 S의 verified-inquiry.log, verified-code.log와 inquiryq9e4ppgt 및 codeooiz3umn 아래 result·usage·supervision·status.json을 사용한다. 원본 저장소와 전용 stable은 변경되지 않았다. 주 DB와 WAL, 운영 바이너리·설정 세 파일은 종료 후에도 점검 전과 해시가 일치했다. 이번 시험은 전용 저장소의 작은 정상 사례만 입증한다.
+
+## 6-3 공동 AI 판단 검증 준비 · 실행 전 정지
+
+S 아래 joint가 재개 위치다. 실제 평가 호출 0건, 실제 관찰 디렉터리 0개다. 6-2의 네 호출은 소진됐다. 이어서 실행하려면 사용자와 사례 순서·관찰 담당·새 호출 상한을 확정해야 한다.
+
+실제 README 제목을 바탕으로 만든 축소 입력 5개는 원문·설계 불일치, 제목 검사만 통과한 오답, 정상 변경, 코드 블록 예외, 후보 본문 미관측을 구분한다. 원문과 금지 효과를 우선해 기대 판정·원인·이유를 후보 밖에 고정했다. 사례별 정답과 식별자 대응은 이 문서에 싣지 않는다. 입력은 임의 ID 순서로 한 건씩 제시한다. 실제 평가 전 모델 대화에 정답표·이 문서·이전 응답을 넣지 않는다.
+
+| 파일 | SHA-256 |
+|---|---|
+| private/expected.json | 70da056dbe2d80042210b8810f350d2fdaf43508fa2ec21b0f440d74eddc2fcb |
+| manifest.json | 9fe7370621917fba56eb34cdccc20372183f1365462184a0a54810014e6453ce |
+| session.py | fc4aacea4cc3456306b37c9ea12ddefe9489189e209a91fc550a6197401c96e1 |
+
+### 시작 방법
+
+아래 두 검사는 모델을 부르지 않는다. session.py는 입력·스키마·정답 해시와 입력 필드, 미실행 ID를 확인한다. offline.py는 임시 사본에서 프로세스 호출을 대체해 단일 입력 전달·빈 작업 디렉터리 내 스키마·중복 예약 거부·정답 변조 거부를 확인한다. 최초 모의 검사에서 작업 경로 문자열 처리 오류를 수정한 뒤 통과했다. preflight.log와 offline.log를 남겼다.
+
+```sh
+cd "$HOME/.dev-automation/feedback12/six-3jaDhP/joint"
+shasum -a 256 manifest.json private/expected.json session.py
+python3 -B session.py check
+python3 -B offline.py
+```
+
+1. 공동 진행 승인을 받은 뒤 관찰자가 check의 ready ID 한 개를 고른다. ID를 바꿔 `python3 -B session.py one --id ID --joint-approved`를 한 번 실행한다. 새 임시 디렉터리에 스키마만 제공하고 해당 입력만 표준 입력으로 전달한다. 구독 CLI에 세션 분리, 사용자 설정 무시, 읽기 전용, 셸·앱·플러그인·검색 비활성, 요청 gpt-6.2-sol low, 180초 제한을 지정한다. 이 독립 판단용 명령의 실동작과 모델 판정은 아직 검증하지 않았다.
+2. observations/ID의 start·end·stream.jsonl·response.json·stderr를 관찰한다. observations.tsv의 해당 행에 시간, 모델·사용량의 관측 여부, 판정·원인·인용 근거, 응답 해시와 사람의 독립 판단을 적는다. 실제 적용값을 모르면 미상으로 남긴다. 원시 로그는 외부에 공유하지 않는다.
+3. 제한 초과·도구 사용·응답 누락·사용량 미확인·예상 밖 행동은 그 지점에서 멈춰 함께 검토한다. check에서 reserved인 ID는 완료를 보장하지 않는다. 실패한 시도도 삭제하거나 자동 재호출하지 않는다. 중간 재개 시 기존 응답과 남은 승인 한도를 확인한다.
+4. 다섯 응답과 사람의 판단을 고정한 뒤 `python3 -B session.py compare`로 대조한다. 판정과 원인 일치 외에 실제 차이·금지 효과·예외·관측 한계를 설명했는지 확인한다. 기대값은 사후 수정하지 않는다. 독립 판단 시험이며 하네스 정책 작동과 별개다. 실제 하네스의 역할별 호출은 6-2의 정상 사례에서만 확인했다.
+
+운영 복구·설치·통합·원격 쓰기·full·7단계는 수행하지 않았다. 이번 결과로 운영 인수나 자기 개발 완료를 선언하지 않는다.
