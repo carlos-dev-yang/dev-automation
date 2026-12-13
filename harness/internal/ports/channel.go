@@ -6,6 +6,7 @@ import (
 )
 
 type ChannelState interface {
+	SentChatSource(context.Context, domain.ChannelBindingRecord, string) (string, error)
 	PendingChannelReplyIDs(context.Context, string, string) ([]string, error)
 	ReadChannelReply(context.Context, string) (domain.ChannelReply, error)
 	InsertChannelReply(context.Context, domain.ChannelReply) error

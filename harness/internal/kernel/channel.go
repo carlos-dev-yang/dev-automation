@@ -130,7 +130,7 @@ func (s *Service) submitChannelGoal(ctx context.Context, operator string, reques
 			if e != nil {
 				return e
 			}
-			if turn.Project != project.ID || turn.Actor != operator || turn.Proposal == nil || turn.Proposal.Goal != domain.GoalAnswer {
+			if turn.Project != project.ID || turn.Actor != operator || turn.Proposal == nil || turn.Proposal.Goal != request.Goal || request.Goal == domain.GoalValidated && request.Envelope.Text != "/approve" {
 				return domain.ErrConflict
 			}
 			err = s.admitChat(ctx, tx, turn, &run, &intake)

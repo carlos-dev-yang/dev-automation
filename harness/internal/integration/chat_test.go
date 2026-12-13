@@ -24,6 +24,10 @@ func (f *chatFixture) Decide(_ context.Context, _ string, _ domain.Profile, inpu
 	f.calls++
 	f.inputs = append(f.inputs, input)
 	d := domain.ChatDecision{Action: f.action, Message: "answer", Reason: "reason", Risk: "low", Size: "single"}
+	if f.action == "work" {
+		d.Tier = "WORK.LIGHT"
+		d.Review = "REVIEW.LIGHT"
+	}
 	if f.action == "read" {
 		d.Tier = "READ.LIGHT"
 	}
@@ -40,9 +44,21 @@ func chatService(t *testing.T, state *sqlite.Store, f *chatFixture) (*kernel.Ser
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = fs.Close() })
-	svc := testService(state, kernel.WithEvidence(fs), kernel.WithOperators([]string{"owner"}), kernel.WithTrustValidator(trust.New(fs)), kernel.WithChatHost(f), kernel.WithChatCapability(domain.ExecutorCapability{Version: "1", Models: []string{"small"}, Efforts: []string{"low"}}))
+	svc := testService(state, kernel.WithEvidence(fs), kernel.WithOperators([]string{"owner"}), kernel.WithTrustValidator(trust.New(fs)), kernel.WithChatHost(f), kernel.WithProjectInspector(f), kernel.WithChatCapability(domain.ExecutorCapability{Version: "1", Models: []string{"small"}, Efforts: []string{"low"}}))
 	settings := domain.SettingsSnapshot{SchemaVersion: "v2", Kind: "settings", Scope: "project", Workflows: []domain.WorkflowSettings{{Name: "inquiry", Version: "v2.4", Grade: "lean", BudgetCalls: 2, Roles: []domain.RolePolicy{{Role: "reader", Mode: "inquiry", Adapter: "local", Model: "small", Effort: "low", SessionPolicy: "fresh", ReportSchema: "worker-v2", RequiredSkills: []string{"base"}, ContextBudgetBytes: 16384, TimeoutMillis: 1000}}, Steps: []domain.WorkflowStep{{Name: "answer", Kind: domain.StepWork, Role: "reader", RequiredRoles: []string{}, Checks: []domain.CheckSpec{}, Requirements: []string{"grounded-answer"}}}}}}
 	settings.Chat = &domain.TierPolicy{Version: "one", Provider: "codex", CLI: "1", Tiers: domain.TierTable{domain.Light: {Model: "small", Effort: "low"}, "READ.LIGHT": {Model: "small", Effort: "low"}}}
+	settings.Chat.Tiers["WORK.LIGHT"] = settings.Chat.Tiers[domain.Light]
+	settings.Chat.Tiers["REVIEW.LIGHT"] = settings.Chat.Tiers[domain.Light]
+	writer := settings.Workflows[0].Roles[0]
+	writer.Role = "writer"
+	writer.Mode = "work"
+	a := writer
+	a.Role = "a"
+	a.Mode = "evaluate"
+	a.ReportSchema = "evaluation-v2"
+	b := a
+	b.Role = "b"
+	settings.Workflows = append(settings.Workflows, domain.WorkflowSettings{Name: "quick-code", Version: "v2.4", Grade: "lean", BudgetCalls: 3, GateReserve: 2, Roles: []domain.RolePolicy{writer, a, b}, Steps: []domain.WorkflowStep{{Name: "change", Kind: domain.StepWork, Role: "writer", Mutable: true, RequiredRoles: []string{"a", "b"}, Requirements: []string{"update"}, Checks: []domain.CheckSpec{{ID: "content", Version: "1", Command: "content", Required: true, TimeoutMillis: 1000, DefinitionHash: "approved"}}}}})
 	activate := func(n int64) error {
 		raw, e := domain.EncodeStrict(settings)
 		if e != nil {
@@ -156,5 +172,67 @@ func TestChatLostInputStopsAdmission(t *testing.T) {
 	}
 	if _, err = svc.Chat(ctx, "owner", "project", "api", "follow", v.ID, "more"); !errors.Is(err, domain.ErrEvidenceUnavailable) || f.calls != 1 {
 		t.Fatal("lost ancestry forwarded", err)
+	}
+}
+func (*chatFixture) InspectProject(context.Context, domain.ProjectRegistration) (domain.Project, error) {
+	return domain.Project{}, domain.ErrUnsupported
+}
+func (*chatFixture) ExploreGoal(context.Context, domain.Project, string) (domain.ScopeReview, error) {
+	scope := domain.AssessScope("", []string{"labels.json"})
+	scope.OID = "1111111111111111111111111111111111111111"
+	return scope, nil
+}
+func TestChatReplyAndApproval(t *testing.T) {
+	ctx := t.Context()
+	state, err := sqlite.Open(ctx, filepath.Join(t.TempDir(), "state.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer state.Close()
+	registerProject(t, state, "owner", "project", "repo")
+	f := &chatFixture{action: "question"}
+	svc, _ := chatService(t, state, f)
+	bindChannel(t, svc, channelScope())
+	receive := func(n int64, id, text, to string) domain.ChannelReceptionReceipt {
+		t.Helper()
+		u := receptionUpdate()
+		u.Sequence = n
+		u.Envelope.MessageID = id
+		u.Envelope.ReplyTo = to
+		u.Envelope.Text = text
+		u.Envelope.Attachments = nil
+		r, e := svc.RecordChannelReception(ctx, "owner", u)
+		if e != nil {
+			t.Fatal(e)
+		}
+		return r
+	}
+	send := func(r domain.ChannelReceptionReceipt, external string) {
+		t.Helper()
+		if r.Reason != "chat" {
+			t.Fatal(r)
+		}
+		id := domain.ChannelReplyID(r.Update.Envelope.MessageKey())
+		a, e := svc.BeginChannelReply(ctx, "owner", id, 1)
+		if e != nil {
+			t.Fatal(e)
+		}
+		if _, e = svc.RecordChannelReply(ctx, "owner", id, domain.ChannelDeliveryObservation{Outcome: "sent", ClaimID: a.ClaimID, ExternalMessageID: external}); e != nil {
+			t.Fatal(e)
+		}
+	}
+	send(receive(41, "1", "fix it", ""), "100")
+	f.action = "work"
+	send(receive(42, "2", "edit labels.json", "100"), "101")
+	if r := receive(43, "3", "/approve", "100"); r.RunID != "" {
+		t.Fatal("approved previous question")
+	}
+	r := receive(44, "4", "/approve", "101")
+	run, err := state.ReadRun(ctx, r.RunID)
+	if err != nil || run.Request.Text != "fix it\nedit labels.json" || run.Request.Chat == nil || run.Request.Goal != domain.GoalValidated || !run.Request.Routing.RiskReviewed {
+		t.Fatal(r, run, err)
+	}
+	if dup := receive(44, "4", "/approve", "101"); dup.RunID != r.RunID || f.calls != 2 {
+		t.Fatal(dup, f.calls)
 	}
 }

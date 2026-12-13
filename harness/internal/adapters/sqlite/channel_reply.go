@@ -98,3 +98,20 @@ func (t *transaction) ChannelReplyHistory(ctx context.Context, id string) ([]dom
 	}
 	return result, rows.Err()
 }
+
+// SentChatSource resolves only an observed outbound message in the same binding.
+func (t *transaction) SentChatSource(ctx context.Context, b domain.ChannelBindingRecord, external string) (string, error) {
+	var id string
+	err := t.tx.QueryRowContext(ctx, `SELECT min(id) FROM channel_replies WHERE binding_key=? AND binding_revision=? AND owner=? AND status='sent' AND json_extract(record_json,'$.observation.external_message_id')=? HAVING count(*)=1`, b.Command.Identity.Key(), b.Revision, b.Owner, external).Scan(&id)
+	if err != nil {
+		return "", mapError(err)
+	}
+	r, err := t.ReadChannelReply(ctx, id)
+	if err != nil {
+		return "", err
+	}
+	if r.Reason != "chat" || r.Binding != b || r.Observation == nil || r.Observation.ExternalMessageID != external || r.Observation.Outcome != "sent" {
+		return "", domain.ErrConflict
+	}
+	return r.SourceMessageKey, nil
+}
