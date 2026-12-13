@@ -266,8 +266,8 @@ func (d *ExecutionDriver) managementContext(ctx context.Context) (context.Contex
 	return context.WithDeadline(lifecycle.Detach(ctx), deadline)
 }
 
-// Submission revokes authority immediately. Give the CLI at most one existing
-// management window to flush its final total. Polls never extend this window.
+// Submission revokes authority immediately. Cancellation, recovery and the
+// original deadline take priority over collecting provider usage.
 func (d *ExecutionDriver) awaitUsage(ctx context.Context, a domain.Attempt) bool {
 	var p managedProof
 	err := d.service.store.Transact(ctx, func(tx ports.StateTx) error {
@@ -275,6 +275,16 @@ func (d *ExecutionDriver) awaitUsage(ctx context.Context, a domain.Attempt) bool
 		p, err = readManagedProof(ctx, tx, a)
 		return err
 	})
-	age := d.service.now().UnixMilli() - p.submittedAt
-	return err == nil && p.submit && age >= 0 && age < d.managementTimeout.Milliseconds()
+	return err == nil && d.withinUsageWindow(a, p, d.service.now().UnixMilli())
+}
+
+func (d *ExecutionDriver) withinUsageWindow(a domain.Attempt, p managedProof, now int64) bool {
+	// Real CLI evaluators serialize their structured report again after MCP
+	// submission. Only read-only evaluators get a longer, non-renewable drain.
+	window := d.managementTimeout
+	if !a.Mutable && a.BatchID != "" && a.Purpose == "evaluate" {
+		window = 20 * time.Second
+	}
+	age := now - p.submittedAt
+	return a.TokenRevoked && p.submit && now < a.Deadline && age >= 0 && age < window.Milliseconds()
 }
