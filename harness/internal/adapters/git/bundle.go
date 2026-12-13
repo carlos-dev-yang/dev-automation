@@ -92,3 +92,15 @@ func (c *Client) VerifyBundleRestore(ctx context.Context, key, path, ref, expect
 	}
 	return nil
 }
+
+// ConfirmRestoreExit requires the final exclusive restore command to have
+// quiesced. This says nothing about the bundle's validity or its exit code.
+func (c *Client) ConfirmRestoreExit(ctx context.Context, key string) error {
+	observer, ok := c.runner.(interface {
+		ConfirmCommandExit(context.Context, string) error
+	})
+	if !ok {
+		return domain.ErrUnsupported
+	}
+	return observer.ConfirmCommandExit(ctx, key+":fetch")
+}

@@ -12,6 +12,9 @@ import (
 // exposed as a user/AI workspace. Only these two recorded scratch entries may be
 // removed. This permission does not apply to runtime cwd or repository worktrees.
 func (s *Store) removeScratch(id string, r *receipt) (outErr error) {
+	if r.Revalidated {
+		return s.retainInterrupted(id, r)
+	}
 	identity, err := ownedfs.Inspect(s.root, id)
 	if errors.Is(err, os.ErrNotExist) {
 		r.Removed = true

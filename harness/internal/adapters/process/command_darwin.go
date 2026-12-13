@@ -6,6 +6,7 @@ import (
 	"os"
 	"time"
 
+	"github.com/carlos-dev-yang/dev-automation/harness/internal/domain"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/lifecycle"
 )
 
@@ -55,4 +56,31 @@ func (r *CommandRunner) ReconcileCommand(ctx context.Context, key string) error 
 		return err
 	}
 	return r.manager.RemoveOperation(work, key, handle)
+}
+
+// ConfirmCommandExit only observes the named capture. A missing or ambiguous
+// marker cannot prove the original command has finished.
+func (m *Manager) ConfirmCommandExit(ctx context.Context, key string) error {
+	h, err := m.Lookup(ctx, key)
+	if errors.Is(err, os.ErrNotExist) {
+		receipt, e := m.readRemoval("retired/" + operationID(key) + ".json")
+		if e != nil || !receipt.Removed {
+			return domain.ErrConflict
+		}
+		return m.ObserveOperationRemoved(ctx, key, receipt.Handle)
+	}
+	if err != nil {
+		return err
+	}
+	observed, err := m.Observe(ctx, h)
+	if err != nil {
+		return err
+	}
+	if observed.State != "exited" {
+		return domain.ErrConflict
+	}
+	return m.settleLocal(ctx, h)
+}
+func (r *CommandRunner) ConfirmCommandExit(ctx context.Context, key string) error {
+	return r.manager.ConfirmCommandExit(ctx, key)
 }

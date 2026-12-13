@@ -4,6 +4,8 @@ package workspace_test
 
 import (
 	"context"
+	"errors"
+	gitadapter "github.com/carlos-dev-yang/dev-automation/harness/internal/adapters/git"
 	"os"
 	"path/filepath"
 	"testing"
@@ -102,5 +104,88 @@ func TestResultPreservationOwnsScratchAndPersistsRestorableBundle(t *testing.T) 
 	}
 	if _, err := os.Stat(filepath.Join(spec.Path, "new-data")); err != nil {
 		t.Fatal("foreign data lost")
+	}
+}
+
+type interruptedSource struct {
+	preservation.Source
+	inspected int
+}
+
+func (s *interruptedSource) Inspect(ctx context.Context, r domain.Resource) (gitadapter.Snapshot, error) {
+	s.inspected++
+	if s.inspected == 2 {
+		return gitadapter.Snapshot{}, context.Canceled
+	}
+	return s.Source.Inspect(ctx, r)
+}
+func TestPreservationAfterInterruptedRestore(t *testing.T) {
+	provider, git, repo := fixture(t)
+	ctx := t.Context()
+	r := resource(t, provider, git, repo, "interrupted-run")
+	if _, err := provider.Create(ctx, r); err != nil {
+		t.Fatal(err)
+	}
+	r.State = "present"
+	commitCleanupCandidate(t, r.Worktree.Path)
+	tip, err := git.ResolveCommit(ctx, repo, r.Worktree.Branch)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fs, err := evidencefs.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer fs.Close()
+	root := t.TempDir()
+	first, err := preservation.Open(root, git, &interruptedSource{Source: provider}, fs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	spec, err := first.DescribePreservation("preserve:interrupted", r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	spec.OwnerToken = "original"
+	req := domain.WorktreePreservation{Resource: r, Spec: spec, ExpectedTip: tip, RequiredObjects: []string{tip, r.Worktree.BaseOID}}
+	if _, err = first.Preserve(ctx, req); !errors.Is(err, context.Canceled) {
+		t.Fatal("missing interruption", err)
+	}
+	if err = first.Close(); err != nil {
+		t.Fatal(err)
+	}
+	next, err := preservation.Open(root, git, provider, fs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer next.Close()
+	if _, err = next.ObservePreserved(ctx, req); err == nil {
+		t.Fatal("incomplete receipt accepted")
+	}
+	bundle := filepath.Join(spec.Path, "result.bundle")
+	raw, err := os.ReadFile(bundle)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = os.WriteFile(bundle, raw[:len(raw)/2], 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = next.Preserve(ctx, req); err == nil {
+		t.Fatal("trusted old restore despite corrupt bundle")
+	}
+	if err = os.WriteFile(bundle, raw, 0600); err != nil {
+		t.Fatal(err)
+	}
+	result, err := next.Preserve(ctx, req)
+	if err != nil {
+		t.Fatal("clean recovery", err)
+	}
+	observed, err := next.ObservePreserved(ctx, req)
+	if err != nil || result != observed || result.Bundle.Hash != domain.Digest(raw) {
+		t.Fatal(observed, err)
+	}
+	got, err := git.ResolveCommit(ctx, repo, r.Worktree.Branch)
+	if err != nil || got != tip {
+		t.Fatal("candidate lost", got, err)
 	}
 }

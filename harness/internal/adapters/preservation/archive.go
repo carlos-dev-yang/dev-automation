@@ -30,6 +30,7 @@ type Store struct {
 	evidence ports.EvidenceStore
 }
 type receipt struct {
+	Revalidated      bool                        `json:"revalidated,omitempty"`
 	Request          domain.WorktreePreservation `json:"request"`
 	Directory        ownedfs.Identity            `json:"directory"`
 	RestoreDirectory ownedfs.Identity            `json:"restore_directory"`
@@ -93,10 +94,10 @@ func (s *Store) Preserve(ctx context.Context, r domain.WorktreePreservation) (do
 		if !reflect.DeepEqual(record.Request, r) {
 			return domain.PreservedResult{}, domain.ErrConflict
 		}
-		// An interrupted export/restore is not reissued while its process outcome is
-		// unknown. Keep its owned scratch and source; the kernel exposes the blocker.
 		if !record.Result.Manifest.Valid() {
-			return domain.PreservedResult{}, domain.ErrConflict
+			if err := s.revalidate(ctx, id, &record); err != nil {
+				return domain.PreservedResult{}, err
+			}
 		}
 		if err := s.verifyResult(ctx, record.Result); err != nil {
 			return domain.PreservedResult{}, err
@@ -181,13 +182,16 @@ func (s *Store) export(ctx context.Context, r domain.WorktreePreservation) (doma
 	if err != nil {
 		return result, err
 	}
+	return s.manifest(ctx, r, result)
+}
+func (s *Store) manifest(ctx context.Context, r domain.WorktreePreservation, result domain.PreservedResult) (domain.PreservedResult, error) {
 	spec := r.Resource.Worktree
 	manifest := domain.GitArchiveManifest{SchemaVersion: "git-archive-v1", ResourceID: r.Resource.ID, RunID: r.Resource.OwnerRunID, WorkspaceID: r.Resource.WorkspaceID, RepoPath: spec.RepoPath, CommonDir: spec.CommonDir, Branch: spec.Branch, ExpectedTip: r.ExpectedTip, RequiredObjects: r.RequiredObjects, Verification: "independent-bare-v1", Bundle: result.Bundle}
 	raw, err := domain.EncodeStrict(manifest)
 	if err != nil {
 		return result, err
 	}
-	staged, err = s.evidence.Stage(ctx, bytes.NewReader(raw), domain.MaxArtifactBytes)
+	staged, err := s.evidence.Stage(ctx, bytes.NewReader(raw), domain.MaxArtifactBytes)
 	if err != nil {
 		return result, err
 	}
