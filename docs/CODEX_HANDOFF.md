@@ -1,6 +1,8 @@
-# harness-builder 인계 · 6단계 개발 검증 · 독립 구조 검토 대기
+# harness-builder 인계 · 6단계 독립 구조 검토 종료 · 운영 전환 대기
 
-2026-12-13 · codex/feedback12 · 설치본 eced85c · [운영 전환과 A/B 사례](HARNESS_STAGE6_CLOSE.md) · [기존 검증](HARNESS_STAGE6_ACCEPTANCE.md)
+2026-12-14 · codex/feedback12 · 설치본 eced85c · [운영 전환과 A/B 사례](HARNESS_STAGE6_CLOSE.md) · [기존 검증](HARNESS_STAGE6_ACCEPTANCE.md)
+
+독립 리뷰 3/3에서 b6b27f2의 개발·격리 검증을 인수했다. [독립 판정과 운영 조건](HARNESS_STAGE6_CHAT_RESULTS.md) 마지막 절을 기준으로 재개한다. 격리 시험 원본 cleanup_blocked와 운영 주 DB를 구분한다.
 
 [현재 설계와 검토표](HARNESS_STAGE6_CHAT.md)의 G1~G4를 우선한다. [개발 결과와 근거](HARNESS_STAGE6_CHAT_RESULTS.md)를 먼저 읽는다. e3f5a2a 이후 구조 검토 2/3에서 발견한 종료와 보존 복구 경계까지 b6b27f2에서 교정했다. 2026-12-14 결과 문서 마지막 절을 확인한다. 원본은 정리 재시도 없이 보존한다. 0930ddc 대상 full은 지연 수집 1건 실패 후 해당 검사와 남은 단계만 통과했다. 설치·통합·원격 작업·7단계를 시작하지 않는다.
 

@@ -68,3 +68,20 @@
 근거는 `~/.dev-automation/feedback12/chat6/recovery`의 red → join, resume-red → resume, daemon 및 daemon-final, binding-red → binding이다. 원본 번들 SHA-256 674e42435e6dd1480bd57b25ebd7f9df915af4df7989cd6e04d0ee7343dc0064를 복사해 독립 복원했다. 후보 11f72845575c44e360e2cb0a99f7da5fa8e0eef6, 필수 커밋 2개, labels.json의 전송과 Send를 확인했다. independent-proof와 proof-after가 일치한다.
 
 원본은 보존 시도 2회 소진, finalization version 2, cleanup_blocked 상태다. 재기동만으로 실패 예산을 갱신하지 않는다. 기존 소유자의 명시적 run retry_cleanup은 최신 버전과 새 command_id, reason으로 제한된 관리 시도만 갱신한다. 성공 시 워크트리 정리가 진행될 수 있으므로 원본에는 실행하지 않았다. 원본 DB의 최종 상태 전환은 미관측이다. 운영·통합·전체 검사 없이 종료 경계만 확인했다.
+
+## 독립 구조 리뷰 3/3 · 2026-12-14
+
+**개발 및 격리 검증 인수 통과. 신규 설치본의 운영 인수는 보류한다.** 검토 기준 e762408, 빌더 보고 438485c와 565c2ca, 최종 제품 b6b27f2. 이번 검토 주기를 종료한다.
+
+| 경계 | 확인 결과 |
+|---|---|
+| G1 대화 | 직접 답변·질문·후속 조회의 서로 다른 결과와 기록을 확인했다. 실제 채널 송수신은 미검증이다. |
+| G2 원문과 권한 | 1차에서 위험 키워드와 인용문 의존, 채널 답글 연결을 교정했다. 따옴표 없는 한국어 입력으로 실제 작업자와 A/B가 같은 원문을 받고 영어 보존과 한국어 변경을 확인했다. 외부 전송 사례는 Run 0건이다. |
+| G3 티어 | 요청별 정책 고정과 신규 활성화, 재기동 중복 방지를 확인했다. 동적 변경 범위는 기동 시 실행기가 허용한 조합 안이다. 실측은 한 모델뿐이므로 경량 모델 간 품질·비용 차이는 결론 내리지 않는다. |
+| G4 원장 | 빌더 시험 DB 네 개를 읽기 전용으로 대조했다. 호스트 10건의 원문과 최종 입력, 실행 9건의 입력 파일 권한·해시와 완료 이벤트 입력량을 확인했다. 별도 독립 실행 네 건에서도 원문과 해시가 일치했다. |
+
+독립 시험은 ~/.dev-automation/feedback12/chat6/independent.0bb8P0/final6vpj0lzs에서 e3f5a2a를 빌드한 후보로 수행했다. Run c8384fa8e8a92a0a8412222131d0deea, 호스트 6.24초, 승인 후 done까지 88.68초. 입력 309,865개 중 캐시 읽기 226,688개, 출력 3,578개. CLI 턴 합계이며 입력 파일 자체의 토큰 길이와 구분한다. A/B PASS, Git 차이는 labels.json의 한국어 값 하나다.
+
+2차에서 done 직후 SIGTERM이 conflict로 끝났다. 재기동 시 동일 Run과 기존 호출 수는 유지했으나 정리가 차단됐다. 위 복구 기록대로 원본을 보존했다. 3차는 b6b27f2에서 종료 경계만 다시 봤다. TestConfirmRestoreExitBindsMarkerToOperation, TestPreservationAfterInterruptedRestore, TestDoneShutdownReopensWithoutRepeatingCandidate를 -race -count=1로 독립 실행해 모두 통과했다. 새 프로세스 시험과 기존 번들 복원은 각각 확인했다. 원래 DB에 정리 권한을 다시 부여하거나 실모델 시험을 반복하지 않았다.
+
+**운영 전환의 남은 조건** — 운영 설치본 eced85c와 새 제품이 다르다. 신규 티어 정책과 실행 허용 조합, 기존 DB의 이전·복귀 경로를 확인한 뒤 운영 전환 범위에서 설치·조회·재시작·원장 확인을 수행한다. 기존 시험 Run 정리는 별도 소유자 선택이다. 전체 검사 1회는 실패를 포함했고 교정 범위와 남은 단계만 통과했다. 최종 HEAD의 full 성공 이력은 없다. 7단계는 시작하지 않는다.
