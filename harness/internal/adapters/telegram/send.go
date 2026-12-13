@@ -133,7 +133,7 @@ func questionLines(n domain.ChannelNotice) []string {
 	if q.Truncated {
 		lines = append(lines, "일부 축약: 전체 질문과 선택지는 최신 작업 상태에서 확인하세요.")
 	}
-	lines = append(lines, "선택지 외의 자유 답변도 가능합니다.", "/answer "+string(n.Event.RunID)+" "+strconv.FormatInt(n.RunVersion, 10)+" "+n.DecisionID+" <자유 답변>", "답변 전 상태가 바뀌면 최신 질문을 확인해 주세요.")
+	lines = append(lines, "선택지 외의 자유 답변도 가능합니다.", "/answer "+string(n.Event.RunID)+" "+strconv.FormatInt(n.RunVersion, 10)+" "+n.DecisionID+" <자유 답변>", "기존 변경 범위와 위험 수준이 유지된다고 직접 확인한 경우에만 같은 형식으로 /answer-scope 를 사용하세요. 미확인 변경은 보류될 수 있습니다.", "답변 전 상태가 바뀌면 최신 질문을 확인해 주세요.")
 	return lines
 }
 

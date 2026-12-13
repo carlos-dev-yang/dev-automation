@@ -30,3 +30,12 @@ func TestChannelCommandsKeepExplicitTargetsAndFreeAnswer(t *testing.T) {
 		}
 	}
 }
+
+func TestChannelScopeRequiresExplicitConfirmation(t *testing.T) {
+	for _, prefix := range []string{"/answer", "/answer-scope"} {
+		c, err := domain.ParseChannelCommand(prefix + " run 3 decision permission 권한")
+		if err != nil || c.Action != "answer" || c.Answer != "permission 권한" || c.ScopeConfirmed != (prefix == "/answer-scope") {
+			t.Fatal(c, err)
+		}
+	}
+}
