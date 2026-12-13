@@ -40,6 +40,10 @@ func (m *Manager) Run(ctx context.Context, spec Spec) (out Output, outErr error)
 		}
 		return Output{}, cause
 	}
+	// A leader can exit just before its last helper. An unknown group is
+	// never success or permission to signal. Give the local waiter and the
+	// group a short bounded interval to settle before returning conflict.
+	var settleBy time.Time
 	ticker := time.NewTicker(10 * time.Millisecond)
 	defer ticker.Stop()
 	for {
@@ -51,7 +55,12 @@ func (m *Manager) Run(ctx context.Context, spec Spec) (out Output, outErr error)
 			return m.Collect(ctx, started.Handle)
 		}
 		if observed.State != "running" {
-			return Output{}, domain.ErrConflict
+			if settleBy.IsZero() {
+				settleBy = time.Now().Add(250 * time.Millisecond)
+			}
+			if time.Now().After(settleBy) {
+				return Output{}, domain.ErrConflict
+			}
 		}
 		select {
 		case <-ctx.Done():
