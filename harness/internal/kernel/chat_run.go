@@ -14,7 +14,7 @@ func validDecision(d domain.ChatDecision) bool {
 	}
 	switch d.Action {
 	case "answer", "question", "external":
-		return d.Tier == "" && d.Review == "" && d.Design == ""
+		return (d.Tier == "" || d.Tier == domain.Light) && d.Review == "" && d.Design == ""
 	case "read":
 		return (d.Tier.Family() == "READ" || d.Tier.Family() == "ANALYSIS") && d.Design == "" && d.Review == ""
 	case "work":
@@ -99,11 +99,11 @@ func (s *Service) SubmitChat(ctx context.Context, actor, project, id string, app
 			r, err = tx.ReadRun(ctx, t.Run)
 			return err
 		}
-		return s.admitChat(ctx, tx, t, &r)
+		return s.admitChat(ctx, tx, t, &r, nil)
 	})
 	return r, err
 }
-func (s *Service) admitChat(ctx context.Context, tx ports.StateTx, t domain.ChatTurn, r *domain.Run) error {
+func (s *Service) admitChat(ctx context.Context, tx ports.StateTx, t domain.ChatTurn, r *domain.Run, channel *domain.IntakeRequest) error {
 	if t.Status != "proposed" || t.Proposal == nil {
 		return domain.ErrConflict
 	}
@@ -123,8 +123,14 @@ func (s *Service) admitChat(ctx context.Context, tx ports.StateTx, t domain.Chat
 	if err != nil {
 		return err
 	}
-	p.Routing.RiskReviewed = true
+	p.Routing.RiskReviewed = p.Goal == domain.GoalValidated
 	req := domain.IntakeRequest{Chat: &t.Binding, Actor: t.Actor, Source: "chat", ProjectID: t.Project, RepoID: project.RepoID, ExternalKey: t.Binding.ID, Text: text, Goal: p.Goal, Routing: &p.Routing}
+	if channel != nil {
+		req.Source = channel.Source
+		req.ExternalKey = channel.ExternalKey
+		req.Payload = channel.Payload
+		req.Attachments = channel.Attachments
+	}
 	if err = req.Validate(); err != nil {
 		return err
 	}

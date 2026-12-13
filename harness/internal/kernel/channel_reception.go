@@ -43,17 +43,21 @@ func (s *Service) ReadChannelCursor(ctx context.Context, actor, account string) 
 // RecordChannelReception acknowledges no external update. Accepted observations
 // must resolve to the already persisted common intake/control receipt.
 func (s *Service) RecordChannelReception(ctx context.Context, actor string, update domain.ChannelUpdate) (domain.ChannelReceptionReceipt, error) {
-	return s.recordChannelReception(ctx, actor, update, false)
+	r, err := s.recordChannelReception(ctx, actor, update, false, nil)
+	if errors.Is(err, domain.ErrNotFound) && naturalUpdate(update) && s.chatHost != nil {
+		return s.channelChat(ctx, actor, update)
+	}
+	return r, err
 }
 
 // RejectUnadmittedChannelUpdate derives a refusal from current binding/grammar.
 // Existing admission facts take precedence; known authorized commands cannot be
 // silently discarded through this method.
 func (s *Service) RejectUnadmittedChannelUpdate(ctx context.Context, actor string, update domain.ChannelUpdate) (domain.ChannelReceptionReceipt, error) {
-	return s.recordChannelReception(ctx, actor, update, true)
+	return s.recordChannelReception(ctx, actor, update, true, nil)
 }
 
-func (s *Service) recordChannelReception(ctx context.Context, actor string, update domain.ChannelUpdate, allowReject bool) (domain.ChannelReceptionReceipt, error) {
+func (s *Service) recordChannelReception(ctx context.Context, actor string, update domain.ChannelUpdate, allowReject bool, reply *chatReply) (domain.ChannelReceptionReceipt, error) {
 	if !update.Valid() {
 		return domain.ChannelReceptionReceipt{}, domain.ErrInvalidRequest
 	}
@@ -78,7 +82,9 @@ func (s *Service) recordChannelReception(ctx context.Context, actor string, upda
 			return err
 		}
 		receipt = domain.ChannelReceptionReceipt{Update: update, UpdateHash: update.Hash(), Owner: actor, RecordedAt: s.now().UnixMilli(), Disposition: "rejected"}
-		if update.Envelope != nil {
+		if reply != nil {
+			receipt.Reason = "chat"
+		} else if update.Envelope != nil {
 			if err := resolveChannelReception(ctx, tx, &receipt, allowReject); err != nil {
 				return err
 			}
@@ -92,7 +98,7 @@ func (s *Service) recordChannelReception(ctx context.Context, actor string, upda
 		if err := tx.InsertChannelReception(ctx, receipt); err != nil {
 			return err
 		}
-		return s.insertChannelRejectionReply(ctx, tx, receipt)
+		return s.insertChannelRejectionReply(ctx, tx, receipt, reply)
 	})
 	if err != nil {
 		return domain.ChannelReceptionReceipt{}, err

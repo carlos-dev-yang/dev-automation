@@ -36,13 +36,6 @@ func ParseChannelCommand(text string) (ChannelCommand, error) {
 		return parseWorkCommand(rest)
 	}
 	if !strings.HasPrefix(command, "/") {
-		proposal, err := ProposeNaturalGoal(text)
-		if err != nil {
-			return ChannelCommand{}, err
-		}
-		if proposal.Goal == GoalAnswer && !proposal.NeedsConfirmation {
-			return ChannelCommand{Action: "ask", Routing: &proposal.Routing}, nil
-		}
 		return ChannelCommand{}, ErrUnsupported
 	}
 	if command == "/ask" {

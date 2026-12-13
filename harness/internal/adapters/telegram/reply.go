@@ -22,7 +22,11 @@ func (c *Client) SendReply(ctx context.Context, r domain.ChannelReply) (domain.C
 	if !c.validReply(r) || r.Status != "sending" {
 		return domain.ChannelDeliveryObservation{}, domain.ErrInvalidRequest
 	}
-	return c.sendPlain(ctx, r.Binding.Command.Identity, r.ClaimID, refusalText(r.Reason))
+	text := r.Text
+	if text == "" {
+		text = refusalText(r.Reason)
+	}
+	return c.sendPlain(ctx, r.Binding.Command.Identity, r.ClaimID, text)
 }
 
 func refusalText(reason string) string {

@@ -7,7 +7,7 @@ import (
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/ports"
 )
 
-func (s *Service) insertChannelRejectionReply(ctx context.Context, tx ports.StateTx, receipt domain.ChannelReceptionReceipt) error {
+func (s *Service) insertChannelRejectionReply(ctx context.Context, tx ports.StateTx, receipt domain.ChannelReceptionReceipt, reply *chatReply) error {
 	if receipt.Disposition != "rejected" || receipt.Update.Envelope == nil || !domain.ChannelReplyReason(receipt.Reason) {
 		return nil
 	}
@@ -18,6 +18,13 @@ func (s *Service) insertChannelRejectionReply(ctx context.Context, tx ports.Stat
 	}
 	if binding.Owner != receipt.Owner || !binding.Command.Enabled {
 		return domain.ErrUnauthorized
+	}
+	var text string
+	if reply != nil {
+		if binding != reply.binding {
+			return domain.ErrConflict
+		}
+		text = reply.message()
 	}
 	id := domain.ChannelReplyID(envelope.MessageKey())
 	prior, err := tx.ReadChannelReply(ctx, id)
@@ -30,7 +37,7 @@ func (s *Service) insertChannelRejectionReply(ctx context.Context, tx ports.Stat
 	if !errors.Is(err, domain.ErrNotFound) {
 		return err
 	}
-	return tx.InsertChannelReply(ctx, domain.ChannelReply{ID: id, AccountID: receipt.Update.AccountID, UpdateSequence: receipt.Update.Sequence, UpdateHash: receipt.UpdateHash, SourceMessageKey: envelope.MessageKey(), SourceHash: envelope.Hash(), Binding: binding, Reason: receipt.Reason, Version: 1, Status: "pending", CreatedAt: receipt.RecordedAt, UpdatedAt: receipt.RecordedAt})
+	return tx.InsertChannelReply(ctx, domain.ChannelReply{Text: text, ID: id, AccountID: receipt.Update.AccountID, UpdateSequence: receipt.Update.Sequence, UpdateHash: receipt.UpdateHash, SourceMessageKey: envelope.MessageKey(), SourceHash: envelope.Hash(), Binding: binding, Reason: receipt.Reason, Version: 1, Status: "pending", CreatedAt: receipt.RecordedAt, UpdatedAt: receipt.RecordedAt})
 }
 
 func (s *Service) withChannelReply(ctx context.Context, actor, id string, apply func(ports.StateTx, *domain.ChannelReply) error) (domain.ChannelReply, error) {

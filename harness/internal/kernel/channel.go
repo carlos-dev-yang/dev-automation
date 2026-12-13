@@ -78,6 +78,9 @@ func (s *Service) SetChannelBinding(ctx context.Context, actor string, c domain.
 // webhook. The gateway must establish external identity before calling it.
 // Identity and routing proposals supplied by a worker are never authority.
 func (s *Service) SubmitChannelGoal(ctx context.Context, operator string, request domain.ChannelGoalRequest) (domain.ChannelIntakeReceipt, error) {
+	return s.submitChannelGoal(ctx, operator, request, "")
+}
+func (s *Service) submitChannelGoal(ctx context.Context, operator string, request domain.ChannelGoalRequest, chatID string) (domain.ChannelIntakeReceipt, error) {
 	var receipt domain.ChannelIntakeReceipt
 	if !request.Valid() {
 		return receipt, domain.ErrInvalidRequest
@@ -119,7 +122,19 @@ func (s *Service) SubmitChannelGoal(ctx context.Context, operator string, reques
 		if err := intake.Validate(); err != nil {
 			return err
 		}
-		run, err := s.submitRun(ctx, tx, intake)
+		var run domain.Run
+		if chatID == "" {
+			run, err = s.submitRun(ctx, tx, intake)
+		} else {
+			turn, e := tx.ReadChat(ctx, chatID)
+			if e != nil {
+				return e
+			}
+			if turn.Project != project.ID || turn.Actor != operator || turn.Proposal == nil || turn.Proposal.Goal != domain.GoalAnswer {
+				return domain.ErrConflict
+			}
+			err = s.admitChat(ctx, tx, turn, &run, &intake)
+		}
 		if err != nil {
 			return err
 		}

@@ -5,8 +5,9 @@ import (
 	"slices"
 )
 
-// ChannelReply is a refusal tied to an actual reception, never a synthetic Run.
+// ChannelReply is a non-Run response tied to an actual reception, never a synthetic Run.
 type ChannelReply struct {
+	Text                    string                      `json:"text,omitempty"`
 	ID                      string                      `json:"id"`
 	AccountID               string                      `json:"account_id"`
 	UpdateSequence          int64                       `json:"update_sequence"`
@@ -26,7 +27,7 @@ type ChannelReply struct {
 
 func ChannelReplyID(source string) string { return channelDigest("reply-v1", source) }
 func ChannelReplyReason(reason string) bool {
-	return slices.Contains([]string{"invalid_command", "command_unavailable", "target_unavailable", "stale_target"}, reason)
+	return slices.Contains([]string{"invalid_command", "chat", "command_unavailable", "target_unavailable", "stale_target"}, reason)
 }
 func (r ChannelReply) ContentHash() string {
 	raw, _ := json.Marshal(struct {
@@ -36,10 +37,16 @@ func (r ChannelReply) ContentHash() string {
 		Binding                                  ChannelBindingRecord
 		Reason                                   string
 	}{r.AccountID, r.UpdateSequence, r.UpdateHash, r.SourceMessageKey, r.SourceHash, r.Binding, r.Reason})
+	if r.Text != "" {
+		return channelDigest(string(raw), r.Text)
+	}
 	return channelDigest(string(raw))
 }
 
 func (r ChannelReply) Valid() bool {
+	if (r.Reason == "chat") != (r.Text != "") {
+		return false
+	}
 	if !r.Binding.Valid() || !r.Binding.Command.Enabled || r.AccountID != r.Binding.Command.Identity.AccountID || r.UpdateSequence <= 0 || !channelComponent(r.UpdateHash) || !channelComponent(r.SourceHash) || !channelComponent(r.SourceMessageKey) || r.ID != ChannelReplyID(r.SourceMessageKey) || !ChannelReplyReason(r.Reason) || r.Version <= 0 || r.CreatedAt <= 0 || r.UpdatedAt <= 0 {
 		return false
 	}

@@ -231,10 +231,12 @@ func TestNaturalQuestionAndConfirmedWorkUseSameChannelIntake(t *testing.T) {
 	}
 	defer state.Close()
 	registerProject(t, state, "owner", "project", "repo")
-	svc := testService(state, kernel.WithOperators([]string{"owner"}))
+	host := &chatFixture{action: "read"}
+	svc, _ := chatService(t, state, host)
 	bindChannel(t, svc, channelScope())
 	first := receptionUpdate()
 	first.Envelope.Text = "현재 구조를 설명해줘"
+	first.Envelope.ReplyTo = ""
 	second := first
 	e := *first.Envelope
 	e.MessageID = "work-message"
@@ -248,7 +250,7 @@ func TestNaturalQuestionAndConfirmedWorkUseSameChannelIntake(t *testing.T) {
 		t.Fatal(err)
 	}
 	result, err := driver.Poll(t.Context())
-	if err != nil || result.Accepted != 2 {
+	if err != nil || result.Accepted != 2 || host.calls != 1 {
 		t.Fatal(result, err)
 	}
 	for _, update := range []domain.ChannelUpdate{first, second} {
