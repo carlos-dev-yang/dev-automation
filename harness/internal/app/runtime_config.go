@@ -12,6 +12,8 @@ import (
 )
 
 type ProviderConfig struct {
+	IsolatedCommitRepo   string   `json:"isolated_commit_repo,omitempty"`
+	ApproveGuideSubmit   bool     `json:"approve_guide_submit,omitempty"`
 	ObservedConditionsV1 bool     `json:"observed_conditions_v1,omitempty"`
 	ManagedMCP           bool     `json:"managed_mcp,omitempty"`
 	Executable           string   `json:"executable"`
@@ -112,6 +114,12 @@ func (c RuntimeConfig) validateCommandsAndPaths() error {
 	return nil
 }
 func (p ProviderConfig) validate(operatorTokenEnv string) error {
+	if p.ApproveGuideSubmit && !p.ManagedMCP {
+		return domain.ErrInvalidRequest
+	}
+	if repo := p.IsolatedCommitRepo; repo != "" && (!filepath.IsAbs(repo) || filepath.Clean(repo) != repo || repo == "/") {
+		return domain.ErrInvalidRequest
+	}
 	if !filepath.IsAbs(p.Executable) || filepath.Clean(p.Executable) != p.Executable || p.Version == "" || !uniqueNames(p.Models) || !uniqueNames(p.Efforts) {
 		return domain.ErrInvalidRequest
 	}

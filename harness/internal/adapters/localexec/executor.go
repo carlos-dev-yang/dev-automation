@@ -36,6 +36,8 @@ type Source interface {
 	Inspect(context.Context, domain.Resource) (gitadapter.Snapshot, error)
 }
 type Config struct {
+	IsolatedCommitRepo   string
+	ApproveGuideSubmit   bool
 	ObservedConditionsV1 bool
 	ManagedMCP           bool
 	Executable, Version  string
@@ -109,6 +111,10 @@ func (e *Executor) Start(ctx context.Context, request domain.StartRequest) (doma
 	if err != nil {
 		return notStarted, err
 	}
+	sandbox, err := e.sandboxArgs(request)
+	if err != nil {
+		return notStarted, err
+	}
 	r, err := e.prepare(ctx, request, input)
 	if err != nil {
 		if errors.Is(err, os.ErrExist) {
@@ -124,7 +130,7 @@ func (e *Executor) Start(ctx context.Context, request domain.StartRequest) (doma
 	if timeout <= 0 {
 		return notStarted, context.DeadlineExceeded
 	}
-	args := e.arguments(request, input.Manifest.Requested, r)
+	args := e.arguments(request, input.Manifest.Requested, r, sandbox)
 	env := append(slices.Clone(e.config.Env), "RD_ATTEMPT_TOKEN="+request.Token)
 	started, err := e.process.Start(ctx, process.Spec{OperationKey: request.OperationKey, Executable: e.config.Executable, CWD: r.CWD, Args: args, Env: env, Stdin: input.Prompt, Timeout: timeout, MaxOutputBytes: 1 << 20})
 	return domain.StartObservation{Outcome: started.Outcome, Handle: handle(started.Handle)}, err
@@ -158,14 +164,14 @@ func (e *Executor) input(ctx context.Context, r domain.StartRequest) (contextass
 	}
 	return input, nil
 }
-func (e *Executor) arguments(r domain.StartRequest, policy domain.RolePolicy, record executionRecord) []string {
-	sandbox := "read-only"
-	if r.Mutable {
-		sandbox = "workspace-write"
-	}
+func (e *Executor) arguments(r domain.StartRequest, policy domain.RolePolicy, record executionRecord, sandbox []string) []string {
 	base := filepath.Join(e.path, operationID(r.OperationKey))
-	args := []string{"exec", "--ephemeral", "--ignore-user-config", "--json", "--color", "never", "-m", policy.Model, "-c", "model_reasoning_effort=" + strconv.Quote(policy.Effort), "-s", sandbox, "--output-schema", filepath.Join(base, "schema.json"), "-o", filepath.Join(base, "report.json"), "-C", record.CWD}
+	args := []string{"exec", "--ephemeral", "--ignore-user-config", "--json", "--color", "never", "-m", policy.Model, "-c", "model_reasoning_effort=" + strconv.Quote(policy.Effort), "--output-schema", filepath.Join(base, "schema.json"), "-o", filepath.Join(base, "report.json"), "-C", record.CWD}
+	args = append(args, sandbox...)
 	if policy.RequireMCP {
+		if e.config.ApproveGuideSubmit {
+			args = append(args, "-c", `mcp_servers.rd_harness.enabled_tools=["rd_guide","rd_submit"]`, "-c", `mcp_servers.rd_harness.tools.rd_guide.approval_mode="approve"`, "-c", `mcp_servers.rd_harness.tools.rd_submit.approval_mode="approve"`)
+		}
 		// The immutable endpoint was checked before runtime preparation; bearer
 		// values are environment-only, never argv or a persisted config file.
 		endpoint := e.mcpEndpoint.Load()

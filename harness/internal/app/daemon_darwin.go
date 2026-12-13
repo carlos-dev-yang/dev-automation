@@ -172,7 +172,7 @@ func openRuntimeWithChannelFactory(ctx context.Context, config RuntimeConfig, lo
 	r.closers = append(r.closers, archives)
 	provider := config.Provider
 	env := selectedEnvironment(provider.EnvNames)
-	executor, err := localexec.Open(filepath.Join(config.StateDir, "executions"), manager, spaces, evidence, localexec.Config{ObservedConditionsV1: provider.ObservedConditionsV1, ManagedMCP: provider.ManagedMCP, Executable: provider.Executable, Version: provider.Version, Models: provider.Models, Efforts: provider.Efforts, Env: env})
+	executor, err := localexec.Open(filepath.Join(config.StateDir, "executions"), manager, spaces, evidence, localexec.Config{IsolatedCommitRepo: provider.IsolatedCommitRepo, ApproveGuideSubmit: provider.ApproveGuideSubmit, ObservedConditionsV1: provider.ObservedConditionsV1, ManagedMCP: provider.ManagedMCP, Executable: provider.Executable, Version: provider.Version, Models: provider.Models, Efforts: provider.Efforts, Env: env})
 	if err != nil {
 		return nil, err
 	}
