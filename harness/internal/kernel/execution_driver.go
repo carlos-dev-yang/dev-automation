@@ -286,7 +286,13 @@ func (d *ExecutionDriver) withinUsageWindow(a domain.Attempt, p managedProof, no
 		window = 20 * time.Second
 	}
 	if policy, ok := d.executor.(interface{ UsageDrain(bool) time.Duration }); ok && a.Purpose != "evaluate" {
-		window = max(window, policy.UsageDrain(a.Mutable))
+		if drain := policy.UsageDrain(a.Mutable); drain > 0 {
+			// Leave time to stop and collect before the child process timeout.
+			if a.Deadline-now <= d.managementTimeout.Milliseconds() {
+				return false
+			}
+			window = max(window, drain)
+		}
 	}
 	age := now - p.submittedAt
 	return a.TokenRevoked && p.submit && now < a.Deadline && age >= 0 && age < window.Milliseconds()
