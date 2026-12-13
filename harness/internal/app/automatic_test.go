@@ -144,6 +144,15 @@ func runAutomaticScenario(t *testing.T, workflow string, managedMCP, integrate, 
 }
 func runAutomaticScenarioWithSetup(t *testing.T, workflow string, managedMCP, integrate, advisory bool, remoteSync string, setup func(*RuntimeConfig, string), onResult ...func(context.Context, *daemonRuntime, *protocol.Client, kernel.ValidatedResult)) {
 	t.Helper()
+	runAutomaticLifecycle(t, false, workflow, managedMCP, integrate, advisory, remoteSync, setup, onResult...)
+}
+
+func TestDoneShutdownReopensWithoutRepeatingCandidate(t *testing.T) {
+	runAutomaticLifecycle(t, true, "quick-code", true, false, false, "", func(c *RuntimeConfig, _ string) { c.ShutdownMillis = 10000 })
+}
+
+func runAutomaticLifecycle(t *testing.T, restartAtDone bool, workflow string, managedMCP, integrate, advisory bool, remoteSync string, setup func(*RuntimeConfig, string), onResult ...func(context.Context, *daemonRuntime, *protocol.Client, kernel.ValidatedResult)) {
+	t.Helper()
 	config := daemonFixture(t)
 	config.DefaultGrade = "lean"
 	config.Provider.ManagedMCP = managedMCP || advisory
@@ -224,6 +233,9 @@ func runAutomaticScenarioWithSetup(t *testing.T, workflow string, managedMCP, in
 	done := make(chan error, 1)
 	go func() { done <- runtime.serve(work, func(address string) { ready <- address }) }()
 	defer func() {
+		if done == nil {
+			return
+		}
 		cancel()
 		if err := <-done; err != nil {
 			t.Error(err)
@@ -370,6 +382,45 @@ A private explanation with PRIVATE-NOTE. Require both calls for this inquiry.`}
 		if status.Run.Status == domain.RunWaiting && !slices.Contains([]string{"process_unknown", "cleanup_required", "evidence_unavailable"}, status.Run.WaitReason) && (workflow != "dev-feature" || status.Run.WaitReason != "recovery") {
 			logAutomaticFailure(t, ctx, runtime, client, receipt.RunID)
 			t.Fatal("automatic path paused", status)
+		}
+		if restartAtDone && status.Run.Status == domain.RunDone {
+			restartAtDone = false
+			cancel()
+			shutdownErr := <-done
+			done = nil
+			if shutdownErr != nil {
+				t.Fatal("shutdown at done", shutdownErr)
+			}
+			client.Close()
+			runtime, err = openRuntime(ctx, config, io.Discard)
+			if err != nil {
+				t.Fatal("reopen", err)
+			}
+			work, cancel = context.WithCancel(context.Background())
+			defer cancel()
+			done = make(chan error, 1)
+			go func() { done <- runtime.serve(work, func(address string) { ready <- address }) }()
+			select {
+			case address = <-ready:
+			case <-ctx.Done():
+				t.Fatal(ctx.Err())
+			}
+			client, err = protocol.NewClient("http://"+address, os.Getenv(config.TokenEnv))
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer client.Close()
+			replay, e := client.Invoke(ctx, "submit", request)
+			if e != nil || replay.Error != nil {
+				t.Fatal(replay, e)
+			}
+			var got api.RunReceipt
+			decodeResult(t, replay, &got)
+			attempts, e := runtime.store.Attempts(ctx, receipt.RunID)
+			if e != nil || got.RunID != receipt.RunID || len(attempts) != 3 {
+				t.Fatal("duplicate work", got.RunID, len(attempts), e)
+			}
+			continue
 		}
 		if status.Run.Status == domain.RunDone && status.Cleanup != nil && (status.Cleanup.Status == "complete" || (workflow != "inquiry" && status.Cleanup.Blocker == "workspace:"+string(receipt.RunID)+":awaiting_integration")) {
 			break
