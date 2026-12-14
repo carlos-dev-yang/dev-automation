@@ -96,6 +96,7 @@ const managedSubmitSchema = `{
   "project_id":{"type":"string"},
   "payload":{"type":"object","required":["schema_version"],
     "properties":{"schema_version":{"type":"string","const":"v2"}},
+    "anyOf":[{"required":["intent"]},{"required":["role","result"]}],
     "not":{"required":["report"]}}
  }
 }`
