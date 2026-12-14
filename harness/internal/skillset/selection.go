@@ -18,10 +18,11 @@ type Query struct {
 	ContextBudgetBytes                                int
 }
 type SelectedSkill struct {
-	Name    string `json:"name"`
-	Version string `json:"version"`
-	Hash    string `json:"hash"`
-	Reason  string `json:"reason"`
+	BodyHash string `json:"body_hash,omitempty"`
+	Name     string `json:"name"`
+	Version  string `json:"version"`
+	Hash     string `json:"hash"`
+	Reason   string `json:"reason"`
 }
 type Reference struct {
 	Skill string `json:"skill"`
@@ -129,7 +130,7 @@ func (c *Catalog) Select(q Query) (Bundle, error) {
 			reason = "workflow required"
 		}
 		b.Must += block
-		b.Skills = append(b.Skills, SelectedSkill{Name: item.skill.Name, Version: item.skill.Metadata.Version, Hash: item.skill.Hash, Reason: reason})
+		b.Skills = append(b.Skills, SelectedSkill{BodyHash: hash([]byte(item.skill.Body)), Name: item.skill.Name, Version: item.skill.Metadata.Version, Hash: item.skill.Hash, Reason: reason})
 		paths := make([]string, 0, len(item.references))
 		for path := range item.references {
 			paths = append(paths, path)

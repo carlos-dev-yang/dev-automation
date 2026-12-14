@@ -5,12 +5,14 @@ import (
 	"errors"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/domain"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/ports"
+	"slices"
 )
 
 type WorkerInput struct {
-	Input     domain.ArtifactRef
-	Binding   domain.ExecutionBinding
-	ProjectID string
+	ReviewerIndex int
+	Input         domain.ArtifactRef
+	Binding       domain.ExecutionBinding
+	ProjectID     string
 }
 
 // ReadWorkerInput returns only the current immutable input. BeginStart already issued
@@ -50,6 +52,7 @@ func (s *Service) RecheckWorkerInput(ctx context.Context, token string, delivery
 			return err
 		}
 		result.ProjectID = x.run.Request.ProjectID
+		result.ReviewerIndex = slices.Index(x.step.Spec.RequiredRoles, x.attempt.Role)
 		a := x.attempt
 		result.Binding = domain.ExecutionBinding{RunID: a.RunID, StepID: a.StepID, PlanRevision: a.PlanRevision, PlanHash: plan.Plan.ContractHash, WorkspaceID: a.WorkspaceID, Generation: a.Generation, Role: a.Role, Purpose: a.Purpose, BatchID: a.BatchID}
 		if delivery != nil {

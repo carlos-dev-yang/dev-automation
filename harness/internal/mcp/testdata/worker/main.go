@@ -106,6 +106,11 @@ func run() error {
 	if bytes.Contains(prompt, []byte("Read the fixed source.")) || len(envelope.Result.ReportSchema) == 0 {
 		return fmt.Errorf("wrong delivery channel")
 	}
+	if len(envelope.Result.Bundle.References) > 0 {
+		if err := optionalReads(ctx, session, envelope.Result.Bundle.ID); err != nil {
+			return err
+		}
+	}
 	if advisoryOnly {
 		return checkDirtyWork(ctx, session)
 	}
@@ -164,14 +169,16 @@ func promptField(prompt []byte, prefix string, value any) error {
 func mutationReport(prompt []byte, policy domain.RolePolicy, directory string) (any, error) {
 	const content = "changed source answer\n"
 	if policy.Mode == "work" {
-		if err := os.WriteFile(filepath.Join(directory, "source.txt"), []byte(content), 0600); err != nil {
-			return nil, err
-		}
-		for _, args := range [][]string{{"add", "source.txt"}, {"-c", "user.name=Fixture", "-c", "user.email=fixture@invalid", "-c", "commit.gpgsign=false", "commit", "-m", "MCP change"}} {
-			cmd := exec.Command("/usr/bin/git", args...)
-			cmd.Dir = directory
-			if out, err := cmd.CombinedOutput(); err != nil {
-				return nil, fmt.Errorf("git: %s: %w", out, err)
+		for _, revision := range []string{"intermediate\n", content} {
+			if err := os.WriteFile(filepath.Join(directory, "source.txt"), []byte(revision), 0600); err != nil {
+				return nil, err
+			}
+			for _, args := range [][]string{{"add", "source.txt"}, {"-c", "user.name=Fixture", "-c", "user.email=fixture@invalid", "-c", "commit.gpgsign=false", "commit", "-m", "MCP change"}} {
+				cmd := exec.Command("/usr/bin/git", args...)
+				cmd.Dir = directory
+				if out, err := cmd.CombinedOutput(); err != nil {
+					return nil, fmt.Errorf("git: %s: %w", out, err)
+				}
 			}
 		}
 		return domain.WorkerReport{SchemaVersion: "v2", Intent: "completed", Summary: "MCP change", ProgressRef: "committed", Checks: []string{}, Risks: []string{}, EvidenceRefs: []string{}}, nil
@@ -256,6 +263,30 @@ func sendFeedback(ctx context.Context, session *sdk.ClientSession) error {
 		}
 		if result.IsError {
 			return fmt.Errorf("feedback rejected: %v", result.Content)
+		}
+	}
+	return nil
+}
+
+func optionalReads(ctx context.Context, session *sdk.ClientSession, id string) error {
+	ref := api.ReadRequest{ResourceType: "reference", SkillID: "base", Path: "references/info.md", BundleID: id, Offset: 1, Limit: 2}
+	for _, tc := range []struct {
+		command string
+		read    api.ReadRequest
+		want    string
+	}{
+		{"ref", ref, "bc"}, {"ref", ref, "bc"},
+		{"ref", api.ReadRequest{ResourceType: "reference", SkillID: "base", Path: "references/info.md", BundleID: id}, ""},
+		{"bad", api.ReadRequest{ResourceType: "reference", SkillID: "base", Path: "references/info.md", BundleID: "other"}, ""},
+		{"optional", api.ReadRequest{ResourceType: "skill", SkillID: "shared", Reason: "cross-check", BundleID: id}, "Optional guide."},
+	} {
+		res, err := session.CallTool(ctx, &sdk.CallToolParams{Name: "rd_read", Arguments: api.Request{SchemaVersion: "v2", CommandID: tc.command, Read: &tc.read}})
+		if err != nil {
+			return err
+		}
+		raw, err := json.Marshal(res.StructuredContent)
+		if err != nil || res.IsError != (tc.want == "") || !strings.Contains(string(raw), tc.want) {
+			return fmt.Errorf("read %s failed", tc.command)
 		}
 	}
 	return nil

@@ -61,8 +61,16 @@ func (s *Service) checkBindings(ctx context.Context, project string, refs []doma
 				if step.Role != role.Role && !slices.Contains(step.RequiredRoles, role.Role) {
 					continue
 				}
-				if _, err := catalog.Select(skillset.WorkflowQuery(project, step, role)); err != nil {
+				bundle, err := catalog.Select(skillset.WorkflowQuery(project, step, role))
+				if err != nil {
 					return err
+				}
+				schema, err := domain.ReportSchema(role.ReportSchema)
+				if err != nil {
+					return err
+				}
+				if len(schema)+len(bundle.Must) > role.ContextBudgetBytes {
+					return domain.ErrInputBudget
 				}
 			}
 		}

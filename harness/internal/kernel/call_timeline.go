@@ -107,7 +107,7 @@ func applyCallEvent(t *domain.CallTimeline, e domain.Event) {
 		var d domain.Delivery
 		if domain.DecodeStrict([]byte(e.Payload), &d) == nil {
 			t.Delivered += d.Bytes
-			if d.Replay {
+			if d.Replay || d.Reread {
 				t.Repeated += d.Bytes
 			}
 		}

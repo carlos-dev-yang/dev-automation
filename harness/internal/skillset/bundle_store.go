@@ -87,7 +87,7 @@ func (c *Catalog) restoreBundle(bundle Bundle) (Bundle, error) {
 	bundle.bodies = map[string][]byte{}
 	for _, selected := range bundle.Skills {
 		item, ok := available[selected.Name]
-		if !ok || seen[selected.Name] || item.skill.Hash != selected.Hash || item.skill.Metadata.Version != selected.Version {
+		if (bundle.SelectionVersion == "explicit-v2" && selected.BodyHash != hash([]byte(item.skill.Body))) || !ok || seen[selected.Name] || item.skill.Hash != selected.Hash || item.skill.Metadata.Version != selected.Version {
 			return Bundle{}, domain.ErrEvidenceUnavailable
 		}
 		seen[selected.Name] = true

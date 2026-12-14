@@ -106,7 +106,7 @@ func TestDaemonManagedMCPGuideSubmitAndCleanup(t *testing.T) {
 
 // TC-02 keeps MCP skill delivery, committed work and both evaluators in one Run.
 func TestDaemonManagedMCPCodeJourney(t *testing.T) {
-	runAutomaticScenario(t, "quick-code", true, false, false, "", func(ctx context.Context, runtime *daemonRuntime, _ *protocol.Client, result kernel.ValidatedResult) {
+	runAutomaticScenario(t, "quick-code", true, false, false, "", func(ctx context.Context, runtime *daemonRuntime, client *protocol.Client, result kernel.ValidatedResult) {
 		attempts, err := runtime.store.Attempts(ctx, result.RunID)
 		if err != nil || len(attempts) != 3 {
 			t.Fatal("worker plus independent A/B required", attempts, err)
@@ -123,6 +123,21 @@ func TestDaemonManagedMCPCodeJourney(t *testing.T) {
 				return nil
 			}); err != nil {
 				t.Fatal("MCP receipt missing", attempt.ID, err)
+			}
+		}
+		response, err := client.Invoke(ctx, "read", api.Request{SchemaVersion: "v2", ProjectID: "project", Read: &api.ReadRequest{ResourceType: "calls", RunID: result.RunID}})
+		if err != nil || response.Error != nil {
+			t.Fatal(err, response.Error)
+		}
+		var ledger domain.Ledger
+		decodeResult(t, response, &ledger)
+		if len(ledger.Calls) != 3 || ledger.Input == nil || *ledger.Input != 36 {
+			t.Fatal("incorrect settlement", ledger)
+		}
+		for _, call := range ledger.Calls {
+			v := call.Timeline
+			if v == nil || v.Observed == 0 || v.Aggregated == 0 || v.Submitted == 0 || v.Reserved == 0 || v.Repeated == 0 || v.Delivered <= v.Repeated || v.Status != "verified" {
+				t.Fatal("incomplete observation", v)
 			}
 		}
 		t.Logf("TC-02 run=%s candidate=%+v attempts=%d: MCP receipts, checks, independent A/B and preservation verified", result.RunID, result.Candidate.Target, len(attempts))
@@ -263,7 +278,11 @@ func runAutomaticLifecycle(t *testing.T, restartAtDone bool, workflow string, ma
 		return response
 	}
 	admin("register-project", api.AdminRequest{SchemaVersion: "v2", Project: &domain.ProjectRegistration{ID: "project", RepoID: "repo", RepoPath: repo, StableRef: "refs/heads/stable"}})
-	imported := admin("import-skills", api.AdminRequest{SchemaVersion: "v2", Skills: []skillset.PackageFile{{Skill: "base", Path: "SKILL.md", Data: []byte("---\nname: base\ndescription: base\nmetadata:\n  status: official\n  version: '1.0'\n  scopes: [core]\n---\nRead the fixed source.")}}})
+	files := []skillset.PackageFile{{Skill: "base", Path: "SKILL.md", Data: []byte("---\nname: base\ndescription: base\nmetadata:\n  status: official\n  version: '1.0'\n  scopes: [core]\n---\nRead the fixed source.")}}
+	if managedMCP && workflow == "quick-code" {
+		files = append(files, skillset.PackageFile{Skill: "base", Path: "references/info.md", Data: []byte("abcdef")}, skillset.PackageFile{Skill: "shared", Path: "SKILL.md", Data: []byte("---\nname: shared\ndescription: shared\nmetadata:\n  status: official\n  version: '1.0'\n  roles: [planner]\n  scopes: [core]\n---\nOptional guide.")})
+	}
+	imported := admin("import-skills", api.AdminRequest{SchemaVersion: "v2", Skills: files})
 	activate := func(kind string, response api.Response) {
 		t.Helper()
 		var ref domain.ArtifactRef

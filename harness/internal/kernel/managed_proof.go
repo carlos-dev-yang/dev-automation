@@ -138,8 +138,11 @@ func chargeDelivery(d *domain.Delivery, prior []domain.Delivery) error {
 		if p.Bundle != d.Bundle || p.Input != d.Input {
 			return domain.ErrConflict
 		}
+		if p.Kind == d.Kind && p.Path == d.Path && p.Offset == d.Offset && p.Limit == d.Limit && slices.Equal(p.Skills, d.Skills) {
+			d.Reread = true
+		}
 		if p.Request == d.Request {
-			if p.Hash != d.Hash {
+			if p.Hash != d.Hash || p.Offset != d.Offset || p.Limit != d.Limit || p.ReasonHash != d.ReasonHash {
 				return domain.ErrConflict
 			}
 			d.Replay = true

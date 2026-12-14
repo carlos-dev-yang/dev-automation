@@ -5,8 +5,10 @@ import (
 	"encoding/json"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/contextassembly"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/domain"
+	"github.com/carlos-dev-yang/dev-automation/harness/internal/kernel"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/ports"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/skillset"
+	"strings"
 	"unicode/utf8"
 )
 
@@ -95,15 +97,11 @@ func (s *Service) readWorker(ctx context.Context, command string, req Request, p
 			}
 		}
 		for _, item := range bundle.Skills {
-			d.Skills = append(d.Skills, domain.DeliveredSkill{ID: item.Name, Hash: item.Hash, Version: item.Version})
+			d.Skills = append(d.Skills, domain.DeliveredSkill{ID: item.Name, Hash: item.BodyHash, Version: item.Version})
 		}
 		result = contextassembly.Guide(m, bundle, schema)
 	case "read":
-		result, err = readManagedReference(req.Read, bundle)
-		if err == nil {
-			d.Path = req.Read.Path
-			d.Skills = []domain.DeliveredSkill{{ID: req.Read.SkillID, Hash: domain.Digest([]byte(result.(ManagedReference).Content))}}
-		}
+		result, err = s.selectRead(ctx, req.Read, scope, m, bundle, &d)
 		if err != nil {
 			return nil, err
 		}
@@ -127,17 +125,74 @@ func (s *Service) readWorker(ctx context.Context, command string, req Request, p
 	}
 	return result, nil
 }
-func readManagedReference(req *ReadRequest, bundle skillset.Bundle) (ManagedReference, error) {
-	var result ManagedReference
-	if req == nil || req.FeedbackID != "" || req.ResourceType != "reference" || req.RunID != "" || req.Guide != nil || req.BundleID != bundle.ID {
-		return result, domain.ErrInvalidRequest
+func (s *Service) selectRead(ctx context.Context, req *ReadRequest, scope kernel.WorkerInput, m domain.ExecutionInputManifest, bundle skillset.Bundle, d *domain.Delivery) (any, error) {
+	if req == nil || req.FeedbackID != "" || req.RunID != "" || req.Guide != nil || req.BundleID != bundle.ID || req.SkillID == "" || req.Offset < 0 || req.Limit < 0 {
+		return nil, domain.ErrInvalidRequest
+	}
+	d.Offset = req.Offset
+	d.Limit = req.Limit
+	d.Path = req.Path
+	if req.ResourceType == "skill" {
+		if m.Delivery != "mcp-v1" || req.Path != "" || req.Offset != 0 || req.Limit != 0 || strings.TrimSpace(req.Reason) == "" || len(req.Reason) > 512 {
+			return nil, domain.ErrInvalidRequest
+		}
+		return s.optionalSkill(ctx, *req, scope, m, bundle, d)
+	}
+	if req.ResourceType != "reference" || req.Reason != "" {
+		return nil, domain.ErrInvalidRequest
 	}
 	data, err := bundle.ReadReference(req.SkillID, req.Path)
 	if err != nil {
-		return result, err
+		return nil, err
+	}
+	if req.Offset >= len(data) && req.Offset != 0 {
+		return nil, domain.ErrInvalidRequest
+	}
+	data = data[req.Offset:]
+	if req.Limit > 0 {
+		data = data[:min(req.Limit, len(data))]
 	}
 	if !utf8.Valid(data) {
-		return result, domain.ErrUnsupported
+		return nil, domain.ErrUnsupported
 	}
+	d.Skills = []domain.DeliveredSkill{{ID: req.SkillID, Hash: domain.Digest(data)}}
 	return ManagedReference{BundleID: bundle.ID, SkillID: req.SkillID, Path: req.Path, Content: string(data)}, nil
+}
+
+func (s *Service) optionalSkill(ctx context.Context, req ReadRequest, scope kernel.WorkerInput, m domain.ExecutionInputManifest, b skillset.Bundle, d *domain.Delivery) (any, error) {
+	raw, err := s.workerEvidence.Read(ctx, m.Contract)
+	if err != nil {
+		return nil, err
+	}
+	var contract domain.ExecutionContract
+	if err := domain.DecodeStrict(raw, &contract); err != nil {
+		return nil, err
+	}
+	var source domain.ArtifactRef
+	for _, ref := range contract.Sources {
+		if ref.Kind == "skills" && ref.Snapshot.ID == b.SourceSnapshotID {
+			source = ref.Snapshot
+		}
+	}
+	catalog, err := skillset.LoadSnapshot(ctx, s.workerEvidence, source)
+	if err != nil {
+		return nil, err
+	}
+	query := skillset.WorkflowQuery(scope.ProjectID, domain.WorkflowStep{}, m.Requested)
+	if m.Requested.Mode == "evaluate" && scope.ReviewerIndex > 0 {
+		query.Stage = "stage-3-b"
+	}
+	query.RequiredIDs = []string{req.SkillID}
+	selected, err := catalog.Select(query)
+	if err != nil {
+		return nil, err
+	}
+	item := selected.Skills[0]
+	d.ReasonHash = domain.Digest([]byte(req.Reason))
+	d.Skills = []domain.DeliveredSkill{{ID: item.Name, Version: item.Version, Hash: item.BodyHash}}
+	return struct {
+		Bundle  string                 `json:"bundle_id"`
+		Skill   skillset.SelectedSkill `json:"skill"`
+		Content string                 `json:"content"`
+	}{b.ID, item, selected.Must}, nil
 }

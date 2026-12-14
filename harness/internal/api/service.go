@@ -31,6 +31,9 @@ func (g GuideRequest) Query(project string) skillset.Query {
 }
 
 type ReadRequest struct {
+	Offset       int           `json:"offset,omitempty"`
+	Limit        int           `json:"limit,omitempty"`
+	Reason       string        `json:"reason,omitempty"`
 	FeedbackID   string        `json:"feedback_id,omitempty"`
 	RunID        domain.RunID  `json:"run_id,omitempty"`
 	ResourceType string        `json:"resource_type"`

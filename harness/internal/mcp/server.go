@@ -81,7 +81,7 @@ const requestSchema = `{
  "command_id":{"type":"string"},"project_id":{"type":"string"},
  "guide":{"$ref":"#/$defs/guide"},
  "read":{"type":"object","additionalProperties":false,"properties":{
-  "feedback_id":{"type":"string"},"run_id":{"type":"string"},"resource_type":{"type":"string"},"skill_id":{"type":"string"},"path":{"type":"string"},"bundle_id":{"type":"string"},"guide":{"$ref":"#/$defs/guide"}
+  "offset":{"type":"integer","minimum":0},"limit":{"type":"integer","minimum":1},"reason":{"type":"string"},"feedback_id":{"type":"string"},"run_id":{"type":"string"},"resource_type":{"type":"string"},"skill_id":{"type":"string"},"path":{"type":"string"},"bundle_id":{"type":"string"},"guide":{"$ref":"#/$defs/guide"}
  }},
  "payload":{"type":"object"}
  },
