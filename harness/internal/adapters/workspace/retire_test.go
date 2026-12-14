@@ -87,3 +87,51 @@ func TestOwnedRetirementWithIgnoredDependencies(t *testing.T) {
 	}
 	t.Log("ignored file bytes before 2097152, after 0")
 }
+
+func TestDisposableSourceCheckpoint(t *testing.T) {
+	for _, intent := range []string{"discard", "archive", "pause"} {
+		t.Run(intent, func(t *testing.T) {
+			p, g, repo := fixture(t)
+			ctx := t.Context()
+			r := resource(t, p, g, repo, "run-test")
+			if _, err := p.Create(ctx, r); err != nil {
+				t.Fatal(err)
+			}
+			path := filepath.Join(r.Worktree.Path, "source.txt")
+			if err := os.WriteFile(path, []byte("uncommitted"), 0600); err != nil {
+				t.Fatal(err)
+			}
+			r.State = "retiring"
+			if intent != "discard" {
+				if _, err := p.Dispose(ctx, r, intent, 1, nil); err == nil {
+					t.Fatal("undeclared source silently removed")
+				}
+			}
+			cp, err := p.Dispose(ctx, r, intent, 1, []string{"source.txt"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			again, err := p.Dispose(ctx, r, intent, 1, []string{"source.txt"})
+			if err != nil || cp != again {
+				t.Fatal(again, err)
+			}
+			if _, err := os.Lstat(path); !os.IsNotExist(err) {
+				t.Fatal("tree remains")
+			}
+			if intent == "discard" {
+				if cp.OID != "" {
+					t.Fatal(cp)
+				}
+				return
+			}
+			restored, err := p.RestoreCheckpoint(ctx, r, cp)
+			if err != nil {
+				t.Fatal(err)
+			}
+			raw, err := os.ReadFile(filepath.Join(restored, "source.txt"))
+			if err != nil || string(raw) != "uncommitted" {
+				t.Fatal(err)
+			}
+		})
+	}
+}

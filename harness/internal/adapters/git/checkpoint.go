@@ -1,0 +1,98 @@
+package git
+
+import (
+	"context"
+	"github.com/carlos-dev-yang/dev-automation/harness/internal/domain"
+	"path/filepath"
+	"strings"
+)
+
+func checkpointPaths(paths, declared []string) error {
+	if !domain.ChangesWithinScope(paths, declared) {
+		return domain.ErrUnauthorized
+	}
+	for _, path := range paths {
+		name := strings.ToLower(filepath.Base(path))
+		for _, part := range strings.Split(strings.ToLower(path), "/") {
+			switch part {
+			case "node_modules", "dist", "build", ".git", ".cache", "vendor", "coverage":
+				return domain.ErrUnauthorized
+			}
+		}
+		if strings.HasPrefix(name, ".env") || strings.Contains(name, "secret") || strings.Contains(name, "credential") || strings.HasSuffix(name, ".pem") || strings.HasSuffix(name, ".key") || strings.HasPrefix(name, "id_rsa") {
+			return domain.ErrUnauthorized
+		}
+	}
+	return nil
+}
+
+// CheckpointCommit snapshots only declared paths. It never moves HEAD or a
+// stable branch. Mixed staged and unstaged versions require owner selection.
+func (c *Client) CheckpointCommit(ctx context.Context, s Snapshot, base string, declared []string) (string, error) {
+	changed, err := c.ChangedPaths(ctx, s.Path, base, s.OID)
+	if err != nil {
+		return "", err
+	}
+	if err := checkpointPaths(append(changed, s.ChangedPaths...), declared); err != nil {
+		return "", err
+	}
+	if !s.Dirty {
+		return s.OID, nil
+	}
+	status, err := c.read(ctx, s.Path, "status", "--porcelain=v1", "--no-renames", "-z", "--untracked-files=all")
+	if err != nil {
+		return "", err
+	}
+	for _, line := range strings.Split(string(status), "\x00") {
+		if len(line) > 1 && line[:2] != "??" && line[0] != ' ' && line[1] != ' ' {
+			return "", domain.ErrConflict
+		}
+	}
+	args := []string{"--literal-pathspecs", "add", "-A", "--"}
+	for _, line := range strings.Split(string(status), "\x00") {
+		if len(line) > 3 && (line[0] == ' ' || line[:2] == "??") {
+			args = append(args, line[3:])
+		}
+	}
+	if len(args) > 4 {
+		if err := checkpointPaths(args[4:], declared); err != nil {
+			return "", err
+		}
+		if err := c.effect(ctx, "checkpoint-index:"+randomKey(), s.Path, args...); err != nil {
+			return "", err
+		}
+	}
+	tree, err := c.read(ctx, s.Path, "write-tree")
+	if err != nil {
+		return "", err
+	}
+	oid := strings.TrimSpace(string(tree))
+	if !ValidOID(oid) {
+		return "", domain.ErrConflict
+	}
+	raw, err := c.read(ctx, s.Path, "-c", "user.name=Harness", "-c", "user.email=checkpoint@localhost", "commit-tree", oid, "-p", s.OID, "-m", "Unverified work checkpoint")
+	if err != nil {
+		return "", err
+	}
+	return c.ResolveCommit(ctx, s.Path, strings.TrimSpace(string(raw)))
+}
+
+func (c *Client) VerifyCheckpoint(ctx context.Context, path, oid string) error {
+	if !ValidOID(oid) {
+		return domain.ErrInvalidRequest
+	}
+	status, err := c.read(ctx, path, "status", "--porcelain=v1", "-z", "--untracked-files=all")
+	if err != nil {
+		return err
+	}
+	for _, line := range strings.Split(string(status), "\x00") {
+		if strings.HasPrefix(line, "?? ") {
+			return domain.ErrConflict
+		}
+	}
+	diff, err := c.read(ctx, path, "diff", "--no-ext-diff", "--no-textconv", "--name-only", "-z", oid, "--")
+	if err != nil || len(diff) != 0 {
+		return domain.ErrConflict
+	}
+	return nil
+}
