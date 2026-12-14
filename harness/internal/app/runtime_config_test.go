@@ -18,6 +18,8 @@ func TestRuntimeConfigRejectsAmbiguousAndUnboundedStartup(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, bad := range []string{
+		strings.Replace(valid, "{", `{"record_usage_raw":true,`, 1),
+		strings.Replace(valid, "{", `{"debug":true,"record_usage_raw":true,"usage_folder":"../outside",`, 1),
 		strings.Replace(valid, `"schema_version":"v2"`, `"check_commands":{"test":{"executable":"relative"}},"schema_version":"v2"`, 1),
 		strings.Replace(valid, `"schema_version":"v2"`, `"check_commands":{"test":{"executable":"/bin/test","env_names":["TEST_OPERATOR_TOKEN"]}},"schema_version":"v2"`, 1),
 		strings.Replace(valid, `"schema_version":"v2"`, `"check_commands":{"test":{"executable":"/bin/test","env_names":["RD_ATTEMPT_TOKEN"]}},"schema_version":"v2"`, 1),

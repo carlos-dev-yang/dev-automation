@@ -26,6 +26,9 @@ func TestManagedMCPUsageEmissionBoundary(t *testing.T) {
 			var stateDir string
 			runAutomaticScenarioWithSetup(t, "inquiry", true, false, false, "", func(config *RuntimeConfig, _ string) {
 				stateDir = config.StateDir
+				config.Debug = true
+				config.RecordUsageRaw = mode != "current"
+				config.UsageFolder = "probe"
 				script, err := os.ReadFile(config.Provider.Executable)
 				if err != nil {
 					t.Fatal(err)
@@ -98,6 +101,7 @@ func inspectUsageProbe(t *testing.T, stateDir, mode string) {
 	if err := json.Unmarshal(raw, &transcript); err != nil {
 		t.Fatal(err)
 	}
+	checkUsageCopy(t, stateDir, mode, transcript)
 	t.Logf("mode=%s run=%s status=%s attempt=%s receipt=%s stdout_bytes=%d stdout=%q stderr=%q exit_known=%t exit=%d truncated=%t timed_out=%t usage=%+v transcript=%s", mode, run.ID, run.Status, a.ID, receipt.ID, len(transcript.Stdout), transcript.Stdout, transcript.Stderr, transcript.ExitKnown, transcript.ExitCode, transcript.Truncated, transcript.TimedOut, a.Usage, ref.ID)
 	if dir := os.Getenv("HARNESS_USAGE_PROBE_DIR"); dir != "" {
 		if err := os.WriteFile(filepath.Join(dir, mode+".transcript.json"), raw, 0600); err != nil {
@@ -116,5 +120,37 @@ func inspectUsageProbe(t *testing.T, stateDir, mode string) {
 	}
 	if mode == "after_submit_delayed" && (!transcript.ExitKnown || transcript.ExitCode == 0 || transcript.TimedOut) {
 		t.Fatal("delayed producer was not stopped by submission", transcript.ExitCode, transcript.TimedOut)
+	}
+}
+
+func checkUsageCopy(t *testing.T, dir, mode string, tr domain.ExecutionTranscript) {
+	t.Helper()
+	folder := filepath.Join(dir, "debug-probe")
+	files, err := os.ReadDir(folder)
+	if mode == "current" {
+		if !os.IsNotExist(err) {
+			t.Fatal("unexpected debug output")
+		}
+		return
+	}
+	if err != nil || len(files) != 1 {
+		t.Fatal(err, len(files))
+	}
+	raw, err := os.ReadFile(filepath.Join(folder, files[0].Name()))
+	var d struct {
+		Call   string        `json:"call_id"`
+		Input  string        `json:"stdin"`
+		Frames []string      `json:"turn_completed_jsonl"`
+		Tokens domain.Tokens `json:"tokens"`
+	}
+	if err != nil || json.Unmarshal(raw, &d) != nil || d.Call != tr.OperationKey || domain.Digest([]byte(d.Input)) != tr.Stdin.Hash {
+		t.Fatal("debug input mismatch", err)
+	}
+	if mode == "before_submit" {
+		if len(d.Frames) != 1 || d.Frames[0] != string(tr.Stdout) || d.Tokens.Input == nil || *d.Tokens.Input != 13 {
+			t.Fatal("usage not preserved")
+		}
+	} else if len(d.Frames) != 0 || d.Tokens.Input != nil {
+		t.Fatal("invented usage")
 	}
 }

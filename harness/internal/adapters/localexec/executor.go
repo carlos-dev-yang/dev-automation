@@ -36,6 +36,7 @@ type Source interface {
 	Inspect(context.Context, domain.Resource) (gitadapter.Snapshot, error)
 }
 type Config struct {
+	UsagePath            string
 	IsolatedCommitRepo   string
 	ApproveGuideSubmit   bool
 	ObservedConditionsV1 bool

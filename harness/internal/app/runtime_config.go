@@ -31,6 +31,9 @@ type PRProviderConfig struct {
 	TokenEnv string `json:"token_env,omitempty"`
 }
 type RuntimeConfig struct {
+	Debug                 bool                          `json:"debug,omitempty"`
+	RecordUsageRaw        bool                          `json:"record_usage_raw,omitempty"`
+	UsageFolder           string                        `json:"usage_folder,omitempty"`
 	ReplayEnvironments    []domain.ReplayEnvironment    `json:"replay_environments,omitempty"`
 	ChannelProvider       *ChannelProviderConfig        `json:"channel_provider,omitempty"`
 	PRProvider            *PRProviderConfig             `json:"pr_provider,omitempty"`
@@ -61,7 +64,23 @@ func ReadRuntimeConfig(input io.Reader) (RuntimeConfig, error) {
 	}
 	return config, config.Validate()
 }
+func (c RuntimeConfig) usagePath() string {
+	if !c.Debug || !c.RecordUsageRaw {
+		return ""
+	}
+	folder := c.UsageFolder
+	if folder == "" {
+		folder = "usage"
+	}
+	return filepath.Join(c.StateDir, "debug-"+folder)
+}
+
+var usageFolderName = regexp.MustCompile(`^[a-zA-Z0-9_-]{1,64}$`)
+
 func (c RuntimeConfig) Validate() error {
+	if (c.RecordUsageRaw && !c.Debug) || (c.UsageFolder != "" && !usageFolderName.MatchString(c.UsageFolder)) {
+		return domain.ErrInvalidRequest
+	}
 	if err := c.validateReplayEnvironments(); err != nil {
 		return err
 	}

@@ -11,13 +11,14 @@ import (
 )
 
 type Chat struct {
+	usagePath  string
 	runner     *process.CommandRunner
 	executable string
 	env        []string
 }
 
-func NewChat(r *process.CommandRunner, exe string, env []string) *Chat {
-	c := &Chat{runner: r, executable: exe}
+func NewChat(r *process.CommandRunner, exe string, env []string, usagePath string) *Chat {
+	c := &Chat{usagePath: usagePath, runner: r, executable: exe}
 	for _, e := range env {
 		key, _, _ := strings.Cut(e, "=")
 		switch key {
@@ -44,6 +45,7 @@ func (c *Chat) Decide(ctx context.Context, id string, p domain.Profile, input []
 	args := []string{"exec", "--ephemeral", "--ignore-user-config", "--skip-git-repo-check", "--sandbox", "read-only", "--disable", "shell_tool", "--disable", "apps", "--disable", "plugins", "-c", `web_search="disabled"`, "-m", p.Model, "-c", `model_reasoning_effort="` + p.Effort + `"`, "--json", "--output-schema", "schema.json", "-o", "response.json", "-"}
 	out, err := c.runner.Run(ctx, process.Spec{OperationKey: "chat:" + id, Executable: c.executable, Args: args, CWD: dir, Env: c.env, Stdin: input, MaxOutputBytes: 1 << 20, Timeout: 50 * time.Second})
 	usage = observeUsage(out)
+	recordUsage(c.usagePath, "chat:"+id, domain.RolePolicy{Role: "host", Model: p.Model, Effort: p.Effort}, input, out, usage)
 	if err != nil || !out.ExitKnown || out.ExitCode != 0 || out.TimedOut || out.Truncated {
 		return d, usage, domain.ErrEvidenceUnavailable
 	}

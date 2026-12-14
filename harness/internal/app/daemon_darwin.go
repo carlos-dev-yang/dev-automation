@@ -173,7 +173,7 @@ func openRuntimeWithChannelFactory(ctx context.Context, config RuntimeConfig, lo
 	r.closers = append(r.closers, archives)
 	provider := config.Provider
 	env := selectedEnvironment(provider.EnvNames)
-	executor, err := localexec.Open(filepath.Join(config.StateDir, "executions"), manager, spaces, evidence, localexec.Config{IsolatedCommitRepo: provider.IsolatedCommitRepo, ApproveGuideSubmit: provider.ApproveGuideSubmit, ObservedConditionsV1: provider.ObservedConditionsV1, ManagedMCP: provider.ManagedMCP, Executable: provider.Executable, Version: provider.Version, Models: provider.Models, Efforts: provider.Efforts, Env: env})
+	executor, err := localexec.Open(filepath.Join(config.StateDir, "executions"), manager, spaces, evidence, localexec.Config{UsagePath: config.usagePath(), IsolatedCommitRepo: provider.IsolatedCommitRepo, ApproveGuideSubmit: provider.ApproveGuideSubmit, ObservedConditionsV1: provider.ObservedConditionsV1, ManagedMCP: provider.ManagedMCP, Executable: provider.Executable, Version: provider.Version, Models: provider.Models, Efforts: provider.Efforts, Env: env})
 	if err != nil {
 		return nil, err
 	}
@@ -191,7 +191,7 @@ func openRuntimeWithChannelFactory(ctx context.Context, config RuntimeConfig, lo
 	}
 	collector := candidate.New(evidence, spaces, git)
 	compiler := planning.New(evidence, []domain.ExecutorCapability{executor.Capability()}, planning.WithCheckCommands(commandNames))
-	serviceOptions := []kernel.Option{kernel.WithChatHost(localexec.NewChat(process.NewCommandRunner(manager), provider.Executable, env)), kernel.WithChatCapability(executor.Capability()), kernel.WithPlanningRetries(compiler), kernel.WithPublicationSources(git), kernel.WithReplayEnvironments(config.ReplayEnvironments), kernel.WithEvidence(evidence), kernel.WithExecutionInputs(compiler), kernel.WithDevelopmentPlanner(compiler), kernel.WithDevelopmentRecovery(compiler, collector), kernel.WithOperators([]string{config.Operator}), kernel.WithTrustValidator(trust.New(evidence)), kernel.WithProjectInspector(workspace.NewProjectInspector(git)), kernel.WithSyncRemoteInspector(git)}
+	serviceOptions := []kernel.Option{kernel.WithChatHost(localexec.NewChat(process.NewCommandRunner(manager), provider.Executable, env, config.usagePath())), kernel.WithChatCapability(executor.Capability()), kernel.WithPlanningRetries(compiler), kernel.WithPublicationSources(git), kernel.WithReplayEnvironments(config.ReplayEnvironments), kernel.WithEvidence(evidence), kernel.WithExecutionInputs(compiler), kernel.WithDevelopmentPlanner(compiler), kernel.WithDevelopmentRecovery(compiler, collector), kernel.WithOperators([]string{config.Operator}), kernel.WithTrustValidator(trust.New(evidence)), kernel.WithProjectInspector(workspace.NewProjectInspector(git)), kernel.WithSyncRemoteInspector(git)}
 	if pr != nil {
 		serviceOptions = append(serviceOptions, kernel.WithPRMerger(pr), kernel.WithPRManagement(pr), kernel.WithAcceptancePublisher(pr, git), kernel.WithCheckCoverageReader(pr), kernel.WithProtectionReader(pr), kernel.WithServerCheckTargetReader(pr), kernel.WithRemoteMergeConfirmation(pr, git))
 	}

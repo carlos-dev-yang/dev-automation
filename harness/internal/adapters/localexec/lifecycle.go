@@ -98,6 +98,9 @@ func (e *Executor) Collect(ctx context.Context, id domain.ExecutionIdentity) (do
 		}
 	}
 	result.Usage = observeUsage(out)
+	if e.config.UsagePath != "" {
+		e.recordAttemptUsage(ctx, record, out, result.Usage)
+	}
 	result.Output, err = e.save(ctx, report)
 	if err != nil {
 		return result, err
