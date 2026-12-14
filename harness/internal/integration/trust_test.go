@@ -90,3 +90,66 @@ func TestTrustActivationRequiresAuthorityCASAndKeepsExistingRunPinned(t *testing
 		t.Fatalf("activation audit lost: %+v %v", events, err)
 	}
 }
+
+func TestEffectiveActivationRollsBackBothDirections(t *testing.T) {
+	ctx := t.Context()
+	state, err := sqlite.Open(ctx, filepath.Join(t.TempDir(), "state.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer state.Close()
+	registerProject(t, state, "owner", "project", "repo")
+	svc, fs := chatService(t, state, &chatFixture{action: "answer"})
+	activate := func(kind, scope string, ref domain.ArtifactRef, n int64) error {
+		_, err := svc.ActivateTrustSource(ctx, "owner", domain.ActivationRequest{Kind: kind, Scope: scope, Snapshot: ref, ExpectedGeneration: n, ApprovalRef: "review", Reason: "fixture"})
+		return err
+	}
+	snapshot := func(id string) domain.ArtifactRef {
+		t.Helper()
+		catalog, e := skillset.Load(ctx, skillset.FromFS(fstest.MapFS{id + "/SKILL.md": {Data: []byte("---\nname: " + id + "\ndescription: base\nmetadata:\n  status: official\n  version: '1.0'\n  scopes: [core]\n  roles: [planner]\n---\npolicy")}}))
+		if e != nil {
+			t.Fatal(e)
+		}
+		ref, e := catalog.SaveSnapshot(ctx, fs)
+		if e != nil {
+			t.Fatal(e)
+		}
+		return ref
+	}
+	base := snapshot("base")
+	if err := activate("skills", "global", base, 0); err != nil {
+		t.Fatal(err)
+	}
+	if err := activate("skills", "global", snapshot("other"), 1); !errors.Is(err, domain.ErrUnsupported) {
+		t.Fatalf("missing base: %v", err)
+	}
+	prior, err := state.ReadActivation(ctx, "settings", "project")
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := fs.Read(ctx, prior.Snapshot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var settings domain.SettingsSnapshot
+	if err := domain.DecodeStrict(raw, &settings); err != nil {
+		t.Fatal(err)
+	}
+	settings.Workflows[1].Roles[2].ContextBudgetBytes = 1
+	raw, err = domain.EncodeStrict(settings)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := activate("settings", "project", evidence(t, fs, string(raw)), 1); !errors.Is(err, domain.ErrInputBudget) {
+		t.Fatalf("reviewer budget: %v", err)
+	}
+	for _, tc := range []struct {
+		kind, scope string
+		want        domain.ArtifactRef
+	}{{"skills", "global", base}, {"settings", "project", prior.Snapshot}} {
+		got, e := state.ReadActivation(ctx, tc.kind, tc.scope)
+		if e != nil || got.Generation != 1 || got.Snapshot != tc.want {
+			t.Fatal(tc.kind, got, e)
+		}
+	}
+}
