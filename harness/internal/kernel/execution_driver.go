@@ -126,11 +126,14 @@ func (d *ExecutionDriver) reconcileAttempt(ctx context.Context, a domain.Attempt
 			return nil
 		}
 		reason := "deadline"
-		if a.TokenRevoked {
-			reason = "submission_window"
-		}
 		if recovering {
 			reason = "restart_recovery"
+		}
+		if a.TokenRevoked {
+			reason = "submission_window"
+			if a.Deadline-d.service.now().UnixMilli() <= d.managementTimeout.Milliseconds() {
+				reason = "deadline_reserve"
+			}
 		}
 		if run.CancelRequested {
 			reason = "cancelled"

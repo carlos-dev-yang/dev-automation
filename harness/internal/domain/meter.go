@@ -62,12 +62,13 @@ type Call struct {
 	Tokens         Tokens        `json:"tokens"`
 }
 type Ledger struct {
-	HostCalls *Budget `json:"host_calls,omitempty"`
-	Calls     []Call  `json:"calls"`
-	Missing   int     `json:"missing_turns"`
-	Input     *int64  `json:"observed_input"`
-	Output    *int64  `json:"observed_output"`
-	Scope     string  `json:"scope"`
+	Timing    []ModelTiming `json:"model_timing,omitempty"`
+	HostCalls *Budget       `json:"host_calls,omitempty"`
+	Calls     []Call        `json:"calls"`
+	Missing   int           `json:"missing_turns"`
+	Input     *int64        `json:"observed_input"`
+	Output    *int64        `json:"observed_output"`
+	Scope     string        `json:"scope"`
 }
 
 func LedgerOf(calls []Call) Ledger {
@@ -95,6 +96,7 @@ func LedgerOf(calls []Call) Ledger {
 		l.Input = &in
 		l.Output = &out
 	}
+	l.Timing = modelTimings(l.Calls)
 	return l
 }
 

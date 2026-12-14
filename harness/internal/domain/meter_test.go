@@ -13,3 +13,13 @@ func TestMeterScope(t *testing.T) {
 		t.Fatal("unobserved reported as zero")
 	}
 }
+
+func TestWindowStopExcludedFromNormalLatency(t *testing.T) {
+	elapsed := int64(42)
+	normal := Call{Model: "test", ID: "normal", Result: "exited", Elapsed: &elapsed, Timeline: &CallTimeline{Submitted: 100, Stopped: 120, Recorded: 130}}
+	capped := Call{Model: "test", ID: "capped", Result: "exited", Elapsed: &elapsed, Timeline: &CallTimeline{Submitted: 100, Requested: 120100, Stopped: 120120, Recorded: 120130, Reason: "submission_window"}}
+	timing := LedgerOf([]Call{normal, capped, normal}).Timing
+	if len(timing) != 1 || timing[0].Calls != 2 || timing[0].Normal != 1 || timing[0].WindowStops != 1 || timing[0].PostMedian == nil || *timing[0].PostMedian != 20 {
+		t.Fatal(timing)
+	}
+}
