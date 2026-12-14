@@ -58,6 +58,8 @@ managed API는 원문을 보존하는 사용자 submit·Run 조회/제어, 현�
 
 프로젝트 등록과 skills/settings 활성화 후 goal=answer 요청은 자동 조회 경로로 진행합니다. 지원하는 변경 workflow는 validated와 synced 목표를 계획·실행하며 synced는 로컬 검증 후 별도 전송 승인을 기다립니다. 선택적 PR capability를 조립한 환경에서는 최초 pr_ready/merged 목표도 같은 Run으로 진행하며, 명시 승인과 실제 인수/병합 근거가 있어야 완료합니다. 조회나 validated로 목표를 낮추지 않습니다. 일반 운영 전환·기존 DB 이전은 별도 작업입니다. 초기 macOS 외 `serve`는 명시 미지원입니다.
 
+[디버그 사용량 기록](../docs/HARNESS_STAGE7_FIRST_LOOP_REVIEW.md#4-디버그-기록-사용법)은 기본 비활성입니다. 격리 시험에서만 `debug`와 `record_usage_raw`를 함께 켭니다. 입력 전문에 민감한 내용이 포함될 수 있습니다.
+
 ### 운영자 bootstrap
 
 `admin register-project|register-sync-remote|register-pr-repository|import-skills|import-settings|activate --endpoint <URL> --request <JSON>`은 `/v1/admin/...`를 사용합니다. `admin import-skills --skills-root <local skills>`는 catalog를 검증해 bytes만 업로드합니다. import 반환값은 content hash 기반 snapshot 참조이며, 별도 `activate`의 `approval_ref`, `reason`, `expected_generation`이 있어야 실행 기준으로 활성화됩니다. 기존 Run의 고정 참조는 변경되지 않습니다.
