@@ -93,9 +93,15 @@ func (s *Service) Cancel(ctx context.Context, id domain.RunID, actor string) err
 	return s.store.Transact(ctx, func(tx ports.StateTx) error { return s.cancelRun(ctx, tx, id, actor) })
 }
 func (s *Service) cancelRun(ctx context.Context, tx ports.StateTx, id domain.RunID, actor string) error {
+	return s.stopWithIntent(ctx, tx, id, actor, 0, "archive")
+}
+func (s *Service) stopWithIntent(ctx context.Context, tx ports.StateTx, id domain.RunID, actor string, version int64, intent string) error {
 	r, err := tx.ReadRun(ctx, id)
 	if err != nil {
 		return err
+	}
+	if version != 0 && (r.Version != version || r.Status.Terminal() || r.CancelRequested) {
+		return domain.ErrConflict
 	}
 	if r.Request.Actor != actor {
 		return domain.ErrUnauthorized
@@ -107,7 +113,7 @@ func (s *Service) cancelRun(ctx context.Context, tx ports.StateTx, id domain.Run
 	if len(children) > 1000 {
 		return domain.ErrConflict
 	}
-	if err := s.cancelInTransaction(ctx, tx, r); err != nil {
+	if err := s.cancelInTransaction(ctx, tx, r, intent); err != nil {
 		return err
 	}
 	cancelledChild := false
@@ -120,7 +126,7 @@ func (s *Service) cancelRun(ctx context.Context, tx ports.StateTx, id domain.Run
 			return domain.ErrConflict
 		}
 		cancelledChild = cancelledChild || (!child.Status.Terminal() && !child.CancelRequested)
-		if err := s.cancelInTransaction(ctx, tx, child); err != nil {
+		if err := s.cancelInTransaction(ctx, tx, child, "archive"); err != nil {
 			return err
 		}
 	}
@@ -133,11 +139,14 @@ func (s *Service) cancelRun(ctx context.Context, tx ports.StateTx, id domain.Run
 	return nil
 }
 
-func (s *Service) cancelInTransaction(ctx context.Context, tx ports.StateTx, r domain.Run) error {
+func (s *Service) cancelInTransaction(ctx context.Context, tx ports.StateTx, r domain.Run, intent string) error {
 	if r.CancelRequested || r.Status.Terminal() {
 		return nil
 	}
 	if err := domain.CheckRunTransition(r.Status, domain.RunStopping, domain.TransitionFacts{}); err != nil {
+		return err
+	}
+	if err := s.checkpointEvent(ctx, tx, r.ID, "intent", domain.Checkpoint{Intent: intent, Version: r.Version}); err != nil {
 		return err
 	}
 	r.Status, r.CancelRequested = domain.RunStopping, true

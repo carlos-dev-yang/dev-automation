@@ -3,6 +3,7 @@ package git
 import (
 	"context"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/domain"
+	"os"
 	"path/filepath"
 	"strings"
 )
@@ -95,4 +96,37 @@ func (c *Client) VerifyCheckpoint(ctx context.Context, path, oid string) error {
 		return domain.ErrConflict
 	}
 	return nil
+}
+
+// VerifyRemoteCheckpoint performs an independent fetch without shared objects.
+func (c *Client) VerifyRemoteCheckpoint(ctx context.Context, repo, endpoint, ref, oid string) error {
+	args, err := c.remotePreflight(ctx, repo, endpoint, ref)
+	if err != nil {
+		return err
+	}
+	if !ValidOID(oid) {
+		return domain.ErrInvalidRequest
+	}
+	scratch, err := os.MkdirTemp("", "rd-checkpoint-")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(scratch)
+	format := "sha1"
+	if len(oid) == 64 {
+		format = "sha256"
+	}
+	if err := c.effect(ctx, "restore-init:"+randomKey(), scratch, "init", "--bare", "--object-format="+format, "."); err != nil {
+		return err
+	}
+	args = append(args, "fetch", "--no-tags", "--no-write-fetch-head", "--", endpoint, ref+":refs/heads/restored")
+	if err := c.effect(ctx, "restore-fetch:"+randomKey(), scratch, args...); err != nil {
+		return err
+	}
+	restored, err := c.ResolveCommit(ctx, scratch, "refs/heads/restored")
+	if err != nil || restored != oid {
+		return domain.ErrConflict
+	}
+	_, err = c.read(ctx, scratch, "fsck", "--connectivity-only", oid)
+	return err
 }

@@ -133,3 +133,9 @@ func (t *transaction) DeliveryHistory(ctx context.Context, id domain.AttemptID) 
 	}
 	return out, rows.Err()
 }
+
+func (t *transaction) CheckpointEvent(ctx context.Context, id domain.RunID, kind string) (string, error) {
+	var data string
+	err := t.tx.QueryRowContext(ctx, "SELECT payload FROM events WHERE run_id=? AND kind=? ORDER BY sequence DESC LIMIT 1", id, "checkpoint."+kind).Scan(&data)
+	return data, mapError(err)
+}

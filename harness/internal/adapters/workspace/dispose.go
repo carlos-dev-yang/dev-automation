@@ -39,7 +39,7 @@ func (p *Provider) Dispose(ctx context.Context, r domain.Resource, intent string
 			if err != nil {
 				return cp, err
 			}
-			cp.Ref = "refs/heads/codex/checkpoint-" + name
+			cp.Ref = "refs/heads/codex/checkpoints/" + name
 		}
 		m.Disposition = &cp
 		if err := p.writeMarker(name, m, false); err != nil {
@@ -133,4 +133,40 @@ func (p *Provider) RestoreCheckpoint(ctx context.Context, r domain.Resource, cp 
 		return "", domain.ErrConflict
 	}
 	return path, nil
+}
+
+// PublishCheckpoint dispatches at most once. Replays only observe and verify.
+func (p *Provider) PublishCheckpoint(ctx context.Context, project domain.Project, remote domain.SyncRemote, r domain.Resource, cp domain.Checkpoint, issue bool) error {
+	if err := p.validate(r); err != nil {
+		return err
+	}
+	m, err := p.readMarker(string(r.OwnerRunID))
+	if err != nil || m.Spec != r.Worktree || m.ResourceID != r.ID || m.Stage != "removed" || m.Disposition == nil || *m.Disposition != cp || cp.Ref != "refs/heads/codex/checkpoints/"+string(r.OwnerRunID) {
+		return domain.ErrConflict
+	}
+	reg := remote.Registration
+	if remote.Owner != project.Owner || remote.PolicyVersion != "sync-v1" || project.RepoPath != r.Worktree.RepoPath || project.StableRef == cp.Ref || reg.StableRef == cp.Ref {
+		return domain.ErrUnauthorized
+	}
+	if err := p.git.InspectSyncRemote(ctx, project, reg); err != nil {
+		return err
+	}
+	oid, err := p.git.ResolveReference(ctx, project.RepoPath, cp.Ref)
+	if err != nil || oid != cp.OID {
+		return domain.ErrConflict
+	}
+	seen, err := p.git.ObserveRemoteRef(ctx, project.RepoPath, reg.Endpoint, cp.Ref)
+	if err != nil {
+		return err
+	}
+	if !seen.Exists && issue {
+		seen, err = p.git.PushCommit(ctx, "publish-checkpoint:"+string(r.OwnerRunID), project.RepoPath, reg.Endpoint, cp.Ref, cp.OID)
+		if err != nil {
+			return err
+		}
+	}
+	if !seen.Exists || seen.OID != cp.OID {
+		return domain.ErrConflict
+	}
+	return p.git.VerifyRemoteCheckpoint(ctx, project.RepoPath, reg.Endpoint, cp.Ref, cp.OID)
 }

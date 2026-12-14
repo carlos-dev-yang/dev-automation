@@ -11,6 +11,7 @@ import (
 )
 
 type Service struct {
+	checkpoints             ports.CheckpointStore
 	chatCapability          domain.ExecutorCapability
 	chatHost                ChatHost
 	planningRetries         ports.PlanningRetryBuilder

@@ -54,6 +54,12 @@ func (d *FinalizationDriver) Advance(ctx context.Context, id domain.RunID) (doma
 	var callErrors []error
 	for _, r := range resources {
 		if r.Kind == "worktree" && r.State != "removed" {
+			if handled, err := d.disposeTerminal(ctx, id, r); handled || err != nil {
+				if err != nil {
+					callErrors = append(callErrors, err)
+				}
+				continue
+			}
 			if err := d.advanceWorktree(ctx, id, r); err != nil {
 				callErrors = append(callErrors, err)
 			}

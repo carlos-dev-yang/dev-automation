@@ -228,6 +228,15 @@ func (s *Service) basicControl(ctx context.Context, action string, req ControlRe
 			return nil, domain.ErrInvalidRequest
 		}
 		return s.status(ctx, req.RunID, p.Actor)
+	case "pause", "cancel_archive", "cancel_discard", "checkpoint", "resume_checkpoint", "publish_checkpoint":
+		if req.DecisionID != "" || req.Answer != "" {
+			return nil, domain.ErrInvalidRequest
+		}
+		result, err := s.kernel.ControlCheckpoint(ctx, req.RunID, p.Actor, action, req.Version, req.Sync)
+		if err == nil {
+			s.signal()
+		}
+		return result, err
 	case "cancel":
 		if req.DecisionID != "" || req.Answer != "" || req.Version != 0 {
 			return nil, domain.ErrInvalidRequest
@@ -424,7 +433,7 @@ func validateRemoteControlPayload(action string, req ControlRequest) error {
 	if action != "observe_sync" && action != "observe_integration" && action != "observe_pr_creation" && action != "observe_acceptance" && action != "observe_merge" && req.Reobserve != nil {
 		return domain.ErrInvalidRequest
 	}
-	if action != "sync" && req.Sync != nil {
+	if action != "publish_checkpoint" && action != "sync" && req.Sync != nil {
 		return domain.ErrInvalidRequest
 	}
 	return nil

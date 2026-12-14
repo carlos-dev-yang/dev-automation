@@ -100,6 +100,7 @@ type StateTx interface {
 	ReadProject(context.Context, string) (domain.Project, error)
 	InsertProject(context.Context, domain.Project) error
 	ReadActivation(context.Context, string, string) (domain.Activation, error)
+	CheckpointEvent(context.Context, domain.RunID, string) (string, error)
 	DeliveryHistory(context.Context, domain.AttemptID) ([]domain.Delivery, error)
 	ActivationScopes(context.Context) ([]string, error)
 	SaveActivation(context.Context, domain.Activation, int64) error
@@ -170,4 +171,10 @@ type StateTx interface {
 	PendingDecision(context.Context, domain.RunID) (domain.Decision, error)
 	DecisionForAttempt(context.Context, domain.AttemptID) (domain.Decision, error)
 	AnswerDecision(context.Context, string, string) error
+}
+
+type CheckpointStore interface {
+	Dispose(context.Context, domain.Resource, string, int64, []string) (domain.Checkpoint, error)
+	RestoreCheckpoint(context.Context, domain.Resource, domain.Checkpoint) (string, error)
+	PublishCheckpoint(context.Context, domain.Project, domain.SyncRemote, domain.Resource, domain.Checkpoint, bool) error
 }

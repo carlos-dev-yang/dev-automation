@@ -6,6 +6,8 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -390,5 +392,107 @@ func commitCleanupCandidate(t *testing.T, path string) {
 	out, err := runner.Run(t.Context(), process.Spec{OperationKey: "remote-candidate", Executable: "/usr/bin/git", Args: []string{"-c", "commit.gpgsign=false", "commit", "--allow-empty", "-m", "candidate absent from local stable"}, CWD: path, Env: []string{"PATH=/usr/bin:/bin", "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_NOSYSTEM=1"}, Timeout: 3 * time.Second, MaxOutputBytes: 65536})
 	if err != nil || !out.ExitKnown || out.ExitCode != 0 {
 		t.Fatal(out, err)
+	}
+}
+
+func TestPauseCheckpointPublicationAndRecovery(t *testing.T) {
+	provider, git, repo := fixture(t)
+	ctx := t.Context()
+	r := resource(t, provider, git, repo, "checkpoint-run")
+	if _, err := provider.Create(ctx, r); err != nil {
+		t.Fatal(err)
+	}
+	r.State = "present"
+	if err := os.WriteFile(filepath.Join(r.Worktree.Path, "source.txt"), []byte("paused"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	evidence, err := evidencefs.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer evidence.Close()
+	state, err := sqlite.Open(ctx, filepath.Join(t.TempDir(), "state.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer state.Close()
+	bare := filepath.Join(t.TempDir(), "remote.git")
+	if out, err := exec.Command("/usr/bin/git", "init", "--bare", bare).CombinedOutput(); err != nil {
+		t.Fatal(err, string(out))
+	}
+	err = state.Transact(ctx, func(tx ports.StateTx) error {
+		project := domain.Project{ID: "p", Owner: "owner", RepoID: "r", RepoPath: r.Worktree.RepoPath, CommonDir: r.Worktree.CommonDir, StableRef: "refs/heads/main", WorkspaceRoot: filepath.Dir(filepath.Dir(r.Worktree.Path))}
+		if err := tx.InsertProject(ctx, project); err != nil {
+			return err
+		}
+		run := domain.Run{ID: r.OwnerRunID, Status: domain.RunActive, Version: 1, PlanRevision: 1, Request: domain.IntakeRequest{Routing: &domain.RoutingRequest{Assessment: domain.TaskAssessment{Paths: []string{"source.txt"}}}, Actor: "owner", Source: "cli", ExternalKey: "terminal", ProjectID: "p", RepoID: "r", Text: "fixture", Goal: domain.GoalValidated}}
+		if err := tx.InsertRun(ctx, run); err != nil {
+			return err
+		}
+		if err := tx.InsertPlan(ctx, domain.PlanRecord{RunID: run.ID, Revision: 1, Plan: domain.Plan{Workflow: "quick-code"}}); err != nil {
+			return err
+		}
+		if err := tx.InsertWorkspace(ctx, domain.Workspace{ID: r.WorkspaceID, CreatedForRunID: run.ID, ProjectID: "p", RepoID: "r", Path: r.Worktree.Path, Mode: "run_worktree", Lifecycle: "active", Reservation: "free", Generation: 1}); err != nil {
+			return err
+		}
+		if err := tx.InsertEffect(ctx, domain.Effect{ID: r.EffectID, RunID: run.ID, Kind: "prepare_workspace", Key: string(r.EffectID), State: "succeeded", Payload: "{}"}); err != nil {
+			return err
+		}
+		if err := tx.InsertResource(ctx, r); err != nil {
+			return err
+		}
+
+		return tx.InsertSyncRemote(ctx, domain.SyncRemote{Owner: "owner", PolicyVersion: "sync-v1", CreatedAt: 1, Registration: domain.SyncRemoteRegistration{ID: "backup", ProjectID: "p", Endpoint: bare, StableRef: "refs/heads/main"}})
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc := kernel.New(state, kernel.WithEvidence(evidence), kernel.WithCheckpoints(provider))
+	id := r.OwnerRunID
+	if _, err := svc.ControlCheckpoint(ctx, id, "other", "cancel_discard", 1, nil); err == nil {
+		t.Fatal("foreign discard")
+	}
+	if _, err := svc.ControlCheckpoint(ctx, id, "owner", "pause", 1, nil); err != nil {
+		t.Fatal("pause", err)
+	}
+	if _, err := svc.ControlCheckpoint(ctx, id, "owner", "cancel_discard", 1, nil); err == nil {
+		t.Fatal("stale override")
+	}
+	run, err := svc.FinishRun(ctx, id)
+	if err != nil {
+		t.Fatal("finish", err)
+	}
+	driver := kernel.NewFinalizationDriver(svc, nil)
+	final, err := driver.Advance(ctx, id)
+	if err != nil || final.Status != "complete" {
+		t.Fatal("cleanup", final, err)
+	}
+	got, err := svc.ControlCheckpoint(ctx, id, "owner", "checkpoint", 0, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cp := got.(domain.Checkpoint)
+	if cp.OID == "" || cp.Intent != "pause" || cp.Bytes == 0 {
+		t.Fatal(cp)
+	}
+	cmd := domain.SyncCommand{CommandID: "approval", ExpectedRunVersion: run.Version, RemoteID: "backup", CandidateOID: cp.OID, Reason: "private fixture"}
+	for range 2 {
+		if _, err := svc.ControlCheckpoint(ctx, id, "owner", "publish_checkpoint", run.Version, &cmd); err != nil {
+			t.Fatal("publish", err)
+		}
+	}
+	if err := os.Rename(bare, bare+".offline"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.ControlCheckpoint(ctx, id, "owner", "publish_checkpoint", run.Version, &cmd); err == nil {
+		t.Fatal("unobserved remote")
+	}
+	path, err := svc.ControlCheckpoint(ctx, id, "owner", "resume_checkpoint", run.Version, nil)
+	if err != nil {
+		t.Fatal("resume", err)
+	}
+	data, err := os.ReadFile(filepath.Join(path.(string), "source.txt"))
+	if err != nil || string(data) != "paused" {
+		t.Fatal(err)
 	}
 }
