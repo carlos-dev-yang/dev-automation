@@ -2,6 +2,8 @@
 
 [첫 실행 검토](HARNESS_STAGE7_FIRST_LOOP_REVIEW.md)의 수치는 유지한다. 다음 제안은 이전의 역할 일치 강제와 취소 시 변경 유무만으로 정리하는 방안을 대체한다. 이번에 추가한 실행 가능한 변경은 오프라인 계측 도구다. 아래 운영 정책은 아직 적용하지 않았다.
 
+> 관리형 본문 전달, 제출과 종료, 대기 상한, 공간 폐기 정책은 [재실행 전 최종 제안](HARNESS_STAGE7_EXECUTION_DECISIONS.md)을 우선한다.
+
 ## 1. 스킬을 선택하는 주체
 
 현재 [계획 생성기](../harness/internal/planning/compiler.go)는 각 역할의 required_skills를 넘기고 자동 추천을 켜지 않는다. [선택기](../harness/internal/skillset/selection.go)는 필수 여부를 보기 전에 역할이 다른 스킬을 제외한다. 이 때문에 설정과 스킬이 같은 관계를 양쪽에서 선언해야 한다. 잠금 대기가 발생한 것이 아니라 필수 항목이 후보에서 사라져 unsupported_workflow로 중단됐다.
