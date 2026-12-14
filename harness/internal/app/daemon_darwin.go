@@ -34,6 +34,7 @@ import (
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/planning"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/protocol"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/trust"
+	"github.com/carlos-dev-yang/dev-automation/harness/internal/workflow"
 )
 
 type daemonRuntime struct {
@@ -414,7 +415,7 @@ func (r *daemonRuntime) serve(ctx context.Context, ready func(string)) (outErr e
 	if ready != nil {
 		ready(listener.Addr().String())
 	}
-	r.log.Info("daemon ready", "address", listener.Addr().String(), "execution_workflows", []string{"inquiry", "quick-document", "quick-code"}, "automatic_planning", true)
+	r.log.Info("daemon ready", "address", listener.Addr().String(), "registered_workflows", workflow.RegisteredIDs(), "automatic_planning", true)
 	var serveErr, dispatchErr error
 	var serverDone, dispatchDone bool
 	select {

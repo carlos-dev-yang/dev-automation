@@ -4,6 +4,7 @@ package workflow
 import (
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/domain"
 
+	"maps"
 	"path"
 	"slices"
 	"strings"
@@ -26,6 +27,11 @@ var definitions = map[string]Definition{
 	"inquiry":        {ID: "inquiry", Version: "v2.4", Evaluators: 0},
 	"quick-document": {ID: "quick-document", Version: "v2.4", Mutable: true, Evaluators: 1},
 	"quick-code":     {ID: "quick-code", Version: "v2.4", Mutable: true, Evaluators: 2, RequiredChecks: true},
+}
+
+// RegisteredIDs lists definitions, independent of a project's active settings.
+func RegisteredIDs() []string {
+	return slices.Sorted(maps.Keys(definitions))
 }
 
 func Lookup(id string) (Definition, error) {
