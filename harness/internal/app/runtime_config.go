@@ -77,8 +77,12 @@ func (c RuntimeConfig) usagePath() string {
 
 var usageFolderName = regexp.MustCompile(`^[a-zA-Z0-9_-]{1,64}$`)
 
+func (c RuntimeConfig) validUsageConfig() bool {
+	return (!c.RecordUsageRaw || c.Debug) && (c.UsageFolder == "" || usageFolderName.MatchString(c.UsageFolder))
+}
+
 func (c RuntimeConfig) Validate() error {
-	if (c.RecordUsageRaw && !c.Debug) || (c.UsageFolder != "" && !usageFolderName.MatchString(c.UsageFolder)) {
+	if !c.validUsageConfig() {
 		return domain.ErrInvalidRequest
 	}
 	if err := c.validateReplayEnvironments(); err != nil {
