@@ -7,6 +7,7 @@ import (
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/adapters/sqlite"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/domain"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/kernel"
+	"github.com/carlos-dev-yang/dev-automation/harness/internal/ports"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/trust"
 	"os"
 	"path/filepath"
@@ -234,5 +235,51 @@ func TestChatReplyAndApproval(t *testing.T) {
 	}
 	if dup := receive(44, "4", "/approve", "101"); dup.RunID != r.RunID || f.calls != 2 {
 		t.Fatal(dup, f.calls)
+	}
+}
+
+type observedHost struct {
+	*chatFixture
+	inspect func(string)
+}
+
+func (h observedHost) DecideObserved(ctx context.Context, id string, p domain.Profile, input []byte, observe func(string, domain.ExecutionUsage)) (domain.ChatDecision, domain.ExecutionUsage, error) {
+	d, _, err := h.Decide(ctx, id, p, input)
+	usage := domain.ExecutionUsage{InputTokens: domain.KnownInt64{Known: true, Value: 17}, OutputTokens: domain.KnownInt64{Known: true, Value: 5}, SourceKey: "test"}
+	observe("total", usage)
+	h.inspect(id)
+	return d, usage, err
+}
+func TestPendingHostTiming(t *testing.T) {
+	ctx := t.Context()
+	state, err := sqlite.Open(ctx, filepath.Join(t.TempDir(), "state.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer state.Close()
+	registerProject(t, state, "owner", "project", "repo")
+	f := &chatFixture{action: "answer"}
+	_, evidence := chatService(t, state, f)
+	h := observedHost{chatFixture: f}
+	h.inspect = func(id string) {
+		if err := state.Transact(ctx, func(tx ports.StateTx) error {
+			row, e := tx.ReadChat(ctx, id)
+			if e != nil {
+				return e
+			}
+			if row.Status != "reserved" || row.Call.Timeline == nil || row.Call.Timeline.Status != "observed" || row.Call.Tokens.Input != nil {
+				return domain.ErrConflict
+			}
+			return nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	svc := testService(state, kernel.WithEvidence(evidence), kernel.WithChatHost(h), kernel.WithChatCapability(domain.ExecutorCapability{Version: "1", Models: []string{"small"}, Efforts: []string{"low"}}))
+	for range 2 {
+		result, err := svc.Chat(ctx, "owner", "project", "api", "same", "", "first")
+		if err != nil || f.calls != 1 || len(result.Ledger.Calls) != 1 || result.Ledger.Input == nil || *result.Ledger.Input != 17 || result.Ledger.Calls[0].Timeline.Status != "verified" {
+			t.Fatal(result, err)
+		}
 	}
 }

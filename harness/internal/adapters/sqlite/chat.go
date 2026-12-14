@@ -24,3 +24,13 @@ func (t *transaction) WriteChat(ctx context.Context, v domain.ChatTurn, expected
 	}
 	return changed(t.tx.ExecContext(ctx, "UPDATE chat_turns SET version=version+1,record_json=? WHERE id=? AND version=?", string(raw), v.Binding.ID, expected))
 }
+
+// RecordHostTiming updates only a pending reservation. A frame does not
+// consume a decision revision or grant permission to issue another call.
+func (t *transaction) RecordHostTiming(ctx context.Context, id string, v domain.CallTimeline) error {
+	raw, err := domain.EncodeStrict(v)
+	if err != nil {
+		return err
+	}
+	return changed(t.tx.ExecContext(ctx, `UPDATE chat_turns SET record_json=json_set(record_json,'$.call.timeline',json(?)) WHERE id=? AND version=1 AND json_extract(record_json,'$.status')='reserved'`, string(raw), id))
+}

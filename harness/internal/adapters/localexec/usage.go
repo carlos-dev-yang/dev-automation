@@ -78,6 +78,12 @@ func (e *Executor) stream(r domain.StartRequest) func([]byte) {
 	if e.onFrame == nil {
 		return nil
 	}
+	return observeFrames(func(kind string, u domain.ExecutionUsage) { e.onFrame(r.RunID, r.AttemptID, kind, u) })
+}
+func observeFrames(observe func(string, domain.ExecutionUsage)) func([]byte) {
+	if observe == nil {
+		return nil
+	}
 	var pending []byte
 	seen := 0
 	return func(data []byte) {
@@ -99,12 +105,12 @@ func (e *Executor) stream(r domain.StartRequest) func([]byte) {
 			switch frame.Type {
 			case "item.completed":
 				if frame.Item.Type == "agent_message" {
-					e.onFrame(r.RunID, r.AttemptID, "message", domain.ExecutionUsage{})
+					observe("message", domain.ExecutionUsage{})
 				}
 			case "turn.completed":
 				seen++
 				if seen <= 2 {
-					e.onFrame(r.RunID, r.AttemptID, "total", observeUsage(process.Output{Stdout: line, ExitKnown: true}))
+					observe("total", observeUsage(process.Output{Stdout: line, ExitKnown: true}))
 				}
 			}
 		}

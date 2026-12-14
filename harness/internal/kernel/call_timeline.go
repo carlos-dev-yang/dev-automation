@@ -59,17 +59,22 @@ func (s *Service) callTimelines(ctx context.Context, id domain.RunID, calls []do
 		}
 	}
 	for _, c := range calls {
-		if t := c.Timeline; t != nil && t.Recorded != 0 && t.Status != "conflict" {
-			t.Status = "missing"
-			if c.Tokens.Input != nil {
-				t.Status = "verified"
-			}
-			if u := t.Provisional; u != nil && u.InputTokens.Known && (c.Tokens.Input == nil || *c.Tokens.Input != u.InputTokens.Value || c.Tokens.Output == nil || *c.Tokens.Output != u.OutputTokens.Value) {
-				t.Status = "conflict"
-			}
+		if c.Attempt != "" {
+			verifyTimeline(c)
 		}
 	}
 	return nil
+}
+func verifyTimeline(c domain.Call) {
+	if t := c.Timeline; t != nil && t.Recorded != 0 && t.Status != "conflict" {
+		t.Status = "missing"
+		if c.Tokens.Input != nil {
+			t.Status = "verified"
+		}
+		if u := t.Provisional; u != nil && u.InputTokens.Known && (c.Tokens.Input == nil || *c.Tokens.Input != u.InputTokens.Value || c.Tokens.Output == nil || *c.Tokens.Output != u.OutputTokens.Value) {
+			t.Status = "conflict"
+		}
+	}
 }
 func applyCallEvent(t *domain.CallTimeline, e domain.Event) {
 	switch e.Kind {
@@ -112,4 +117,54 @@ func applyCallEvent(t *domain.CallTimeline, e domain.Event) {
 			}
 		}
 	}
+}
+
+type streamingHost interface {
+	DecideObserved(context.Context, string, domain.Profile, []byte, func(string, domain.ExecutionUsage)) (domain.ChatDecision, domain.ExecutionUsage, error)
+}
+
+func (s *Service) observeHost(ctx context.Context, id string, profile domain.Profile, input []byte) (domain.ChatDecision, domain.ExecutionUsage, error) {
+	host, ok := s.chatHost.(streamingHost)
+	if !ok {
+		return s.chatHost.Decide(ctx, id, profile, input)
+	}
+	return host.DecideObserved(ctx, id, profile, input, func(kind string, u domain.ExecutionUsage) {
+		if kind != "message" && kind != "total" {
+			return
+		}
+		raw, err := domain.EncodeStrict(u)
+		if err != nil {
+			return
+		}
+		event := domain.Event{Kind: "call." + kind, CreatedAt: s.now().UnixMilli(), Payload: string(raw)}
+		save, cancel := context.WithTimeout(context.Background(), time.Second)
+		defer cancel()
+		_ = s.store.Transact(save, func(tx ports.StateTx) error {
+			pending, err := tx.ReadChat(save, id)
+			if err != nil {
+				return err
+			}
+			if pending.Status != "reserved" || pending.Call.ID != "chat:"+id || pending.Call.Timeline == nil {
+				return domain.ErrConflict
+			}
+			applyCallEvent(pending.Call.Timeline, event)
+			return tx.RecordHostTiming(save, id, *pending.Call.Timeline)
+		})
+	})
+}
+func (s *Service) saveHostOutcome(ctx context.Context, tx ports.StateTx, t domain.ChatTurn) error {
+	pending, err := tx.ReadChat(ctx, t.Binding.ID)
+	if err != nil {
+		return err
+	}
+	if pending.Status != "reserved" || pending.Call.ID != t.Call.ID || pending.Call.Prompt != t.Call.Prompt || pending.Call.Timeline == nil {
+		return domain.ErrConflict
+	}
+	v := pending.Call.Timeline
+	v.Parsed = t.Call.Ended
+	v.Recorded = s.now().UnixMilli()
+	v.Aggregated = v.Recorded
+	t.Call.Timeline = v
+	verifyTimeline(t.Call)
+	return tx.WriteChat(ctx, t, 1)
 }

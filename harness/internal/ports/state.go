@@ -27,6 +27,7 @@ type StateStore interface {
 }
 type StateTx interface {
 	ReadChat(context.Context, string) (domain.ChatTurn, error)
+	RecordHostTiming(context.Context, string, domain.CallTimeline) error
 	WriteChat(context.Context, domain.ChatTurn, int64) error
 	ReadRemoteActionEffect(context.Context, domain.RunID, string) (domain.Effect, error)
 	RemoteRetries(context.Context, domain.RunID) ([]domain.RemoteRetryReceipt, error)

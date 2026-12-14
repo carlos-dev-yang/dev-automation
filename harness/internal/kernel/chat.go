@@ -188,6 +188,7 @@ func (s *Service) reserveChat(ctx context.Context, tx ports.StateTx, t *domain.C
 	profile := policy.Tiers[domain.Light]
 	t.Status = "reserved"
 	t.Call = domain.Call{ID: "chat:" + t.Binding.ID, Parent: t.Call.Parent, Request: t.Binding.Root, Role: "host", Stage: "chat", Tier: string(domain.Light), Policy: policy.Version, CLI: policy.Provider + "@" + policy.CLI, Model: profile.Model, Effort: profile.Effort, Prompt: ref, InputStatus: "prepared", Started: s.now().UnixMilli(), Result: "reserved", Missing: "outcome_unknown_no_retry", Tokens: domain.Meter(domain.ExecutionUsage{})}
+	t.Call.Timeline = &domain.CallTimeline{Reserved: t.Call.Started, Status: "unobserved"}
 	return profile, strings.Join(h.Users, "\n"), tx.WriteChat(ctx, *t, 0)
 }
 
@@ -218,7 +219,7 @@ func (s *Service) Chat(ctx context.Context, actor, project, source, key, parent,
 		s.decideChat(ctx, &t, profile, original)
 		save, cancel := context.WithTimeout(lifecycle.Detach(ctx), 5*time.Second)
 		defer cancel()
-		if err = s.store.Transact(save, func(tx ports.StateTx) error { return tx.WriteChat(save, t, 1) }); err != nil {
+		if err = s.store.Transact(save, func(tx ports.StateTx) error { return s.saveHostOutcome(save, tx, t) }); err != nil {
 			return response, err
 		}
 	}
@@ -233,7 +234,7 @@ func (s *Service) decideChat(ctx context.Context, t *domain.ChatTurn, p domain.P
 	if err != nil {
 		return
 	}
-	d, u, err := s.chatHost.Decide(ctx, t.Binding.ID, p, input)
+	d, u, err := s.observeHost(ctx, t.Binding.ID, p, input)
 	c.Ended = s.now().UnixMilli()
 	c.Elapsed = domain.Measured(u.ElapsedMillis)
 	c.Tokens = domain.Meter(u)
