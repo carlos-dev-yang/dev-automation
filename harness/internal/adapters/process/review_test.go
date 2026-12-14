@@ -70,12 +70,22 @@ func TestReviewReopenedManagerRecoversOnlyMatchingPartialIdentity(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
+	if err := reopened.SealInterrupted(ctx, "restart-gap", h); err == nil {
+		t.Fatal("sealed live process")
+	}
 	observed, err := reopened.Stop(ctx, h, 10*time.Millisecond)
 	if err != nil || observed.State != "exited" {
 		t.Fatalf("reopened manager left process alive: %+v %v", observed, err)
 	}
 	if _, err := reopened.Collect(ctx, h); !errors.Is(err, domain.ErrEvidenceUnavailable) {
 		t.Fatalf("unflushed output invented after restart: %v", err)
+	}
+	if err := reopened.SealInterrupted(ctx, "restart-gap", h); err != nil {
+		t.Fatal(err)
+	}
+	out, err := reopened.Collect(ctx, h)
+	if err != nil || out.ExitKnown || !out.Truncated {
+		t.Fatal("lost writer incorrectly confirmed", out, err)
 	}
 	if _, err := reopened.RecoverIdentity(ctx, "another-operation", h); err == nil {
 		t.Fatal("hint borrowed by another operation")

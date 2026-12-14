@@ -175,7 +175,7 @@ func (d *ExecutionDriver) collect(ctx context.Context, a domain.Attempt, identit
 		defer cancel()
 		outErr = errors.Join(outErr, d.service.EndManagement(recordCtx, effect.ID, outErr == nil))
 	}()
-	collection, err := d.executor.Collect(ctx, identity)
+	collection, err := d.collectOutput(ctx, a, identity)
 	recordCtx, cancel := d.managementContext(ctx)
 	defer cancel()
 	ctx = recordCtx
@@ -308,4 +308,42 @@ func (d *ExecutionDriver) withinUsageWindow(a domain.Attempt, p managedProof, no
 	}
 	age := now - p.submittedAt
 	return a.TokenRevoked && p.submit && now < a.Deadline && age >= 0 && age < window.Milliseconds()
+}
+
+// A persisted authenticated receipt can survive loss of the CLI output writer.
+// The adapter must still prove process exit. Partial output never supplies PASS.
+func (d *ExecutionDriver) collectOutput(ctx context.Context, a domain.Attempt, id domain.ExecutionIdentity) (domain.ExecutionCollection, error) {
+	c, err := d.executor.Collect(ctx, id)
+	restorer, ok := d.executor.(interface {
+		RecoverSubmitted(context.Context, domain.ExecutionIdentity, string) error
+	})
+	if !errors.Is(err, domain.ErrEvidenceUnavailable) || !ok || id.NotStartedConfirmed {
+		return c, err
+	}
+	check := d.service.store.Transact(ctx, func(tx ports.StateTx) error {
+		current, e := tx.ReadAttempt(ctx, a.ID)
+		if e != nil {
+			return e
+		}
+		if current.Status != domain.AttemptCollecting || !current.TokenRevoked || current.InputRef != a.InputRef || current.Handle != id.Handle {
+			return domain.ErrConflict
+		}
+		p, e := readManagedProof(ctx, tx, current)
+		if e != nil || !p.complete() {
+			return domain.ErrEvidenceUnavailable
+		}
+		receipt, e := tx.SubmissionForAttempt(ctx, a.ID)
+		if e != nil || receipt.AttemptID != a.ID || receipt.RunID != a.RunID {
+			return domain.ErrConflict
+		}
+		_, e = tx.ReadArtifact(ctx, receipt.Submission.ReportRef)
+		return e
+	})
+	if check != nil {
+		return c, errors.Join(err, check)
+	}
+	if e := restorer.RecoverSubmitted(ctx, id, a.InputRef); e != nil {
+		return c, errors.Join(err, e)
+	}
+	return d.executor.Collect(ctx, id)
 }

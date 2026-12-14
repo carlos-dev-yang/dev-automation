@@ -14,6 +14,7 @@ import (
 )
 
 type executionRecord struct {
+	Delivery      string                  `json:"delivery,omitempty"`
 	PreparedAt    int64                   `json:"prepared_at,omitempty"`
 	CLI           string                  `json:"cli,omitempty"`
 	Stdin         domain.ArtifactRef      `json:"stdin,omitzero"`
@@ -31,7 +32,7 @@ type executionRecord struct {
 }
 
 func (e *Executor) prepare(ctx context.Context, r domain.StartRequest, input contextassembly.PreparedInput) (executionRecord, error) {
-	record := executionRecord{Runtime: *r.Runtime, SchemaVersion: "v2", OperationKey: r.OperationKey, AttemptID: r.AttemptID, Input: r.Input, Binding: r.Binding, Requested: input.Manifest.Requested, Mutable: r.Mutable, Resource: r.Resource}
+	record := executionRecord{Delivery: input.Manifest.Delivery, Runtime: *r.Runtime, SchemaVersion: "v2", OperationKey: r.OperationKey, AttemptID: r.AttemptID, Input: r.Input, Binding: r.Binding, Requested: input.Manifest.Requested, Mutable: r.Mutable, Resource: r.Resource}
 	if r.Resource != nil {
 		resource := *r.Resource
 		if e.source == nil || !validSourceRequest(r, input.Manifest) {

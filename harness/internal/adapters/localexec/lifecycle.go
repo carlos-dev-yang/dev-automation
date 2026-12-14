@@ -87,6 +87,17 @@ func (e *Executor) Collect(ctx context.Context, id domain.ExecutionIdentity) (do
 	if out.Truncated || out.TimedOut || !out.ExitKnown || out.ExitCode != 0 {
 		reason = "incomplete_execution"
 	}
+	if record.Delivery == "mcp-v1" && len(report) > 0 {
+		var ack struct {
+			Status  string  `json:"status"`
+			Receipt *string `json:"receipt_id"`
+			Reason  *string `json:"reason"`
+		}
+		if len(report) > 2048 || domain.DecodeStrict(report, &ack) != nil || (ack.Status != "submitted" && ack.Status != "submission_failed") {
+			reason = "invalid_ack"
+			report = nil
+		}
+	}
 	if reason != "" {
 		report, err = json.Marshal(struct {
 			SchemaVersion string `json:"schema_version"`
@@ -151,4 +162,23 @@ func (e *Executor) save(ctx context.Context, raw []byte) (domain.ArtifactRef, er
 		return domain.ArtifactRef{}, err
 	}
 	return e.evidence.Finalize(ctx, stage)
+}
+
+// RecoverSubmitted requires explicit kernel authorization after receipt lookup.
+func (e *Executor) RecoverSubmitted(ctx context.Context, id domain.ExecutionIdentity, input string) error {
+	r, err := e.record(id)
+	if err != nil || r.Input.ID != input || !r.Requested.RequireMCP {
+		return domain.ErrConflict
+	}
+	h, err := e.processHandle(ctx, id)
+	if err != nil {
+		return err
+	}
+	sealer, ok := e.process.(interface {
+		SealInterrupted(context.Context, string, process.Handle) error
+	})
+	if !ok {
+		return domain.ErrUnsupported
+	}
+	return sealer.SealInterrupted(ctx, id.OperationKey, h)
 }
