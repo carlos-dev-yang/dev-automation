@@ -22,6 +22,9 @@ type Provider struct {
 	git  *gitadapter.Client
 }
 type marker struct {
+	Device           string              `json:"device,omitempty"`
+	Inode            uint64              `json:"inode,omitempty"`
+	Disposition      *domain.Checkpoint  `json:"disposition,omitempty"`
 	BranchRemovalKey string              `json:"branch_removal_key,omitempty"`
 	RetirementTip    string              `json:"retirement_tip,omitempty"`
 	ResourceID       string              `json:"resource_id"`
@@ -122,6 +125,10 @@ func (p *Provider) Create(ctx context.Context, r domain.Resource) (domain.Worktr
 		return domain.WorktreeSpec{}, err
 	}
 	if err := p.verifyCreated(ctx, r); err != nil {
+		return domain.WorktreeSpec{}, err
+	}
+	record.Device, record.Inode, err = treeIdentity(r.Worktree.Path)
+	if err != nil {
 		return domain.WorktreeSpec{}, err
 	}
 	record.Stage = "ready"

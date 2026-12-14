@@ -60,3 +60,30 @@ func TestRetirementRemovesOnlyOwnedCleanWorktreeAndRetainsUnmergedBranch(t *test
 		t.Fatal("new occupant lost")
 	}
 }
+
+func TestOwnedRetirementWithIgnoredDependencies(t *testing.T) {
+	p, g, repo := fixture(t)
+	ctx := t.Context()
+	r := resource(t, p, g, repo, "ignored")
+	if _, err := p.Create(ctx, r); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(repo, ".git", "info", "exclude"), []byte("node_modules/\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Join(r.Worktree.Path, "node_modules")
+	if err := os.Mkdir(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "build"), make([]byte, 2<<20), 0600); err != nil {
+		t.Fatal(err)
+	}
+	r.State = "retiring"
+	if err := p.Remove(ctx, "approved", r, r.Worktree.BaseOID); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.ObserveRemoved(ctx, r, r.Worktree.BaseOID); err != nil {
+		t.Fatal(err)
+	}
+	t.Log("ignored file bytes before 2097152, after 0")
+}

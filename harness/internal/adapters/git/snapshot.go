@@ -47,7 +47,7 @@ func (c *Client) Snapshot(ctx context.Context, repo string) (Snapshot, error) {
 	if err != nil {
 		return result, err
 	}
-	ignored, err := c.read(ctx, repo, "ls-files", "--others", "--ignored", "--exclude-standard", "-z")
+	ignored, err := c.read(ctx, repo, "ls-files", "--others", "--ignored", "--directory", "--exclude-standard", "-z")
 	if err != nil {
 		return result, err
 	}

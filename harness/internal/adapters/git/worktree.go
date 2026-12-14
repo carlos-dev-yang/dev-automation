@@ -156,3 +156,20 @@ func (c *Client) RefreshDetached(ctx context.Context, key, path, expected, next 
 	}
 	return c.effect(ctx, key, path, "checkout", "--detach", next)
 }
+
+// RemoveOwnedTree is reserved for marker-verified exclusive Run worktrees.
+// A single --force permits ignored artifacts but cannot override a lock.
+func (c *Client) RemoveOwnedTree(ctx context.Context, key string, w domain.WorktreeSpec, expected string, discard bool) error {
+	snap, err := c.Snapshot(ctx, w.Path)
+	if err != nil {
+		return err
+	}
+	_, common, err := c.identity(ctx, w.RepoPath)
+	if err != nil {
+		return err
+	}
+	if snap.Path != w.Path || snap.CommonDir != common || common != w.CommonDir || snap.Branch != w.Branch || snap.OID != expected || (!discard && snap.Dirty) || !strings.HasPrefix(w.Branch, "refs/heads/codex/") || w.OwnerToken == "" {
+		return domain.ErrConflict
+	}
+	return c.effect(ctx, key, w.RepoPath, "worktree", "remove", "--force", "--", w.Path)
+}

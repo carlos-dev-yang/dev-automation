@@ -11,6 +11,9 @@ import (
 // Remove requires a kernel-issued retirement after preservation. It removes the
 // owned worktree only; local branch disposal requires separate integration proof.
 func (p *Provider) Remove(ctx context.Context, key string, r domain.Resource, expected string) error {
+	return p.remove(ctx, key, r, expected, false)
+}
+func (p *Provider) remove(ctx context.Context, key string, r domain.Resource, expected string, discard bool) error {
 	record, err := p.retirementMarker(r, expected)
 	if err != nil {
 		return err
@@ -27,14 +30,17 @@ func (p *Provider) Remove(ctx context.Context, key string, r domain.Resource, ex
 	if err != nil {
 		return err
 	}
-	if snapshot.OID != expected || snapshot.Dirty || len(snapshot.Ignored) > 0 {
+	if snapshot.OID != expected || (!discard && snapshot.Dirty) {
 		return domain.ErrConflict
+	}
+	if _, err := checkTree(ctx, r.Worktree.Path, record); err != nil {
+		return err
 	}
 	record.Stage, record.RetirementTip = "retiring", expected
 	if err := p.writeMarker(string(r.OwnerRunID), record, false); err != nil {
 		return err
 	}
-	if err := p.git.RemoveWorktree(ctx, key, r.Worktree.RepoPath, r.Worktree.Path); err != nil {
+	if err := p.git.RemoveOwnedTree(ctx, key, r.Worktree, expected, discard); err != nil {
 		return err
 	}
 	if err := p.ObserveRemoved(ctx, r, expected); err != nil {

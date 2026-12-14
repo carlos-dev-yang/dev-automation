@@ -152,7 +152,7 @@ func (s *Store) inspectSource(ctx context.Context, r domain.WorktreePreservation
 	if err != nil {
 		return err
 	}
-	if snapshot.Path != r.Resource.Worktree.Path || snapshot.CommonDir != r.Resource.Worktree.CommonDir || snapshot.Branch != r.Resource.Worktree.Branch || snapshot.OID != r.ExpectedTip || snapshot.Dirty || len(snapshot.Ignored) > 0 {
+	if snapshot.Path != r.Resource.Worktree.Path || snapshot.CommonDir != r.Resource.Worktree.CommonDir || snapshot.Branch != r.Resource.Worktree.Branch || snapshot.OID != r.ExpectedTip || snapshot.Dirty {
 		return domain.ErrConflict
 	}
 	return nil
