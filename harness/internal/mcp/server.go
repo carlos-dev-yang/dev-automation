@@ -33,7 +33,12 @@ func New(service Invoker, principal api.Principal, logs io.Writer) *Server {
 		"report": "Record feedback through the active kernel. Unavailable in standalone mode; does not approve edits or activate skills.",
 	}
 	for _, command := range []string{"guide", "read", "check", "submit", "report"} {
-		s.server.AddTool(&sdk.Tool{Name: "rd_" + command, Description: descriptions[command], InputSchema: json.RawMessage(requestSchema)}, s.handler(command))
+		schema, description := requestSchema, descriptions[command]
+		if command == "submit" && principal.AttemptToken != "" {
+			schema = managedSubmitSchema
+			description = "Submit the issued report directly as payload, with schema_version v2 inside both request and payload. Do not wrap it in a report field. Reuse the stable command_id for identical retries. A receipt is not completion or PASS."
+		}
+		s.server.AddTool(&sdk.Tool{Name: "rd_" + command, Description: description, InputSchema: json.RawMessage(schema)}, s.handler(command))
 	}
 	return s
 }
@@ -79,4 +84,18 @@ const requestSchema = `{
  "$defs":{"guide":{"type":"object","additionalProperties":false,"properties":{
  "role":{"type":"string"},"stage":{"type":"string"},"stack":{"type":"string"},"service_type":{"type":"string"},"channel":{"type":"string","enum":["dev","prod"]},"required_ids":{"type":"array","items":{"type":"string"}},"context_budget_bytes":{"type":"integer","minimum":1,"maximum":4194304},"auto_select":{"type":"boolean"}
  }}}
+}`
+
+// The kernel selects the role-specific report contract from the persisted attempt.
+const managedSubmitSchema = `{
+ "type":"object","additionalProperties":false,
+ "required":["schema_version","command_id","payload"],
+ "properties":{
+  "schema_version":{"type":"string","const":"v2"},
+  "command_id":{"type":"string","minLength":1,"maxLength":256},
+  "project_id":{"type":"string"},
+  "payload":{"type":"object","required":["schema_version"],
+    "properties":{"schema_version":{"type":"string","const":"v2"}},
+    "not":{"required":["report"]}}
+ }
 }`
