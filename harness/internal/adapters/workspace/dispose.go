@@ -34,7 +34,7 @@ func (p *Provider) Dispose(ctx context.Context, r domain.Resource, intent string
 			return cp, err
 		}
 		cp = domain.Checkpoint{Intent: intent, Version: version, Tip: snap.OID, Bytes: size}
-		if intent != "discard" {
+		if intent != "discard" && (intent == "pause" || snap.Dirty || snap.OID != r.Worktree.BaseOID) {
 			cp.OID, err = p.git.CheckpointCommit(ctx, snap, r.Worktree.BaseOID, paths)
 			if err != nil {
 				return cp, err
@@ -50,12 +50,12 @@ func (p *Provider) Dispose(ctx context.Context, r domain.Resource, intent string
 	if cp.Intent != intent || cp.Version != version {
 		return cp, domain.ErrConflict
 	}
-	if intent != "discard" {
+	if cp.OID != "" {
 		if err := p.pinCheckpoint(ctx, r, m, cp); err != nil {
 			return cp, err
 		}
 	}
-	if err := p.remove(ctx, "dispose:"+name, r, cp.Tip, true); err != nil {
+	if err := p.remove(ctx, "dispose:"+name, r, cp.Tip, intent == "discard" || cp.OID != ""); err != nil {
 		return cp, err
 	}
 	return cp, p.dropDisposedBranch(ctx, r, cp)
@@ -172,4 +172,34 @@ func (p *Provider) PublishCheckpoint(ctx context.Context, project domain.Project
 		return domain.ErrConflict
 	}
 	return p.git.VerifyRemoteCheckpoint(ctx, project.RepoPath, reg.Endpoint, cp.Ref, cp.OID)
+}
+
+// RecoverCheckpoint is invoked only by a new explicit owner request referencing
+// the previously verified publication. No network fallback on ordinary resume.
+func (p *Provider) RecoverCheckpoint(ctx context.Context, project domain.Project, remote domain.SyncRemote, r domain.Resource, cp domain.Checkpoint, paths []string) error {
+	if err := p.validate(r); err != nil {
+		return err
+	}
+	name := string(r.OwnerRunID)
+	m, err := p.readMarker(name)
+	if err != nil || m.Spec != r.Worktree || m.ResourceID != r.ID || m.Stage != "removed" || m.Disposition == nil || *m.Disposition != cp || cp.Ref != "refs/heads/codex/checkpoints/"+name {
+		return domain.ErrConflict
+	}
+	if remote.Owner != project.Owner || remote.PolicyVersion != "sync-v1" || project.RepoPath != r.Worktree.RepoPath || project.StableRef == cp.Ref || remote.Registration.StableRef == cp.Ref {
+		return domain.ErrUnauthorized
+	}
+	if err := p.git.InspectSyncRemote(ctx, project, remote.Registration); err != nil {
+		return err
+	}
+	absent, err := p.git.RefAbsent(ctx, project.RepoPath, cp.Ref)
+	if err != nil || !absent {
+		return domain.ErrConflict
+	}
+	if err := p.git.RestoreRemoteCheckpoint(ctx, project.RepoPath, remote.Registration.Endpoint, cp.Ref, cp.OID); err != nil {
+		return err
+	}
+	if err := p.git.CheckCheckpoint(ctx, project.RepoPath, r.Worktree.BaseOID, cp.OID, paths); err != nil {
+		return err
+	}
+	return p.git.CreateRef(ctx, "recover-checkpoint:"+name, project.RepoPath, cp.Ref, cp.OID)
 }

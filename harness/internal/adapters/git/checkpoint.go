@@ -131,6 +131,12 @@ func (c *Client) VerifyCheckpoint(ctx context.Context, path, oid string) error {
 
 // VerifyRemoteCheckpoint performs an independent fetch without shared objects.
 func (c *Client) VerifyRemoteCheckpoint(ctx context.Context, repo, endpoint, ref, oid string) error {
+	return c.fetchCheckpoint(ctx, repo, endpoint, ref, oid, false)
+}
+func (c *Client) RestoreRemoteCheckpoint(ctx context.Context, repo, endpoint, ref, oid string) error {
+	return c.fetchCheckpoint(ctx, repo, endpoint, ref, oid, true)
+}
+func (c *Client) fetchCheckpoint(ctx context.Context, repo, endpoint, ref, oid string, restore bool) error {
 	args, err := c.remotePreflight(ctx, repo, endpoint, ref)
 	if err != nil {
 		return err
@@ -158,6 +164,13 @@ func (c *Client) VerifyRemoteCheckpoint(ctx context.Context, repo, endpoint, ref
 	if err != nil || restored != oid {
 		return domain.ErrConflict
 	}
-	_, err = c.read(ctx, scratch, "fsck", "--connectivity-only", oid)
-	return err
+	if _, err = c.read(ctx, scratch, "fsck", "--connectivity-only", oid); err != nil || !restore {
+		return err
+	}
+	local, err := c.remotePreflight(ctx, repo, scratch, ref)
+	if err != nil {
+		return err
+	}
+	local = append(local, "fetch", "--no-tags", "--no-write-fetch-head", "--no-recurse-submodules", "--", scratch, "refs/heads/restored")
+	return c.effect(ctx, "restore-object:"+randomKey(), repo, local...)
 }

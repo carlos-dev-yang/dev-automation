@@ -97,6 +97,17 @@ func TestDisposableSourceCheckpoint(t *testing.T) {
 			if _, err := p.Create(ctx, r); err != nil {
 				t.Fatal(err)
 			}
+			if intent == "discard" {
+				if err := os.WriteFile(filepath.Join(repo, ".git", "info", "exclude"), []byte("cache/\n"), 0600); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.Mkdir(filepath.Join(r.Worktree.Path, "cache"), 0700); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(filepath.Join(r.Worktree.Path, "cache", "ignored"), []byte("generated"), 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
 			path := filepath.Join(r.Worktree.Path, "source.txt")
 			if err := os.WriteFile(path, []byte("uncommitted"), 0600); err != nil {
 				t.Fatal(err)

@@ -55,6 +55,9 @@ func (s *Service) PrepareWorktree(ctx context.Context, id domain.RunID, actor st
 		if err := tx.InsertEffect(ctx, domain.Effect{ID: resource.EffectID, RunID: id, Kind: "prepare_workspace", Key: string(resource.EffectID), State: "pending", Payload: string(payload), CreatedAt: s.now().UTC().UnixMilli()}); err != nil {
 			return err
 		}
+		if err := s.checkpointEvent(ctx, tx, id, "failure_policy", domain.Checkpoint{Intent: "archive", Version: run.Version}); err != nil {
+			return err
+		}
 		return tx.InsertResource(ctx, resource)
 	})
 	return resource, err

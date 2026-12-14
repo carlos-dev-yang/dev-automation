@@ -433,7 +433,7 @@ func validateRemoteControlPayload(action string, req ControlRequest) error {
 	if action != "observe_sync" && action != "observe_integration" && action != "observe_pr_creation" && action != "observe_acceptance" && action != "observe_merge" && req.Reobserve != nil {
 		return domain.ErrInvalidRequest
 	}
-	if action != "publish_checkpoint" && action != "sync" && req.Sync != nil {
+	if action != "publish_checkpoint" && action != "resume_checkpoint" && action != "sync" && req.Sync != nil {
 		return domain.ErrInvalidRequest
 	}
 	return nil

@@ -75,7 +75,7 @@ func TestFinalizationPreservesBeforeDeletingAndKeepsUnmergedBranch(t *testing.T)
 		name    string
 		outcome domain.RunStatus
 		remote  bool
-	}{{"done", domain.RunDone, false}, {"cancelled", domain.RunCancelled, false}, {"remote_done", domain.RunDone, true}} {
+	}{{"done", domain.RunDone, false}, {"cancelled", domain.RunCancelled, false}, {"failed", domain.RunFailed, false}, {"remote_done", domain.RunDone, true}} {
 		outcome := scenario.outcome
 		t.Run(scenario.name, func(t *testing.T) {
 			provider, git, repo := fixture(t)
@@ -123,8 +123,20 @@ func TestFinalizationPreservesBeforeDeletingAndKeepsUnmergedBranch(t *testing.T)
 					return err
 				}
 				run := domain.Run{ID: r.OwnerRunID, Status: outcome, Version: 1, PlanRevision: 1, Request: domain.IntakeRequest{Actor: "owner", Source: "cli", ExternalKey: "terminal", ProjectID: "p", RepoID: "r", Text: "fixture", Goal: domain.GoalValidated}}
+				if outcome == domain.RunFailed {
+					run.Version = 2
+				}
 				if err := tx.InsertRun(ctx, run); err != nil {
 					return err
+				}
+				if outcome == domain.RunFailed {
+					raw, e := domain.EncodeStrict(domain.Checkpoint{Intent: "archive", Version: 1})
+					if e != nil {
+						return e
+					}
+					if e := tx.AppendEvent(ctx, domain.Event{RunID: run.ID, Kind: "checkpoint.failure_policy", EntityID: string(run.ID), Payload: string(raw), CreatedAt: 1}); e != nil {
+						return e
+					}
 				}
 				if err := tx.InsertPlan(ctx, domain.PlanRecord{RunID: run.ID, Revision: 1, Plan: domain.Plan{Workflow: "quick-code"}}); err != nil {
 					return err
@@ -171,9 +183,18 @@ func TestFinalizationPreservesBeforeDeletingAndKeepsUnmergedBranch(t *testing.T)
 			defer archive.Close()
 			preserver := &failingPreserver{ResultPreserver: archive, fail: true}
 			store := &lostRemovalStore{StateStore: state}
-			svc := kernel.New(store, kernel.WithEvidence(evidence), kernel.WithClock(func() time.Time { return now }))
+			svc := kernel.New(store, kernel.WithCheckpoints(provider), kernel.WithEvidence(evidence), kernel.WithClock(func() time.Time { return now }))
 			finalizer := kernel.NewFinalizationDriver(svc, nil, kernel.WithResultPreservation(preserver, provider))
 			final, err := finalizer.Advance(ctx, r.OwnerRunID)
+			if outcome == domain.RunFailed {
+				if err != nil || final.Status != "complete" || preserver.calls != 0 {
+					t.Fatal(final, err)
+				}
+				if _, err := os.Lstat(r.Worktree.Path); !os.IsNotExist(err) {
+					t.Fatal("failed workspace retained", err)
+				}
+				return
+			}
 			if outcome == domain.RunCancelled {
 				if err != nil || final.Status != "blocked" || preserver.calls != 0 {
 					t.Fatalf("cancelled result auto-disposed: %+v %v", final, err)
@@ -487,12 +508,76 @@ func TestPauseCheckpointPublicationAndRecovery(t *testing.T) {
 	if _, err := svc.ControlCheckpoint(ctx, id, "owner", "publish_checkpoint", run.Version, &cmd); err == nil {
 		t.Fatal("unobserved remote")
 	}
-	path, err := svc.ControlCheckpoint(ctx, id, "owner", "resume_checkpoint", run.Version, nil)
+	if err := os.Rename(bare+".offline", bare); err != nil {
+		t.Fatal(err)
+	}
+	if err := git.DeleteRef(ctx, "prune-test", repo, cp.Ref, cp.OID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.ControlCheckpoint(ctx, id, "owner", "resume_checkpoint", run.Version, nil); err == nil {
+		t.Fatal("implicit remote read")
+	}
+	cmd.CommandID = "owner-restore"
+	path, err := svc.ControlCheckpoint(ctx, id, "owner", "resume_checkpoint", run.Version, &cmd)
 	if err != nil {
 		t.Fatal("resume", err)
 	}
 	data, err := os.ReadFile(filepath.Join(path.(string), "source.txt"))
 	if err != nil || string(data) != "paused" {
 		t.Fatal(err)
+	}
+}
+
+func TestCancelWithoutPaths(t *testing.T) {
+	for _, started := range []bool{false, true} {
+		provider, git, repo := fixture(t)
+		ctx := t.Context()
+		r := resource(t, provider, git, repo, "cancel-run")
+		state, err := sqlite.Open(ctx, filepath.Join(t.TempDir(), "state.sqlite"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer state.Close()
+		evidence, err := evidencefs.Open(t.TempDir())
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer evidence.Close()
+		id := r.OwnerRunID
+		err = state.Transact(ctx, func(tx ports.StateTx) error {
+			project := domain.Project{ID: "p", Owner: "owner", RepoID: "r", RepoPath: r.Worktree.RepoPath, CommonDir: r.Worktree.CommonDir, StableRef: "refs/heads/main", WorkspaceRoot: filepath.Dir(filepath.Dir(r.Worktree.Path))}
+			if err := tx.InsertProject(ctx, project); err != nil {
+				return err
+			}
+			return tx.InsertRun(ctx, domain.Run{ID: id, Status: domain.RunPlanning, Version: 1, PlanRevision: 1, Request: domain.IntakeRequest{Actor: "owner", Source: "cli", ExternalKey: "cancel", ProjectID: "p", RepoID: "r", Text: "fixture", Goal: domain.GoalValidated}})
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		svc := kernel.New(state, kernel.WithEvidence(evidence), kernel.WithCheckpoints(provider))
+		if _, err := svc.PrepareWorktree(ctx, id, "owner", r.Worktree); err != nil {
+			t.Fatal(err)
+		}
+		if started {
+			if err := kernel.NewWorkspaceDriver(svc, provider).PrepareEffect(ctx, r.EffectID); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := svc.Cancel(ctx, id, "owner"); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := svc.FinishRun(ctx, id); err != nil {
+			t.Fatal(err)
+		}
+		final, err := kernel.NewFinalizationDriver(svc, nil).Advance(ctx, id)
+		if err != nil || final.Status != "complete" {
+			t.Fatal(started, final, err)
+		}
+		if _, err := os.Lstat(r.Worktree.Path); !os.IsNotExist(err) {
+			t.Fatal("tree remains")
+		}
+		if absent, err := git.RefAbsent(ctx, repo, r.Worktree.Branch); err != nil || !absent {
+			t.Fatal("branch remains", err)
+		}
 	}
 }

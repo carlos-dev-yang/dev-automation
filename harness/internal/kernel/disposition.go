@@ -36,7 +36,11 @@ func (d *FinalizationDriver) disposeTerminal(ctx context.Context, id domain.RunI
 	}
 	var g disposition
 	err = d.service.store.Transact(ctx, func(tx ports.StateTx) error {
-		raw, err := tx.CheckpointEvent(ctx, id, "intent")
+		kind := "intent"
+		if run.Status == domain.RunFailed {
+			kind = "failure_policy"
+		}
+		raw, err := tx.CheckpointEvent(ctx, id, kind)
 		if errors.Is(err, domain.ErrNotFound) {
 			return nil
 		}
@@ -120,6 +124,26 @@ func (g *disposition) retire(ctx context.Context, tx ports.StateTx, run domain.R
 	}
 	if actual.Version != r.Version || actual.Worktree != r.Worktree || actual.State != r.State || w.CreatedForRunID != run.ID || w.Mode != "run_worktree" || w.ProjectID != p.ID || w.RepoID != p.RepoID || w.Path != r.Worktree.Path || p.RepoPath != r.Worktree.RepoPath || p.CommonDir != r.Worktree.CommonDir || p.StableRef == r.Worktree.Branch || p.Owner != run.Request.Actor || w.Path != filepath.Join(p.WorkspaceRoot, "trees", string(run.ID)) {
 		return domain.ErrConflict
+	}
+	if r.State == "planned" {
+		effect, err := tx.ReadEffect(ctx, r.EffectID)
+		if err != nil {
+			return err
+		}
+		if effect.RunID != run.ID || effect.Kind != "prepare_workspace" || effect.State != "cancelled" || w.Generation != 0 {
+			return domain.ErrConflict
+		}
+		if err := tx.CompleteWorkspacePreparation(ctx, w.ID, r.EffectID); err != nil {
+			return err
+		}
+		if err := tx.RetireWorkspace(ctx, w.ID, run.ID, g.parent.ID, 0); err != nil {
+			return err
+		}
+		if err := tx.MarkWorkspaceRemoved(ctx, w.ID, g.parent.ID, 0); err != nil {
+			return err
+		}
+		r.State = "removed"
+		return tx.CASResource(ctx, r, r.Version)
 	}
 	if r.State == "present" {
 		if err := tx.RetireWorkspace(ctx, w.ID, run.ID, g.parent.ID, w.Generation); err != nil {

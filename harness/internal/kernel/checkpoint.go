@@ -13,7 +13,7 @@ func (s *Service) ControlCheckpoint(ctx context.Context, id domain.RunID, actor,
 	if s.checkpoints == nil {
 		return nil, domain.ErrUnsupported
 	}
-	if actor == "" || id == "" || (action == "publish_checkpoint") != (cmd != nil) {
+	if actor == "" || id == "" || (action != "resume_checkpoint" && (action == "publish_checkpoint") != (cmd != nil)) {
 		return nil, domain.ErrInvalidRequest
 	}
 	intent := map[string]string{"cancel_discard": "discard", "cancel_archive": "archive", "pause": "pause"}[action]
@@ -68,7 +68,10 @@ func (s *Service) useCheckpoint(ctx context.Context, id domain.RunID, actor, act
 		}
 		switch action {
 		case "resume_checkpoint":
-			return nil
+			if cmd == nil {
+				return nil
+			}
+			return q.recoverySource(ctx, tx, run, *cmd)
 		case "publish_checkpoint":
 			return s.authorizeCheckpoint(ctx, tx, run, cmd, &q)
 		default:
@@ -80,6 +83,11 @@ func (s *Service) useCheckpoint(ctx context.Context, id domain.RunID, actor, act
 	}
 	switch action {
 	case "resume_checkpoint":
+		if cmd != nil {
+			if err := s.checkpoints.RecoverCheckpoint(ctx, q.project, q.remote, q.resource, q.cp, q.paths); err != nil {
+				return nil, err
+			}
+		}
 		return s.checkpoints.RestoreCheckpoint(ctx, q.resource, q.cp)
 	case "publish_checkpoint":
 		if err := s.checkpoints.PublishCheckpoint(ctx, q.project, q.remote, q.resource, q.cp, q.paths, q.issue); err != nil {
@@ -131,6 +139,31 @@ func (s *Service) authorizeCheckpoint(ctx context.Context, tx ports.StateTx, r d
 	var previous domain.SyncCommand
 	if domain.DecodeStrict([]byte(raw), &previous) != nil || previous != *c {
 		return domain.ErrConflict
+	}
+	return nil
+}
+
+func (q *checkpointRequest) recoverySource(ctx context.Context, tx ports.StateTx, run domain.Run, c domain.SyncCommand) error {
+	if c.Validate() != nil || c.ExpectedRunVersion != run.Version || c.CandidateOID != q.cp.OID {
+		return domain.ErrInvalidRequest
+	}
+	raw, err := tx.CheckpointEvent(ctx, run.ID, "published")
+	if err != nil {
+		return err
+	}
+	var published domain.SyncCommand
+	if domain.DecodeStrict([]byte(raw), &published) != nil || published.RemoteID != c.RemoteID || published.CandidateOID != c.CandidateOID {
+		return domain.ErrConflict
+	}
+	q.remote, err = tx.ReadSyncRemote(ctx, q.project.ID, c.RemoteID)
+	if err != nil {
+		return err
+	}
+	if q.remote.Owner != run.Request.Actor || q.remote.PolicyVersion != "sync-v1" || q.remote.Registration.ID != c.RemoteID || q.remote.Registration.ProjectID != q.project.ID {
+		return domain.ErrUnauthorized
+	}
+	if run.Request.Routing != nil {
+		q.paths = run.Request.Routing.Assessment.Paths
 	}
 	return nil
 }

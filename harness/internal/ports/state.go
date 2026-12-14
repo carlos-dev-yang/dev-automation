@@ -176,5 +176,6 @@ type StateTx interface {
 type CheckpointStore interface {
 	Dispose(context.Context, domain.Resource, string, int64, []string) (domain.Checkpoint, error)
 	RestoreCheckpoint(context.Context, domain.Resource, domain.Checkpoint) (string, error)
+	RecoverCheckpoint(context.Context, domain.Project, domain.SyncRemote, domain.Resource, domain.Checkpoint, []string) error
 	PublishCheckpoint(context.Context, domain.Project, domain.SyncRemote, domain.Resource, domain.Checkpoint, []string, bool) error
 }
