@@ -86,12 +86,13 @@ func (s *Service) useCheckpoint(ctx context.Context, id domain.RunID, actor, act
 }
 
 type checkpointRequest struct {
-	paths    []string
-	resource domain.Resource
-	cp       domain.Checkpoint
-	project  domain.Project
-	remote   domain.SyncRemote
-	issue    bool
+	paths     []string
+	resource  domain.Resource
+	cp        domain.Checkpoint
+	project   domain.Project
+	remote    domain.SyncRemote
+	issue     bool
+	published bool
 }
 
 func (s *Service) authorizeCheckpoint(ctx context.Context, tx ports.StateTx, r domain.Run, c *domain.SyncCommand, q *checkpointRequest) error {
@@ -121,6 +122,17 @@ func (s *Service) authorizeCheckpoint(ctx context.Context, tx ports.StateTx, r d
 	if domain.DecodeStrict([]byte(raw), &previous) != nil || previous != *c {
 		return domain.ErrConflict
 	}
+	saved, err := tx.CheckpointEvent(ctx, r.ID, "published")
+	if errors.Is(err, domain.ErrNotFound) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if raw != saved {
+		return domain.ErrConflict
+	}
+	q.published = true
 	return nil
 }
 
@@ -160,16 +172,24 @@ func (s *Service) applyCheckpoint(ctx context.Context, id domain.RunID, action s
 		}
 		return s.checkpoints.RestoreCheckpoint(ctx, q.resource, q.cp)
 	case "publish_checkpoint":
-		if err := s.checkpoints.PublishCheckpoint(ctx, q.project, q.remote, q.resource, q.cp, q.paths, q.issue); err != nil {
+		if err := s.checkpoints.PublishCheckpoint(ctx, q.project, q.remote, q.resource, q.cp, q.paths, q.issue, q.published); err != nil {
 			return nil, err
 		}
+		if q.published {
+			return q.cp, nil
+		}
+		first := false
 		err = s.store.Transact(ctx, func(tx ports.StateTx) error {
 			_, err := tx.CheckpointEvent(ctx, id, "published")
 			if errors.Is(err, domain.ErrNotFound) {
+				first = true
 				return s.checkpointEvent(ctx, tx, id, "published", cmd)
 			}
 			return err
 		})
+		if err == nil && first {
+			err = s.checkpoints.RetirePublishedRef(ctx, q.resource, q.cp)
+		}
 	}
 	return q.cp, err
 }

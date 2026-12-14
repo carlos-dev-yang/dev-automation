@@ -511,12 +511,13 @@ func TestPauseCheckpointPublicationAndRecovery(t *testing.T) {
 	if err := os.Rename(bare+".offline", bare); err != nil {
 		t.Fatal(err)
 	}
-	if err := git.DeleteRef(ctx, "prune-test", repo, cp.Ref, cp.OID); err != nil {
-		t.Fatal(err)
+	if absent, err := git.RefAbsent(ctx, repo, cp.Ref); err != nil || !absent {
+		t.Fatal("verified publication retained local checkpoint", err)
 	}
 	if _, err := svc.ControlCheckpoint(ctx, id, "owner", "resume_checkpoint", run.Version, nil); err == nil {
 		t.Fatal("implicit remote read")
 	}
+	publish := cmd
 	cmd.CommandID = "owner-restore"
 	path, err := svc.ControlCheckpoint(ctx, id, "owner", "resume_checkpoint", run.Version, &cmd)
 	if err != nil {
@@ -525,6 +526,12 @@ func TestPauseCheckpointPublicationAndRecovery(t *testing.T) {
 	data, err := os.ReadFile(filepath.Join(path.(string), "source.txt"))
 	if err != nil || string(data) != "paused" {
 		t.Fatal(err)
+	}
+	if _, err := svc.ControlCheckpoint(ctx, id, "owner", "publish_checkpoint", run.Version, &publish); err != nil {
+		t.Fatal(err)
+	}
+	if oid, err := git.ResolveReference(ctx, repo, cp.Ref); err != nil || oid != cp.OID {
+		t.Fatal("replay pruned restored ref", err)
 	}
 }
 

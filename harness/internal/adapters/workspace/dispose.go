@@ -136,7 +136,7 @@ func (p *Provider) RestoreCheckpoint(ctx context.Context, r domain.Resource, cp 
 }
 
 // PublishCheckpoint dispatches at most once. Replays only observe and verify.
-func (p *Provider) PublishCheckpoint(ctx context.Context, project domain.Project, remote domain.SyncRemote, r domain.Resource, cp domain.Checkpoint, declared []string, issue bool) error {
+func (p *Provider) PublishCheckpoint(ctx context.Context, project domain.Project, remote domain.SyncRemote, r domain.Resource, cp domain.Checkpoint, declared []string, issue, published bool) error {
 	if err := p.validate(r); err != nil {
 		return err
 	}
@@ -150,6 +150,10 @@ func (p *Provider) PublishCheckpoint(ctx context.Context, project domain.Project
 	}
 	if err := p.git.InspectSyncRemote(ctx, project, reg); err != nil {
 		return err
+	}
+	// A durable receipt permits read-only replay even after local pruning.
+	if published {
+		return p.git.VerifyRemoteCheckpoint(ctx, project.RepoPath, reg.Endpoint, cp.Ref, cp.OID)
 	}
 	oid, err := p.git.ResolveReference(ctx, project.RepoPath, cp.Ref)
 	if err != nil || oid != cp.OID {
@@ -202,4 +206,18 @@ func (p *Provider) RecoverCheckpoint(ctx context.Context, project domain.Project
 		return err
 	}
 	return p.git.CreateRef(ctx, "recover-checkpoint:"+name, project.RepoPath, cp.Ref, cp.OID)
+}
+
+// RetirePublishedRef is called only by the writer of the durable receipt.
+// A later retry must not remove a ref recreated for recovery.
+func (p *Provider) RetirePublishedRef(ctx context.Context, r domain.Resource, cp domain.Checkpoint) error {
+	if err := p.validate(r); err != nil {
+		return err
+	}
+	name := string(r.OwnerRunID)
+	m, err := p.readMarker(name)
+	if err != nil || m.Spec != r.Worktree || m.ResourceID != r.ID || m.Stage != "removed" || m.Disposition == nil || *m.Disposition != cp || cp.Ref != "refs/heads/codex/checkpoints/"+name {
+		return domain.ErrConflict
+	}
+	return p.git.DeleteRef(ctx, "retire-checkpoint:"+name, r.Worktree.RepoPath, cp.Ref, cp.OID)
 }
