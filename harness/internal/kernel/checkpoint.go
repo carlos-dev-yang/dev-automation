@@ -82,7 +82,7 @@ func (s *Service) useCheckpoint(ctx context.Context, id domain.RunID, actor, act
 	case "resume_checkpoint":
 		return s.checkpoints.RestoreCheckpoint(ctx, q.resource, q.cp)
 	case "publish_checkpoint":
-		if err := s.checkpoints.PublishCheckpoint(ctx, q.project, q.remote, q.resource, q.cp, q.issue); err != nil {
+		if err := s.checkpoints.PublishCheckpoint(ctx, q.project, q.remote, q.resource, q.cp, q.paths, q.issue); err != nil {
 			return nil, err
 		}
 		err = s.store.Transact(ctx, func(tx ports.StateTx) error {
@@ -97,6 +97,7 @@ func (s *Service) useCheckpoint(ctx context.Context, id domain.RunID, actor, act
 }
 
 type checkpointRequest struct {
+	paths    []string
 	resource domain.Resource
 	cp       domain.Checkpoint
 	project  domain.Project
@@ -114,6 +115,9 @@ func (s *Service) authorizeCheckpoint(ctx context.Context, tx ports.StateTx, r d
 	}
 	if remote.Owner != r.Request.Actor || remote.PolicyVersion != "sync-v1" || remote.Registration.ProjectID != q.project.ID || remote.Registration.ID != c.RemoteID {
 		return domain.ErrUnauthorized
+	}
+	if r.Request.Routing != nil {
+		q.paths = r.Request.Routing.Assessment.Paths
 	}
 	q.remote = remote
 	raw, err := tx.CheckpointEvent(ctx, r.ID, "publishing")

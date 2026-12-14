@@ -136,7 +136,7 @@ func (p *Provider) RestoreCheckpoint(ctx context.Context, r domain.Resource, cp 
 }
 
 // PublishCheckpoint dispatches at most once. Replays only observe and verify.
-func (p *Provider) PublishCheckpoint(ctx context.Context, project domain.Project, remote domain.SyncRemote, r domain.Resource, cp domain.Checkpoint, issue bool) error {
+func (p *Provider) PublishCheckpoint(ctx context.Context, project domain.Project, remote domain.SyncRemote, r domain.Resource, cp domain.Checkpoint, declared []string, issue bool) error {
 	if err := p.validate(r); err != nil {
 		return err
 	}
@@ -154,6 +154,9 @@ func (p *Provider) PublishCheckpoint(ctx context.Context, project domain.Project
 	oid, err := p.git.ResolveReference(ctx, project.RepoPath, cp.Ref)
 	if err != nil || oid != cp.OID {
 		return domain.ErrConflict
+	}
+	if err := p.git.CheckCheckpoint(ctx, project.RepoPath, r.Worktree.BaseOID, cp.OID, declared); err != nil {
+		return err
 	}
 	seen, err := p.git.ObserveRemoteRef(ctx, project.RepoPath, reg.Endpoint, cp.Ref)
 	if err != nil {

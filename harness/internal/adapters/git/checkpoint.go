@@ -37,9 +37,7 @@ func (c *Client) CheckpointCommit(ctx context.Context, s Snapshot, base string, 
 	if err := checkpointPaths(append(changed, s.ChangedPaths...), declared); err != nil {
 		return "", err
 	}
-	if !s.Dirty {
-		return s.OID, nil
-	}
+
 	status, err := c.read(ctx, s.Path, "status", "--porcelain=v1", "--no-renames", "-z", "--untracked-files=all")
 	if err != nil {
 		return "", err
@@ -71,11 +69,44 @@ func (c *Client) CheckpointCommit(ctx context.Context, s Snapshot, base string, 
 	if !ValidOID(oid) {
 		return "", domain.ErrConflict
 	}
-	raw, err := c.read(ctx, s.Path, "-c", "user.name=Harness", "-c", "user.email=checkpoint@localhost", "commit-tree", oid, "-p", s.OID, "-m", "Unverified work checkpoint")
+	raw, err := c.read(ctx, s.Path, "-c", "user.name=Harness", "-c", "user.email=checkpoint@localhost", "commit-tree", oid, "-p", base, "-m", "Unverified work checkpoint")
 	if err != nil {
 		return "", err
 	}
-	return c.ResolveCommit(ctx, s.Path, strings.TrimSpace(string(raw)))
+	commit := strings.TrimSpace(string(raw))
+	if err := c.CheckCheckpoint(ctx, s.Path, base, commit, declared); err != nil {
+		return "", err
+	}
+	return commit, nil
+}
+
+// CheckCheckpoint rejects old history-bearing refs before any network operation.
+func (c *Client) CheckCheckpoint(ctx context.Context, repo, base, commit string, declared []string) error {
+	if !ValidOID(base) || !ValidOID(commit) {
+		return domain.ErrInvalidRequest
+	}
+	raw, err := c.read(ctx, repo, "--no-replace-objects", "cat-file", "commit", commit)
+	if err != nil {
+		return err
+	}
+	headers, body, ok := strings.Cut(string(raw), "\n\n")
+	if !ok || body != "Unverified work checkpoint\n" {
+		return domain.ErrConflict
+	}
+	parents := []string{}
+	for _, line := range strings.Split(headers, "\n") {
+		if strings.HasPrefix(line, "parent ") {
+			parents = append(parents, strings.TrimPrefix(line, "parent "))
+		}
+	}
+	if len(parents) != 1 || parents[0] != base {
+		return domain.ErrConflict
+	}
+	paths, err := c.read(ctx, repo, "--no-replace-objects", "diff", "--no-ext-diff", "--no-textconv", "--no-renames", "--name-only", "-z", base, commit, "--")
+	if err != nil || len(paths) == 0 {
+		return err
+	}
+	return checkpointPaths(strings.Split(strings.TrimSuffix(string(paths), "\x00"), "\x00"), declared)
 }
 
 func (c *Client) VerifyCheckpoint(ctx context.Context, path, oid string) error {
