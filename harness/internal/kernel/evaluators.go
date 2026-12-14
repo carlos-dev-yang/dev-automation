@@ -71,6 +71,9 @@ func (s *Service) AllocateEvaluators(ctx context.Context, batchID string) ([]dom
 			if err := tx.InsertEffect(ctx, domain.Effect{ID: domain.EffectID("start:" + ids[i]), RunID: b.RunID, AttemptID: a.ID, Kind: "start_attempt", Key: "start:" + ids[i], State: "pending", Payload: "{}", CreatedAt: s.now().UTC().UnixMilli()}); err != nil {
 				return err
 			}
+			if err := s.callEvent(ctx, tx, a, "attempt.allocated", "{}"); err != nil {
+				return err
+			}
 			attempts = append(attempts, a)
 			b.Members = append(b.Members, domain.EvaluationMember{Role: role, AttemptID: a.ID})
 		}

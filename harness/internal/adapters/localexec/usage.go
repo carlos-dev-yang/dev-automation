@@ -69,3 +69,44 @@ func observeUsage(out process.Output) domain.ExecutionUsage {
 	}
 	return usage
 }
+
+// BindFrames is wired once before dispatch. Never forward stdout text.
+func (e *Executor) BindFrames(fn func(domain.RunID, domain.AttemptID, string, domain.ExecutionUsage)) {
+	e.onFrame = fn
+}
+func (e *Executor) stream(r domain.StartRequest) func([]byte) {
+	if e.onFrame == nil {
+		return nil
+	}
+	var pending []byte
+	seen := 0
+	return func(data []byte) {
+		pending = append(pending, data...)
+		for {
+			i := bytes.IndexByte(pending, '\n')
+			if i < 0 {
+				return
+			}
+			line := pending[:i]
+			pending = pending[i+1:]
+			var frame struct {
+				Type string
+				Item struct{ Type string }
+			}
+			if json.Unmarshal(line, &frame) != nil {
+				continue
+			}
+			switch frame.Type {
+			case "item.completed":
+				if frame.Item.Type == "agent_message" {
+					e.onFrame(r.RunID, r.AttemptID, "message", domain.ExecutionUsage{})
+				}
+			case "turn.completed":
+				seen++
+				if seen <= 2 {
+					e.onFrame(r.RunID, r.AttemptID, "total", observeUsage(process.Output{Stdout: line, ExitKnown: true}))
+				}
+			}
+		}
+	}
+}

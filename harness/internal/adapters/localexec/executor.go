@@ -45,6 +45,7 @@ type Config struct {
 	Models, Efforts, Env []string
 }
 type Executor struct {
+	onFrame     func(domain.RunID, domain.AttemptID, string, domain.ExecutionUsage)
 	mcpEndpoint atomic.Pointer[string]
 	root        *os.Root
 	path        string
@@ -133,7 +134,7 @@ func (e *Executor) Start(ctx context.Context, request domain.StartRequest) (doma
 	}
 	args := e.arguments(request, input.Manifest.Requested, r, sandbox)
 	env := append(slices.Clone(e.config.Env), "RD_ATTEMPT_TOKEN="+request.Token)
-	started, err := e.process.Start(ctx, process.Spec{OperationKey: request.OperationKey, Executable: e.config.Executable, CWD: r.CWD, Args: args, Env: env, Stdin: input.Prompt, Timeout: timeout, MaxOutputBytes: 1 << 20})
+	started, err := e.process.Start(ctx, process.Spec{ObserveStdout: e.stream(request), OperationKey: request.OperationKey, Executable: e.config.Executable, CWD: r.CWD, Args: args, Env: env, Stdin: input.Prompt, Timeout: timeout, MaxOutputBytes: 1 << 20})
 	return domain.StartObservation{Outcome: started.Outcome, Handle: handle(started.Handle)}, err
 }
 func (e *Executor) input(ctx context.Context, r domain.StartRequest) (contextassembly.PreparedInput, error) {

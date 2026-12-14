@@ -121,15 +121,22 @@ func (d *ExecutionDriver) reconcileAttempt(ctx context.Context, a domain.Attempt
 	case "unknown":
 		return errors.Join(observeErr, d.service.RecordUnknown(ctx, a.ID))
 	case "running":
-		if !run.CancelRequested && !recovering && d.service.now().UTC().UnixMilli() < a.Deadline && (!a.TokenRevoked || d.awaitUsage(ctx, a)) {
+		_, draining := ctx.Value(drainDeadlineKey{}).(time.Time)
+		if !run.CancelRequested && !draining && d.service.now().UnixMilli() < a.Deadline && ((!recovering && !a.TokenRevoked) || (a.TokenRevoked && !a.Mutable && d.awaitUsage(ctx, a)) || (!recovering && a.TokenRevoked && a.Mutable && d.awaitUsage(ctx, a))) {
 			return nil
 		}
-		reason := "deadline_or_submission"
-		if run.CancelRequested {
-			reason = "cancelled"
+		reason := "deadline"
+		if a.TokenRevoked {
+			reason = "submission_window"
 		}
 		if recovering {
 			reason = "restart_recovery"
+		}
+		if run.CancelRequested {
+			reason = "cancelled"
+		}
+		if draining {
+			reason = "shutdown"
 		}
 		confirmed, err := d.stopOwned(ctx, a, identity, reason)
 		if err != nil || !confirmed {
@@ -175,6 +182,7 @@ func (d *ExecutionDriver) collect(ctx context.Context, a domain.Attempt, identit
 	if err != nil {
 		return errors.Join(err, d.service.BlockCollection(ctx, a.ID, "evidence_unavailable"))
 	}
+	d.service.observeCall(a, "parsed", "")
 	result, err := d.collectedResult(ctx, a, collection)
 	if err != nil {
 		return errors.Join(err, d.service.BlockCollection(ctx, a.ID, "evidence_unavailable"))
@@ -195,6 +203,7 @@ func (d *ExecutionDriver) stopOwned(ctx context.Context, a domain.Attempt, ident
 	if err != nil {
 		return false, err
 	}
+	d.service.observeCall(a, "stop_requested", reason)
 	stopped, err := d.executor.Stop(ctx, identity, reason)
 	recordCtx, cancel := d.managementContext(ctx)
 	defer cancel()
@@ -283,7 +292,10 @@ func (d *ExecutionDriver) withinUsageWindow(a domain.Attempt, p managedProof, no
 	// extend a shared writer or renew a revoked attempt token.
 	window := d.managementTimeout
 	if !a.Mutable && a.BatchID != "" && a.Purpose == "evaluate" {
-		window = 20 * time.Second
+		if a.Deadline-now <= d.managementTimeout.Milliseconds() {
+			return false
+		}
+		window = 120 * time.Second
 	}
 	if policy, ok := d.executor.(interface{ UsageDrain(bool) time.Duration }); ok && a.Purpose != "evaluate" {
 		if drain := policy.UsageDrain(a.Mutable); drain > 0 {

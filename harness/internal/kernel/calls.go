@@ -122,6 +122,9 @@ func (s *Service) RunLedger(ctx context.Context, id domain.RunID, actor string) 
 		}
 		calls = append(calls, c)
 	}
+	if err := s.callTimelines(ctx, id, calls); err != nil {
+		return domain.Ledger{}, err
+	}
 	slices.SortStableFunc(calls, func(a, b domain.Call) int { return cmp.Compare(a.Started, b.Started) })
 	return domain.LedgerOf(calls), nil
 }

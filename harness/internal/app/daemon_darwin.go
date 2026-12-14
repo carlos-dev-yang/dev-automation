@@ -205,6 +205,7 @@ func openRuntimeWithChannelFactory(ctx context.Context, config RuntimeConfig, lo
 	}
 	serviceOptions = append(serviceOptions, kernel.WithRevisionPlanner(router))
 	service := kernel.New(state, serviceOptions...)
+	executor.BindFrames(service.RecordFrame)
 	r.integration = kernel.NewLocalIntegrationDriver(service, git)
 	r.execution = kernel.NewExecutionDriver(service, executor)
 	r.finalization = kernel.NewFinalizationDriver(service, runtimeCleaners{execution: executor, checks: checks}, kernel.WithResultPreservation(archives, spaces), kernel.WithBranchRemoval(spaces))

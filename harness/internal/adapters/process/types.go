@@ -6,6 +6,7 @@ import (
 )
 
 type Spec struct {
+	ObserveStdout                 func([]byte)
 	OperationKey, Executable, CWD string
 	Args, Env                     []string
 	Stdin                         []byte

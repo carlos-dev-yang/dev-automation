@@ -140,6 +140,11 @@ func (s *Service) RecordStart(ctx context.Context, id domain.EffectID, observati
 		if err := recordRuntimeOutcome(ctx, tx, x.attempt.ID, observation.Outcome); err != nil {
 			return err
 		}
+		if state == domain.AttemptRunning {
+			if err := s.callEvent(ctx, tx, x.attempt, "call.started", ""); err != nil {
+				return err
+			}
+		}
 		if state != domain.AttemptRunning {
 			x.attempt.TokenRevoked = true
 		}
@@ -219,6 +224,9 @@ func (s *Service) RecordStopped(ctx context.Context, id domain.AttemptID) error 
 		if err := domain.CheckAttemptTransition(a.Status, domain.AttemptCollecting, domain.ExecutionFacts{Stopped: true}); err != nil {
 			return err
 		}
+		if err := s.callEvent(ctx, tx, a, "call.stopped", ""); err != nil {
+			return err
+		}
 		previous := a.Status
 		a.Status = domain.AttemptCollecting
 		a.TokenRevoked = true
@@ -273,10 +281,16 @@ func (s *Service) RecordCollected(ctx context.Context, id domain.AttemptID, resu
 		if err := tx.WriteAttempt(ctx, x.attempt, domain.AttemptCollecting); err != nil {
 			return err
 		}
+		if err := s.callEvent(ctx, tx, x.attempt, "call.recorded", ""); err != nil {
+			return err
+		}
 		if err := settleCalls(ctx, tx, x.attempt); err != nil {
 			return err
 		}
 		if err := settleModelTime(ctx, tx, x.attempt); err != nil {
+			return err
+		}
+		if err := s.callEvent(ctx, tx, x.attempt, "call.aggregated", ""); err != nil {
 			return err
 		}
 		if slices.Contains(x.step.Spec.ManagedRoles, x.attempt.Role) {

@@ -73,6 +73,7 @@ func (m *Manager) diskRecord(id string) (record, error) {
 }
 
 type cappedFile struct {
+	observe   func([]byte)
 	mu        sync.Mutex
 	file      *os.File
 	remaining int64
@@ -90,6 +91,9 @@ func (w *cappedFile) Write(data []byte) (int, error) {
 	}
 	n, err := w.file.Write(data)
 	w.remaining -= int64(n)
+	if w.observe != nil && n > 0 {
+		w.observe(data[:n])
+	}
 	if err != nil {
 		w.failure = err
 		return n, err

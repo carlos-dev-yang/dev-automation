@@ -102,6 +102,7 @@ func (m *Manager) Start(ctx context.Context, spec Spec) (StartResult, error) {
 	if err := m.persistRecord(r); err != nil {
 		return failedBeforeSpawn(stdout, stderr, r.Handle, err)
 	}
+	stdout.observe = spec.ObserveStdout
 	cmd := command(spec, stdout, stderr)
 	startedAt := time.Now()
 	if err := cmd.Start(); err != nil {

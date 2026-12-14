@@ -12,11 +12,12 @@ func TestEvaluatorCanFlushUsageWithoutRenewingAuthority(t *testing.T) {
 	if !d.withinUsageWindow(a, p, 7000) {
 		t.Fatal("real evaluator needs more than five seconds after submit")
 	}
-	if d.withinUsageWindow(a, p, 21000) || d.withinUsageWindow(a, managedProof{}, 7000) || d.withinUsageWindow(a, p, 999) {
+	a.Deadline = 180000
+	if !d.withinUsageWindow(a, p, 21000) || !d.withinUsageWindow(a, p, 120999) || d.withinUsageWindow(a, p, 121000) || d.withinUsageWindow(a, managedProof{}, 7000) || d.withinUsageWindow(a, p, 999) {
 		t.Fatal("unbounded or missing proof")
 	}
 	a.Deadline = 7000
-	if d.withinUsageWindow(a, p, 7000) {
+	if d.withinUsageWindow(a, p, 2000) || d.withinUsageWindow(a, p, 7000) {
 		t.Fatal("attempt deadline extended")
 	}
 	a.Deadline = 60000

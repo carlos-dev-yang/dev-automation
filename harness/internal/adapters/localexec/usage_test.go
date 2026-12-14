@@ -2,6 +2,7 @@ package localexec
 
 import (
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/adapters/process"
+	"github.com/carlos-dev-yang/dev-automation/harness/internal/domain"
 	"testing"
 )
 
@@ -33,5 +34,21 @@ func TestUsageProviderDecember(t *testing.T) {
 	got := observeUsage(process.Output{Stdout: raw, ExitKnown: true})
 	if !got.ReasoningTokens.Known || !got.CacheWriteTokens.Known || !got.InputTokens.Known || got.InputTokens.Value != 178886 || got.CachedInputTokens.Value != 148736 || got.OutputTokens.Value != 1401 || got.CostMicros.Known {
 		t.Fatal(got)
+	}
+}
+
+func TestStreamingUsageNeedsCompleteFrame(t *testing.T) {
+	e := Executor{}
+	var seen []domain.ExecutionUsage
+	e.BindFrames(func(_ domain.RunID, _ domain.AttemptID, _ string, u domain.ExecutionUsage) { seen = append(seen, u) })
+	feed := e.stream(domain.StartRequest{})
+	feed([]byte(`{"type":"turn.completed","usage":{"input_tokens":10,`))
+	feed([]byte(`"output_tokens":4}}`))
+	if len(seen) != 0 {
+		t.Fatal("partial frame counted")
+	}
+	feed([]byte("\n"))
+	if len(seen) != 1 || seen[0].InputTokens.Value != 10 || seen[0].OutputTokens.Value != 4 {
+		t.Fatal(seen)
 	}
 }
