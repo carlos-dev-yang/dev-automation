@@ -55,7 +55,7 @@ func (s *Service) ActivatePublication(ctx context.Context, actor string, c domai
 		if !errors.Is(err, domain.ErrNotFound) {
 			return err
 		}
-		if err := tx.SaveActivation(ctx, a, c.ExpectedGeneration); err != nil {
+		if err := s.saveCompatible(ctx, tx, a, c.ExpectedGeneration); err != nil {
 			return err
 		}
 		encoded, err := domain.EncodeStrict(result)

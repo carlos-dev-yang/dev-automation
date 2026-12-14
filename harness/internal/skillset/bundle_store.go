@@ -59,7 +59,7 @@ func LoadBundle(ctx context.Context, store ports.EvidenceStore, ref domain.Artif
 	if err := domain.DecodeStrict(raw, &record); err != nil {
 		return Bundle{}, err
 	}
-	if record.SchemaVersion != "v2" || record.Kind != "skill_bundle" || record.SelectionVersion != "deterministic-v1" || !record.Source.Valid() || !record.Must.Valid() || record.Must.Size > 4<<20 {
+	if record.SchemaVersion != "v2" || record.Kind != "skill_bundle" || (record.SelectionVersion != "deterministic-v1" && record.SelectionVersion != "explicit-v2") || !record.Source.Valid() || !record.Must.Valid() || record.Must.Size > 4<<20 {
 		return Bundle{}, domain.ErrInvalidRequest
 	}
 	must, err := store.Read(ctx, record.Must)

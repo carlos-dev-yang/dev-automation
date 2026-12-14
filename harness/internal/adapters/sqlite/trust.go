@@ -68,3 +68,20 @@ func (s *Store) ActivationEvents(ctx context.Context, kind, scope string) ([]dom
 	}
 	return result, rows.Err()
 }
+
+func (t *transaction) ActivationScopes(ctx context.Context) ([]string, error) {
+	rows, err := t.tx.QueryContext(ctx, "SELECT scope FROM trust_activations UNION SELECT id FROM projects")
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			return nil, err
+		}
+		out = append(out, name)
+	}
+	return out, rows.Err()
+}

@@ -54,7 +54,7 @@ func (s *Service) ActivateTrustSource(ctx context.Context, actor string, request
 		if err := tx.PutArtifact(ctx, request.Snapshot); err != nil {
 			return err
 		}
-		return tx.SaveActivation(ctx, activated, request.ExpectedGeneration)
+		return s.saveCompatible(ctx, tx, activated, request.ExpectedGeneration)
 	})
 	return activated, err
 }

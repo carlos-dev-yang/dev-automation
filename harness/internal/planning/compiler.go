@@ -265,7 +265,7 @@ func (c *Compiler) bindStep(ctx context.Context, run domain.Run, w domain.Workfl
 		if !ok || !capabilitySupports(role, cap) {
 			return bound, domain.ErrUnsupported
 		}
-		bundle, err := catalog.Select(skillset.Query{Role: role.Role, Project: run.Request.ProjectID, Channel: "prod", RequiredIDs: role.RequiredSkills, ContextBudgetBytes: role.ContextBudgetBytes})
+		bundle, err := catalog.Select(skillset.WorkflowQuery(run.Request.ProjectID, step, role))
 		if err != nil {
 			return bound, err
 		}

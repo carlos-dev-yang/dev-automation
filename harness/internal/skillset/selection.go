@@ -58,7 +58,7 @@ func eligible(s Skill, q Query) bool {
 	if len(s.Metadata.ServiceTypes) > 0 && !slices.Contains(s.Metadata.ServiceTypes, q.ServiceType) {
 		return false
 	}
-	if len(s.Metadata.Roles) > 0 && q.Role != "" && !slices.Contains(s.Metadata.Roles, q.Role) {
+	if !slices.Contains(q.RequiredIDs, s.Name) && len(s.Metadata.Roles) > 0 && q.Role != "" && !slices.Contains(s.Metadata.Roles, q.Role) {
 		return false
 	}
 	if len(s.Metadata.Stages) > 0 && q.Stage != "" && !slices.Contains(s.Metadata.Stages, q.Stage) {
@@ -79,7 +79,7 @@ func eligible(s Skill, q Query) bool {
 	return true
 }
 func (c *Catalog) Select(q Query) (Bundle, error) {
-	b := Bundle{SourceSnapshotID: c.snapshotID, SchemaVersion: "v2", SelectionVersion: "deterministic-v1", Skills: []SelectedSkill{}, References: []Reference{}, Warnings: []string{}, bodies: map[string][]byte{}}
+	b := Bundle{SourceSnapshotID: c.snapshotID, SchemaVersion: "v2", SelectionVersion: "explicit-v2", Skills: []SelectedSkill{}, References: []Reference{}, Warnings: []string{}, bodies: map[string][]byte{}}
 	if (q.Channel != "dev" && q.Channel != "prod") || q.ContextBudgetBytes <= 0 || q.ContextBudgetBytes > 4<<20 {
 		return b, domain.ErrInvalidRequest
 	}
@@ -182,4 +182,22 @@ func (b Bundle) Verify() error {
 		}
 	}
 	return nil
+}
+
+func WorkflowQuery(project string, step domain.WorkflowStep, role domain.RolePolicy) Query {
+	stage := "stage-2"
+	switch role.Mode {
+	case "plan":
+		stage = "stage-1"
+	case "evaluate":
+		stage = "stage-3-a"
+		if slices.Index(step.RequiredRoles, role.Role) > 0 {
+			stage = "stage-3-b"
+		}
+	case "work":
+		if slices.Contains(role.RequiredSkills, "ops-skill-evolution") {
+			stage = "stage-4"
+		}
+	}
+	return Query{Role: role.Role, Stage: stage, Project: project, Channel: "prod", RequiredIDs: role.RequiredSkills, ContextBudgetBytes: role.ContextBudgetBytes}
 }

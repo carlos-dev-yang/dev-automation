@@ -35,6 +35,18 @@ func TestSelectionKeepsRequiredContentAndImmutableReferences(t *testing.T) {
 	if len(bundle.Skills) != 1 || bundle.Skills[0].Name != "base" || !strings.Contains(bundle.Must, "필수 규칙 전체") {
 		t.Fatalf("hard filter or content loss: %+v", bundle)
 	}
+	query.Role = "reviewer"
+	query.RequiredIDs = []string{"base", "base"}
+	cross, e := catalog.Select(query)
+	if e != nil || len(cross.Skills) != 1 || cross.ID != bundle.ID {
+		t.Fatal("explicit cross-role use", e)
+	}
+	query.RequiredIDs = nil
+	auto, e := catalog.Select(query)
+	if e != nil || len(auto.Skills) != 0 {
+		t.Fatal("unrelated automatic injection", e)
+	}
+	query.RequiredIDs = []string{"base"}
 	again, err := catalog.Select(query)
 	if err != nil || again.ID != bundle.ID {
 		t.Fatal("unstable selection")

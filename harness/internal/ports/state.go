@@ -100,6 +100,7 @@ type StateTx interface {
 	ReadProject(context.Context, string) (domain.Project, error)
 	InsertProject(context.Context, domain.Project) error
 	ReadActivation(context.Context, string, string) (domain.Activation, error)
+	ActivationScopes(context.Context) ([]string, error)
 	SaveActivation(context.Context, domain.Activation, int64) error
 	ActiveSources(context.Context, string) ([]domain.TrustSourceRef, error)
 	InsertResource(context.Context, domain.Resource) error
