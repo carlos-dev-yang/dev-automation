@@ -88,12 +88,7 @@ func (e *Executor) Collect(ctx context.Context, id domain.ExecutionIdentity) (do
 		reason = "incomplete_execution"
 	}
 	if record.Delivery == "mcp-v1" && len(report) > 0 {
-		var ack struct {
-			Status  string  `json:"status"`
-			Receipt *string `json:"receipt_id"`
-			Reason  *string `json:"reason"`
-		}
-		if len(report) > 2048 || domain.DecodeStrict(report, &ack) != nil || (ack.Status != "submitted" && ack.Status != "submission_failed") {
+		if !validAck(report) {
 			reason = "invalid_ack"
 			report = nil
 		}
@@ -181,4 +176,19 @@ func (e *Executor) RecoverSubmitted(ctx context.Context, id domain.ExecutionIden
 		return domain.ErrUnsupported
 	}
 	return sealer.SealInterrupted(ctx, id.OperationKey, h)
+}
+
+func validAck(report []byte) bool {
+	var ack struct {
+		Status  string  `json:"status"`
+		Receipt *string `json:"receipt_id"`
+		Reason  *string `json:"reason"`
+	}
+	if len(report) > 2048 || domain.DecodeStrict(report, &ack) != nil {
+		return false
+	}
+	if ack.Status == "submitted" {
+		return ack.Receipt != nil && *ack.Receipt != "" && len(*ack.Receipt) <= 256 && ack.Reason == nil
+	}
+	return ack.Status == "submission_failed" && ack.Reason != nil && *ack.Reason != "" && len(*ack.Reason) <= 128 && ack.Receipt == nil
 }

@@ -81,27 +81,8 @@ func (s *Service) useCheckpoint(ctx context.Context, id domain.RunID, actor, act
 	if err != nil {
 		return nil, err
 	}
-	switch action {
-	case "resume_checkpoint":
-		if cmd != nil {
-			if err := s.checkpoints.RecoverCheckpoint(ctx, q.project, q.remote, q.resource, q.cp, q.paths); err != nil {
-				return nil, err
-			}
-		}
-		return s.checkpoints.RestoreCheckpoint(ctx, q.resource, q.cp)
-	case "publish_checkpoint":
-		if err := s.checkpoints.PublishCheckpoint(ctx, q.project, q.remote, q.resource, q.cp, q.paths, q.issue); err != nil {
-			return nil, err
-		}
-		err = s.store.Transact(ctx, func(tx ports.StateTx) error {
-			_, err := tx.CheckpointEvent(ctx, id, "published")
-			if errors.Is(err, domain.ErrNotFound) {
-				return s.checkpointEvent(ctx, tx, id, "published", cmd)
-			}
-			return err
-		})
-	}
-	return q.cp, err
+	return s.applyCheckpoint(ctx, id, action, q, cmd)
+
 }
 
 type checkpointRequest struct {
@@ -166,4 +147,29 @@ func (q *checkpointRequest) recoverySource(ctx context.Context, tx ports.StateTx
 		q.paths = run.Request.Routing.Assessment.Paths
 	}
 	return nil
+}
+
+func (s *Service) applyCheckpoint(ctx context.Context, id domain.RunID, action string, q checkpointRequest, cmd *domain.SyncCommand) (any, error) {
+	var err error
+	switch action {
+	case "resume_checkpoint":
+		if cmd != nil {
+			if err := s.checkpoints.RecoverCheckpoint(ctx, q.project, q.remote, q.resource, q.cp, q.paths); err != nil {
+				return nil, err
+			}
+		}
+		return s.checkpoints.RestoreCheckpoint(ctx, q.resource, q.cp)
+	case "publish_checkpoint":
+		if err := s.checkpoints.PublishCheckpoint(ctx, q.project, q.remote, q.resource, q.cp, q.paths, q.issue); err != nil {
+			return nil, err
+		}
+		err = s.store.Transact(ctx, func(tx ports.StateTx) error {
+			_, err := tx.CheckpointEvent(ctx, id, "published")
+			if errors.Is(err, domain.ErrNotFound) {
+				return s.checkpointEvent(ctx, tx, id, "published", cmd)
+			}
+			return err
+		})
+	}
+	return q.cp, err
 }

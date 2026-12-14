@@ -293,31 +293,8 @@ func (s *Service) RecordCollected(ctx context.Context, id domain.AttemptID, resu
 		if err := s.callEvent(ctx, tx, x.attempt, "call.aggregated", ""); err != nil {
 			return err
 		}
-		if slices.Contains(x.step.Spec.ManagedRoles, x.attempt.Role) {
-			ok, err := managedReceipt(ctx, tx, x.attempt)
-			if err != nil {
-				return err
-			}
-			if !ok {
-				if !x.current() || x.run.CancelRequested {
-					return nil
-				}
-				if err := restoreWorkspace(ctx, tx, x.attempt); err != nil {
-					return err
-				}
-				return s.missingProof(ctx, tx, x)
-			}
-			result.ObservedSubmission = nil
-		}
-		if x.attempt.BatchID != "" {
-			if err := attachCollectedEvaluation(ctx, tx, x.attempt); err != nil {
-				return err
-			}
-		}
-		if err := s.advanceCollected(ctx, tx, x, result.ObservedSubmission); err != nil {
-			return err
-		}
-		return tx.AppendEvent(ctx, domain.Event{RunID: x.run.ID, Kind: "attempt.collected", EntityID: string(x.attempt.ID), Payload: "{}", CreatedAt: s.now().UTC().UnixMilli()})
+		return s.acceptCollectedReport(ctx, tx, x, result)
+
 	})
 }
 func (s *Service) implicitSubmission(ctx context.Context, tx ports.StateTx, x executionState) error {
@@ -404,4 +381,32 @@ func (s *Service) advanceCollected(ctx context.Context, tx ports.StateTx, x exec
 		return s.collectedDecision(ctx, tx, x)
 	}
 	return s.implicitSubmission(ctx, tx, x) // Candidate capture/verification is a separate durable next action.
+}
+
+func (s *Service) acceptCollectedReport(ctx context.Context, tx ports.StateTx, x executionState, result domain.CollectedResult) error {
+	if slices.Contains(x.step.Spec.ManagedRoles, x.attempt.Role) {
+		ok, err := managedReceipt(ctx, tx, x.attempt)
+		if err != nil {
+			return err
+		}
+		if !ok {
+			if !x.current() || x.run.CancelRequested {
+				return nil
+			}
+			if err := restoreWorkspace(ctx, tx, x.attempt); err != nil {
+				return err
+			}
+			return s.missingProof(ctx, tx, x)
+		}
+		result.ObservedSubmission = nil
+	}
+	if x.attempt.BatchID != "" {
+		if err := attachCollectedEvaluation(ctx, tx, x.attempt); err != nil {
+			return err
+		}
+	}
+	if err := s.advanceCollected(ctx, tx, x, result.ObservedSubmission); err != nil {
+		return err
+	}
+	return tx.AppendEvent(ctx, domain.Event{RunID: x.run.ID, Kind: "attempt.collected", EntityID: string(x.attempt.ID), Payload: "{}", CreatedAt: s.now().UTC().UnixMilli()})
 }

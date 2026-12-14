@@ -121,26 +121,11 @@ func (d *ExecutionDriver) reconcileAttempt(ctx context.Context, a domain.Attempt
 	case "unknown":
 		return errors.Join(observeErr, d.service.RecordUnknown(ctx, a.ID))
 	case "running":
-		_, draining := ctx.Value(drainDeadlineKey{}).(time.Time)
-		if !run.CancelRequested && !draining && d.service.now().UnixMilli() < a.Deadline && ((!recovering && !a.TokenRevoked) || (a.TokenRevoked && !a.Mutable && d.awaitUsage(ctx, a)) || (!recovering && a.TokenRevoked && a.Mutable && d.awaitUsage(ctx, a))) {
+		reason := d.stopReason(ctx, run, a, recovering)
+		if reason == "" {
 			return nil
 		}
-		reason := "deadline"
-		if recovering {
-			reason = "restart_recovery"
-		}
-		if a.TokenRevoked {
-			reason = "submission_window"
-			if a.Deadline-d.service.now().UnixMilli() <= d.managementTimeout.Milliseconds() {
-				reason = "deadline_reserve"
-			}
-		}
-		if run.CancelRequested {
-			reason = "cancelled"
-		}
-		if draining {
-			reason = "shutdown"
-		}
+
 		confirmed, err := d.stopOwned(ctx, a, identity, reason)
 		if err != nil || !confirmed {
 			return err
@@ -349,4 +334,28 @@ func (d *ExecutionDriver) collectOutput(ctx context.Context, a domain.Attempt, i
 		return c, errors.Join(err, e)
 	}
 	return d.executor.Collect(ctx, id)
+}
+
+func (d *ExecutionDriver) stopReason(ctx context.Context, run domain.Run, a domain.Attempt, recovering bool) string {
+	_, draining := ctx.Value(drainDeadlineKey{}).(time.Time)
+	if !run.CancelRequested && !draining && d.service.now().UnixMilli() < a.Deadline && ((!recovering && !a.TokenRevoked) || (a.TokenRevoked && !a.Mutable && d.awaitUsage(ctx, a)) || (!recovering && a.TokenRevoked && a.Mutable && d.awaitUsage(ctx, a))) {
+		return ""
+	}
+	reason := "deadline"
+	if recovering {
+		reason = "restart_recovery"
+	}
+	if a.TokenRevoked {
+		reason = "submission_window"
+		if a.Deadline-d.service.now().UnixMilli() <= d.managementTimeout.Milliseconds() {
+			reason = "deadline_reserve"
+		}
+	}
+	if run.CancelRequested {
+		reason = "cancelled"
+	}
+	if draining {
+		reason = "shutdown"
+	}
+	return reason
 }

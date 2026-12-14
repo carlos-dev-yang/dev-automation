@@ -126,24 +126,8 @@ func (g *disposition) retire(ctx context.Context, tx ports.StateTx, run domain.R
 		return domain.ErrConflict
 	}
 	if r.State == "planned" {
-		effect, err := tx.ReadEffect(ctx, r.EffectID)
-		if err != nil {
-			return err
-		}
-		if effect.RunID != run.ID || effect.Kind != "prepare_workspace" || effect.State != "cancelled" || w.Generation != 0 {
-			return domain.ErrConflict
-		}
-		if err := tx.CompleteWorkspacePreparation(ctx, w.ID, r.EffectID); err != nil {
-			return err
-		}
-		if err := tx.RetireWorkspace(ctx, w.ID, run.ID, g.parent.ID, 0); err != nil {
-			return err
-		}
-		if err := tx.MarkWorkspaceRemoved(ctx, w.ID, g.parent.ID, 0); err != nil {
-			return err
-		}
-		r.State = "removed"
-		return tx.CASResource(ctx, r, r.Version)
+		return g.releaseUnstarted(ctx, tx, run, r, w)
+
 	}
 	if r.State == "present" {
 		if err := tx.RetireWorkspace(ctx, w.ID, run.ID, g.parent.ID, w.Generation); err != nil {
@@ -160,4 +144,25 @@ func (g *disposition) retire(ctx context.Context, tx ports.StateTx, run domain.R
 	g.resource = r
 	g.generation = w.Generation
 	return nil
+}
+
+func (g *disposition) releaseUnstarted(ctx context.Context, tx ports.StateTx, run domain.Run, r domain.Resource, w domain.Workspace) error {
+	effect, err := tx.ReadEffect(ctx, r.EffectID)
+	if err != nil {
+		return err
+	}
+	if effect.RunID != run.ID || effect.Kind != "prepare_workspace" || effect.State != "cancelled" || w.Generation != 0 {
+		return domain.ErrConflict
+	}
+	if err := tx.CompleteWorkspacePreparation(ctx, w.ID, r.EffectID); err != nil {
+		return err
+	}
+	if err := tx.RetireWorkspace(ctx, w.ID, run.ID, g.parent.ID, 0); err != nil {
+		return err
+	}
+	if err := tx.MarkWorkspaceRemoved(ctx, w.ID, g.parent.ID, 0); err != nil {
+		return err
+	}
+	r.State = "removed"
+	return tx.CASResource(ctx, r, r.Version)
 }
