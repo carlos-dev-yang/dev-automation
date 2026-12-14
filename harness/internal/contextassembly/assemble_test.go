@@ -87,8 +87,18 @@ func TestInputFreezesContractSkillsAndRequestedSettingsWithoutInventingObservedM
 	if first.Manifest.Requested.Model != "small" || first.Manifest.EffectiveModel.Known || first.Manifest.EffectiveEffort.Known {
 		t.Fatal("requested settings were reported as observed")
 	}
-	if !strings.Contains(string(first.Prompt), "Preserve evidence") || !strings.Contains(string(first.Prompt), "preserve-meaning") || !strings.Contains(string(first.Prompt), first.Manifest.Contract.ID) {
+	if strings.Contains(string(first.Prompt), "Preserve evidence") || first.Manifest.GuideBytes == 0 || !strings.Contains(string(first.Prompt), "rd_guide") || !strings.Contains(string(first.Prompt), "preserve-meaning") || !strings.Contains(string(first.Prompt), first.Manifest.Contract.ID) {
 		t.Fatal("required contract content lost")
+	}
+	request.Contract.Roles[0].ContextBudgetBytes = len(first.Prompt) + 100
+	if _, err := contextassembly.Assemble(request); !errors.Is(err, skillset.ErrBundleBudget) {
+		t.Fatal("guide budget", err)
+	}
+	request = assembly(t)
+	request.Contract.Roles[0].RequireMCP = false
+	file, err := contextassembly.Assemble(request)
+	if err != nil || !strings.Contains(string(file.Prompt), "Preserve evidence") || file.Manifest.GuideBytes != 0 {
+		t.Fatal("file-only", err)
 	}
 	request.Input = []byte("silently substituted request")
 	if _, err := contextassembly.Assemble(request); !errors.Is(err, domain.ErrEvidenceUnavailable) {

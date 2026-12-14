@@ -165,7 +165,23 @@ func Assemble(r Request) (PreparedInput, error) {
 		return result, err
 	}
 	data.ReportSchemaJSON = string(schema)
-	parsed, err := template.New("execution-input").Option("missingkey=error").Parse(inputTemplate)
+	source := inputTemplate
+	if r.Bundle.SelectionVersion == "explicit-v2" {
+		manifest.Delivery = "file-v1"
+		if policy.RequireMCP {
+			manifest.Delivery = "mcp-v1"
+			source = managedTemplate
+			manifest.Template = contentRef([]byte(source))
+			data.Must = ""
+			guide := Guide(manifest, r.Bundle, schema)
+			raw, err := json.Marshal(guide)
+			if err != nil {
+				return result, err
+			}
+			manifest.GuideBytes = len(raw) + len(guideEnvelope)
+		}
+	}
+	parsed, err := template.New("execution-input").Option("missingkey=error").Parse(source)
 	if err != nil {
 		return result, err
 	}
@@ -173,7 +189,7 @@ func Assemble(r Request) (PreparedInput, error) {
 	if err := parsed.Execute(&rendered, data); err != nil {
 		return result, err
 	}
-	if rendered.Len() > policy.ContextBudgetBytes {
+	if rendered.Len()+manifest.GuideBytes > policy.ContextBudgetBytes {
 		return result, skillset.ErrBundleBudget
 	}
 	if r.Summary != nil {
@@ -246,4 +262,25 @@ func validateInputReferences(r Request, p domain.RolePolicy) error {
 	}
 
 	return nil
+}
+
+//go:embed managed.tmpl
+var managedTemplate string
+
+const guideEnvelope = `{"schema_version":"v2","command_id":"guide","result":}`
+
+type ManagedGuideResult struct {
+	ReportSchema json.RawMessage         `json:"report_schema,omitempty"`
+	Preview      bool                    `json:"preview"`
+	Binding      domain.ExecutionBinding `json:"binding"`
+	Contract     domain.ArtifactRef      `json:"contract"`
+	Bundle       skillset.Bundle         `json:"bundle"`
+}
+
+func Guide(m domain.ExecutionInputManifest, b skillset.Bundle, schema []byte) ManagedGuideResult {
+	g := ManagedGuideResult{Contract: m.Contract, Bundle: b, ReportSchema: schema}
+	if m.Binding != nil {
+		g.Binding = *m.Binding
+	}
+	return g
 }

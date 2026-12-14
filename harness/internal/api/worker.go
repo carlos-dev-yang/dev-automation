@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"encoding/json"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/contextassembly"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/domain"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/ports"
@@ -13,12 +14,7 @@ func WithManagedInputs(store ports.EvidenceStore) ManagedOption {
 	return func(s *Service) { s.workerEvidence = store }
 }
 
-type ManagedGuideResult struct {
-	Preview  bool                    `json:"preview"`
-	Binding  domain.ExecutionBinding `json:"binding"`
-	Contract domain.ArtifactRef      `json:"contract"`
-	Bundle   skillset.Bundle         `json:"bundle"`
-}
+type ManagedGuideResult = contextassembly.ManagedGuideResult
 type ManagedReference struct {
 	Preview  bool   `json:"preview"`
 	BundleID string `json:"bundle_id"`
@@ -80,15 +76,34 @@ func (s *Service) readWorker(ctx context.Context, command string, req Request, p
 	if err != nil {
 		return nil, err
 	}
+	m := loaded.Manifest
+	d := domain.Delivery{Kind: command, Request: req.CommandID, Bundle: bundle.ID, Input: scope.Input.ID, Remaining: int64(m.Requested.ContextBudgetBytes) - m.Prompt.Size}
 	var result any
 	switch command {
 	case "guide":
 		if req.Read != nil {
 			return nil, domain.ErrInvalidRequest
 		}
-		result = ManagedGuideResult{Binding: scope.Binding, Contract: loaded.Manifest.Contract, Bundle: bundle}
+		var schema []byte
+		if m.Delivery == "mcp-v1" {
+			schema, err = s.workerEvidence.Read(ctx, m.ReportSchema)
+			if err != nil {
+				return nil, err
+			}
+			if d.Request == "" {
+				d.Request = "guide"
+			}
+		}
+		for _, item := range bundle.Skills {
+			d.Skills = append(d.Skills, domain.DeliveredSkill{ID: item.Name, Hash: item.Hash, Version: item.Version})
+		}
+		result = contextassembly.Guide(m, bundle, schema)
 	case "read":
 		result, err = readManagedReference(req.Read, bundle)
+		if err == nil {
+			d.Path = req.Read.Path
+			d.Skills = []domain.DeliveredSkill{{ID: req.Read.SkillID, Hash: domain.Digest([]byte(result.(ManagedReference).Content))}}
+		}
 		if err != nil {
 			return nil, err
 		}
@@ -96,7 +111,14 @@ func (s *Service) readWorker(ctx context.Context, command string, req Request, p
 		return nil, domain.ErrUnsupported
 	}
 	// Artifact loading performs I/O; recheck revocation/lease before returning it.
-	current, err := s.kernel.RecheckWorkerInput(ctx, principal.AttemptToken, command == "guide")
+	raw, err := json.Marshal(Response{SchemaVersion: "v2", CommandID: req.CommandID, Result: result})
+	if err != nil {
+		return nil, err
+	}
+	d.Bytes = int64(len(raw))
+	d.Hash = domain.Digest(raw)
+	d.Managed = m.Delivery == "mcp-v1"
+	current, err := s.kernel.RecheckWorkerInput(ctx, principal.AttemptToken, &d)
 	if err != nil {
 		return nil, err
 	}

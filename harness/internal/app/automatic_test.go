@@ -172,7 +172,7 @@ func runAutomaticLifecycle(t *testing.T, restartAtDone bool, workflow string, ma
 		if output, err := build.CombinedOutput(); err != nil {
 			t.Fatal(string(output), err)
 		}
-		if managedMCP {
+		if managedMCP || advisory {
 			binary = compiled
 		}
 		if advisory {
@@ -185,7 +185,7 @@ func runAutomaticLifecycle(t *testing.T, restartAtDone bool, workflow string, ma
 	if os.Getenv("HARNESS_REPAIR_FIXTURE") != "" {
 		config.Provider.EnvNames = append(config.Provider.EnvNames, "HARNESS_REPAIR_FIXTURE")
 	}
-	if managedMCP && workflow == "quick-code" {
+	if managedMCP && workflow == "quick-code" || advisory {
 		t.Setenv("HARNESS_USAGE_FIXTURE", "1")
 		config.Provider.EnvNames = append(config.Provider.EnvNames, "HARNESS_USAGE_FIXTURE")
 	}
@@ -203,7 +203,7 @@ func runAutomaticLifecycle(t *testing.T, restartAtDone bool, workflow string, ma
 		t.Fatal(err)
 	}
 	invocation := `exec "$HARNESS_PROVIDER_HELPER" -test.run=^TestDaemonProviderProcess$ -- "$@"`
-	if managedMCP && !fileOnly {
+	if managedMCP && !fileOnly || advisory {
 		invocation = `exec "$HARNESS_PROVIDER_HELPER" "$@"`
 	}
 	script = bytes.Replace(script, []byte("exit 80"), []byte(invocation), 1)

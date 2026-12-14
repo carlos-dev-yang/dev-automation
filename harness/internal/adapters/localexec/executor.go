@@ -171,7 +171,7 @@ func (e *Executor) arguments(r domain.StartRequest, policy domain.RolePolicy, re
 	args = append(args, sandbox...)
 	if policy.RequireMCP {
 		if e.config.ApproveGuideSubmit {
-			args = append(args, "-c", `mcp_servers.rd_harness.enabled_tools=["rd_guide","rd_submit"]`, "-c", `mcp_servers.rd_harness.tools.rd_guide.approval_mode="approve"`, "-c", `mcp_servers.rd_harness.tools.rd_submit.approval_mode="approve"`)
+			args = append(args, "-c", `mcp_servers.rd_harness.enabled_tools=["rd_guide","rd_read","rd_submit"]`, "-c", `mcp_servers.rd_harness.tools.rd_guide.approval_mode="approve"`, "-c", `mcp_servers.rd_harness.tools.rd_read.approval_mode="approve"`, "-c", `mcp_servers.rd_harness.tools.rd_submit.approval_mode="approve"`)
 		}
 		// The immutable endpoint was checked before runtime preparation; bearer
 		// values are environment-only, never argv or a persisted config file.

@@ -75,7 +75,11 @@ func Persist(ctx context.Context, store ports.EvidenceStore, request Request) (d
 	if err != nil {
 		return domain.ArtifactRef{}, err
 	}
-	entries := [][]byte{request.Input, prepared.Contract, prepared.Prompt, []byte(inputTemplate), schema}
+	templateSource := inputTemplate
+	if prepared.Manifest.Delivery == "mcp-v1" {
+		templateSource = managedTemplate
+	}
+	entries := [][]byte{request.Input, prepared.Contract, prepared.Prompt, []byte(templateSource), schema}
 	if request.Summary != nil {
 		entries = append(entries, request.Summary.Text)
 	}

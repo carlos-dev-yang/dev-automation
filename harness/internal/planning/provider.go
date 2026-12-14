@@ -66,7 +66,11 @@ func (c *Compiler) loadPlan(ctx context.Context, run domain.Run, plan domain.Pla
 		return p, settings, err
 	}
 	for i, step := range p.Steps {
-		if !reflect.DeepEqual(stepSpec(units[i].Step, settings.Roles, step.Spec.WorkspaceID), step.Spec) {
+		expected := stepSpec(units[i].Step, settings.Roles, step.Spec.WorkspaceID)
+		if step.Spec.ManagedRoles == nil {
+			expected.ManagedRoles = nil
+		} // prior frozen plans
+		if !reflect.DeepEqual(expected, step.Spec) {
 			return p, settings, domain.ErrConflict
 		}
 	}

@@ -65,6 +65,9 @@ func (e *Executor) prepare(ctx context.Context, r domain.StartRequest, input con
 	if err != nil {
 		return record, err
 	}
+	if input.Manifest.Delivery == "mcp-v1" {
+		schema = []byte(`{"type":"object","additionalProperties":false,"required":["status","receipt_id","reason"],"properties":{"status":{"type":"string","enum":["submitted","submission_failed"]},"receipt_id":{"type":["string","null"]},"reason":{"type":["string","null"]}}}`)
+	}
 	if err := e.writeExclusive(id+"/schema.json", schema); err != nil {
 		return record, err
 	}

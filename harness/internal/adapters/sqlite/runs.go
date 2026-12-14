@@ -112,3 +112,24 @@ func (s *Store) Events(ctx context.Context, id domain.RunID, after int64) ([]dom
 	}
 	return events, rows.Err()
 }
+
+func (t *transaction) DeliveryHistory(ctx context.Context, id domain.AttemptID) ([]domain.Delivery, error) {
+	rows, err := t.tx.QueryContext(ctx, "SELECT payload FROM events WHERE entity_id=? AND kind IN ('mcp.guide','mcp.read') ORDER BY sequence", id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []domain.Delivery
+	for rows.Next() {
+		var raw string
+		var d domain.Delivery
+		if err := rows.Scan(&raw); err != nil {
+			return nil, err
+		}
+		if err := domain.DecodeStrict([]byte(raw), &d); err != nil {
+			return nil, err
+		}
+		out = append(out, d)
+	}
+	return out, rows.Err()
+}

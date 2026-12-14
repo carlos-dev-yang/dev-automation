@@ -124,6 +124,8 @@ type KnownString struct {
 	Value string `json:"value"`
 }
 type ExecutionInputManifest struct {
+	Delivery         string            `json:"delivery,omitempty"`
+	GuideBytes       int               `json:"guide_bytes,omitempty"`
 	TargetBody       *ArtifactRef      `json:"target_body,omitempty"`
 	PlanningContext  *PlanningContext  `json:"planning_context,omitempty"`
 	Progress         *Candidate        `json:"progress,omitempty"`

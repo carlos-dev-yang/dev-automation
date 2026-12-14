@@ -66,7 +66,7 @@ func TestManagedToolConsent(t *testing.T) {
 	}
 	for _, required := range []bool{true, false} {
 		args := strings.Join(e.arguments(domain.StartRequest{}, domain.RolePolicy{RequireMCP: required}, executionRecord{}, []string{"-s", "read-only"}), " ")
-		if strings.Contains(args, `enabled_tools=["rd_guide","rd_submit"]`) != required || (strings.Count(args, "approval_mode=") == 2) != required || strings.Contains(args, "rd_report.approval_mode") {
+		if strings.Contains(args, `enabled_tools=["rd_guide","rd_read","rd_submit"]`) != required || (strings.Count(args, "approval_mode=") == 3) != required || strings.Contains(args, "rd_report.approval_mode") {
 			t.Fatal(args)
 		}
 	}

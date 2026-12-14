@@ -103,8 +103,19 @@ func run() error {
 	if envelope.Result.Binding.RunID == "" || envelope.Result.Preview || !strings.Contains(envelope.Result.Bundle.Must, "Read the fixed source.") {
 		return fmt.Errorf("wrong fixed guide")
 	}
+	if bytes.Contains(prompt, []byte("Read the fixed source.")) || len(envelope.Result.ReportSchema) == 0 {
+		return fmt.Errorf("wrong delivery channel")
+	}
 	if advisoryOnly {
 		return checkDirtyWork(ctx, session)
+	}
+	if os.Getenv("HARNESS_ADVISORY_HELPER") != "" && policy.Mode == "work" {
+		if err := os.WriteFile(filepath.Join(value("-C"), "source.txt"), []byte("changed source answer\n"), 0600); err != nil {
+			return err
+		}
+		if err := checkDirtyWork(ctx, session); err != nil {
+			return err
+		}
 	}
 	if policy.Mode == "work" || policy.Mode == "evaluate" {
 		report, err := mutationReport(prompt, policy, value("-C"))

@@ -121,6 +121,19 @@ func (s *Service) RecordEvaluationOutput(ctx context.Context, id domain.AttemptI
 
 // Collection and batch attachment share the same transaction, including while another role waits.
 func attachCollectedEvaluation(ctx context.Context, tx ports.StateTx, a domain.Attempt) error {
+	step, err := tx.ReadStep(ctx, a.StepID)
+	if err != nil {
+		return err
+	}
+	if slices.Contains(step.Spec.ManagedRoles, a.Role) {
+		ok, err := managedReceipt(ctx, tx, a)
+		if err != nil {
+			return err
+		}
+		if !ok {
+			return domain.ErrEvidenceUnavailable
+		}
+	}
 	b, err := tx.ReadBatch(ctx, a.BatchID)
 	if err != nil {
 		return err

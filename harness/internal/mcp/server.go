@@ -63,6 +63,10 @@ func toolResult(response api.Response) (*sdk.CallToolResult, error) {
 	if err != nil {
 		return nil, err
 	}
+	switch response.Result.(type) {
+	case api.ManagedGuideResult, api.ManagedReference:
+		return &sdk.CallToolResult{StructuredContent: response, Content: []sdk.Content{}}, nil
+	}
 	return &sdk.CallToolResult{IsError: response.Error != nil, StructuredContent: response, Content: []sdk.Content{&sdk.TextContent{Text: string(raw)}}}, nil
 }
 func (s *Server) Run(ctx context.Context, input io.ReadCloser, output io.WriteCloser) error {

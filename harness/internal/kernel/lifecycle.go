@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"slices"
 
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/domain"
 	"github.com/carlos-dev-yang/dev-automation/harness/internal/ports"
@@ -272,16 +273,32 @@ func (s *Service) RecordCollected(ctx context.Context, id domain.AttemptID, resu
 		if err := tx.WriteAttempt(ctx, x.attempt, domain.AttemptCollecting); err != nil {
 			return err
 		}
-		if x.attempt.BatchID != "" {
-			if err := attachCollectedEvaluation(ctx, tx, x.attempt); err != nil {
-				return err
-			}
-		}
 		if err := settleCalls(ctx, tx, x.attempt); err != nil {
 			return err
 		}
 		if err := settleModelTime(ctx, tx, x.attempt); err != nil {
 			return err
+		}
+		if slices.Contains(x.step.Spec.ManagedRoles, x.attempt.Role) {
+			ok, err := managedReceipt(ctx, tx, x.attempt)
+			if err != nil {
+				return err
+			}
+			if !ok {
+				if !x.current() || x.run.CancelRequested {
+					return nil
+				}
+				if err := restoreWorkspace(ctx, tx, x.attempt); err != nil {
+					return err
+				}
+				return s.missingProof(ctx, tx, x)
+			}
+			result.ObservedSubmission = nil
+		}
+		if x.attempt.BatchID != "" {
+			if err := attachCollectedEvaluation(ctx, tx, x.attempt); err != nil {
+				return err
+			}
 		}
 		if err := s.advanceCollected(ctx, tx, x, result.ObservedSubmission); err != nil {
 			return err
